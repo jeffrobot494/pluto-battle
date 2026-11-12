@@ -1,0 +1,124 @@
+import { CAMPAIGN_PRICES, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from './editor-content.ts';
+import { ARMY_ITEMS, type ArmyEquipment } from './equipment.ts';
+import type { Marker } from './editor-map.ts';
+import { ARCHETYPES, archetypeById } from './terrain-archetypes.ts';
+import { UPGRADES } from './upgrades.ts';
+
+export const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]!));
+export const button = (action: string, label: string, attrs = '') => `<button type="button" data-action="${action}" ${attrs}>${label}</button>`;
+const options = (values: [string, string][], selected: string) => values.map(([value, label]) => `<option value="${html(value)}" ${value === selected ? 'selected' : ''}>${html(label)}</option>`).join('');
+export const select = (label: string, key: string, values: [string, string][], selected: string) =>
+  `<label class="editor-field">${label}<select data-field="${key}">${options(values, selected)}</select></label>`;
+const nameField = (label: string, key: string, value: string) => `<label class="editor-field">${label}<input data-field="${key}" maxlength="60" value="${html(value)}" required></label>`;
+const number = (label: string, key: string, value: number, min: number, max: number) =>
+  `<label class="editor-field">${label}<input type="number" inputmode="numeric" data-field="${key}" value="${value}" min="${min}" max="${max}" step="1" required></label>`;
+const positionFields = (point: Position, key: string) => `<div class="editor-fields">${number('X from left (%)', key+'-x', point.x, 3, 97)}${number('Y from top (%)', key+'-z', point.z, 3, 97)}</div>`;
+function equipmentFields(equipment: ArmyEquipment, trucks: number, prefix: string) {
+  return `<div class="editor-fields">${ARMY_ITEMS.map(item => number(`${item.name} (%)`, `${prefix}-kit-${item.id}`, equipment[item.id], 0, 100)).join('')}
+    ${number('Soldiers in trucks (%)', `${prefix}-trucks`, trucks, 0, 100)}</div>`;
+}
+function armyFields(army: ArmySetup) {
+  return `<div class="editor-fields">${number('Soldiers', 'army-count', army.count, 1, MAX_ARMY)}
+    ${number('Starting rank', 'army-level', army.level, 1, 10)}${number('Starting credits', 'army-credits', army.credits, 0, 99999)}</div>
+    ${equipmentFields(army.equipment, army.trucks, 'army')}`;
+}
+export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
+  const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.zones;
+  return [
+    ...starts.map((position, i) => ({ position, label: level.spawnMode === 'fixed' ? 'Spawn' : `Zone ${i+1}`,
+      id: String(i), action: interactive ? 'select-zone' : undefined, selected: zone === i })),
+    ...level.groups.map((group, i) => ({ position: group.position, label: `G${i+1} · ${group.count}`,
+      id: group.id, action: interactive ? 'select-group' : undefined, selected: group.id === groupId, enemy: true })),
+  ];
+}
+export function levelEditor(library: Library, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group', open: Set<string>) {
+  if (!level) return `<div class="editor-heading"><h2>Saved levels</h2>${button('new-level', '+ New level', 'class="primary"')}</div>`;
+  const fixed = level.spawnMode === 'fixed', point = fixed ? level.spawn : level.zones[zone];
+  const group = level.groups.find(group => group.id === groupId);
+  const detail = (key: string) => `data-detail="${key}" ${open.has(key) ? 'open' : ''}`;
+  const issue = missionIssue(level);
+  return `<div class="editor-heading">
+      <div><h2 data-level-name>${html(level.name)}</h2><p class="editor-muted" data-level-summary>${enemyCount(level)} enemies · ${level.groups.length} groups</p></div>
+      <div class="editor-row">${select('Saved levels', 'active-level', library.levels.map(item => [item.id, item.name]), level.id)}
+        ${button('new-level', '+ New level')}${button('test-level', '▶ Test level', `class="primary" ${issue ? 'disabled' : ''}`)}</div>
+    </div>
+    <div class="editor-grid">
+      <div class="editor-stack">
+        <section class="editor-panel"><div class="editor-section">
+          <div class="editor-row spread"><h3>Battlefield</h3>${button('reroll', '↻ Generate terrain')}</div>
+          <div class="editor-fields terrain-fields">
+            ${select('Terrain type', 'terrain', ARCHETYPES.map(item => [item.id, item.name]), level.terrain)}
+            ${number('Width (u)', 'width', level.width, 12, 100)}
+            ${number('Length (u)', 'length', level.length, 16, 130)}
+            ${number('Seed', 'seed', level.seed, 0, 0xffffffff)}
+          </div>
+        </div><div data-map></div>
+        <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'group' ? html(group?.name) : 'the selected spawn'}.` :
+          '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select a marker to edit it.</span>'}</div></section>
+        <details class="editor-panel" ${detail('test-army')}><summary>Test army <small data-army-count>${level.testArmy.count} soldiers</small></summary>
+          <div class="editor-section">${armyFields(level.testArmy)}<p class="editor-muted">Equipment percentages are independent. A soldier can carry multiple weapons.</p></div>
+        </details>
+        <p class="editor-error" data-mission-issue ${issue ? '' : 'hidden'}>${html(issue)}</p>
+      </div>
+      <aside class="editor-stack" aria-label="Level settings">
+        <section class="editor-panel editor-section">
+          ${nameField('Level name', 'level-name', level.name)}
+          ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone']], level.spawnMode)}
+          ${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
+            ${button('new-zone', '+ Zone', level.zones.length < 8 ? '' : 'disabled')}
+            ${button('delete-zone', 'Remove', level.zones.length > 1 ? '' : 'disabled')}</div>`}
+          ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}
+        </section>
+        <section class="editor-panel editor-section">
+          <div class="editor-row spread"><h3>Enemy groups</h3>${button('new-group', '+ Group')}</div>
+          ${group ? `${select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id)}
+            <div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}</div>
+            ${positionFields(group.position, 'group')}
+            <div class="editor-row">${button('place-group', placing === 'group' ? 'Cancel placement' : 'Place group on map')}${button('delete-group', 'Remove', 'class="danger"')}</div>
+            <details ${detail('group-equipment')}><summary>Equipment percentages</summary>${equipmentFields(group.equipment, group.trucks, 'group')}</details>` :
+            '<p class="editor-muted">Add a group to place enemies on this map.</p>'}
+        </section>
+        <details class="editor-panel" ${detail('upgrades')}><summary>Player upgrades</summary>
+          <div class="editor-section">${UPGRADES.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="upgrade-${upgrade.id}" ${level.upgrades.includes(upgrade.id) ? 'checked' : ''}>
+            ${upgrade.name}<small>${CAMPAIGN_PRICES[upgrade.id]} cr</small></label>`).join('')}</div>
+        </details>
+        <div>${button('delete-level', 'Delete level', 'class="danger"')}</div>
+      </aside>
+    </div>`;
+}
+
+export function campaignEditor(library: Library, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean) {
+  if (!campaign) return `<div class="editor-heading"><h2>Saved campaigns</h2>${button('new-campaign', '+ New campaign', 'class="primary"')}</div>`;
+  const ordered = campaign.levels.map(id => library.levels.find(level => level.id === id)!);
+  const available = library.levels.filter(level => !campaign.levels.includes(level.id));
+  const issue = !ordered.length ? 'Add a level to begin.' : ordered.some(missionIssue) ? 'Each level needs a valid enemy deployment before playtesting.' : '';
+  return `<div class="editor-heading">
+    <div><h2 data-campaign-name>${html(campaign.name)}</h2><p class="editor-muted">${ordered.length} ${ordered.length === 1 ? 'level' : 'levels'} · Planet campaign</p></div>
+    <div class="editor-row">${select('Saved campaigns', 'active-campaign', library.campaigns.map(item => [item.id, item.name]), campaign.id)}
+      ${button('new-campaign', '+ New campaign')}${button('test-campaign', '▶ Playtest campaign', `class="primary" ${issue ? 'disabled' : ''}`)}</div>
+    </div><div class="editor-grid campaign-grid">
+      <div class="editor-stack">
+        <section class="editor-panel editor-section">${nameField('Planet name', 'campaign-name', campaign.name)}</section>
+        ${preview ? `<section class="editor-panel"><div class="editor-section"><div class="editor-row spread">
+          <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
+          <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${preview.spawnMode === 'fixed' ? 'Fixed spawn' : 'Player chooses spawn'}</p></div><div data-map></div></section>` : ''}
+        <details class="editor-panel" data-detail="opening-army" ${opening ? 'open' : ''}><summary>Opening army <small data-army-count>${campaign.army.count} soldiers</small></summary>
+          <div class="editor-section">${armyFields(campaign.army)}<p class="editor-muted">After victory, the survivors advance with their equipment, rank increases, and remaining credits.</p></div>
+        </details>
+        <div>${button('delete-campaign', 'Delete campaign', 'class="danger"')}</div>
+      </div><section class="editor-panel">
+        <div class="editor-section"><h3>Level order</h3>
+          ${available.length ? `<div class="editor-row">${select('Level to add', 'add-level', available.map(item => [item.id, item.name]), '')}${button('add-to-campaign', '+ Add level')}</div>` : ''}
+          ${issue ? `<p class="editor-muted">${html(issue)}</p>` : ''}
+        </div>
+        <ol class="campaign-order">${ordered.map((level, i) => `<li class="${preview?.id === level.id ? 'selected' : ''}">
+          <span class="order-number">${String(i+1).padStart(2, '0')}</span>
+          ${button('preview-level', `${html(level.name)}<small>${html(archetypeById(level.terrain)?.name)} · ${enemyCount(level)} enemies</small>`,
+            `class="level-link" data-id="${level.id}" aria-pressed="${preview?.id === level.id}"`)}
+          <div class="order-controls">
+            ${button('move-up', '↑', `data-id="${level.id}" aria-label="Move ${html(level.name)} up" ${i ? '' : 'disabled'}`)}
+            ${button('move-down', '↓', `data-id="${level.id}" aria-label="Move ${html(level.name)} down" ${i === ordered.length - 1 ? 'disabled' : ''}`)}
+            ${button('remove-from-campaign', '×', `data-id="${level.id}" aria-label="Remove ${html(level.name)} from campaign"`)}
+          </div></li>`).join('')}</ol>
+      </section></div>`;
+}

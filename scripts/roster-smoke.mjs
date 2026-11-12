@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const candidate = `${process.env.USERPROFILE}/AppData/Local/ms-playwright/chromium-1169/chrome-win/chrome.exe`;
 const executablePath = process.env.BATTLE_CHROMIUM ?? (existsSync(candidate) ? candidate : undefined);
 const browser = await chromium.launch({ executablePath, args: ['--use-angle=d3d11', '--force_high_performance_gpu'] });
-const url = process.env.BATTLE_URL ?? 'http://localhost:5180/';
+const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1';
 const errors = [];
 try {
   await mkdir('artifacts', { recursive: true });

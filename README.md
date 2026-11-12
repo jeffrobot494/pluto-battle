@@ -38,6 +38,10 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 ## Play
 
+The main page opens the **Level Editor**. Generate terrain, place spawn points and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** assembles saved levels into an ordered planet campaign. Its playtest carries surviving soldiers, ranks, weapons, surviving truck crews and credits forward. **Save library** saves the authored content in the browser or in RUN app storage. Playtest progress lasts for the current session.
+
+Open **http://localhost:5181/?sandbox=1** for the original simulation sandbox and controls below.
+
 The battle starts automatically on a newly generated map. Every map is one of eleven landscape types (canyon, terraces, craters, massif, valley, mesas, blades, ice, badlands, fortress, escarpment), each with its own palette and real cliffs, plateaus and gorges; some are mirrored and fair, others give one army the high ground. The header names the map, its region and, on asymmetric maps, which army holds the heights. Soldiers navigate around solid boulders and steep faces, cross ridge passes, and walk up accessible rock shoulders. They approach a visible enemy in 3D weapon range and reposition when terrain hides a target. Ground, rocks, and the first enemy capsule intercept lasers; shots from both teams resolve before damage is committed. Living soldiers block movement, while teammates allow friendly shots through.
 
 - **Pause / Space:** pause or resume.

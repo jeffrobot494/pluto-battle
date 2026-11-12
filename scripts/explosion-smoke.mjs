@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const candidate = `${process.env.USERPROFILE}/AppData/Local/ms-playwright/chromium-1169/chrome-win/chrome.exe`;
 const browser = await chromium.launch({ executablePath: process.env.BATTLE_CHROMIUM ?? (existsSync(candidate) ? candidate : undefined), args: ['--use-angle=d3d11', '--force_high_performance_gpu'] });
 const errors = [];
-const url = process.env.BATTLE_URL ?? 'http://localhost:5181/';
+const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1';
 async function fixture(page) {
   await page.evaluate(() => {
     const g = window.__battle; g.restart(1); g.setPaused(true); g.sim.weaponsEnabled = false; g.sim.tuning.speed = 0;

@@ -1,0 +1,349 @@
+import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, sampleLibrary,
+  type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from './editor-content.ts';
+import { ARMY_ITEMS } from './equipment.ts';
+import { terrainMap } from './editor-map.ts';
+import { loadLibrary, saveLibrary } from './editor-storage.ts';
+import { button, campaignEditor, html, levelEditor, markersFor, select } from './editor-views.ts';
+import { openingArmy, type MissionArmy, type MissionResult } from './mission.ts';
+import { SceneManager } from './scenes.ts';
+import { type UpgradeId } from './upgrades.ts';
+import './editor.css';
+
+type Editor = 'level-editor' | 'campaign-editor';
+interface Playtest {
+  title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy; zone: number;
+}
+const numberValue = (field: HTMLInputElement) => {
+  const value = Number.isFinite(field.valueAsNumber) ? Math.round(field.valueAsNumber) : Number(field.defaultValue);
+  return Math.max(Number(field.min), Math.min(Number(field.max), value));
+};
+
+export async function mountEditors(root: HTMLElement) {
+  const scenes = new SceneManager(root);
+  let library: Library, loadError = '';
+  root.innerHTML = '<div class="editor-loading" role="status">Loading the editor library…</div>';
+  try {
+    const saved = await loadLibrary();
+    library = saved === null ? sampleLibrary() : parseLibrary(saved);
+  } catch {
+    library = sampleLibrary();
+    loadError = 'The saved library could not be opened. Reload to try again. Editing and playtesting are available for this session.';
+  }
+  let editor: Editor = 'level-editor';
+  let levelId = library.levels[0]?.id ?? '', campaignId = library.campaigns[0]?.id ?? '';
+  let groupId = library.levels[0]?.groups[0]?.id ?? '', zone = 0, previewId = '';
+  let placing: '' | 'spawn' | 'group' = '', pendingDelete = false;
+  let dirty = false, saving = false, revision = 0, status = '', error = false;
+  let run: Playtest | undefined;
+  let mapHost: HTMLElement;
+  const scroll = { 'level-editor': 0, 'campaign-editor': 0 };
+  const details = new Set(['upgrades']);
+  const level = () => library.levels.find(item => item.id === levelId);
+  const campaign = () => library.campaigns.find(item => item.id === campaignId);
+  const group = () => level()?.groups.find(item => item.id === groupId);
+  const preview = () => {
+    const order = campaign()?.levels ?? [];
+    return library.levels.find(item => item.id === (order.includes(previewId) ? previewId : order[0]));
+  };
+  const spawn = (level: Level) => level.spawnMode === 'fixed' ? level.spawn : level.zones[zone];
+  const activeStage = () => root.querySelector<HTMLElement>('.editor-scroll');
+
+  function chooseLevel(id = '') {
+    levelId = id; groupId = level()?.groups[0]?.id ?? ''; zone = 0; placing = '';
+  }
+  function changed() {
+    dirty = true; revision++; status = ''; error = false;
+  }
+  function setStatus(message: string, failed = false) {
+    status = message; error = failed;
+    const label = root.querySelector<HTMLElement>('[data-editor-status]');
+    if (label) { label.textContent = status; label.classList.toggle('editor-error', error); }
+  }
+  function updateSave() {
+    const save = root.querySelector<HTMLButtonElement>('[data-action=save]');
+    const state = root.querySelector<HTMLElement>('[data-save-state]');
+    if (save) { save.disabled = saving || Boolean(loadError); save.textContent = saving ? 'Saving…' : 'Save library'; }
+    if (state) state.textContent = loadError ? 'Session only' : dirty ? 'Unsaved changes' : 'Level & campaign library';
+  }
+  async function save() {
+    if (saving || loadError) return;
+    saving = true; updateSave();
+    const savedRevision = revision;
+    try {
+      await saveLibrary(JSON.stringify(library));
+      if (revision === savedRevision) dirty = false;
+      setStatus('Library saved.');
+    } catch { setStatus('The library could not be saved. Your edits are still open. Try saving again.', true); }
+    finally { saving = false; updateSave(); }
+  }
+  function drawEditorMap() {
+    const target = editor === 'level-editor' ? level() : preview();
+    if (!target || !mapHost) return;
+    try {
+      if (editor === 'campaign-editor') terrainMap(mapHost, target, markersFor(target));
+      else terrainMap(mapHost, target, markersFor(target, groupId, zone, true), placing ? point => {
+        if (placing === 'group') group()!.position = point;
+        else Object.assign(spawn(target), point);
+        placing = ''; changed(); renderEditor();
+      } : undefined);
+    } catch (reason) { mapHost.textContent = reason instanceof Error ? reason.message : 'The terrain preview could not be generated.'; }
+  }
+  function showEditor(focus?: string) {
+    const editorAtMount = editor;
+    scenes.open(editorAtMount, host => {
+      host.className = 'editor-scroll';
+      renderEditor(focus);
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      host.addEventListener('click', editorClick, options);
+      host.addEventListener('change', editorChange, options);
+      host.addEventListener('toggle', event => {
+        const target = event.target;
+        if (!(target instanceof HTMLDetailsElement) || !target.isConnected || !target.dataset.detail) return;
+        if (target.open) details.add(target.dataset.detail);
+        else details.delete(target.dataset.detail);
+      }, { ...options, capture: true });
+      return () => { scroll[editorAtMount] = host.scrollTop; listeners.abort(); };
+    });
+  }
+  function renderEditor(focus?: string) {
+    const host = activeStage()!;
+    const currentScroll = host.firstChild ? host.scrollTop : scroll[editor];
+    const selectedLevel = level(), selectedCampaign = campaign();
+    const references = selectedLevel ? library.campaigns.filter(item => item.levels.includes(selectedLevel.id)).length : 0;
+    host.innerHTML = `<header class="editor-chrome"><div class="editor-chrome-inner">
+      <div class="editor-brand"><span aria-hidden="true"></span><strong>Pluto Battle</strong></div>
+      <nav class="editor-row" aria-label="Editors">
+        ${button('show-levels', 'Level editor', `aria-pressed="${editor === 'level-editor'}"`)}
+        ${button('show-campaigns', 'Campaign editor', `aria-pressed="${editor === 'campaign-editor'}"`)}
+      </nav>
+      <div class="editor-row editor-save"><small data-save-state></small>${button('save', 'Save library')}</div>
+    </div></header>
+    <main class="editor-body">
+      ${loadError ? `<p class="editor-error" role="alert">${html(loadError)}</p>` : ''}
+      ${pendingDelete ? `<section class="editor-panel editor-section deletion" aria-label="Confirm deletion">
+        <strong>Delete ${html(editor === 'level-editor' ? selectedLevel?.name : selectedCampaign?.name)}?</strong>
+        ${editor === 'level-editor' && references ? `<p>This removes the level from ${references} ${references === 1 ? 'campaign' : 'campaigns'}.</p>` : ''}
+        <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
+      </section>` : ''}
+      ${editor === 'level-editor' ? levelEditor(library, selectedLevel, groupId, zone, placing, details)
+        : campaignEditor(library, selectedCampaign, preview(), details.has('opening-army'))}
+      <p class="editor-status" data-editor-status aria-live="polite"></p>
+    </main>`;
+    mapHost = host.querySelector<HTMLElement>('[data-map]')!;
+    drawEditorMap(); updateSave(); setStatus(status, error);
+    host.scrollTop = currentScroll;
+    if (focus) host.querySelector<HTMLElement>(focus)?.focus();
+  }
+  function updateText(input: HTMLInputElement, text: string, heading?: string, picker?: string) {
+    input.value = text; input.defaultValue = text;
+    if (heading) root.querySelector(heading)!.textContent = text;
+    if (picker) root.querySelector(`${picker} option:checked`)!.textContent = text;
+  }
+  function armyChange(army: ArmySetup, key: string, value: number) {
+    const item = ARMY_ITEMS.find(item => key === `army-kit-${item.id}`);
+    if (item) army.equipment[item.id] = value;
+    else if (key === 'army-count') {
+      army.count = value; root.querySelector('[data-army-count]')!.textContent = `${value} soldiers`;
+    } else if (key === 'army-level') army.level = value;
+    else if (key === 'army-credits') army.credits = value;
+    else if (key === 'army-trucks') army.trucks = value;
+  }
+  function editorChange(event: Event) {
+    const field = event.target as HTMLInputElement | HTMLSelectElement, key = field.dataset.field;
+    if (!key || key === 'add-level') return;
+    const current = level(), item = group(), planet = campaign();
+    if (field instanceof HTMLSelectElement) {
+      placing = ''; pendingDelete = false;
+      if (key === 'active-level') chooseLevel(field.value);
+      if (key === 'active-group') groupId = field.value;
+      if (key === 'active-zone') zone = Number(field.value);
+      if (key === 'active-campaign') { campaignId = field.value; previewId = ''; }
+      if (current && key === 'terrain') { current.terrain = field.value; changed(); }
+      if (current && key === 'spawn-mode') { current.spawnMode = field.value === 'choice' ? 'choice' : 'fixed'; changed(); }
+      renderEditor(`[data-field="${key}"]`);
+      return;
+    }
+    if (field.type === 'text') {
+      const value = field.value.trim() || field.defaultValue;
+      if (current && key === 'level-name') updateText(field, current.name = value, '[data-level-name]', '[data-field=active-level]');
+      if (planet && key === 'campaign-name') updateText(field, planet.name = value, '[data-campaign-name]', '[data-field=active-campaign]');
+      if (current && item && key === 'group-name') {
+        updateText(field, item.name = value);
+        root.querySelector('[data-field=active-group] option:checked')!.textContent = `G${current.groups.indexOf(item)+1} · ${value}`;
+      }
+    } else if (current && field.type === 'checkbox') {
+      const id = key.slice('upgrade-'.length) as UpgradeId;
+      if (field.checked) current.upgrades.push(id);
+      else current.upgrades = current.upgrades.filter(item => item !== id);
+    } else if (field.type === 'number') {
+      const value = numberValue(field);
+      field.value = field.defaultValue = String(value);
+      const army = editor === 'level-editor' ? current?.testArmy : planet?.army;
+      if (key.startsWith('army-') && army) armyChange(army, key, value);
+      else if (current) {
+        updateLevelNumber(current, item, key, value);
+        if (['width','length','seed','spawn-x','spawn-z','group-x','group-z','group-count'].includes(key)) drawEditorMap();
+        if (key === 'group-count') {
+          root.querySelector('[data-level-summary]')!.textContent = `${enemyCount(current)} enemies · ${current.groups.length} groups`;
+          const issue = missionIssue(current), label = root.querySelector<HTMLElement>('[data-mission-issue]')!;
+          label.textContent = issue; label.hidden = !issue;
+          root.querySelector<HTMLButtonElement>('[data-action=test-level]')!.disabled = Boolean(issue);
+        }
+      }
+    }
+    changed(); updateSave(); setStatus('');
+  }
+  function updateLevelNumber(level: Level, item: EnemyGroup | undefined, key: string, value: number) {
+    if (key === 'width' || key === 'length' || key === 'seed') level[key] = value;
+    if (key === 'spawn-x' || key === 'spawn-z') spawn(level)[key === 'spawn-x' ? 'x' : 'z'] = value;
+    if (!item) return;
+    if (key === 'group-x' || key === 'group-z') item.position[key === 'group-x' ? 'x' : 'z'] = value;
+    if (key === 'group-count') item.count = value;
+    if (key === 'group-trucks') item.trucks = value;
+    const weapon = ARMY_ITEMS.find(item => key === `group-kit-${item.id}`);
+    if (weapon) item.equipment[weapon.id] = value;
+  }
+  function editorClick(event: MouseEvent) {
+    const clicked = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
+    if (!clicked) return;
+    const action = clicked.dataset.action, id = clicked.dataset.id ?? '';
+    const current = level(), planet = campaign();
+    let focus: string | undefined;
+    switch (action) {
+      case 'show-levels': case 'show-campaigns':
+        editor = action === 'show-levels' ? 'level-editor' : 'campaign-editor';
+        pendingDelete = false; placing = ''; showEditor(`[data-action=${action}]`); return;
+      case 'save': void save(); return;
+      case 'new-level': {
+        const fresh = makeLevel(); library.levels.push(fresh); chooseLevel(fresh.id);
+        pendingDelete = false; focus = '[data-field=level-name]'; changed(); break;
+      }
+      case 'new-campaign': {
+        const fresh = makeCampaign(); library.campaigns.push(fresh); campaignId = fresh.id; previewId = '';
+        pendingDelete = false; focus = '[data-field=campaign-name]'; changed(); break;
+      }
+      case 'select-group': groupId = id; placing = ''; focus = '[data-field=active-group]'; break;
+      case 'select-zone': zone = Number(id); placing = ''; focus = '[data-field=spawn-x]'; break;
+      case 'place-spawn': case 'place-group': {
+        const target = action === 'place-spawn' ? 'spawn' : 'group';
+        placing = placing === target ? '' : target; break;
+      }
+      case 'new-zone': {
+        current!.zones.push({ x: 50, z: 75 }); zone = current!.zones.length - 1; placing = 'spawn'; changed(); break;
+      }
+      case 'delete-zone': current!.zones.splice(zone, 1); zone = 0; placing = ''; changed(); break;
+      case 'new-group': {
+        const fresh = makeGroup(current!.groups.length); current!.groups.push(fresh);
+        groupId = fresh.id; placing = 'group'; changed(); focus = '[data-field=group-name]'; break;
+      }
+      case 'delete-group':
+        current!.groups = current!.groups.filter(item => item.id !== groupId);
+        groupId = current!.groups[0]?.id ?? ''; placing = ''; changed(); break;
+      case 'reroll': current!.seed = crypto.getRandomValues(new Uint32Array(1))[0]; changed(); break;
+      case 'delete-level': case 'delete-campaign': pendingDelete = true; focus = '[data-action=cancel-delete]'; break;
+      case 'cancel-delete': pendingDelete = false; break;
+      case 'confirm-delete':
+        if (editor === 'level-editor') {
+          library.levels = library.levels.filter(item => item.id !== levelId);
+          for (const campaign of library.campaigns) campaign.levels = campaign.levels.filter(id => id !== levelId);
+          chooseLevel(library.levels[0]?.id);
+        } else {
+          library.campaigns = library.campaigns.filter(item => item.id !== campaignId);
+          campaignId = library.campaigns[0]?.id ?? '';
+        }
+        pendingDelete = false; changed(); break;
+      case 'preview-level': previewId = id; focus = `[data-action=preview-level][data-id="${id}"]`; break;
+      case 'edit-preview': chooseLevel(preview()!.id); editor = 'level-editor'; showEditor(); return;
+      case 'add-to-campaign': {
+        const add = root.querySelector<HTMLSelectElement>('[data-field=add-level]')!.value;
+        planet!.levels.push(add); previewId = add; changed(); break;
+      }
+      case 'remove-from-campaign': planet!.levels = planet!.levels.filter(item => item !== id); changed(); break;
+      case 'move-up': case 'move-down': {
+        const from = planet!.levels.indexOf(id), to = from + (action === 'move-up' ? -1 : 1);
+        [planet!.levels[from], planet!.levels[to]] = [planet!.levels[to], planet!.levels[from]];
+        previewId = id; changed(); focus = `[data-action=preview-level][data-id="${id}"]`; break;
+      }
+      case 'test-level': begin([current!], current!.testArmy, current!.name, false); return;
+      case 'test-campaign': begin(planet!.levels.map(id => library.levels.find(item => item.id === id)!), planet!.army, planet!.name, true); return;
+      default: return;
+    }
+    renderEditor(focus);
+  }
+
+  function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean) {
+    if (!levels.length || levels.some(missionIssue)) return;
+    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed), zone: 0 };
+    placing = ''; pendingDelete = false; showBrief();
+  }
+  function back() { run = undefined; showEditor(); }
+  function playtestScreen(content: string, onClick: (action: string) => void) {
+    scenes.open('battle', host => {
+      host.className = 'editor-scroll';
+      host.innerHTML = `<header class="editor-chrome"><div class="editor-chrome-inner">
+        <div class="editor-brand"><span aria-hidden="true"></span><strong>Pluto Battle</strong></div>
+        ${button('back', '← Back to editor')}</div></header><main class="editor-body playtest-body">${content}</main>`;
+      const events = new AbortController();
+      host.addEventListener('click', event => {
+        const target = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
+        if (!target) return;
+        const action = target.dataset.action!;
+        if (action === 'back') back(); else onClick(action);
+      }, { signal: events.signal });
+      document.addEventListener('keydown', event => { if (event.code === 'Escape') back(); }, { signal: events.signal });
+      return () => events.abort();
+    });
+  }
+  function showBrief(message = '') {
+    const test = run!, mission = test.levels[test.index];
+    const { soldiers, credits, crews } = test.army;
+    playtestScreen(`<div class="editor-heading"><div><p class="editor-muted">${test.campaign ? `${html(test.title)} · Level ${test.index+1} of ${test.levels.length}` : 'Level playtest'}</p>
+      <h2>${html(mission.name)}</h2></div></div>
+      <div class="editor-grid"><section class="editor-panel"><div data-brief-map></div></section>
+        <section class="editor-panel editor-section"><h3>Deploy army</h3>
+          <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(mission)} enemies</p>
+          <p class="editor-muted">Rank ${Math.min(...soldiers.map(soldier => soldier.level))} · ${crews.length} truck crews</p>
+          <div class="editor-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${item.name}</span>`).join('')}</div>
+          ${mission.spawnMode === 'choice' ? select('Spawn zone', 'play-zone', mission.zones.map((_, index) => [String(index), `Zone ${index+1}`]), String(test.zone)) : '<p class="editor-muted">This level uses a fixed spawn point.</p>'}
+          ${message ? `<p class="editor-error" role="alert">${html(message)}</p>` : ''}
+          ${button('deploy', '▶ Deploy', 'class="primary"')}
+        </section></div>`, action => { if (action === 'deploy') void deploy(); });
+    const picker = root.querySelector<HTMLSelectElement>('[data-field=play-zone]');
+    const map = root.querySelector<HTMLElement>('[data-brief-map]')!;
+    const redraw = () => terrainMap(map, mission, markersFor(mission, undefined, test.zone));
+    try { redraw(); }
+    catch { map.textContent = 'Terrain preview unavailable.'; }
+    picker?.addEventListener('change', () => {
+      test.zone = Number(picker.value);
+      try { redraw(); } catch { map.textContent = 'Terrain preview unavailable.'; }
+    });
+  }
+  async function deploy() {
+    const test = run!;
+    const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
+    launch.disabled = true; launch.textContent = 'Preparing battle…';
+    try {
+      const { mountMissionBattle } = await import('./mission-battle.ts');
+      if (run !== test || !launch.isConnected) return;
+      const level = test.levels[test.index], spawn: Position = level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, leave: back, finish: showResult }));
+    } catch (reason) {
+      if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
+    }
+  }
+  function showResult(result: MissionResult) {
+    const test = run!, won = result.outcome === 'plutonians', more = test.index + 1 < test.levels.length;
+    const title = won ? (test.campaign && !more ? 'Planet conquered' : 'Victory') : result.outcome === 'draw' ? 'Draw' : 'Defeat';
+    playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(test.levels[test.index].name)}</p><h2>${title}</h2></div>
+      <p>${result.army.soldiers.length} survivors · ${test.army.soldiers.length - result.army.soldiers.length} casualties</p>
+      <p>${result.defeated} ${result.defeated === 1 ? 'enemy' : 'enemies'} defeated · ${result.defeated * ENEMY_REWARD} credits earned · ${result.spent} spent · ${result.army.credits} remaining</p>
+      <div class="editor-row">${won && more ? button('next', 'Next level →', 'class="primary"') : button('back', 'Return to editor', 'class="primary"')}
+        ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div></section>`, action => {
+      if (action === 'next') { test.index++; test.army = result.army; test.zone = 0; showBrief(); }
+      if (action === 'retry') showBrief();
+    });
+  }
+  showEditor();
+  window.addEventListener('pagehide', event => { if (!event.persisted) scenes.close(); });
+}

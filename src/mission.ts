@@ -1,0 +1,121 @@
+import { CONFIG, NO_WEAPON } from './config.ts';
+import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
+import { type ArmySetup, type Level, type Position, missionIssue } from './editor-content.ts';
+import { prepareTerrain } from './navigation.ts';
+import { random } from './random.ts';
+import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
+import { MAX_SOLDIER_LEVEL, randomName, type SoldierRecord } from './soldiers.ts';
+import { DEFAULT_TUNING } from './tuning.ts';
+
+export interface MissionSoldier extends SoldierRecord { inventory: number }
+export interface MissionArmy { soldiers: MissionSoldier[]; crews: number[][]; credits: number }
+export interface MissionResult { outcome: Exclude<Outcome, 'running'>; army: MissionArmy; defeated: number; spent: number }
+
+function shuffled(count: number, rng: () => number) {
+  const order = Array.from({ length: count }, (_, i) => i);
+  for (let i = 0; i < order.length; i++) {
+    const pick = i + Math.floor(rng() * (order.length - i));
+    [order[i], order[pick]] = [order[pick], order[i]];
+  }
+  return order;
+}
+
+function loadouts(count: number, equipment: ArmyEquipment, seed: number) {
+  const inventories = new Uint32Array(count);
+  for (const item of ARMY_ITEMS) {
+    const recipients = shuffled(count, random(seed ^ Math.imul(item.weapon + 1, 0x85ebca6b)));
+    for (let i = 0; i < recipientCount(count, equipment[item.id]); i++) inventories[recipients[i]] |= 1 << item.weapon;
+  }
+  return inventories;
+}
+
+function crewsFor<T>(soldiers: T[], percent: number) {
+  const crews: T[][] = [];
+  for (let i = 0, count = recipientCount(soldiers.length, percent); i < count; i += 3) crews.push(soldiers.slice(i, Math.min(i + 3, count)));
+  return crews;
+}
+
+export function openingArmy(setup: ArmySetup, seed: number): MissionArmy {
+  const rng = random(seed ^ 0x43df27b), inventories = loadouts(setup.count, setup.equipment, seed);
+  const soldiers = Array.from(inventories, (inventory, index) => ({ id: index + 1, name: randomName(rng), level: setup.level, inventory }));
+  return { soldiers, credits: setup.credits, crews: crewsFor(soldiers.map(soldier => soldier.id), setup.trucks) };
+}
+
+let terrainCache: { key: string; value: ReturnType<typeof prepareTerrain> } | undefined;
+function missionTuning(level: Level) {
+  const halfWidth = level.width / 2, halfDepth = level.length / 2;
+  return { ...DEFAULT_TUNING, count: 12, columns: 4, frontline: Math.min(DEFAULT_TUNING.frontline, halfDepth * .46),
+    halfWidth, halfDepth, seed: level.seed };
+}
+export function levelTerrain(level: Level) {
+  const key = [level.terrain, level.seed, level.width, level.length].join(':');
+  if (key !== terrainCache?.key) terrainCache = { key, value: prepareTerrain(missionTuning(level), level.seed, level.terrain) };
+  return terrainCache.value;
+}
+
+function deploy(sim: BattleSimulation, team: Team, point: Position, inventories: ArrayLike<number>, label: string, occupied: Set<number>, region: number) {
+  const nav = sim.navigation!;
+  const x = (point.x / 50 - 1) * sim.grid.halfWidth, z = (point.z / 50 - 1) * sim.grid.halfDepth;
+  // Keep each formation close to its pin, including on irregular ground.
+  const reach = 3 + Math.sqrt(inventories.length) * .8;
+  const nearby: { node: number; distance: number }[] = [];
+  for (let node = 0; node < nav.walkable.length; node++) {
+    if (nav.regions[node] !== region || occupied.has(node)) continue;
+    const distance = (nav.x(node) - x) ** 2 + (nav.z(node) - z) ** 2;
+    if (distance <= reach * reach) nearby.push({ node, distance });
+  }
+  nearby.sort((a, b) => a.distance - b.distance);
+  const ids: number[] = [];
+  for (const { node } of nearby) {
+    const id = sim.spawn(team, nav.x(node), nav.z(node));
+    if (id === null) continue;
+    occupied.add(node);
+    const slot = sim.byId.get(id)!;
+    sim.inventory[slot] = inventories[ids.length];
+    sim.weapon[slot] = sim.selectWeapon(slot, Infinity);
+    if (sim.weapon[slot] !== NO_WEAPON) sim.nextFire[slot] *= sim.weaponFor(sim.weapon[slot]).interval / sim.rifle.interval;
+    ids.push(id);
+    if (ids.length === inventories.length) return ids;
+  }
+  throw new Error(`${label} has space for only ${ids.length} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
+}
+
+export function createMission(level: Level, army: MissionArmy, spawn: Position) {
+  const issue = missionIssue(level);
+  if (issue) throw new Error(issue);
+  const tuning = missionTuning(level), { terrain, navigation } = levelTerrain(level);
+  // Navigation owns mutable search fields, so the battle builds its own.
+  const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
+  const size = new Uint32Array(navigation.regionCount);
+  for (const region of navigation.regions) if (region >= 0) size[region]++;
+  let region = 0;
+  for (let i = 1; i < size.length; i++) if (size[i] > size[region]) region = i;
+  const used = new Set<number>();
+  const playerIds = deploy(sim, 0, spawn, army.soldiers.map(soldier => soldier.inventory), 'Player spawn', used, region);
+  const soldiers = new Map(playerIds.map((id, index) => [id, army.soldiers[index]]));
+  const byRecord = new Map(playerIds.map((id, index) => [army.soldiers[index].id, id]));
+  const crews = army.crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined));
+  level.groups.forEach((group, index) => {
+    const ids = deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, used, region);
+    crews.push(...crewsFor(ids, group.trucks));
+  });
+  sim.vehicles.deployCrews(crews);
+  sim.vehicles.place(true);
+  return { sim, soldiers };
+}
+
+export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number): MissionResult {
+  if (sim.result === 'running') throw new Error('This battle has not ended.');
+  const outcome = sim.result, soldiers: MissionSoldier[] = [], trucks = new Map<number, number[]>();
+  for (const [id, record] of records) {
+    const slot = sim.byId.get(id);
+    if (slot === undefined || sim.hp[slot] <= 0) continue;
+    soldiers.push({ ...record, level: Math.min(MAX_SOLDIER_LEVEL, record.level + 1), inventory: sim.inventory[slot] });
+    const vehicle = sim.vehicles.ride[slot];
+    if (vehicle < 0 || sim.vehicles.hp[vehicle] <= 0) continue;
+    const crew = trucks.get(vehicle) ?? [];
+    crew.push(record.id);
+    trucks.set(vehicle, crew);
+  }
+  return { outcome, army: { soldiers, crews: [...trucks.values()], credits }, defeated, spent };
+}

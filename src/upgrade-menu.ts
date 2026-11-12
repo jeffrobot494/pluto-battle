@@ -84,4 +84,5 @@ export class UpgradeMenu {
     this.status.textContent = message; this.status.classList.toggle('visible', !!message);
     if (message) this.statusTimer = window.setTimeout(() => this.status.classList.remove('visible'), seconds * 1000);
   }
+  dispose() { clearTimeout(this.statusTimer); }
 }

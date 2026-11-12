@@ -1,0 +1,84 @@
+import { ARMY_ITEMS, defaultEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
+import { archetypeById } from './terrain-archetypes.ts';
+import { UPGRADES, type UpgradeId } from './upgrades.ts';
+
+export const MAX_ARMY = 500;
+export const CAMPAIGN_PRICES: Record<UpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: 80 };
+export const ENEMY_REWARD = 4;
+export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
+export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number }
+export interface EnemyGroup { id: string; name: string; count: number; position: Position; equipment: ArmyEquipment; trucks: number }
+export interface Level {
+  id: string; name: string; terrain: string; seed: number; width: number; length: number;
+  spawnMode: 'fixed' | 'choice'; spawn: Position; zones: Position[];
+  groups: EnemyGroup[]; upgrades: UpgradeId[]; testArmy: ArmySetup;
+}
+export interface Campaign { id: string; name: string; levels: string[]; army: ArmySetup }
+export interface Library { version: 1; levels: Level[]; campaigns: Campaign[] }
+
+export const makeId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+export function makeArmy(): ArmySetup {
+  return { count: 100, level: 1, credits: 120, equipment: defaultEquipment()[0], trucks: 0 };
+}
+export function makeGroup(index: number): EnemyGroup {
+  return { id: makeId(), name: `Enemy group ${index+1}`, count: 25, position: { x: 36 + index % 4 * 10, z: 30 }, equipment: defaultEquipment()[1], trucks: 0 };
+}
+export function makeLevel(): Level {
+  return { id: makeId(), name: 'Untitled battlefield', terrain: 'canyon', seed: 74319, width: 56, length: 68,
+    spawnMode: 'fixed', spawn: { x: 50, z: 72 }, zones: [{ x: 30, z: 73 }, { x: 70, z: 73 }],
+    groups: [makeGroup(0)], upgrades: ['sniper', 'shotgun'], testArmy: makeArmy() };
+}
+export function makeCampaign(): Campaign {
+  return { id: makeId(), name: 'Untitled planet', levels: [], army: makeArmy() };
+}
+export function sampleLibrary(): Library {
+  const first = { ...makeLevel(), name: 'First Landing' };
+  first.groups.push(makeGroup(2));
+  const second = { ...makeLevel(), name: 'Broken Ridge', terrain: 'terraces', seed: 74538, spawnMode: 'choice' as const };
+  second.groups.push(makeGroup(2));
+  second.groups[0].count = 40; second.groups[1].count = 35;
+  second.groups[1].equipment.sniper = 20; second.upgrades.push('rocket', 'truck');
+  const campaign = { ...makeCampaign(), name: 'Vesper Prime', levels: [first.id, second.id] };
+  return { version: 1, levels: [first, second], campaigns: [campaign] };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const integer = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+const name = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 60;
+const id = (value: unknown) => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
+const point = (value: unknown) => isRecord(value) && integer(value.x, 3, 97) && integer(value.z, 3, 97);
+const equipment = (value: unknown) => isRecord(value) && ARMY_ITEMS.every(item => validPercentage(value[item.id]));
+const army = (value: unknown) => isRecord(value) && integer(value.count, 1, MAX_ARMY) && integer(value.level, 1, 10)
+  && integer(value.credits, 0, 99999) && equipment(value.equipment) && validPercentage(value.trucks);
+const group = (value: unknown) => isRecord(value) && id(value.id) && name(value.name) && integer(value.count, 1, MAX_ARMY)
+  && point(value.position) && equipment(value.equipment) && validPercentage(value.trucks);
+const unique = (values: unknown[]) => new Set(values).size === values.length;
+function level(value: unknown): value is Level {
+  return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
+    && integer(value.seed, 0, 0xffffffff) && integer(value.width, 12, 100) && integer(value.length, 16, 130)
+    && (value.spawnMode === 'fixed' || value.spawnMode === 'choice') && point(value.spawn)
+    && Array.isArray(value.zones) && value.zones.length >= 1 && value.zones.length <= 8 && value.zones.every(point)
+    && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
+    && Array.isArray(value.upgrades) && unique(value.upgrades) && value.upgrades.every(id => UPGRADES.some(upgrade => upgrade.id === id))
+    && army(value.testArmy);
+}
+function campaign(value: unknown): value is Campaign {
+  return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)
+    && value.levels.every(id) && unique(value.levels) && army(value.army);
+}
+export function parseLibrary(raw: string): Library {
+  const data: unknown = JSON.parse(raw);
+  if (!isRecord(data) || data.version !== 1 || !Array.isArray(data.levels) || !data.levels.every(level)
+    || !unique(data.levels.map(level => level.id)) || !Array.isArray(data.campaigns) || !data.campaigns.every(campaign)
+    || !unique(data.campaigns.map(campaign => campaign.id))) throw new Error('The editor library could not be read.');
+  const ids = new Set(data.levels.map(level => level.id));
+  if (data.campaigns.some(campaign => campaign.levels.some((id: string) => !ids.has(id)))) throw new Error('A saved campaign references a missing level.');
+  return { version: 1, levels: data.levels, campaigns: data.campaigns };
+}
+export const enemyCount = (level: Level) => level.groups.reduce((count, group) => count + group.count, 0);
+export function missionIssue(level: Level) {
+  const count = enemyCount(level);
+  if (!count) return 'Add an enemy group before testing.';
+  if (count > MAX_ARMY) return `Use at most ${MAX_ARMY} enemies across all groups.`;
+  return '';
+}

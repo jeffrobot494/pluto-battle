@@ -116,6 +116,7 @@ export class VehicleFleet {
   private used = 0;
   private nextId = 1;
   count = 0;
+  totalDeployed = 0;
   trace: TruckTrace | null = null;
   private readonly placement: Crew[] = [];
   private placementHead = 0;
@@ -247,6 +248,7 @@ export class VehicleFleet {
     this.id[v] = id; this.byId.set(id, v); this.type[v] = TRUCK_TYPE; this.team[v] = sim.team[crew[0]];
     this.hp[v] = t.truckHealth; this.pendingDamage[v] = 0; this.vx[v] = this.vz[v] = 0;
     this.activeIndex[v] = this.count; this.active[this.count++] = v;
+    this.totalDeployed++;
     this.metrics.peakTrucks = Math.max(this.metrics.peakTrucks, this.count);
     this.turretYaw[v] = this.previousTurretYaw[v] = this.previousYaw[v] = this.desiredYaw[v] = yaw; this.turretPitch[v] = 0;
     this.desiredSpeed[v] = 2.25; this.exitLeft[v] = PULL_AWAY; this.mode[v] = Maneuver.Exit;
@@ -263,7 +265,7 @@ export class VehicleFleet {
   }
 
   /** Snapshot at command dispatch, with one exclusive pending seat per soldier. */
-  paint(x: number, z: number, radius: number, teams: number, solo = false) {
+  paint(x: number, z: number, radius: number, teams: number, solo = false, limit = Infinity) {
     if (this.range === null || !Number.isFinite(x) || !Number.isFinite(z) || !(radius >= 0) || !(teams & 3)) return;
     const start = performance.now(), sim = this.sim, grid = sim.grid, id = this.nextPaintId++;
     const job: Deployment = { id, selected: [], deadline: sim.time + sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
@@ -313,10 +315,27 @@ export class VehicleFleet {
       }
     }
     crews.sort((a, b) => b.outside - a.outside || a.crew.ids[0] - b.crew.ids[0]);
-    for (const { crew } of crews) this.placement.push(crew);
-    job.left = crews.length;
+    for (const [index, { crew }] of crews.entries()) {
+      if (index < limit) { this.placement.push(crew); job.left++; }
+      else for (const id of crew.ids) this.paintFor[sim.byId.get(id)!] = 0;
+    }
     if (!job.left) this.reportDeployment(job);
     this.metrics.paints++; this.metrics.painted += job.selected.length; this.metrics.groupingMs += performance.now() - start;
+  }
+
+  /** Queues specifically assigned crews, preserving who shares a truck between missions. */
+  deployCrews(crews: readonly (readonly number[])[]) {
+    if (this.range === null) return;
+    const job: Deployment = { id: this.nextPaintId++, selected: [], deadline: this.sim.time + this.sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
+    for (const ids of crews) {
+      const slots = ids.map(id => this.sim.byId.get(id)).filter((slot): slot is number => slot !== undefined);
+      if (!slots.length || slots.length !== ids.length || slots.length > SEAT_COUNT) continue;
+      const team = this.sim.team[slots[0]];
+      if (slots.some(slot => this.sim.team[slot] !== team || this.paintFor[slot] || this.sim.hp[slot] <= 0 || !this.onFoot(slot))) continue;
+      for (const slot of slots) this.paintFor[slot] = job.id;
+      this.placement.push({ job, ids: [...ids], outward: team === 0 ? Math.PI : 0, pose: 0, retry: this.sim.tick });
+      job.selected.push(...ids); job.left++;
+    }
   }
 
   private reportDeployment(job: Deployment) {

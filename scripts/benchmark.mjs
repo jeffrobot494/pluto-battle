@@ -18,7 +18,7 @@ try {
     await new Promise(resolve => { function sample(now) { context.fillStyle = `hsl(${frames.length % 360}, 30%, 30%)`; context.fillRect(0, 0, canvas.width, canvas.height); if (previous) frames.push(now - previous); previous = now; if (frames.length < 120) requestAnimationFrame(sample); else resolve(); } requestAnimationFrame(sample); });
     return 1000 / (frames.reduce((a, b) => a + b, 0) / frames.length);
   });
-  await page.goto(process.env.BATTLE_URL ?? 'http://localhost:5180/');
+  await page.goto(process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1');
   await page.waitForFunction(() => window.__battle?.ready);
   const panelOpen = process.env.BATTLE_PANEL === '1';
   if (panelOpen) await page.click('#tuning-toggle');

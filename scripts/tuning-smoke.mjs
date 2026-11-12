@@ -29,7 +29,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.goto(process.env.BATTLE_URL ?? 'http://localhost:5180/');
+  await page.goto(process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1');
   await page.waitForFunction(() => window.__battle?.ready); await page.evaluate(() => window.__battle.setPaused(true));
   assert.equal(await page.locator('#tuning-panel').isVisible(), false);
   await page.click('#tuning-toggle'); assert.equal(await page.locator('#tuning-panel').isVisible(), true);
@@ -81,7 +81,7 @@ try {
   await page.click('#tuning-toggle'); await page.click('#close-tuning');
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const phone = await mobile.newPage(); phone.on('pageerror', error => errors.push(error.message));
-  await phone.goto(process.env.BATTLE_URL ?? 'http://localhost:5180/'); await phone.waitForFunction(() => window.__battle?.ready);
+  await phone.goto(process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1'); await phone.waitForFunction(() => window.__battle?.ready);
   await phone.evaluate(() => window.__battle.setPaused(true)); await phone.tap('#tuning-toggle');
   assert.equal(await phone.locator('[data-tuning-key]').count(), Object.keys(changed).length);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

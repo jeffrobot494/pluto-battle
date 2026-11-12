@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { WEAPON_ID } from '../src/config.ts';
+import { parseLibrary, sampleLibrary } from '../src/editor-content.ts';
+import { createMission, missionResult, openingArmy } from '../src/mission.ts';
+
+test('an authored mission deploys exact army sizes and independently equipped enemy groups', () => {
+  const { levels: [level] } = sampleLibrary();
+  level.testArmy.count = 18;
+  level.testArmy.equipment.shotgun = 50;
+  level.groups[0].count = 7;
+  level.groups[0].equipment.sniper = 100;
+  level.groups[1].count = 13;
+  const army = openingArmy(level.testArmy, level.seed);
+  const { sim } = createMission(level, army, level.spawn);
+  assert.deepEqual([...sim.alive], [18, 20]);
+  assert.equal(army.soldiers.filter(soldier => soldier.inventory & (1 << WEAPON_ID.shotgun)).length, 9);
+  assert.equal(sim.inventory.slice(18, sim.used).filter(mask => mask & (1 << WEAPON_ID.sniper)).length, 7);
+  const retry = createMission(level, army, level.spawn).sim;
+  assert.deepEqual(retry.x, sim.x);
+  assert.deepEqual(retry.z, sim.z);
+  assert.deepEqual(retry.inventory, sim.inventory);
+});
+
+test('campaign advancement deploys the exact survivors with promotions and remaining equipment', () => {
+  const { levels: [first, second] } = sampleLibrary();
+  first.testArmy.count = 10;
+  first.testArmy.level = 9;
+  const army = openingArmy(first.testArmy, first.seed);
+  const { sim, soldiers } = createMission(first, army, first.spawn);
+  const [fallen, upgraded] = soldiers.keys();
+  sim.damage(fallen, 1000);
+  sim.queue({ type: 'upgrade', ids: [upgraded], weapon: WEAPON_ID.sniper });
+  sim.flushCommands();
+  for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1) sim.damage(sim.id[i], 1000);
+  sim.step();
+  const result = missionResult(sim, soldiers, 150, 50, 30);
+  assert.equal(result.outcome, 'plutonians');
+  assert.equal(result.army.credits, 150);
+  assert.deepEqual(result.army.soldiers.map(soldier => soldier.id), army.soldiers.slice(1).map(soldier => soldier.id));
+  assert.ok(result.army.soldiers.every(soldier => soldier.level === 10));
+  assert.equal(result.army.soldiers[0].inventory, (1 << WEAPON_ID.rifle) | (1 << WEAPON_ID.sniper));
+  assert.equal(army.soldiers[1].inventory, 1 << WEAPON_ID.rifle);
+  const deployment = createMission(second, result.army, second.zones[1]);
+  assert.deepEqual([...deployment.sim.alive], [9, 75]);
+  assert.deepEqual([...deployment.soldiers.values()], result.army.soldiers);
+  assert.equal(deployment.sim.inventory[0], result.army.soldiers[0].inventory);
+});
+
+test('the library round-trips authored settings and rejects dangling campaign references', () => {
+  const library = sampleLibrary();
+  const [first, second] = library.levels;
+  library.campaigns[0].levels = [second.id, first.id];
+  second.testArmy.trucks = 25;
+  assert.deepEqual(parseLibrary(JSON.stringify(library)), library);
+  library.levels.pop();
+  assert.throws(() => parseLibrary(JSON.stringify(library)), /missing level/);
+});

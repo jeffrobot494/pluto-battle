@@ -9,7 +9,7 @@ assert.ok(warmup >= 0 && warmup <= 300 && duration >= 1 && duration <= 600, 'Use
 const area = Number(process.env.BATTLE_AREA ?? 1);
 assert.ok(area >= 1 && area <= 8, 'Use a BATTLE_AREA from 1 through 8.');
 const scenarios = (process.env.BATTLE_SCENARIOS ?? 'infantry,packed,infantry-spread,sparse,mixed').split(',');
-const url = new URL(process.env.BATTLE_URL ?? 'http://localhost:5181/');
+const url = new URL(process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1');
 if (!url.searchParams.has('terrain')) url.searchParams.set('terrain', '74319');
 const browser = await launchBattleBrowser();
 try {

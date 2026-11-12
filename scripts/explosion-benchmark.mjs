@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.BATTLE_CHROM
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', error => errors.push(error.message));
-  await page.goto(process.env.BATTLE_URL ?? 'http://localhost:5181/'); await page.waitForFunction(() => window.__battle?.ready);
+  await page.goto(process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1'); await page.waitForFunction(() => window.__battle?.ready);
   const options = {
     count: Number(process.env.BATTLE_COUNT ?? 500), mode: process.env.BATTLE_BLASTS ?? 'bursts',
     seconds: Number(process.env.BATTLE_SECONDS ?? 30), warmup: Number(process.env.BATTLE_WARMUP ?? 5),
