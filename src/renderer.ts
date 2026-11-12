@@ -16,6 +16,11 @@ import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './v
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
 const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
+// Gun body tint per weapon (instance colour; the gun material itself is white so these show as-is).
+const GUN_DEFAULT_COLOR = '#33343b';
+const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.sniper]: '#6b5810', [WEAPON_ID.shotgun]: '#4a2e18', [WEAPON_ID.rocket]: '#5e1414' };
+const gunColors = WEAPONS.map((_, w) => new THREE.Color(GUN_WEAPON_COLORS[w] ?? GUN_DEFAULT_COLOR));
+const defaultGunColor = new THREE.Color(GUN_DEFAULT_COLOR);
 const upgradeColors = WEAPONS.map((_, w) => new THREE.Color(UPGRADES.find(u => u.kind === 'weapon' && u.weapon === w)?.color ?? '#ffffff'));
 const truckColors = [new THREE.Color('#95e8a1'), new THREE.Color('#ff9a83')];
 const PULSE_SECONDS = 0.7;
@@ -143,7 +148,7 @@ export class BattleRenderer {
       );
     };
     this.rankSkin.customProgramCacheKey = () => 'pluto-instanced-rank-v1';
-    this.guns = this.instances(new THREE.BoxGeometry(0.11, 0.13, 0.68), new THREE.MeshStandardMaterial({ color: '#33343b', roughness: 0.64, metalness: 0.5 }), CONFIG.capacity);
+    this.guns = this.instances(new THREE.BoxGeometry(0.11, 0.13, 0.68), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.64, metalness: 0.5 }), CONFIG.capacity);
     this.visors = this.instances(new THREE.BoxGeometry(0.25, 0.055, 0.045), new THREE.MeshBasicMaterial({ toneMapped: false }), CONFIG.capacity);
     const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 64;
     const context = shadowCanvas.getContext('2d')!;
@@ -554,7 +559,7 @@ export class BattleRenderer {
       if (v < 0 || role === PASSENGER) {
         pose.gun(this.dummy, radius, sim.aimPitch[i]);
         setGunScale(this.dummy.scale, sim.weapon[i], fade);
-        this.dummy.updateMatrix(); this.guns.setMatrixAt(gunCount++, this.dummy.matrix);
+        this.dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, this.dummy.matrix); this.guns.setColorAt(gunCount++, gunColors[sim.weapon[i]] ?? defaultGunColor);
       }
       pose.visor(this.dummy, radius);
       this.dummy.scale.setScalar(fade);
