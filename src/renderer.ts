@@ -18,7 +18,7 @@ const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
 const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
 // Gun body tint per weapon (instance colour; the gun material itself is white so these show as-is).
 const GUN_DEFAULT_COLOR = '#33343b';
-const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.sniper]: '#6b5810', [WEAPON_ID.shotgun]: '#4a2e18', [WEAPON_ID.rocket]: '#5e1414' };
+const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.sniper]: '#8a7318', [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
 const gunColors = WEAPONS.map((_, w) => new THREE.Color(GUN_WEAPON_COLORS[w] ?? GUN_DEFAULT_COLOR));
 const defaultGunColor = new THREE.Color(GUN_DEFAULT_COLOR);
 const upgradeColors = WEAPONS.map((_, w) => new THREE.Color(UPGRADES.find(u => u.kind === 'weapon' && u.weapon === w)?.color ?? '#ffffff'));
