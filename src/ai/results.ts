@@ -169,7 +169,7 @@ export function cell(file: ResultsFile, row: string, col: string, condition: str
   return { text, current: isCurrent(file, e), score: col === 'self' ? null : (w - l) / e.runs };
 }
 
-export const KIND_ORDER = ['advance', 'cover', 'reposition', 'holdShoot', 'holdIdle', 'backAway', 'fallBack'];
+export const KIND_ORDER = ['advance', 'cover', 'reposition', 'holdShoot', 'holdIdle', 'backAway', 'fallBack', 'toLine'];
 export function mix(kinds: Record<string, number>, top = 4) {
   const total = Object.values(kinds).reduce((a, b) => a + b, 0);
   return Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, n]) => `${k} ${Math.round(100 * n / total)}%`).join(', ');

@@ -9,7 +9,7 @@
   :root {
     --bg: #f6f5f1; --card: #ffffff; --ink: #1d1f22; --muted: #6b6f76; --line: #e3e1da;
     --win: #2f8f5b; --win-bg: #dcefe3; --loss: #c2453b; --loss-bg: #f6dcd8; --draw-bg: #ecebe6; --accent: #3a5f9e;
-    --k-advance: #3a7bd5; --k-cover: #2f8f5b; --k-reposition: #8a6fd1; --k-holdShoot: #d08a2c; --k-holdIdle: #b8b4aa; --k-backAway: #c2453b; --k-fallBack: #d0569a;
+    --k-advance: #3a7bd5; --k-cover: #2f8f5b; --k-reposition: #8a6fd1; --k-holdShoot: #d08a2c; --k-holdIdle: #b8b4aa; --k-backAway: #c2453b; --k-fallBack: #d0569a; --k-toLine: #4aa3a8;
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
     --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #9a9ea6; --line: #30343a;
@@ -70,7 +70,7 @@
   import { CONDITIONS, BATTERY, KIND_ORDER, profiles, cell, refreshRunning, isCurrent } from '/src/ai/results.ts';
   import { MODEL_TAGS } from '/src/ai-catalog.ts';
 
-  const KIND_LABEL = { advance: 'advance', cover: 'take cover', reposition: 'reposition', holdShoot: 'hold & shoot', holdIdle: 'hold, no target', backAway: 'back away', fallBack: 'fall back' };
+  const KIND_LABEL = { advance: 'advance', cover: 'take cover', reposition: 'reposition', holdShoot: 'hold & shoot', holdIdle: 'hold, no target', backAway: 'back away', fallBack: 'fall back', toLine: 'to the line' };
   let file = null, condition = CONDITIONS[0].key, lastStamp = '';
   try { condition = localStorage.getItem('ai-results-condition') || condition; } catch {}
   const $ = id => document.getElementById(id);
