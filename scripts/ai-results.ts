@@ -76,6 +76,7 @@ function summarise(runs: RunResult[], side: 'candidate' | 'opponent'): SideSumma
     dead: sum(r => r[side].dead), survivors: sum(r => r[side].survivors), woundedSaved: sum(r => r[side].woundedSaved), woundedLost: sum(r => r[side].woundedLost),
     hits: sum(r => r.behaviour[side].hits), decisions: sum(r => r.behaviour[side].decisions), kinds,
     cohesion: mean(runs.map(r => r.behaviour[side].cohesion)), advance: mean(runs.map(r => r.behaviour[side].advance)),
+    cohesionLater: mean(runs.map(r => r.behaviour[side].cohesionLater)), gunShare: mean(runs.map(r => r.behaviour[side].gunShare)),
   };
 }
 

@@ -162,12 +162,22 @@ This tool re-runs a battle replay, or a flag's replay, headlessly. It checks eve
 
 Totals and the hash check follow the timeline. Run it first, before you write any ad-hoc analysis.
 
+### Model identities
+
+The enemy AI comes in three tiers. Each new model should belong to one of them:
+
+1. **Dumb animals**: the built-in AI.
+2. **Intelligent but uncoordinated fighters** who retreat when wounded: v4.
+3. **A disciplined army**, which should be the strongest. It falls back when it lacks the advantage, presses when it has it, and works to create it. This tier needs a shared *commander layer* (squads, local odds, a posture each squad's soldiers read). It is planned, and many future models are expected to use it.
+
+v1–v3 are retired to `ai/weights/retired/`. They aren't bundled or in the results library; tests still use them as fixtures. Their final 30 v 30 records are in commit d4d0bd0's battery run: v2 was a weaker v1, and v4 superseded v3.
+
 ### Results library: `ai/results/` (read this before running a test)
 
 Every model in `ai/weights` has already played the built-in AI, itself, and each other model under four conditions: 30 v 30 and 100 v 100, each with rifles only or with 1 in 7 soldiers carrying a sniper rifle. Each cell is 16 battles: the `tune` maps, from both sides, with a 90 s limit. The battery is defined in `src/ai/results.ts`.
 
 - **`ai/results/summary.md`** lists each model's traits and stats, followed by the head-to-head grids. Read it first. It usually answers "how does vN behave" or "does vN beat vM" without running anything.
-- **`ai/results/results.json`** holds the full data: per-side deaths, wounded saved and lost, hits, decision mix, advance and cohesion at first contact, and digests.
+- **`ai/results/results.json`** holds the full data: per-side deaths, wounded saved and lost, hits, decision mix, advance and cohesion at first contact, cohesion 10 s later, gun share, and digests. **Gun share** is a side's share of all soldiers with an enemy inside their weapon range, averaged each second over the 20 s after first contact. Because every shot hits, the side with more guns in reach wins disproportionately, so gun share above 50% means the side created the local advantage.
 - **`/ai-results.html`** on the dev server (`npm run dev`) shows the same results as a page, refreshed every 10 s. It's dev-only and not part of the build.
 
 **When a cell goes stale.** A cell records the hashes of its two models and a *code key*: a hash of every source file reachable by imports from `src/ai/sweep.ts`. Editing a model therefore makes only that model's cells stale. Editing the simulation or AI code makes every cell stale. Stale cells show with `*` in the summary and faded on the page.

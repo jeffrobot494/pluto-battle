@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { ALL_SKILLS, BattleSimulation } from '../src/simulation.ts';
 import { stateHash } from '../src/replay.ts';
 import { ScenarioRun, type Scenario } from '../src/ai/scenario.ts';
@@ -11,7 +11,7 @@ import { recordScenarioReplay } from '../src/ai/replay-v2.ts';
 import { ScenarioAnalysis, openScenarioReplay } from '../src/ai/playback.ts';
 import { TeamController, installSideModels, installSoldierAi, type SoldierAi } from '../src/ai/game-controllers.ts';
 
-const weights = (name: string) => parseModel(JSON.parse(readFileSync(`ai/weights/${name}.json`, 'utf8')), name);
+const weights = (name: string) => parseModel(JSON.parse(readFileSync(existsSync(`ai/weights/${name}.json`) ? `ai/weights/${name}.json` : `ai/weights/retired/${name}.json`, 'utf8')), name);
 
 test('a recorded scenario replay plays back in sync and reproduces its trace', () => {
   const scenario: Scenario = JSON.parse(readFileSync('ai/scenarios/wounded-shotgunner.json', 'utf8'));

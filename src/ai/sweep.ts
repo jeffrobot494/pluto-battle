@@ -54,7 +54,13 @@ export interface Behaviour {
   cohesion: number | null;
   /** How far the side's centre had moved toward the enemy's start by first contact, as a share of half the gap. */
   advance: number | null;
+  /** Cohesion again `LATER` s after first contact: does the side stay together once fighting, or string out? */
+  cohesionLater: number | null;
+  /** The side's share of all guns in reach (soldiers with an enemy inside their weapon range), averaged each second over
+   *  the `GUN_WINDOW` s after first contact. Above 0.5 means it brought more guns to bear than the enemy: the advantage. */
+  gunShare: number | null;
 }
+export const LATER = 10, GUN_WINDOW = 20;
 export interface RunResult {
   label: string; archetype: string; terrainSeed: number; swapped: boolean; result: string; seconds: number;
   firstDeath: number | null; firstContact: number | null; timedOut: boolean; wallSeconds: number; digest: string;
@@ -87,7 +93,7 @@ export function runBattle(s: BattleSpec): RunResult {
   }
 
   // Behaviour: recorded beside the run, never fed back into it.
-  const fresh = (): Behaviour => ({ hits: 0, decisions: 0, kinds: {}, cohesion: null, advance: null });
+  const fresh = (): Behaviour => ({ hits: 0, decisions: 0, kinds: {}, cohesion: null, advance: null, cohesionLater: null, gunShare: null });
   const behaviour: Record<Role, Behaviour> = { candidate: fresh(), opponent: fresh() } as Record<Role, Behaviour>;
   for (const c of new Set([controller, opponentController])) if (c) c.recorder = { record(r) {
     const b = behaviour[run.roleOf.get(r.observation.id)!];
@@ -115,6 +121,16 @@ export function runBattle(s: BattleSpec): RunResult {
     return { cohesion: +(along.filter(a => front - a <= 5).length / along.length).toFixed(3), advance: +(mean / (gap / 2)).toFixed(3) };
   };
 
+  const reach = (t: number) => {
+    let n = 0;
+    for (let i = 0; i < sim.used; i++) {
+      if (sim.team[i] !== t || sim.hp[i] <= 0) continue;
+      const range = sim.weaponFor(sim.weapon[i])?.range ?? sim.tuning.range;
+      for (let j = 0; j < sim.used; j++) if (sim.hp[j] > 0 && sim.team[j] !== t && Math.hypot(sim.x[j] - sim.x[i], sim.z[j] - sim.z[i]) <= range) { n++; break; }
+    }
+    return n;
+  };
+  const guns: [number, number][] = [], second = Math.round(1 / CONFIG.step);
   const wounded = new Set<number>(), total = sim.used, started = Date.now();
   let firstDeath: number | null = null, timedOut = false;
   while (!run.done) {
@@ -122,8 +138,12 @@ export function runBattle(s: BattleSpec): RunResult {
     for (let i = 0; i < sim.used; i++) if (sim.hp[i] > 0 && sim.hp[i] < s.wounded) wounded.add(sim.id[i]);
     if (firstDeath === null && sim.alive[0] + sim.alive[1] < total) firstDeath = +(sim.tick * CONFIG.step).toFixed(1);
     if (contactTick === sim.tick) for (const t of [0, 1]) Object.assign(behaviour[roles[t]], formation(t));
+    if (contactTick >= 0 && sim.tick === contactTick + LATER * second) for (const t of [0, 1]) behaviour[roles[t]].cohesionLater = formation(t).cohesion;
+    if (contactTick >= 0 && sim.tick <= contactTick + GUN_WINDOW * second && (sim.tick - contactTick) % second === 0) guns.push([reach(0), reach(1)]);
     if (s.wallClock && sim.tick % 60 === 0 && Date.now() - started > s.wallClock * 1000) { timedOut = true; break; }
   }
+  const inReach = guns.filter(([a, b]) => a + b > 0);
+  if (inReach.length) for (const t of [0, 1]) behaviour[roles[t]].gunShare = +(inReach.reduce((s, g) => s + g[t] / (g[0] + g[1]), 0) / inReach.length).toFixed(3);
   const card = run.scorecard();
   const side = (role: Role): SideStats => {
     const list = card.soldiers.filter(m => m.role === role);

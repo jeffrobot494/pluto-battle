@@ -106,6 +106,8 @@
           <dt>vs other models</dt><dd>${p.versusModels.wins + p.versusModels.losses + p.versusModels.draws ? rec(p.versusModels) : '–'}</dd>
           <dt>mirror</dt><dd>${p.mirror ? `${p.mirror.stalls}/${p.mirror.runs} stalled, ${p.mirror.deathsPerBattle.toFixed(1)} dead per battle` : '–'}</dd>
           <dt>at first contact</dt><dd>${pct(p.style.advance)} of the way in, ${pct(p.style.cohesion)} near the front</dd>
+          <dt>10 s later</dt><dd>${pct(p.style.cohesionLater)} near the front</dd>
+          <dt>guns in reach</dt><dd title="share of all guns in range of an enemy, over the 20 s after contact">${pct(p.guns.legacy)} vs built-in, ${pct(p.guns.models)} vs models</dd>
         </dl>
         ${total ? `<div class="mix">${bar}</div><div class="legend">${legend}</div>` : ''}
         ${p.missing ? `<div class="warn">${p.missing} matchups not measured yet</div>` : ''}
