@@ -62,3 +62,26 @@ test('the content library shipped with the game is valid', () => {
   const raw = readFileSync(new URL('../content/library.json', import.meta.url), 'utf8');
   assert.doesNotThrow(() => parseLibrary(raw));
 });
+
+test('free deployment fills drawn zones in order and keeps clear of the enemy', async () => {
+  const { claimZones, enemyClearance, freeSpawnNodes, insideClearance, zoneCapacity } = await import('../src/mission.ts');
+  const { levels: [level] } = sampleLibrary();
+  level.spawnMode = 'free';
+  const free = freeSpawnNodes(level), world = (p: number, size: number) => (p / 50 - 1) * size / 2;
+  assert.ok(free.x.every((x, i) => !insideClearance(level, x, free.z[i])));
+  assert.ok(enemyClearance(level).every(circle => circle.radius > 8));
+  const zones = [{ x: 40, z: 80, radius: 4, count: 0 }, { x: 42, z: 76, radius: 3, count: 0 }];
+  zones.forEach((zone, i) => {
+    zone.count = zoneCapacity(free, world(zone.x, level.width), world(zone.z, level.length), zone.radius, claimZones(level, free, zones.slice(0, i)));
+  });
+  assert.ok(zones.every(zone => zone.count > 0));
+  level.testArmy.count = zones[0].count + zones[1].count;
+  const army = openingArmy(level.testArmy, level.seed);
+  const { sim } = createMission(level, army, zones);
+  assert.equal(sim.alive[0], level.testArmy.count);
+  let slot = 0;
+  for (const zone of zones) for (let i = 0; i < zone.count; i++, slot++)
+    assert.ok(Math.hypot(sim.x[slot] - world(zone.x, level.width), sim.z[slot] - world(zone.z, level.length)) <= zone.radius + 1e-6);
+  assert.throws(() => createMission(level, openingArmy({ ...level.testArmy, count: level.testArmy.count + 1 }, level.seed), zones), /Deploy every soldier/);
+  assert.equal(parseLibrary(JSON.stringify({ version: 1, levels: [level], campaigns: [] })).levels[0].spawnMode, 'free');
+});

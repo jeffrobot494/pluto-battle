@@ -63,6 +63,9 @@
 .terrain-map { position: relative; background: #342642; overflow: hidden; aspect-ratio: 1.75; isolation: isolate; }
 .terrain-map canvas { width: 100%; height: 100%; display: block; }
 .terrain-map.placing canvas { cursor: crosshair; }
+.terrain-map .zone-overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.terrain-map .zone-labels { position: absolute; inset: 0; pointer-events: none; }
+.editor-scroll button.clear-zone[aria-pressed=true] { background: var(--editor-red); color: #2a1712; border-color: var(--editor-red); }
 .terrain-map.placing .terrain-marker { pointer-events: none; }
 .editor-scroll .terrain-marker {
   position: absolute; transform: translate(-50%, -50%); border: 1px solid currentColor; border-radius: 6px;

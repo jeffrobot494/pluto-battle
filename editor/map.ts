@@ -1,5 +1,5 @@
 import type { Level, Position } from '../src/content.ts';
-import { levelTerrain } from '../src/mission.ts';
+import { enemyClearance, levelTerrain } from '../src/mission.ts';
 
 export interface Marker { position: Position; label: string; action?: string; id?: string; enemy?: boolean; selected?: boolean }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -39,6 +39,14 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
     context.ellipse((rock.x / terrain.halfWidth + 1) * canvas.width / 2, (rock.z / terrain.halfDepth + 1) * canvas.height / 2,
       rock.radius * canvas.width / level.width, rock.radius * canvas.height / level.length, 0, 0, Math.PI * 2);
     context.fill();
+  }
+  // Free deployment: shade the no-deploy ground around each enemy group.
+  if (level.spawnMode === 'free') for (const circle of enemyClearance(level)) {
+    context.beginPath();
+    context.ellipse(circle.x / 100 * canvas.width, circle.z / 100 * canvas.height,
+      circle.radius * canvas.width / level.width, circle.radius * canvas.height / level.length, 0, 0, Math.PI * 2);
+    context.fillStyle = '#ff7a5a2e'; context.fill();
+    context.setLineDash([7, 5]); context.lineWidth = 2; context.strokeStyle = '#ffc1a3b0'; context.stroke(); context.setLineDash([]);
   }
   if (place) canvas.addEventListener('click', event => {
     const bounds = canvas.getBoundingClientRect();
