@@ -9,19 +9,22 @@ import { BattleRenderer } from './renderer.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
 import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
+import type { TuningDefaults } from './tuning.ts';
 
 export interface BattleOptions {
   level: Level; army: MissionArmy; spawn: Position;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
+  /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
+  tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
   leaveLabel?: string;
   leave: () => void; finish: (result: MissionResult) => void;
 }
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
-  const { level, army, spawn, settings } = options;
-  const { sim, soldiers } = createMission(level, army, spawn, { settings, model: aiModel });
+  const { level, army, spawn, settings, tuning } = options;
+  const { sim, soldiers } = createMission(level, army, spawn, { settings, model: aiModel }, tuning);
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <div id="viewport"></div><div class="vignette" aria-hidden="true"></div>
     <header class="mission-hud">

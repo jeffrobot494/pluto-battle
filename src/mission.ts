@@ -8,7 +8,7 @@ import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';
 import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
 import { randomName, type SoldierRecord } from './soldiers.ts';
-import { DEFAULT_TUNING } from './tuning.ts';
+import { DEFAULT_TUNING, type TuningDefaults } from './tuning.ts';
 
 export interface MissionSoldier extends SoldierRecord { inventory: number }
 export interface MissionArmy { soldiers: MissionSoldier[]; crews: number[][]; credits: number }
@@ -52,14 +52,16 @@ export function openingArmy(setup: ArmySetup, seed: number, settings = defaultGa
 }
 
 let terrainCache: { key: string; value: ReturnType<typeof prepareTerrain> } | undefined;
-function missionTuning(level: Level) {
-  const halfWidth = level.width / 2, halfDepth = level.length / 2;
-  return { ...DEFAULT_TUNING, count: 12, columns: 4, frontline: Math.min(DEFAULT_TUNING.frontline, halfDepth * .46),
+/** `defaults` are the saved tuning defaults (content/tuning-defaults.json); the level sets size, seed and deployment. */
+function missionTuning(level: Level, defaults: TuningDefaults) {
+  const base = { ...DEFAULT_TUNING, ...defaults }, halfWidth = level.width / 2, halfDepth = level.length / 2;
+  return { ...base, count: 12, columns: 4, frontline: Math.min(base.frontline, halfDepth * .46),
     halfWidth, halfDepth, seed: level.seed };
 }
-export function levelTerrain(level: Level) {
-  const key = [level.terrain, level.seed, level.width, level.length].join(':');
-  if (key !== terrainCache?.key) terrainCache = { key, value: prepareTerrain(missionTuning(level), level.seed, level.terrain) };
+export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
+  // Soldier radius shapes navigation, so the saved defaults are part of the key.
+  const key = [level.terrain, level.seed, level.width, level.length, JSON.stringify(defaults)].join(':');
+  if (key !== terrainCache?.key) terrainCache = { key, value: prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain) };
   return terrainCache.value;
 }
 
@@ -90,10 +92,11 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
   throw new Error(`${label} has space for only ${ids.length} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
 }
 
-export function createMission(level: Level, army: MissionArmy, spawn: Position, ai?: MissionAi) {
+/** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
+export function createMission(level: Level, army: MissionArmy, spawn: Position, ai?: MissionAi, defaults: TuningDefaults = {}) {
   const issue = missionIssue(level);
   if (issue) throw new Error(issue);
-  const tuning = missionTuning(level), { terrain, navigation } = levelTerrain(level);
+  const tuning = missionTuning(level, defaults), { terrain, navigation } = levelTerrain(level, defaults);
   // Navigation owns mutable search fields, so the battle builds its own.
   const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
   const size = new Uint32Array(navigation.regionCount);

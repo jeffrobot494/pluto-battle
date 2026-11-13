@@ -6,6 +6,8 @@ import { defineConfig, type Plugin } from 'vite';
 const CONTENT_FILES: Record<string, string> = {
   '/api/library': path.resolve(import.meta.dirname, 'content/library.json'),
   '/api/game-settings': path.resolve(import.meta.dirname, 'content/game-settings.json'),
+  // Written by the sandbox's "Save to defaults" button (vite.config.ts); the editor only reads it.
+  '/api/tuning-defaults': path.resolve(import.meta.dirname, 'content/tuning-defaults.json'),
 };
 
 /** Dev-only endpoints the editor uses to read and save the shipped content files. */

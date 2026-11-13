@@ -1,5 +1,6 @@
 /**
- * The editor reads and writes the shipped content files (content/library.json, content/game-settings.json) through the
+ * The editor reads and writes the shipped content files (content/library.json, content/game-settings.json,
+ * content/tuning-defaults.json) through the
  * editor dev server (see vite.editor.config.ts). The game bundles those files; it never talks to these endpoints.
  */
 async function load(endpoint: string): Promise<string> {
@@ -17,3 +18,4 @@ export const loadLibrary = () => load('/api/library');
 export const saveLibrary = (value: string) => save('/api/library', value);
 export const loadGameSettings = () => load('/api/game-settings');
 export const saveGameSettings = (value: string) => save('/api/game-settings', value);
+export const loadTuningDefaults = () => load('/api/tuning-defaults');

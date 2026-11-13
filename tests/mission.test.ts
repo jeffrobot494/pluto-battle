@@ -4,6 +4,22 @@ import test from 'node:test';
 import { WEAPON_ID } from '../src/config.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { createMission, missionResult, openingArmy } from '../src/mission.ts';
+import { DEFAULT_TUNING, parseTuningDefaults, validValue, type TuningKey } from '../src/tuning.ts';
+
+test('missions start from the saved tuning defaults, and the shipped defaults file is valid', () => {
+  const file = readFileSync('content/tuning-defaults.json', 'utf8');
+  assert.equal(JSON.parse(file).version, 1);
+  for (const [key, value] of Object.entries(parseTuningDefaults(file))) assert.ok(validValue(key as TuningKey, value!), key);
+  const defaults = parseTuningDefaults(JSON.stringify({ version: 1, values: { health: 240, rocketDamage: 5000, unknown: 3, halfWidth: 40 } }));
+  assert.deepEqual(defaults, { health: 240, halfWidth: 40 }, 'out-of-range and unknown values fall back to the factory defaults');
+  const { levels: [level] } = sampleLibrary();
+  const army = openingArmy(level.testArmy, level.seed);
+  const { sim } = createMission(level, army, level.spawn, undefined, defaults);
+  assert.equal(sim.tuning.health, 240);
+  assert.equal(sim.hp[0], 240);
+  assert.equal(sim.tuning.halfWidth, level.width / 2, 'the level still sets its own size');
+  assert.equal(createMission(level, army, level.spawn).sim.tuning.health, DEFAULT_TUNING.health);
+});
 
 test('an authored mission deploys exact army sizes and independently equipped enemy groups', () => {
   const { levels: [level] } = sampleLibrary();

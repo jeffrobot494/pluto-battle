@@ -1,4 +1,4 @@
-import { DEFAULT_TUNING, TUNING, TURRET_RANGE_ERROR, deploymentError, effectiveTurretRange, validValue, type TuningKey, type TuningValues } from './tuning.ts';
+import { DEFAULT_TUNING, TUNING, TURRET_RANGE_ERROR, deploymentError, effectiveTurretRange, tuningGroupKeys, validValue, type TuningDefaults, type TuningKey, type TuningValues } from './tuning.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 
 const SHORT_NAMES: Record<string, string> = {
@@ -33,6 +33,7 @@ export class TuningPanel {
   readonly toggleButton: HTMLButtonElement;
   private status: HTMLElement;
   private apply: HTMLButtonElement;
+  private saveButton: HTMLButtonElement;
   private filter: HTMLInputElement;
   private groups: string[];
   private tab: number;
@@ -40,7 +41,12 @@ export class TuningPanel {
   private active: TuningValues;
   private tabCount: number;
 
-  constructor(host: HTMLElement, values: TuningValues, readonly change: (values: TuningValues) => void, readonly deploy: () => boolean, readonly pages: TuningPage[] = []) {
+  /**
+   * `saveDefaults`, when given, adds "Save to defaults": it saves the open tab's values as the defaults missions use
+   * (content/tuning-defaults.json) and resolves to the saved file's path.
+   */
+  constructor(host: HTMLElement, values: TuningValues, readonly change: (values: TuningValues) => void, readonly deploy: () => boolean, readonly pages: TuningPage[] = [],
+    readonly saveDefaults?: (values: TuningDefaults) => Promise<string>) {
     this.values = { ...values }; this.active = { ...values };
     this.groups = [...new Set(TUNING.map(d => d.group))];
     this.tabCount = this.groups.length + pages.length;
@@ -69,11 +75,13 @@ export class TuningPanel {
         <div class="tuning-tabs" role="tablist" aria-label="Tuning groups">${this.groups.map((group, i) => `<button role="tab" class="tuning-tab" data-tab="${i}" aria-controls="tuning-scroll" title="${group}">${SHORT_NAMES[group] ?? group}<i></i></button>`).join('')}${pages.map((page, i) => `<button role="tab" class="tuning-tab" data-tab="${pageTab(i)}" data-page-tab="${page.id}" aria-controls="tuning-scroll" title="${page.label}">${page.short}<i></i></button>`).join('')}</div>
         <div class="tuning-scroll" id="tuning-scroll" role="tabpanel">${this.groups.map((group, i) => `<h3 class="tuning-section" data-section="${i}">${group}</h3>${TUNING.filter(d => d.group === group).map(control).join('')}`).join('')}${pages.map((page, i) => `<h3 class="tuning-section" data-section="${pageTab(i)}">${page.label}</h3><div class="tuning-page" data-page="${i}"></div>`).join('')}
           <p class="tuning-empty" hidden>No settings match.</p></div>
-        <div class="tuning-footer"><p id="tuning-status" role="status" aria-live="polite"></p><div><button id="reset-tuning">Reset all</button><button id="deploy-tuning">New battle ↗</button></div></div>
+        <div class="tuning-footer"><p id="tuning-status" role="status" aria-live="polite"></p><div>${saveDefaults ? '<button id="save-tuning-defaults" title="Save this tab’s values as the defaults for the level editor and game missions">Save to defaults</button>' : ''}<button id="reset-tuning">Reset all</button><button id="deploy-tuning">New battle ↗</button></div></div>
       </aside>`);
     this.element = host.querySelector('#tuning-panel')!; this.toggleButton = host.querySelector('#tuning-toggle')!;
     this.status = this.element.querySelector('#tuning-status')!; this.apply = this.element.querySelector('#deploy-tuning')!;
     this.filter = this.element.querySelector('#tuning-filter')!;
+    this.saveButton = this.element.querySelector('#save-tuning-defaults') ?? document.createElement('button');
+    this.saveButton.addEventListener('click', () => void this.saveTab());
     pages.forEach((page, i) => {
       this.element.querySelector(`[data-page="${i}"]`)!.append(page.content);
       page.onChange = () => this.refresh();
@@ -136,9 +144,28 @@ export class TuningPanel {
     this.filter.value = ''; this.layout(); this.element.querySelector('.tuning-scroll')!.scrollTop = 0;
   }
 
+  /** Saves every value on the open tab as a mission default. Custom pages (equipment, roster, AI) are not tuning values. */
+  private async saveTab() {
+    const group = this.groups[this.tab];
+    if (!this.saveDefaults || !group || this.filter.value.trim()) return;
+    const values = Object.fromEntries(tuningGroupKeys(group).map(key => [key, this.values[key]])) as TuningDefaults;
+    this.saveButton.disabled = true;
+    try {
+      const file = await this.saveDefaults(values);
+      this.status.classList.remove('tuning-error');
+      this.status.textContent = `Saved ${group} as the mission defaults (${file}).`;
+    } catch (reason) {
+      this.status.classList.add('tuning-error');
+      this.status.textContent = `Could not save defaults: ${reason instanceof Error ? reason.message : String(reason)}`;
+    } finally { this.layout(); }
+  }
+
   private layout() {
     const query = this.filter.value.trim().toLowerCase();
     const searching = query.length > 0, matchedGroups = new Set<number>();
+    this.saveButton.disabled = searching || this.tab >= this.groups.length;
+    this.saveButton.title = this.saveButton.disabled ? 'Open a tuning tab (not search or a custom page) to save its values as defaults'
+      : `Save the ${this.groups[this.tab]} values as the defaults for the level editor and game missions`;
     this.element.classList.toggle('searching', searching);
     for (const def of TUNING) {
       const row = this.element.querySelector<HTMLElement>(`[data-control="${def.key}"]`)!, group = Number(row.dataset.group);

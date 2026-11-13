@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { rundotGameLibrariesPlugin } from '@series-inc/rundot-game-sdk/vite';
@@ -40,11 +40,52 @@ function saveFiles(): Plugin {
   };
 }
 
+const TUNING_DEFAULTS = path.resolve(import.meta.dirname, 'content/tuning-defaults.json');
+
+/**
+ * Dev-only: POST /api/tuning-defaults with {"values": {...}} merges those values into content/tuning-defaults.json, the
+ * shipped tuning defaults that missions use. The sandbox's "Save to defaults" button sends one tuning tab at a time.
+ */
+function saveTuningDefaults(): Plugin {
+  return {
+    name: 'pluto-tuning-defaults',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/api/tuning-defaults', async (request, response) => {
+        try {
+          if (request.method !== 'POST') {
+            response.statusCode = 405;
+            response.end('POST {"values": {...}}');
+            return;
+          }
+          const chunks: Buffer[] = [];
+          for await (const chunk of request) chunks.push(chunk as Buffer);
+          const { values } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { values?: Record<string, unknown> };
+          const entries = Object.entries(values ?? {});
+          if (!entries.length || entries.some(([key, value]) => !/^\w+$/.test(key) || typeof value !== 'number' || !Number.isFinite(value))) {
+            response.statusCode = 400;
+            response.end('values must map setting names to finite numbers');
+            return;
+          }
+          const file = JSON.parse(await readFile(TUNING_DEFAULTS, 'utf8').catch(() => '{}')) as { values?: Record<string, number> };
+          const merged = { version: 1, values: { ...file.values, ...Object.fromEntries(entries) } };
+          await writeFile(TUNING_DEFAULTS, JSON.stringify(merged, null, 2) + '\n', 'utf8');
+          response.setHeader('Content-Type', 'application/json');
+          response.end(JSON.stringify({ path: 'content/tuning-defaults.json' }));
+        } catch (error) {
+          response.statusCode = 500;
+          response.end(error instanceof Error ? error.message : String(error));
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   // RUN hosts games under a versioned subpath, so asset URLs must be relative.
   base: './',
   // The RUN host provides three as a shared library; this externalizes it from the bundle.
-  plugins: mode === 'browser-test' ? [saveFiles()] : [rundotGameLibrariesPlugin(), saveFiles()],
+  plugins: mode === 'browser-test' ? [saveFiles(), saveTuningDefaults()] : [rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults()],
   resolve: {
     alias: {
       // three doesn't expose ./package.json in its exports map; the libraries plugin reads it to detect the version.

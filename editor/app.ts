@@ -3,7 +3,8 @@ import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIs
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
-import { loadGameSettings, loadLibrary, saveGameSettings, saveLibrary } from './storage.ts';
+import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary } from './storage.ts';
+import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
   rankOf, defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
@@ -379,10 +380,11 @@ export async function mountEditors(root: HTMLElement) {
     const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
     launch.disabled = true; launch.textContent = 'Preparing battle…';
     try {
-      const { mountMissionBattle } = await import('../src/mission-battle.ts');
+      // Read the tuning defaults on every deploy, so values saved from the sandbox apply without reloading the editor.
+      const [{ mountMissionBattle }, tuning] = await Promise.all([import('../src/mission-battle.ts'), loadTuningDefaults().then(parseTuningDefaults)]);
       if (run !== test || !launch.isConnected) return;
       const level = test.levels[test.index], spawn: Position = level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, leaveLabel: '← Back to editor', leave: back, finish: showResult }));
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, tuning, leaveLabel: '← Back to editor', leave: back, finish: showResult }));
     } catch (reason) {
       if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
     }

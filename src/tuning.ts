@@ -143,6 +143,21 @@ export function deploymentError(v: TuningValues): string | null {
   if (v.frontline * 2 < diameter) return 'Increase frontline distance so the opposing armies do not overlap.';
   return null;
 }
+/**
+ * Tuning values saved from the sandbox's "Save to defaults" button (content/tuning-defaults.json). Missions start from
+ * DEFAULT_TUNING with these on top; the sandbox, tests and AI harness keep the factory DEFAULT_TUNING.
+ */
+export type TuningDefaults = Partial<TuningValues>;
+export interface TuningDefaultsFile { version: 1; values: TuningDefaults }
+/** Keeps only known keys with in-range values, so a bad or outdated entry falls back to the factory default. */
+export function parseTuningDefaults(text: string): TuningDefaults {
+  const values: TuningDefaults = {}, saved = (JSON.parse(text) as Partial<TuningDefaultsFile>).values ?? {};
+  for (const { key } of TUNING) if (validValue(key, (saved as Record<string, number>)[key])) values[key] = saved[key];
+  return values;
+}
+/** The keys of one tuning panel tab. */
+export function tuningGroupKeys(group: string): TuningKey[] { return TUNING.filter(def => def.group === group).map(def => def.key); }
+
 const storageKey = 'pluto-battle-tuning-v1';
 export function loadTuning(): TuningValues {
   try {

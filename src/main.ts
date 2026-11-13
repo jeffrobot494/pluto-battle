@@ -5,7 +5,7 @@ import './style.css';
 import { CONFIG } from './config.ts';
 import { BattleSimulation } from './simulation.ts';
 import { BattleRenderer } from './renderer.ts';
-import { loadTuning, saveTuning, deploymentError, effectiveTurretRange, TURRET_RANGE_ERROR } from './tuning.ts';
+import { loadTuning, saveTuning, deploymentError, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
 import { TuningPanel } from './tuning-panel.ts';
 import { BattleAudio, SOUND_EFFECTS } from './audio.ts';
 import { copyEquipment, loadEquipment, saveEquipment, validateEquipment, type EquipmentSettings } from './equipment.ts';
@@ -729,7 +729,13 @@ tuningPanel = new TuningPanel($('#battle-app'), tuning, values => {
   tuningPanel.sync(tuning, sim.tuning);
   upgradeMenu.setTruckRange(sim.vehicles.range, effectiveTurretRange(tuning) === null);
   equipmentTab.updateCount(tuning.count); equipmentTab.updateRifle(sim.rifle); updateHud();
-}, () => restartMap(), [equipmentTab, soldiersTab, soldierAiTab]);
+}, () => restartMap(), [equipmentTab, soldiersTab, soldierAiTab], import.meta.env.DEV ? saveTuningDefaults : undefined);
+/** Dev server only (vite.config.ts): merges one tab's values into content/tuning-defaults.json, which missions use. */
+async function saveTuningDefaults(values: TuningDefaults) {
+  const response = await fetch('/api/tuning-defaults', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values }) });
+  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+  return (await response.json() as { path: string }).path;
+}
 function closeOtherPanels() { if (!tuningPanel.element.hidden) { soundPanel.open = false; toggleDiagnostics(false); } }
 function openTuning() { tuningPanel.toggle(); closeOtherPanels(); }
 function openEquipment() { if (tuningPanel.isPageOpen(equipmentTab.id)) tuningPanel.toggle(false); else tuningPanel.showPage(equipmentTab.id); closeOtherPanels(); }
