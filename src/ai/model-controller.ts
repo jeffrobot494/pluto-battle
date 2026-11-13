@@ -5,6 +5,7 @@
  * Either way ties keep the earlier candidate (holds come first, so a tie never starts a walk).
  */
 import type { BattleSimulation } from '../simulation.ts';
+import { NO_WEAPON } from '../config.ts';
 import type { InfantryController, Intent } from './intent.ts';
 import { decisionScore, evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
 import { Battlefield, KIND_CODE, type Candidate, type Observation, type SoldierMemory } from './observation.ts';
@@ -46,7 +47,7 @@ export class ModelController implements InfantryController {
   prepare(sim: BattleSimulation) {
     if (!this.field || this.field.sim !== sim) {
       const names = this.model.inputNames;
-      this.field = new Battlefield(sim, { strength: names.includes('strengthShare'), fallBack: names.includes('kindFallBack') });
+      this.field = new Battlefield(sim, { strength: names.includes('strengthShare'), fallBack: names.includes('kindFallBack'), skillWeapons: this.model.skillWeapons });
       const n = sim.hp.length;
       this.memory = { recentDamage: new Float64Array(n), lastHp: new Float64Array(n), lastKind: new Int8Array(n).fill(-1) };
     }
@@ -66,6 +67,8 @@ export class ModelController implements InfantryController {
     const c: Candidate = observation.candidates[chosen];
     m.lastKind[i] = KIND_CODE[c.kind];
     this.recorder?.record({ sim, observation, evaluations, chosen, model: this.model });
-    return { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: observation.targetId, fire: c.fire };
+    const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: observation.targetId, fire: c.fire };
+    if (!c.auto && c.weapon !== NO_WEAPON) intent.weapon = c.weapon;
+    return intent;
   }
 }

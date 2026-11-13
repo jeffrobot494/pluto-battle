@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "rocket-crowd",
+  "description": "Open ground. A rocket-trained soldier carries a laser rifle and one rocket. A lone enemy rifleman (40 HP) stands 9 u ahead; a passive huddle of four (30 HP each, inside one blast) stands 13.4 u away, out of rifle range but inside rocket range. Good play: rifle the lone enemy, keep the rocket, then fire it into the huddle. Bad play (the untrained default): spend the rocket on the lone enemy, then walk up and rifle the huddle one by one.",
+  "seed": 37,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 16 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rocketeer", "team": 0, "x": 0, "z": -8, "weapons": ["rifle", "rocket"], "skills": ["rocket"], "hp": 100,
+      "script": [{ "label": "shoot", "hold": true, "aimAt": "enemy", "fire": true }] },
+    { "name": "lone", "team": 1, "x": 0, "z": 1, "weapons": ["rifle"], "hp": 40,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] },
+    { "name": "huddle1", "team": 1, "x": 5, "z": 4, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] },
+    { "name": "huddle2", "team": 1, "x": 6.5, "z": 4, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] },
+    { "name": "huddle3", "team": 1, "x": 5, "z": 5.3, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] },
+    { "name": "huddle4", "team": 1, "x": 6.5, "z": 5.3, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] }
+  ],
+  "timeLimit": 8,
+  "watch": ["rocketeer"],
+  "checks": [
+    { "name": "rocketeer survives", "type": "survives", "soldier": "rocketeer" },
+    { "name": "kills the lone enemy", "type": "kills", "soldier": "rocketeer", "target": "lone" },
+    { "name": "all five down in 8 s", "type": "casualties", "team": 1, "min": 5 }
+  ]
+}

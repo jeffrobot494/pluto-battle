@@ -5,7 +5,8 @@ import { BattleSimulation } from '../src/simulation.ts';
 import { stateHash } from '../src/replay.ts';
 import { ScenarioRun, type Scenario } from '../src/ai/scenario.ts';
 import { ModelController } from '../src/ai/model-controller.ts';
-import { decisionScore, parseModel, type WeightFile } from '../src/ai/model.ts';
+import { decisionScore, parseModel, withSkills, type SkillFile, type WeightFile } from '../src/ai/model.ts';
+import { WEAPON_ID } from '../src/config.ts';
 import { DecisionTrace } from '../src/ai/trace.ts';
 import { findDecision, rescore } from '../src/ai/rescore.ts';
 import { sha256 } from '../src/ai/sha256.ts';
@@ -160,4 +161,28 @@ test('v4 rotates a wounded soldier behind a fresh ally; older weights never see 
   assert.equal(c4.field?.options.fallBack, true);
   // Survival must not cost the mirror: v4 still fights instead of stalling.
   assert.deepEqual(Object.values(checks(new ScenarioRun(mirror(), {}, { model: new ModelController(weights('v4')) }).run())), ['pass', 'pass']);
+});
+test('skills attach to any weights; a rocket-trained soldier saves its rocket, untrained soldiers play as before', () => {
+  const skill = (): SkillFile => JSON.parse(readFileSync('ai/skills/rocket-crowd.json', 'utf8'));
+  const v4File = (): WeightFile => JSON.parse(readFileSync('ai/weights/v4.json', 'utf8'));
+  const withRocket = parseModel(withSkills(v4File(), [skill()]));
+  assert.equal(withRocket.name, 'v4+rocket-crowd');
+  assert.notEqual(withRocket.hash, weights('v4').hash);
+  assert.equal(withRocket.skillWeapons, 1 << WEAPON_ID.rocket);
+  assert.equal(weights('v4').skillWeapons, 0);
+  assert.throws(() => withSkills(v4File(), [skill(), skill()]), /attached twice/);
+  assert.throws(() => withSkills(v4File(), [{ ...skill(), weapon: 'spoon' as never }]), /unknown weapon/);
+  const scenario = (name: string, trained: boolean): Scenario => {
+    const s: Scenario = JSON.parse(readFileSync(`ai/scenarios/${name}.json`, 'utf8'));
+    if (!trained) for (const u of s.soldiers) delete u.skills;
+    return s;
+  };
+  const play = (name: string, model: ReturnType<typeof parseModel>, trained: boolean) => new ScenarioRun(scenario(name, trained), {}, { model: new ModelController(model) }).run();
+  for (const name of ['rocket-crowd', 'rocket-friendly']) {
+    // Trained: every check passes. Untrained: the rocket goes at the first soldier in reach, exactly as without the skill.
+    assert.ok(Object.values(checks(play(name, withRocket, true))).every(s => s === 'pass'), `${name} trained`);
+    const plain = play(name, weights('v4'), true), untrained = play(name, withRocket, false);
+    assert.ok(Object.values(checks(plain)).includes('fail'), `${name} untrained fails a check`);
+    assert.equal(untrained.digest, plain.digest, `${name}: an untrained soldier ignores the skill`);
+  }
 });

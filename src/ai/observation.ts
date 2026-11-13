@@ -26,12 +26,16 @@ const I = {
   friendlyInLane: F('friendlyInLane'), elevation: F('elevation'), farThreat: F('farThreat'), isCurrent: F('isCurrent'), progress: F('progress'),
   closingThreat: F('closingThreat'), strengthShare: F('strengthShare'), hpEdge: F('hpEdge'), routeProgress: F('routeProgress'), stalled: F('stalled'), shotLead: F('shotLead'),
   hpVsAllies: F('hpVsAllies'), screened: F('screened'),
+  autoWeapon: F('autoWeapon'), trained: F('trained'), blastExtra: F('blastExtra'), blastAllies: F('blastAllies'),
 };
+const WEAPON_FEATURE = ['wpnRifle', 'wpnHeavy', 'wpnSniper', 'wpnShotgun', 'wpnRocket'].map(F);
 /** Strength map: a soldier counts at points it could fire on within ENGAGE_LEAD seconds of walking (reach + speed × lead); the horizon, so it agrees with closingThreat. */
 const ENGAGE_LEAD = HORIZON;
 
 export interface Candidate {
   kind: CandidateKind; move: boolean; x: number; z: number; fire: boolean;
+  /** Weapon it fires (NO_WEAPON when it does not), and whether that is the game's own pick (the intent then names none). */
+  weapon: number; auto: boolean;
   /** Raw (unscaled) feature values in registry order (features.ts). */
   raw: Float64Array;
   /** Short human note for traces, e.g. "cover W 1.8u". */
@@ -53,7 +57,11 @@ const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
 const dirName = (dx: number, dz: number) => DIRS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
 
 /** What the observation builds beyond the original set; enabled per weight file so older weights see exactly what they were written for. */
-export interface ObservationOptions { strength?: boolean; fallBack?: boolean }
+export interface ObservationOptions {
+  strength?: boolean; fallBack?: boolean;
+  /** Weapons the model carries a skill for (bit per WEAPON_ID). Soldiers trained in one get weapon choices; 0 = none, as before. */
+  skillWeapons?: number;
+}
 
 export class Battlefield {
   readonly sim: BattleSimulation;
@@ -261,9 +269,9 @@ export class Battlefield {
     };
     const tIndex = target >= 0 ? enemies.indexOf(target) : -1;
     const targetHp = target >= 0 ? Math.max(1, sim.hp[target]) : 1;
-    const shotFrom = (px: number, py: number, pz: number) => {
+    const shotFrom = (px: number, py: number, pz: number, weapon = NO_WEAPON) => {
       if (target < 0 || !canShoot) return { shot: false, w: NO_WEAPON, d: Infinity, range: 0 };
-      const d = Math.hypot(sim.x[target] - px, sim.z[target] - pz, sim.y[target] - py), w = sim.selectWeapon(i, d);
+      const d = Math.hypot(sim.x[target] - px, sim.z[target] - pz, sim.y[target] - py), w = weapon !== NO_WEAPON ? weapon : sim.selectWeapon(i, d);
       if (w === NO_WEAPON) return { shot: false, w, d, range: 0 };
       const range = sim.weaponFor(w).range;
       const shot = d <= range && this.visible(px, py, pz, sim.x[target], sim.y[target], sim.z[target]) && !this.laneBlocked(px, pz, target);
@@ -321,13 +329,35 @@ export class Battlefield {
       return count ? screened / count : 0;
     };
 
-    const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string): Candidate => {
+    const skilled = !!this.options.skillWeapons;
+    const trainedMask = skilled ? sim.skills[i] & this.options.skillWeapons! & sim.inventory[i] : 0;
+    const carriesRocket = (sim.inventory[i] & (1 << WEAPON_ID.rocket)) !== 0;
+    // A rocket fired from (px, py, pz) at t bursts on the first soldier in its path (often an ally in front), else on t.
+    // Returns the enemies caught beyond one, and the allies caught (the shooter included, standing at px, pz).
+    const blastAround = (px: number, py: number, pz: number, t: number): [number, number] => {
+      const dx = sim.x[t] - px, dz = sim.z[t] - pz, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
+      let hit = t, along = len;
+      for (let k = 0; k < sim.used; k++) {
+        if (k === i || k === t || sim.hp[k] <= 0) continue;
+        const a = (sim.x[k] - px) * ux + (sim.z[k] - pz) * uz;
+        if (a <= 0 || a >= along || Math.abs((sim.x[k] - px) * uz - (sim.z[k] - pz) * ux) > sim.radius[k]) continue;
+        hit = k; along = a;
+      }
+      const bx = sim.x[hit], by = sim.y[hit], bz = sim.z[hit], r2 = sim.tuning.rocketRadius ** 2;
+      let foes = 0, friends = (px - bx) ** 2 + (pz - bz) ** 2 + (py - by) ** 2 <= r2 ? 1 : 0;
+      for (let k = 0; k < sim.used; k++) {
+        if (k === i || sim.hp[k] <= 0 || (sim.x[k] - bx) ** 2 + (sim.z[k] - bz) ** 2 + (sim.y[k] - by) ** 2 > r2) continue;
+        if (sim.team[k] === team) friends++; else foes++;
+      }
+      return [Math.max(0, foes - 1), friends];
+    };
+    const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string, weapon = NO_WEAPON): Candidate => {
       const raw = new Float64Array(FEATURE_COUNT);
       const travel = move ? Math.hypot(px - x, pz - z) / speed : 0;
       const dest = move ? dpsAtPoint(px, pz, there) : { ...now };
       if (!move) there.set(here);
       const py = dest.py;
-      const shot = move ? shotFrom(px, py, pz) : shotHere;
+      const shot = move || weapon !== NO_WEAPON ? shotFrom(px, py, pz, weapon) : shotHere;
       const fireable = fire && shot.w !== NO_WEAPON;
       const gun = shot.w !== NO_WEAPON ? sim.weaponFor(shot.w) : null;
       // When could the first shot land, and how much can this action deal within the horizon?
@@ -347,7 +377,7 @@ export class Battlefield {
         const mx = (x + px) / 2, mz = (z + pz) / 2, m = dpsAtPoint(mx, mz, mid);
         let lanes = m.lanes;
         if (tIndex >= 0 && fireable && cooldown <= travel / 2 + 0.05) {
-          const d = Math.hypot(sim.x[target] - mx, sim.z[target] - mz), w = sim.selectWeapon(i, d);
+          const d = Math.hypot(sim.x[target] - mx, sim.z[target] - mz), w = weapon !== NO_WEAPON ? weapon : sim.selectWeapon(i, d);
           if (w !== NO_WEAPON && d <= sim.weaponFor(w).range) lanes -= mid[tIndex];
         }
         route = lanes * travel / hp;
@@ -405,13 +435,28 @@ export class Battlefield {
       raw[I.stalled] = move && blockedNow && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 ? 1 : 0;
       raw[I.hpVsAllies] = hpVsAllies; raw[I.screened] = screenedAt(px, pz);
       raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;
-      return { kind, move, x: px, z: pz, fire: fireable, raw, note };
+      if (skilled && fireable) {
+        raw[WEAPON_FEATURE[shot.w]] = 1; raw[I.autoWeapon] = weapon === NO_WEAPON ? 1 : 0;
+        raw[I.trained] = trainedMask & (1 << shot.w) ? 1 : 0;
+        if (carriesRocket && target >= 0) [raw[I.blastExtra], raw[I.blastAllies]] = blastAround(px, py, pz, target);
+      }
+      return { kind, move, x: px, z: pz, fire: fireable, weapon: fireable ? shot.w : NO_WEAPON, auto: weapon === NO_WEAPON, raw, note };
+    };
+    // A trained soldier also weighs each firing option with its other weapons. Trained in the weapon the game would pick:
+    // every other weapon it carries (when not to use it); otherwise the trained weapons it carries (when to use them).
+    const add = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string) => {
+      const c = build(kind, move, px, pz, fire, note);
+      candidates.push(c);
+      if (!trainedMask || !c.fire) return c;
+      const others = (trainedMask & (1 << c.weapon) ? sim.inventory[i] : trainedMask) & ~(1 << c.weapon);
+      for (let w = 0; w < WEAPONS.length; w++) if (others & (1 << w)) candidates.push(build(kind, move, px, pz, true, `${note} [${WEAPON_NAMES[w]}]`, w));
+      return c;
     };
 
     candidates.push(build('holdIdle', false, x, z, false, 'hold, trigger released'));
     if (target < 0) ruledOut.push({ kind: 'holdShoot', reason: 'no enemy nearby' });
     else if (!canShoot) ruledOut.push({ kind: 'holdShoot', reason: 'no weapon' });
-    else candidates.push(build('holdShoot', false, x, z, true, `hold, shoot ${sim.id[target]}`));
+    else add('holdShoot', false, x, z, true, `hold, shoot ${sim.id[target]}`);
 
     // ---- Fall back (v4): behind the nearest fresher ally, away from the main threat; and back along the route, away from the enemy. ----
     const fallBack = (main: number) => {
@@ -430,7 +475,7 @@ export class Battlefield {
         for (const [turn, back] of [[0, 2.5], [0.4, 2.5], [-0.4, 2.5], [0, 1.6]]) {
           const c = Math.cos(turn), s = Math.sin(turn), px = sim.x[behind] + (ax * c - az * s) / al * back, pz = sim.z[behind] + (ax * s + az * c) / al * back;
           if (Math.hypot(px - x, pz - z) < 1 || !reachable(px, pz) || crowded(px, pz)) continue;
-          candidates.push(build('fallBack', true, px, pz, true, `fall back behind ${sim.id[behind]}`)); placed = true; break;
+          add('fallBack', true, px, pz, true, `fall back behind ${sim.id[behind]}`); placed = true; break;
         }
       }
       const nav = sim.navigation;
@@ -445,7 +490,7 @@ export class Battlefield {
         if (!reachable(nx, nz)) break;
         rx = nx; rz = nz; ok = true;
       }
-      if (ok && Math.hypot(rx - x, rz - z) > 2.5 && !crowded(rx, rz)) { candidates.push(build('fallBack', true, rx, rz, true, 'fall back along route')); placed = true; }
+      if (ok && Math.hypot(rx - x, rz - z) > 2.5 && !crowded(rx, rz)) { add('fallBack', true, rx, rz, true, 'fall back along route'); placed = true; }
       if (!placed) ruledOut.push({ kind: 'fallBack', reason: behind >= 0 ? 'no open point behind a fresher ally, nor along the route' : 'no fresher ally ahead; no route back' });
     };
 
@@ -469,7 +514,7 @@ export class Battlefield {
         picked.push(p);
       }
       if (!picked.length) ruledOut.push({ kind: 'cover', reason: ring.length ? (now.lanes === 0 ? 'already hidden; no better point' : 'no reachable point less exposed') : 'no reachable point' });
-      for (const p of picked) candidates.push(build('cover', true, p.x, p.z, true, `cover ${dirName(p.x - x, p.z - z)} ${p.d}u`));
+      for (const p of picked) add('cover', true, p.x, p.z, true, `cover ${dirName(p.x - x, p.z - z)} ${p.d}u`);
       // Reposition: the nearest ring point with a clear shot (least exposed among equals).
       if (target < 0 || !canShoot) ruledOut.push({ kind: 'reposition', reason: 'no target' });
       else {
@@ -477,7 +522,7 @@ export class Battlefield {
         const p = shots[0];
         if (!p) ruledOut.push({ kind: 'reposition', reason: 'no reachable point with a clear shot' });
         else if (shotHere.shot && p.exposure >= now.lanes) ruledOut.push({ kind: 'reposition', reason: 'already has the shot; no safer shooting point', x: p.x, z: p.z });
-        else candidates.push(build('reposition', true, p.x, p.z, true, `shot ${dirName(p.x - x, p.z - z)} ${p.d}u`));
+        else add('reposition', true, p.x, p.z, true, `shot ${dirName(p.x - x, p.z - z)} ${p.d}u`);
       }
       // Back away from the main threat (highest DPS on the soldier now, else the target).
       let main = target, top = -1;
@@ -488,7 +533,7 @@ export class Battlefield {
       for (const turn of [0, 0.5, -0.5, 1, -1]) {
         const c = Math.cos(turn), s = Math.sin(turn), dx = (ax * c - az * s) / al, dz = (ax * s + az * c) / al, px = x + dx * 2.2, pz = z + dz * 2.2;
         if (!reachable(px, pz)) continue;
-        candidates.push(build('backAway', true, px, pz, true, `back away from ${sim.id[main]}`)); placed = true; break;
+        add('backAway', true, px, pz, true, `back away from ${sim.id[main]}`); placed = true; break;
       }
       if (!placed) ruledOut.push({ kind: 'backAway', reason: 'blocked behind' });
       if (this.options.fallBack) fallBack(main);
@@ -514,9 +559,9 @@ export class Battlefield {
       if (!ok) ruledOut.push({ kind: 'advance', reason: nav ? 'no route step (field not ready or at the goal)' : 'no target' });
       else if (!sim.terrain.canStand(px, pz, sim.tuning.radius)) ruledOut.push({ kind: 'advance', reason: 'route step lands on blocked ground', x: px, z: pz });
       else {
-        const c = build('advance', true, px, pz, true, 'advance along route');
-        if (target < 0) c.raw[I.progress] = Math.hypot(px - x, pz - z);
-        candidates.push(c);
+        const from = candidates.length;
+        add('advance', true, px, pz, true, 'advance along route');
+        if (target < 0) for (let n = from; n < candidates.length; n++) candidates[n].raw[I.progress] = Math.hypot(px - x, pz - z);
       }
     }
 
@@ -525,7 +570,7 @@ export class Battlefield {
       const kind = CANDIDATE_KIND_LIST[lastKind], px = it.x[i], pz = it.z[i];
       const duplicate = candidates.some(c => c.move && c.kind === kind && Math.hypot(c.x - px, c.z - pz) < 0.6);
       if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot') {
-        if (sim.terrain.canStand(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`));
+        if (sim.terrain.canStand(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`, skilled ? it.weapon[i] : NO_WEAPON));
         else ruledOut.push({ kind, reason: 'current waypoint no longer standable', x: px, z: pz });
       }
     }
@@ -533,6 +578,8 @@ export class Battlefield {
     return { tick: sim.tick, slot: i, id: sim.id[i], team, x, z, hp: sim.hp[i], target, targetId: target >= 0 ? sim.id[target] : 0, enemies, allies, candidates, ruledOut };
   }
 }
+
+const WEAPON_NAMES = Object.keys(WEAPON_ID);
 
 export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack'];
 export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6 };

@@ -15,10 +15,15 @@ export type Role = 'candidate' | 'opponent';
 export type ControllerKind = 'model' | 'legacy' | 'scripted';
 export type WeaponName = keyof typeof WEAPON_ID;
 
+/** Extra weapons and training for every army soldier of a role (army soldiers start with the laser rifle). */
+export interface ArmyLoadout { weapons?: WeaponName[]; skills?: WeaponName[] }
+
 export interface ScenarioSoldier {
   name: string; team: 0 | 1; x: number; z: number;
   /** First weapon is the one drawn at spawn; the rest join the inventory. */
   weapons?: WeaponName[];
+  /** Weapons this soldier is trained in (read by model skills, ai/skills). */
+  skills?: WeaponName[];
   hp?: number;
   /** Which side of the comparison this soldier is on. Default: team 0 = candidate, team 1 = opponent. */
   role?: Role;
@@ -65,7 +70,7 @@ export interface Scenario {
   /** Soldiers whose decisions are traced in full by default. */
   watch?: string[];
   /** Optional army battle on top of named soldiers (`perTeam` legacy-deployed soldiers per side, assigned to `armyRole`). */
-  army?: { perTeam: number; roles: [Role, Role] };
+  army?: { perTeam: number; roles: [Role, Role]; loadout?: Partial<Record<Role, ArmyLoadout>> };
 }
 
 export interface CheckResult { name: string; type: string; status: 'pass' | 'fail' | 'pending'; tick: number | null; seconds: number | null; detail: string }
@@ -113,8 +118,9 @@ export function validateScenario(data: unknown): asserts data is Scenario {
     if (!u.name || names.has(u.name)) fail(`duplicate or missing soldier name ${u.name}`);
     names.add(u.name);
     if (u.team !== 0 && u.team !== 1) fail(`${u.name}: team must be 0 or 1`);
-    for (const w of u.weapons ?? []) if (!(w in WEAPON_ID)) fail(`${u.name}: unknown weapon ${w}`);
+    for (const w of [...u.weapons ?? [], ...u.skills ?? []]) if (!(w in WEAPON_ID)) fail(`${u.name}: unknown weapon ${w}`);
   }
+  for (const [role, l] of Object.entries(s.army?.loadout ?? {})) for (const w of [...l?.weapons ?? [], ...l?.skills ?? []]) if (!(w in WEAPON_ID)) fail(`army ${role}: unknown weapon ${w}`);
   if (!(s.timeLimit > 0)) fail('timeLimit must be positive seconds');
 }
 
@@ -184,13 +190,19 @@ export class ScenarioRun implements InfantryObserver {
     this.lastShooter = new Int32Array(capacity).fill(-1);
     const sim = this.sim;
     // Army soldiers deployed by the constructor take their side's role.
-    if (scenario.army) for (let i = 0; i < sim.used; i++) this.register(i, `army${sim.team[i]}-${sim.id[i]}`, scenario.army.roles[sim.team[i]], roleControllers, false);
+    if (scenario.army) for (let i = 0; i < sim.used; i++) {
+      const role = scenario.army.roles[sim.team[i]], kit = scenario.army.loadout?.[role];
+      for (const w of kit?.weapons ?? []) sim.inventory[i] |= 1 << WEAPON_ID[w];
+      for (const w of kit?.skills ?? []) sim.skills[i] |= 1 << WEAPON_ID[w];
+      this.register(i, `army${sim.team[i]}-${sim.id[i]}`, role, roleControllers, false);
+    }
     for (const u of scenario.soldiers) {
       const weapons = u.weapons?.length ? u.weapons : ['rifle' as WeaponName];
       const id = sim.spawn(u.team, u.x, u.z, WEAPON_ID[weapons[0]]);
       if (id === null) throw new Error(`Scenario ${scenario.name}: cannot place ${u.name} at ${u.x}, ${u.z}`);
       const slot = sim.byId.get(id)!;
       for (const w of weapons) sim.inventory[slot] |= 1 << WEAPON_ID[w];
+      for (const w of u.skills ?? []) sim.skills[slot] |= 1 << WEAPON_ID[w];
       if (u.hp !== undefined) sim.hp[slot] = u.hp;
       this.ids.set(u.name, id);
       const role = u.role ?? (u.team === 0 ? 'candidate' : 'opponent');

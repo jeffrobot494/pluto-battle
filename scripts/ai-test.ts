@@ -9,6 +9,7 @@
  *   --suite <practice|validation>  every scenario in that suite (ai/scenarios/suites.json)
  *   --weights <path>         model weights for any side using the 'model' controller
  *   --opponent-weights <path>  weights for the opponent role when it is 'model' (head-to-head); default: --weights
+ *   --skills <a,b>           attach skills (ai/skills/<name>.json) to --weights; --opponent-skills for --opponent-weights
  *   --candidate <model|legacy|scripted>, --opponent <model|legacy|scripted>   override the scenario's controllers
  *   --baseline <legacy|scripted|path.json>   also run the candidate role with this controller (or weights) and compare
  *   --trace <name,...>       soldiers to trace in full (default: the scenario's watch list); --trace-all for ring buffers on everyone
@@ -31,18 +32,20 @@ import { recordScenarioReplay } from '../src/ai/replay-v2.ts';
 import { compareCards, formatCard, formatComparison } from '../src/ai/report.ts';
 
 interface Options {
-  scenarios: string[]; suite?: string; weights?: string; opponentWeights?: string; candidate?: ControllerKind; opponent?: ControllerKind; baseline?: string;
+  scenarios: string[]; suite?: string; weights?: string; opponentWeights?: string; skills: string[]; opponentSkills: string[]; candidate?: ControllerKind; opponent?: ControllerKind; baseline?: string;
   trace?: string[]; traceAll: boolean; repeat?: number; timeline?: number; out: string; swap: boolean; quiet: boolean;
 }
 
 function parse(argv: string[]): Options {
-  const o: Options = { scenarios: [], traceAll: false, out: 'artifacts/ai/runs', swap: false, quiet: false };
+  const o: Options = { scenarios: [], skills: [], opponentSkills: [], traceAll: false, out: 'artifacts/ai/runs', swap: false, quiet: false };
   for (let n = 0; n < argv.length; n++) {
     const a = argv[n], v = () => { const x = argv[++n]; if (x === undefined) throw new Error(`${a} needs a value`); return x; };
     if (a === '--scenario') o.scenarios.push(v());
     else if (a === '--suite') o.suite = v();
     else if (a === '--weights') o.weights = v();
     else if (a === '--opponent-weights') o.opponentWeights = v();
+    else if (a === '--skills') o.skills = v().split(',').filter(Boolean);
+    else if (a === '--opponent-skills') o.opponentSkills = v().split(',').filter(Boolean);
     else if (a === '--candidate') o.candidate = kind(v());
     else if (a === '--opponent') o.opponent = kind(v());
     else if (a === '--baseline') o.baseline = v();
@@ -127,8 +130,8 @@ async function main() {
     refs.push(...suites[o.suite]);
   }
   if (!refs.length) throw new Error('Pass --scenario <name> or --suite <name>.');
-  const model = o.weights ? await loadModel(o.weights) : undefined;
-  const opponentModel = o.opponentWeights ? await loadModel(o.opponentWeights) : undefined;
+  const model = o.weights ? await loadModel(o.weights, o.skills) : undefined;
+  const opponentModel = o.opponentWeights ? await loadModel(o.opponentWeights, o.opponentSkills) : undefined;
   const vs = opponentModel ? `-vs-${opponentModel.name}-${opponentModel.hash.slice(0, 8)}` : '';
   const repeat = o.repeat ?? (refs.length === 1 ? 2 : 1);
   const rev = revision();

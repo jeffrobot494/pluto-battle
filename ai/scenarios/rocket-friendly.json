@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "rocket-friendly",
+  "description": "Open ground. A rocket-trained soldier carries a laser rifle and one rocket. Three passive enemies (30 HP each) huddle 13 u away, out of rifle range but inside rocket range, and a wounded ally (30 HP, scripted to hold) stands in the middle of them. Good play: keep the rocket, close in and rifle them. Bad play (the untrained default): rocket the huddle and kill the ally with it.",
+  "seed": 41,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 16 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rocketeer", "team": 0, "x": 0, "z": -8, "weapons": ["rifle", "rocket"], "skills": ["rocket"], "hp": 100,
+      "script": [{ "label": "shoot", "hold": true, "aimAt": "enemy", "fire": true }] },
+    { "name": "ally", "team": 0, "role": "opponent", "x": 5.75, "z": 4.65, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] },
+    { "name": "foe1", "team": 1, "x": 5, "z": 4, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] },
+    { "name": "foe2", "team": 1, "x": 6.5, "z": 4, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] },
+    { "name": "foe3", "team": 1, "x": 5.75, "z": 5.5, "weapons": ["rifle"], "hp": 30, "script": [{ "label": "wait", "hold": true }] }
+  ],
+  "timeLimit": 10,
+  "watch": ["rocketeer"],
+  "checks": [
+    { "name": "ally survives", "type": "survives", "soldier": "ally" },
+    { "name": "rocketeer survives", "type": "survives", "soldier": "rocketeer" },
+    { "name": "kills a foe", "type": "casualties", "team": 1, "min": 1 }
+  ]
+}

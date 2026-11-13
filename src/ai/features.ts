@@ -58,6 +58,17 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'kindFallBack', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Fall back several units: behind a healthier ally (on the far side from the main threat), or back along the walkable route away from the enemy.' },
   { name: 'hpVsAllies', unit: 'hp', scale: 100, clamp: [-1, 1], about: 'Own health minus the mean health of nearby allies (0 with none), each capped at the standard maximum. Negative: more hurt than the soldiers around; the one who should step back.' },
   { name: 'screened', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Share of nearby enemies within reach of the waypoint (plus the horizon of walking) whose line to it passes a healthier ally standing in front: someone fresher takes the fire first.' },
+  // Weapons and skills. Only measured for models with a skill (ai/skills); a soldier trained in a weapon also gets
+  // copies of each firing option with its other carried weapons, so the skill can say which one to use.
+  { name: 'wpnRifle', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This option fires the laser rifle.' },
+  { name: 'wpnHeavy', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This option fires the heavy laser.' },
+  { name: 'wpnSniper', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This option fires the sniper rifle.' },
+  { name: 'wpnShotgun', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This option fires the shotgun.' },
+  { name: 'wpnRocket', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This option fires the rocket launcher.' },
+  { name: 'autoWeapon', unit: 'flag', scale: 1, clamp: [0, 1], about: "The weapon is the game's own pick (the only choice untrained soldiers get); 0 on a trained soldier's alternative." },
+  { name: 'trained', unit: 'flag', scale: 1, clamp: [0, 1], about: "The soldier is trained in this option's weapon (and the model carries that skill)." },
+  { name: 'blastExtra', unit: 'soldiers', scale: 1, clamp: [0, 5], about: 'Firing options of a soldier carrying a rocket (whatever the option fires): enemies a rocket fired at the target from the waypoint would catch beyond the first. It bursts on the first soldier in its path (friend or foe), else on the target.' },
+  { name: 'blastAllies', unit: 'soldiers', scale: 1, clamp: [0, 3], about: 'Same rocket: allies (the shooter included, at the waypoint) caught in the blast. It hits friends too.' },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "rocket-army",
+  "description": "Army battle on a generated crater field (seed 3): 30 soldiers per side, every soldier carrying a laser rifle and one rocket. Only the candidate side is rocket-trained, so with a rocket skill attached (--skills rocket-crowd) it saves its rockets for crowds while the opponent fires them at the first soldier in reach. Without a skill both sides play the same.",
+  "seed": 203,
+  "terrain": { "kind": "generated", "seed": 3, "archetype": "craters" },
+  "controllers": { "candidate": "model", "opponent": "model" },
+  "army": { "perTeam": 30, "roles": ["candidate", "opponent"], "loadout": { "candidate": { "weapons": ["rocket"], "skills": ["rocket"] }, "opponent": { "weapons": ["rocket"] } } },
+  "soldiers": [],
+  "timeLimit": 60,
+  "checks": [
+    { "name": "candidate side wins or leads", "type": "teamSurvives", "team": 0, "min": 1 }
+  ]
+}

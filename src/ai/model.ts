@@ -10,8 +10,14 @@
  *     rule "net": highest kill − dangerWeight × danger (bands are still reported, for reading traces).
  * `weights` is either a dense array (one number per input) or an object naming the non-zero inputs.
  * The content hash covers everything except `name` and `notes`.
+ *
+ * Skill file (ai/skills/*.json, format "pluto-soldier-skill"): an add-on for one weapon, attached to any weight file
+ * with `withSkills`. It brings its own features and hidden units and adds to the outputs through its own units only, so
+ * removing it removes exactly what it added. Its units should gate on `trained`, so untrained soldiers play as the base.
+ *   { format, version: 1, name, weapon, notes?, features, hidden: { units }, output: { danger?: {unit: w}, kill?: {unit: w} } }
  */
 import { FEATURE_INDEX } from './features.ts';
+import { WEAPON_ID } from '../config.ts';
 import { sha256 } from './sha256.ts';
 
 export type Activation = 'relu' | 'tanh' | 'linear' | 'sigmoid';
@@ -22,6 +28,14 @@ export interface WeightFile {
   hidden: { activation: Activation; units: UnitSpec[] };
   output: { activation: Activation; units: UnitSpec[] };
   decision: { riskBands: number[]; rule?: DecisionRule; dangerWeight?: number };
+  /** Skills attached by `withSkills` (their units are already in hidden/output). */
+  skills?: { name: string; weapon: string }[];
+}
+export interface SkillFile {
+  format: 'pluto-soldier-skill'; version: 1; name: string; weapon: keyof typeof WEAPON_ID; notes?: string | string[];
+  features: WeightFile['features'];
+  hidden: { units: { name: string; bias: number; weights: Record<string, number> }[] };
+  output: { danger?: Record<string, number>; kill?: Record<string, number> };
 }
 export type DecisionRule = 'bands' | 'net';
 
@@ -37,6 +51,8 @@ export interface Model {
   readonly riskBands: number[];
   readonly rule: DecisionRule; readonly dangerWeight: number;
   readonly dangerOutput: number; readonly killOutput: number;
+  /** Weapons the attached skills cover (bit per WEAPON_ID); 0 without skills. */
+  readonly skillWeapons: number;
   readonly file: WeightFile;
 }
 
@@ -90,18 +106,54 @@ export function parseModel(data: unknown, path?: string): Model {
   const rule = f.decision.rule ?? 'bands', dangerWeight = Number(f.decision.dangerWeight ?? 1);
   if (rule !== 'bands' && rule !== 'net') fail('decision.rule must be "bands" or "net"');
   if (rule === 'net' && !(dangerWeight > 0 && Number.isFinite(dangerWeight))) fail('decision.dangerWeight must be a positive number');
-  // The rule joins the hash only when it is not the original one, so older weight files keep their hashes.
+  let skillWeapons = 0;
+  for (const s of f.skills ?? []) {
+    const w = WEAPON_ID[s.weapon as keyof typeof WEAPON_ID];
+    if (w === undefined) fail(`skill ${s.name}: unknown weapon "${s.weapon}"`);
+    skillWeapons |= 1 << w;
+  }
+  // The rule and skills join the hash only when present, so older weight files keep their hashes.
   const canonical = JSON.stringify({
     features: f.features.map((x, n) => [x.name, scale[n], min[n], max[n]]),
     hidden: [f.hidden.activation, rows1, b1], output: [f.output.activation, outputNames, rows2, b2], riskBands: bands,
     ...(rule === 'net' ? { rule, dangerWeight } : {}),
+    ...(f.skills?.length ? { skills: f.skills.map(s => [s.name, s.weapon]) } : {}),
   });
   return {
     name: f.name, hash: sha256(canonical), path, inputNames, hiddenNames, outputNames, inputs: inputNames.length, hiddenCount: hiddenNames.length,
     source, scale, min, max,
     w1: Float64Array.from(rows1.flat()), b1: Float64Array.from(b1), w2: Float64Array.from(rows2.flat()), b2: Float64Array.from(b2),
-    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), rule, dangerWeight, dangerOutput, killOutput, file: f,
+    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), rule, dangerWeight, dangerOutput, killOutput, skillWeapons, file: f,
   };
+}
+
+/**
+ * Attaches skills to a weight file: their features join the inputs, their units join the hidden layer (named
+ * "skill/unit"), and their output weights add to danger and kill. Base units are untouched.
+ */
+export function withSkills(base: WeightFile, skills: SkillFile[]): WeightFile {
+  if (!skills.length) return base;
+  const features = base.features.map(x => ({ ...x })), units = base.hidden.units.map(u => ({ ...u }));
+  const output = base.output.units.map(u => ({ ...u, weights: Array.isArray(u.weights) ? Object.fromEntries(u.weights.map((w, n) => [base.hidden.units[n].name || `h${n}`, w])) : { ...u.weights } }));
+  const attached = [...(base.skills ?? [])];
+  for (const s of skills) {
+    const where = `skill ${s?.name ?? ''}`;
+    if (!s || s.format !== 'pluto-soldier-skill' || s.version !== 1) throw new Error(`${where}: format must be "pluto-soldier-skill", version 1`);
+    if (!(s.weapon in WEAPON_ID)) throw new Error(`${where}: unknown weapon "${s.weapon}"`);
+    if (attached.some(a => a.name === s.name)) throw new Error(`${where}: attached twice`);
+    for (const x of s.features) {
+      const have = features.find(y => y.name === x.name);
+      if (!have) features.push({ ...x });
+      else if ((have.scale ?? 1) !== (x.scale ?? 1) || JSON.stringify(have.clamp) !== JSON.stringify(x.clamp)) throw new Error(`${where}: feature ${x.name} is scaled differently from the base`);
+    }
+    for (const u of s.hidden.units) units.push({ ...u, name: `${s.name}/${u.name}` });
+    for (const o of output) for (const [k, v] of Object.entries(s.output[o.name as 'danger' | 'kill'] ?? {})) {
+      if (!s.hidden.units.some(u => u.name === k)) throw new Error(`${where}: output ${o.name} names unknown unit "${k}"`);
+      (o.weights as Record<string, number>)[`${s.name}/${k}`] = v;
+    }
+    attached.push({ name: s.name, weapon: s.weapon });
+  }
+  return { ...base, name: `${base.name}+${skills.map(s => s.name).join('+')}`, features, hidden: { ...base.hidden, units }, output: { ...base.output, units: output }, skills: attached };
 }
 
 /** Scales raw registry-ordered features into the model's input order. */

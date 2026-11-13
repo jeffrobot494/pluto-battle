@@ -157,6 +157,8 @@ export class BattleSimulation {
   readonly team: Uint8Array;
   readonly weapon: Uint8Array;
   readonly inventory: Uint32Array;
+  /** Weapons each soldier is trained in (bit per WEAPON_ID). Read by model skills (ai/skills); the game itself ignores it. */
+  readonly skills: Uint8Array;
   /** Incremented whenever a soldier receives an upgrade; renderers watch it for feedback. */
   readonly upgrades: Uint16Array;
   /** Most recent weapon given to each soldier by an upgrade. */
@@ -270,7 +272,7 @@ export class BattleSimulation {
     this.previousX = new Float64Array(capacity); this.previousZ = new Float64Array(capacity);
     this.hp = new Float32Array(capacity); this.radius = new Float32Array(capacity);
     this.team = new Uint8Array(capacity); this.weapon = new Uint8Array(capacity);
-    this.inventory = new Uint32Array(capacity);
+    this.inventory = new Uint32Array(capacity); this.skills = new Uint8Array(capacity);
     this.upgrades = new Uint16Array(capacity); this.upgradeWeapon = new Uint8Array(capacity).fill(NO_WEAPON);
     this.id = new Uint32Array(capacity); this.target = new Uint32Array(capacity);
     this.facing = new Float32Array(capacity); this.lastHit = new Float64Array(capacity).fill(-Infinity);
@@ -359,6 +361,12 @@ export class BattleSimulation {
     return range;
   }
 
+  /** The weapon a controlled soldier fires: the one its intent names if carried, otherwise the usual choice. */
+  intentWeapon(i: number, distance: number) {
+    const w = this.intents.weapon[i];
+    return w !== NO_WEAPON && (this.inventory[i] & (1 << w)) ? w : this.selectWeapon(i, distance);
+  }
+
   /** A rocket within reach comes first; then best DPS within reach; otherwise carry the longest-range weapon while approaching. */
   selectWeapon(i: number, distance: number) {
     if ((this.inventory[i] & ROCKET_BIT) && distance <= this.rocket.range) return WEAPON_ID.rocket;
@@ -439,7 +447,7 @@ export class BattleSimulation {
     this.velocityX[slot] = this.velocityY[slot] = this.velocityZ[slot] = 0; this.grounded[slot] = 1;
     this.hp[slot] = this.tuning.health; this.radius[slot] = r;
     this.detourSide[slot] = this.steeringRng() < 0.5 ? -1 : 1;
-    this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.target[slot] = 0; this.moving[slot] = 0;
+    this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = 0; this.target[slot] = 0; this.moving[slot] = 0;
     this.rebuildX[slot] = this.rebuildZ[slot] = Infinity;
     this.upgrades[slot] = 0; this.upgradeWeapon[slot] = NO_WEAPON;
     this.facing[slot] = team === 0 ? Math.PI : 0;
@@ -1290,7 +1298,7 @@ export class BattleSimulation {
       reach = Math.hypot(d, this.y[target] - this.y[i]);
       if (d > 0.001) this.facing[i] = Math.atan2(dx, dz);
     }
-    this.weapon[i] = this.selectWeapon(i, reach);
+    this.weapon[i] = this.intentWeapon(i, reach);
     const aiming = it.fire[i] && target >= 0 ? 1 : 0;
     // Airborne soldiers can still aim and fire, but cannot walk until they land.
     const ox = this.x[i], oz = this.z[i], dx = it.x[i] - ox, dz = it.z[i] - oz, d = Math.hypot(dx, dz);
@@ -1319,7 +1327,7 @@ export class BattleSimulation {
     const it = this.intents, observer = this.infantryObserver, target = it.target[i] ? this.byId.get(it.target[i]) : undefined;
     if (target === undefined || this.hp[target] <= 0) return;
     const distance = Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]);
-    this.weapon[i] = this.selectWeapon(i, distance);
+    this.weapon[i] = this.intentWeapon(i, distance);
     if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time) return;
     if (!it.fire[i]) { observer?.event(this, i, 'holdFire'); return; }
     if (distance > this.weaponFor(this.weapon[i]).range) { observer?.event(this, i, 'outOfRange'); return; }

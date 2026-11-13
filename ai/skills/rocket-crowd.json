@@ -1,0 +1,33 @@
+{
+  "format": "pluto-soldier-skill",
+  "version": 1,
+  "name": "rocket-crowd",
+  "weapon": "rocket",
+  "notes": [
+    "Rocket training: never waste the single rocket on one soldier and never blast your own side; otherwise use it exactly as an untrained soldier would.",
+    "A trained soldier also sees each firing option with its other weapons. The base model knows nothing about weapons, so the skill must decide between the copies:",
+    "waste: the rocket option's blast would catch only one enemy -> kill -8 (its other weapon wins and the rocket is kept).",
+    "friendly: an ally (the shooter included; the rocket bursts on the first soldier in its path) is in the blast -> kill -8.",
+    "keep / keepCap: on an option that fires another weapon instead (fires, not the game's own pick, not the rocket) while the rocket blast would be fine (2+ enemies, no allies) -> kill -8, so the soldier fires the rocket as the untrained do. keepCap cancels keep above 1, making it a 0/1 step.",
+    "Untrained soldiers have no copies and trained = 0, so every unit stays at 0 for them."
+  ],
+  "features": [
+    { "name": "trained", "scale": 1, "clamp": [0, 1] },
+    { "name": "wpnRocket", "scale": 1, "clamp": [0, 1] },
+    { "name": "fires", "scale": 1, "clamp": [0, 1] },
+    { "name": "autoWeapon", "scale": 1, "clamp": [0, 1] },
+    { "name": "blastExtra", "scale": 1, "clamp": [0, 5] },
+    { "name": "blastAllies", "scale": 1, "clamp": [0, 3] }
+  ],
+  "hidden": {
+    "units": [
+      { "name": "waste", "bias": -1, "weights": { "trained": 1, "wpnRocket": 1, "blastExtra": -1 } },
+      { "name": "friendly", "bias": -2, "weights": { "trained": 1, "wpnRocket": 1, "blastAllies": 1 } },
+      { "name": "keep", "bias": -1, "weights": { "fires": 1, "autoWeapon": -5, "wpnRocket": -5, "blastExtra": 1, "blastAllies": -4 } },
+      { "name": "keepCap", "bias": -2, "weights": { "fires": 1, "autoWeapon": -5, "wpnRocket": -5, "blastExtra": 1, "blastAllies": -4 } }
+    ]
+  },
+  "output": {
+    "kill": { "waste": -8, "friendly": -8, "keep": -8, "keepCap": 8 }
+  }
+}

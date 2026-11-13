@@ -41,6 +41,32 @@ The model makes a decision for each soldier every `decisionInterval` ticks: 12 t
 
 The weight file format is `"pluto-soldier-mlp"`, with feature names stored next to their columns. `parseModel` validates the file and fails with the first problem it finds. Its SHA-256 hash identifies the weights in every scorecard and replay.
 
+## Skills: weapon training as add-ons
+
+A skill (`ai/skills/<name>.json`, format `"pluto-soldier-skill"`) teaches one weapon. It is not a new base model: `withSkills(base, skills)` bolts any number of skills onto any weight file (v3, v4, ...). Each skill brings its own features and hidden units, and adds to the outputs only through its own units. Removing it removes exactly what it added.
+
+Training is per soldier: `sim.skills[i]` is a bitmask by `WEAPON_ID` (scenarios: `"skills": ["rocket"]` on a soldier, or `army.loadout.<role>.skills`). A soldier uses a skill only when they are trained in its weapon and the loaded model carries it, so any combination of skills per soldier works.
+
+How it works:
+- **Untrained soldiers** get exactly the old candidates, with the game choosing the weapon (`selectWeapon`). Every skill unit gates on `trained` or on the weapon-choice copies, so their play is byte-identical with or without skills loaded.
+- **Trained soldiers** also see each firing option fired with their other weapons (notes tagged `[rifle]` etc.). The chosen option's weapon goes into the intent (`Intent.weapon`), and the game fires that weapon if the soldier carries it.
+- The base model knows nothing about weapons, so a skill must decide between the copies itself. Otherwise the base's unrelated preferences pick the weapon.
+
+Skill features (only measured when the model carries a skill):
+- `wpnRifle` … `wpnRocket`: the weapon this option fires.
+- `autoWeapon`: the option uses the game's own pick.
+- `trained`: the soldier is trained in this option's weapon.
+- `blastExtra`, `blastAllies`: what a rocket fired at the target from the waypoint would catch. The rocket bursts on the first soldier in its path, which is often an ally in front. These are set on every firing option of a soldier who carries a rocket, so a skill can also tell when *not* firing it is the mistake.
+
+`rocket-crowd`, the first skill: never waste the single rocket on one soldier, never blast your own side, and otherwise use it exactly as an untrained soldier would. Results:
+- `rocket-crowd` scenario: the trained soldier rifles the lone enemy, then rockets the huddle of four. All five are down in 3.3 s; untrained, 0 kills in 8 s.
+- `rocket-friendly` scenario: the trained soldier holds the rocket rather than blast the ally standing among the enemy.
+- 30 v 30 armies where everyone carries a rocket and only one side is trained, 8 maps × both sides: the trained side wins 11–5 (8–8 when neither is trained). Deaths: 371 trained vs 417 untrained. The trained side's rockets hit 63 friends vs 91.
+
+Rockets can still hit friends because the check happens at decision time, and the shot can come a few ticks later. An earlier draft that also rewarded crowds lost 2–14: it pulled trained soldiers forward into rocket range.
+
+There is no in-game training yet: nothing sets `sim.skills` outside scenarios. Wiring it to persistent soldiers, and a Tuning toggle to load skills, is still to do.
+
 ## Workflow
 
 On Windows PowerShell, `npm run x -- --flags` drops the flags. Run the scripts directly instead:
@@ -57,6 +83,7 @@ node --experimental-strip-types --no-warnings scripts/ai-test.ts --scenario woun
 | `--suite practice\|validation\|scale` | Run every scenario in a suite. |
 | `--weights <file>` | The weights to use. |
 | `--opponent-weights <file>` | Weights for the opponent side when it runs the model: a head-to-head, for example v3 vs v2 in `mirror-army`. By default the opponent uses `--weights`. |
+| `--skills <a,b>` / `--opponent-skills <a,b>` | Attach skills (`ai/skills/<name>.json`, or a path) to `--weights` / `--opponent-weights`. |
 | `--baseline legacy\|scripted\|other.json` | Also run a baseline to compare against. |
 | `--trace <name,...>` / `--trace-all` | Which soldiers to trace. |
 | `--timeline <ticks>` | Print a timeline at that tick interval. |
