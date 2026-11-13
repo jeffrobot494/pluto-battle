@@ -3,7 +3,7 @@ export type StartupScreen = 'editor' | 'sandbox';
 
 /** Which screen the game opens on for each platform, when the URL does not choose one. */
 export const DEFAULT_SCREEN: Record<Platform, StartupScreen> = {
-  desktop: 'editor',
+  desktop: 'sandbox',
   mobile: 'sandbox',
 };
 
