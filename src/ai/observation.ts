@@ -9,8 +9,11 @@ import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind 
 import { MOVE } from './intent.ts';
 
 const MUZZLE = 0.7;
-/** Nearby detail: enemies within this ground radius, nearest `LOCAL_ENEMIES` of them. */
-const LOCAL_RADIUS = 17, LOCAL_ENEMIES = 5, LOCAL_ALLIES = 8, ALLY_RADIUS = 6;
+/**
+ * Nearby detail: the nearest `LOCAL_ENEMIES` enemies within `LOCAL_RADIUS`. When fewer are that close the search widens to
+ * `WIDE_RADIUS` (beyond the longest weapon reach), so a lone sniper is seen; in a crowd the threat map covers far shooters.
+ */
+const LOCAL_RADIUS = 17, WIDE_RADIUS = 26, LOCAL_ENEMIES = 5, LOCAL_ALLIES = 8, ALLY_RADIUS = 6;
 const RING = [{ r: 1.8, n: 8, phase: 0 }, { r: 3.0, n: 8, phase: Math.PI / 8 }];
 const THREAT_CELL = 2, THREAT_REFRESH = 6;
 const F = (name: string) => FEATURE_INDEX.get(name)!;
@@ -20,6 +23,7 @@ const I = {
   damageShare: F('damageShare'), timeToShot: F('timeToShot'), targetThreat: F('targetThreat'), exposureNow: F('exposureNow'),
   exposureDest: F('exposureDest'), exposureRoute: F('exposureRoute'), threatCut: F('threatCut'), coverDest: F('coverDest'),
   friendlyInLane: F('friendlyInLane'), elevation: F('elevation'), farThreat: F('farThreat'), isCurrent: F('isCurrent'), progress: F('progress'),
+  closingThreat: F('closingThreat'),
 };
 
 export interface Candidate {
@@ -39,7 +43,7 @@ export interface Observation {
 /** Per-soldier memory the observation needs across decisions (kept by the controller). */
 export interface SoldierMemory { recentDamage: Float64Array; lastHp: Float64Array; lastKind: Int8Array }
 
-export interface ObservationCost { shared: number; candidates: number; raycasts: number; decisions: number }
+export interface ObservationCost { shared: number; candidates: number; raycasts: number; decisions: number; wideScans: number }
 
 const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
 const dirName = (dx: number, dz: number) => DIRS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -51,7 +55,7 @@ export class Battlefield {
   readonly columns: number; readonly rows: number;
   private refreshedAt = -Infinity;
   aliveShare: [number, number] = [0.5, 0.5];
-  readonly cost: ObservationCost = { shared: 0, candidates: 0, raycasts: 0, decisions: 0 };
+  readonly cost: ObservationCost = { shared: 0, candidates: 0, raycasts: 0, decisions: 0, wideScans: 0 };
   profile = false;
   // Scratch
   private readonly enemyBuf = new Int32Array(LOCAL_ENEMIES); private readonly enemyDist = new Float64Array(LOCAL_ENEMIES);
@@ -112,23 +116,28 @@ export class Battlefield {
   }
 
   private gather(i: number) {
+    this.scan(i, LOCAL_RADIUS, true);
+    if (this.enemyCount < LOCAL_ENEMIES) { this.cost.wideScans++; this.scan(i, WIDE_RADIUS, false); }
+  }
+
+  private scan(i: number, radius: number, withAllies: boolean) {
     const sim = this.sim, grid = sim.grid, x = sim.x[i], z = sim.z[i], team = sim.team[i];
-    this.enemyCount = this.allyCount = 0;
-    this.enemyDist.fill(Infinity); this.allyDist.fill(Infinity);
-    const c0 = grid.column(x - LOCAL_RADIUS), c1 = grid.column(x + LOCAL_RADIUS), r0 = grid.row(z - LOCAL_RADIUS), r1 = grid.row(z + LOCAL_RADIUS);
+    this.enemyCount = 0; this.enemyDist.fill(Infinity);
+    if (withAllies) { this.allyCount = 0; this.allyDist.fill(Infinity); }
+    const c0 = grid.column(x - radius), c1 = grid.column(x + radius), r0 = grid.row(z - radius), r1 = grid.row(z + radius);
     const allyC0 = grid.column(x - ALLY_RADIUS), allyC1 = grid.column(x + ALLY_RADIUS), allyR0 = grid.row(z - ALLY_RADIUS), allyR1 = grid.row(z + ALLY_RADIUS);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const cell = r * grid.columns + c, nearAlly = r >= allyR0 && r <= allyR1 && c >= allyC0 && c <= allyC1;
+      const cell = r * grid.columns + c, nearAlly = withAllies && r >= allyR0 && r <= allyR1 && c >= allyC0 && c <= allyC1;
       if (!grid.teamCounts[1 - team][cell] && !(nearAlly && grid.teamCounts[team][cell])) continue;
       for (let j = grid.heads[cell]; j >= 0; j = grid.next[j]) {
         if (j === i || sim.hp[j] <= 0) continue;
         const d = (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2;
-        if (sim.team[j] !== team) insert(this.enemyBuf, this.enemyDist, LOCAL_ENEMIES, j, d, LOCAL_RADIUS * LOCAL_RADIUS);
+        if (sim.team[j] !== team) insert(this.enemyBuf, this.enemyDist, LOCAL_ENEMIES, j, d, radius * radius);
         else if (nearAlly) insert(this.allyBuf, this.allyDist, LOCAL_ALLIES, j, d, ALLY_RADIUS * ALLY_RADIUS);
       }
     }
     while (this.enemyCount < LOCAL_ENEMIES && this.enemyDist[this.enemyCount] < Infinity) this.enemyCount++;
-    while (this.allyCount < LOCAL_ALLIES && this.allyDist[this.allyCount] < Infinity) this.allyCount++;
+    if (withAllies) while (this.allyCount < LOCAL_ALLIES && this.allyDist[this.allyCount] < Infinity) this.allyCount++;
   }
 
   private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
@@ -256,6 +265,14 @@ export class Battlefield {
         if (d <= this.snapReach[j]) localReach += dpsFor(sim, j, d);
       }
       const far = Math.max(0, this.threatAt(team, px, pz) - localReach - 1e-3) * HORIZON / hp;
+      // Enemies that are out of reach of the waypoint now but could walk into reach before the horizon ends.
+      let closing = 0;
+      for (let n = 0; n < enemies.length; n++) {
+        const j = enemies[n], d = Math.hypot(sim.x[j] - px, sim.z[j] - pz), gap = d - this.reach[n];
+        if (gap <= 0 || gap >= speed * HORIZON) continue;
+        if (!this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz)) continue;
+        closing += dpsFor(sim, j, this.reach[n]) * (HORIZON - gap / speed);
+      }
       let near = 0;
       for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 16) near++; }
       raw[I.hp] = sim.hp[i]; raw[I.recentDamage] = recent; raw[I.cooldown] = cooldown; raw[I.outranged] = outranged;
@@ -271,7 +288,7 @@ export class Battlefield {
       raw[I.coverDest] = dest.reachable > 0 ? 1 - dest.lanes / dest.reachable : 1;
       raw[I.friendlyInLane] = target >= 0 && this.laneBlocked(px, pz, target) ? 1 : 0;
       raw[I.elevation] = target >= 0 ? py - sim.y[target] : 0;
-      raw[I.farThreat] = far;
+      raw[I.farThreat] = far; raw[I.closingThreat] = closing / hp;
       const sameSpot = move ? executing && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 : it.mode[i] !== MOVE || !!it.arrived[i];
       raw[I.isCurrent] = it.decidedAt[i] >= 0 && lastKind === KIND_CODE[kind] && sameSpot ? 1 : 0;
       raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;

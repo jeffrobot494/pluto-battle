@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "canyon-route",
+  "description": "Generated canyon (seed 5). A rifleman starts on the south floor; a wounded enemy rifleman holds the north floor about 44 u away, out of sight behind the canyon's bends. The only legal way is the winding floor. Good play: follow the navigation field through the bends without stalling or flip-flopping, then win the fight on arrival. Bad play: walk into walls, or alternate between two waypoints at a bend.",
+  "seed": 31,
+  "terrain": { "kind": "generated", "seed": 5, "archetype": "canyon" },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 2, "z": -20, "weapons": ["rifle"], "hp": 100 },
+    { "name": "holder", "team": 1, "x": -2, "z": 24, "weapons": ["rifle"], "hp": 30,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 40,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "reaches and kills the holder", "type": "kills", "soldier": "rifleman", "target": "holder", "before": 2100 },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "rifleman", "graceTicks": 24 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "rifleman", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

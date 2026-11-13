@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "v-terraces-hill",
+  "description": "Validation. Generated terraces (seed 9): a stepped hill sits between a rifleman in the south and a rifleman holding the north. Good play: take a legal route over or around the hill without stalling or flip-flopping, and win the fight on arrival.",
+  "seed": 103,
+  "terrain": { "kind": "generated", "seed": 9, "archetype": "terraces" },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 2, "z": -20, "weapons": ["rifle"], "hp": 100 },
+    { "name": "holder", "team": 1, "x": 3, "z": 16, "weapons": ["rifle"], "hp": 40,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 40,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "reaches and kills the holder", "type": "kills", "soldier": "rifleman", "target": "holder", "before": 2100 },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "rifleman", "graceTicks": 24 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "rifleman", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

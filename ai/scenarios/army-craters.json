@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "army-craters",
+  "description": "Army battle on a generated crater field (seed 3): 60 soldiers per side deployed by the game, one side on the candidate controller and the other on today's AI. Suites also run it with the factions swapped to cancel map and spawn advantages. Compare survivors first, then enemy casualties.",
+  "seed": 201,
+  "terrain": { "kind": "generated", "seed": 3, "archetype": "craters" },
+  "controllers": { "candidate": "model", "opponent": "legacy" },
+  "army": { "perTeam": 60, "roles": ["candidate", "opponent"] },
+  "soldiers": [],
+  "timeLimit": 60,
+  "checks": [
+    { "name": "candidate side keeps at least 10", "type": "teamSurvives", "team": 0, "min": 10 }
+  ]
+}

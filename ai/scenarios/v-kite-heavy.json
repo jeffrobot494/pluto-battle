@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "v-kite-heavy",
+  "description": "Validation. A heavy gunner (range 13) is charged diagonally by two shotgunners from about 14 u. Good play: shoot while giving ground so neither gets inside 4 u; bad play: hold still and trade at shotgun range.",
+  "seed": 102,
+  "terrain": { "kind": "flat", "halfWidth": 20, "halfDepth": 20 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "heavy", "team": 0, "x": -2, "z": -2, "weapons": ["heavy"], "hp": 80 },
+    { "name": "shotgunner-a", "team": 1, "x": 8, "z": 8, "weapons": ["shotgun"], "hp": 50,
+      "script": [{ "label": "charge", "moveTo": [-18, -18], "aimAt": "nearest", "fire": true }] },
+    { "name": "shotgunner-b", "team": 1, "x": 10.5, "z": 6, "weapons": ["shotgun"], "hp": 50,
+      "script": [{ "label": "charge", "moveTo": [-16, -19], "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 12,
+  "watch": ["heavy"],
+  "checks": [
+    { "name": "heavy survives", "type": "survives", "soldier": "heavy" },
+    { "name": "kills a shotgunner", "type": "kills", "soldier": "heavy", "target": "shotgunner-a" },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "heavy", "graceTicks": 24 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "heavy", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

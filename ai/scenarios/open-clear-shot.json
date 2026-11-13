@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "open-clear-shot",
+  "description": "Open ground. A healthy rifleman faces a wounded enemy rifleman 9.5 u away, already inside rifle range with a clear lane. Good play: shoot at once from where it stands. Bad play: hold the trigger, wander, or walk closer for no gain.",
+  "seed": 21,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 16 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 0, "z": -5, "weapons": ["rifle"], "hp": 100,
+      "script": [{ "label": "shoot from here", "hold": true, "aimAt": "nearest", "fire": true }] },
+    { "name": "target", "team": 1, "x": 0.6, "z": 4.5, "weapons": ["rifle"], "hp": 30,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 8,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "first hit inside a second", "type": "hits", "soldier": "rifleman", "target": "target", "min": 1, "before": 60 },
+    { "name": "kills the target", "type": "kills", "soldier": "rifleman", "target": "target", "before": 180 },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "rifleman", "graceTicks": 18 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "rifleman", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

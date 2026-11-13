@@ -33,7 +33,9 @@ export type ScenarioEvent =
 
 export type Check =
   | { name: string; type: 'survives'; soldier: string }
-  | { name: string; type: 'noDamageWhile'; soldier: string; while: Condition }
+  /** Enemy fire only; damage from scripted events (blasts, `damage`) counts when `includeEvents` is set. */
+  | { name: string; type: 'noDamageWhile'; soldier: string; while: Condition; includeEvents?: boolean }
+  /** `before` is a simulation tick (60 per second), like event `at`. */
   | { name: string; type: 'hits'; soldier: string; target?: string; min?: number; before?: number }
   | { name: string; type: 'kills'; soldier: string; target?: string; before?: number }
   /** Fails when a ready weapon has a clear, in-range lane to an enemy for `graceTicks` without firing. */
@@ -169,7 +171,9 @@ export class ScenarioRun implements InfantryObserver {
     const roleControllers: Record<Role, InfantryController | null> = { candidate: resolve(this.kinds.candidate), opponent: resolve(this.kinds.opponent) };
     const any = roleControllers.candidate ?? roleControllers.opponent;
     this.router = any ? new ControllerRouter(any, [roleControllers.candidate, roleControllers.opponent].filter((c): c is InfantryController => !!c)) : null;
-    if (this.router) { this.sim.setInfantryController(this.router, 0); this.sim.infantryObserver = this; }
+    if (this.router) this.sim.setInfantryController(this.router, 0);
+    // Observe every run, legacy-only baselines included, so hits, damage and kills are measured the same way.
+    this.sim.infantryObserver = this;
     this.lastShooter = new Int32Array(capacity).fill(-1);
     const sim = this.sim;
     // Army soldiers deployed by the constructor take their side's role.
@@ -319,6 +323,7 @@ export class ScenarioRun implements InfantryObserver {
   private onDamage(c: { def: Check; result: CheckResult; state: Record<string, number> }, slot: number) {
     const def = c.def;
     if (def.type === 'noDamageWhile' && this.slot(def.soldier) === slot && c.result.status === 'pending') {
+      if (this.lastShooter[slot] < 0 && !def.includeEvents) return;
       const n = this.checks.indexOf(c);
       if (this.conditionsBefore[n]) this.settle(c.result, 'fail', `hit while protected window held (from ${this.label(this.sim.id[this.lastShooter[slot]] ?? 0)})`);
     }

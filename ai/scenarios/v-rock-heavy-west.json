@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "v-rock-heavy-west",
+  "description": "Validation. The rock fight, mirrored, with a different seed and a heavy gunner (range 13, about 26 dps) instead of the rifleman. The heavy circles the rock's west face. Good play: stay in the shadow while outranged and fire the moment the lane opens inside 4 u.",
+  "seed": 101,
+  "terrain": {
+    "kind": "flat", "halfWidth": 12, "halfDepth": 16,
+    "rocks": [{ "x": 0, "z": 0, "radius": 1.6, "base": -0.1, "height": 2.2, "angle": -0.2 }]
+  },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    {
+      "name": "shotgunner", "team": 0, "x": 0, "z": -2.0, "weapons": ["shotgun"], "hp": 30,
+      "script": [
+        { "label": "wait in the rock's shadow, fire when the lane opens", "hold": true, "aimAt": "heavy", "fire": true, "until": { "dead": "heavy" } },
+        { "label": "hold", "hold": true, "aimAt": "nearest", "fire": true }
+      ]
+    },
+    {
+      "name": "heavy", "team": 1, "x": -0.4, "z": 12, "weapons": ["heavy"], "hp": 40,
+      "script": [
+        { "label": "approach from the north", "moveTo": [-0.3, 2.3], "aimAt": "nearest", "fire": true },
+        { "label": "round the north-west", "moveTo": [-1.9, 1.1], "aimAt": "nearest", "fire": true },
+        { "label": "round the south-west", "moveTo": [-1.9, -1.1], "aimAt": "nearest", "fire": true },
+        { "label": "sweep south", "moveTo": [-0.8, -2.3], "aimAt": "nearest", "fire": true },
+        { "label": "walk off south-east", "moveTo": [4, -8], "aimAt": "nearest", "fire": true },
+        { "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }
+      ]
+    }
+  ],
+  "timeLimit": 16,
+  "watch": ["shotgunner"],
+  "checks": [
+    { "name": "shotgunner survives", "type": "survives", "soldier": "shotgunner" },
+    { "name": "protected while outranged", "type": "noDamageWhile", "soldier": "shotgunner", "while": { "distanceAbove": ["heavy", "shotgunner", 4.0] } },
+    { "name": "kills the heavy", "type": "kills", "soldier": "shotgunner", "target": "heavy" },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "shotgunner", "graceTicks": 24 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "shotgunner", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

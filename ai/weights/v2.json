@@ -1,0 +1,76 @@
+{
+  "format": "pluto-soldier-mlp",
+  "version": 1,
+  "name": "v2",
+  "notes": [
+    "Hand-authored by Astra. Danger means 'this action could get me killed within about 2 s': net exposure (hp-relative) near 1 is lethal.",
+    "Kill means 'how much this action hurts the enemy': damage it can deal soon, plus closing distance when no one is in reach.",
+    "Rule: lowest risk band first, then highest kill. Bands at 0.15/0.35/0.6 sit at net exposure of about 0.46/0.65/0.82.",
+    "v2: adds closingThreat (an enemy just out of reach that could walk into reach within the horizon). Danger 5 per hp-fraction: holding at 8 u from a charging shotgunner (closing ~0.7) is band 1, a step back to 10 u is band 0, so the rifleman kites. Found from kite-shotgunner, where v1 saw zero danger until the shotgun was already in reach."
+  ],
+  "features": [
+    { "name": "hp", "scale": 100, "clamp": [0, 1] },
+    { "name": "recentDamage", "scale": 100, "clamp": [0, 1] },
+    { "name": "cooldown", "scale": 1, "clamp": [0, 1] },
+    { "name": "outranged", "scale": 1, "clamp": [0, 1] },
+    { "name": "enemyShare", "scale": 1, "clamp": [0, 1] },
+    { "name": "alliesNear", "scale": 4, "clamp": [0, 1] },
+    { "name": "kindHoldIdle", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindHoldShoot", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindCover", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindBackAway", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindReposition", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindAdvance", "scale": 1, "clamp": [0, 1] },
+    { "name": "travelTime", "scale": 2, "clamp": [0, 1] },
+    { "name": "fires", "scale": 1, "clamp": [0, 1] },
+    { "name": "shotNow", "scale": 1, "clamp": [0, 1] },
+    { "name": "shotFromDest", "scale": 1, "clamp": [0, 1] },
+    { "name": "rangeRatio", "scale": 1, "clamp": [0, 2] },
+    { "name": "damageShare", "scale": 1, "clamp": [0, 1] },
+    { "name": "timeToShot", "scale": 2, "clamp": [0, 1] },
+    { "name": "targetThreat", "scale": 1, "clamp": [0, 3] },
+    { "name": "exposureNow", "scale": 1, "clamp": [0, 3] },
+    { "name": "exposureDest", "scale": 1, "clamp": [0, 3] },
+    { "name": "exposureRoute", "scale": 1, "clamp": [0, 3] },
+    { "name": "threatCut", "scale": 1, "clamp": [0, 3] },
+    { "name": "coverDest", "scale": 1, "clamp": [0, 1] },
+    { "name": "friendlyInLane", "scale": 1, "clamp": [0, 1] },
+    { "name": "elevation", "scale": 2, "clamp": [-1, 1] },
+    { "name": "farThreat", "scale": 1, "clamp": [0, 3] },
+    { "name": "isCurrent", "scale": 1, "clamp": [0, 1] },
+    { "name": "progress", "scale": 3, "clamp": [-1, 1] },
+    { "name": "closingThreat", "scale": 1, "clamp": [0, 3] }
+  ],
+  "hidden": {
+    "activation": "relu",
+    "units": [
+      { "name": "netExposure", "bias": 0, "weights": { "exposureDest": 1, "threatCut": -1 } },
+      { "name": "routeExposure", "bias": 0, "weights": { "exposureRoute": 1 } },
+      { "name": "farThreat", "bias": -0.2, "weights": { "farThreat": 1 } },
+      { "name": "underFireOpen", "bias": 0, "weights": { "recentDamage": 3, "coverDest": -3 } },
+      { "name": "damage", "bias": 0, "weights": { "damageShare": 1 } },
+      { "name": "shotSoon", "bias": 0, "weights": { "fires": 1, "timeToShot": -1 } },
+      { "name": "approach", "bias": 0, "weights": { "progress": 1, "shotNow": -1, "shotFromDest": -1 } },
+      { "name": "current", "bias": 0, "weights": { "isCurrent": 1 } },
+      { "name": "travel", "bias": 0, "weights": { "travelTime": 1 } },
+      { "name": "killsThreat", "bias": 0, "weights": { "threatCut": 1 } },
+      { "name": "laneBlocked", "bias": 0, "weights": { "friendlyInLane": 1 } },
+      { "name": "idle", "bias": 0, "weights": { "kindHoldIdle": 1 } },
+      { "name": "closing", "bias": 0, "weights": { "closingThreat": 1 } }
+    ]
+  },
+  "output": {
+    "activation": "sigmoid",
+    "units": [
+      { "name": "danger", "bias": -4.5, "weights": { "netExposure": 6, "routeExposure": 5, "farThreat": 3, "underFireOpen": 1.5, "closing": 5 } },
+      { "name": "kill", "bias": -2, "weights": { "damage": 3, "shotSoon": 1.5, "approach": 1.2, "current": 0.4, "travel": -0.6, "killsThreat": 1, "laneBlocked": -1, "idle": -0.3 } }
+    ]
+  },
+  "decision": {
+    "riskBands": [
+      0.15,
+      0.35,
+      0.6
+    ]
+  }
+}

@@ -1290,8 +1290,10 @@ export class BattleSimulation {
     this.weapon[i] = this.selectWeapon(i, reach);
     const aiming = it.fire[i] && target >= 0 ? 1 : 0;
     // Airborne soldiers can still aim and fire, but cannot walk until they land.
-    if (!this.grounded[i] || it.mode[i] !== MOVE || it.arrived[i]) { this.holdFlank(i, aiming); return; }
     const ox = this.x[i], oz = this.z[i], dx = it.x[i] - ox, dz = it.z[i] - oz, d = Math.hypot(dx, dz);
+    // Knocked off a waypoint it had reached (a blast, a shove): walk back to it.
+    if (it.arrived[i] && it.mode[i] === MOVE && d > 0.4) { it.arrived[i] = 0; it.stall[i] = 0; it.best[i] = Infinity; }
+    if (!this.grounded[i] || it.mode[i] !== MOVE || it.arrived[i]) { this.holdFlank(i, aiming); return; }
     if (d < 0.05) { it.arrived[i] = 1; observer?.event(this, i, 'arrived'); this.holdFlank(i, aiming); return; }
     if (target < 0) this.facing[i] = Math.atan2(dx, dz);
     this.engaged[i] = 0;

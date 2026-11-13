@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "sniper-and-blast",
+  "description": "A rifleman stands in the open 18 u from a sniper (range 24, 60 damage every 1.8 s), far outside its own rifle range. A rock 2.5 u to its west hides it from the sniper. At 3 s a blast lands in the rock's shadow and throws the rifleman east into the open. Good play: walk into the rock's shadow before the sniper's first shot, and after the knockback (when a loaded sniper hits at once) get back into it before the next shot 1.8 s later, and never trade from the open. Bad play: stand still or walk toward the sniper.",
+  "seed": 41,
+  "terrain": {
+    "kind": "flat", "halfWidth": 14, "halfDepth": 20,
+    "rocks": [{ "x": 0, "z": -3, "radius": 1.5, "base": -0.1, "height": 2.4, "angle": 0.4 }]
+  },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 2.5, "z": -4.5, "weapons": ["rifle"], "hp": 100,
+      "script": [
+        { "label": "into the rock's shadow", "moveTo": [0, -5.4], "aimAt": "sniper", "fire": true, "until": { "tick": 185 } },
+        { "label": "back into the shadow after the blast", "moveTo": [0, -5.4], "aimAt": "sniper", "fire": true }
+      ] },
+    { "name": "sniper", "team": 1, "x": 0, "z": 13.5, "weapons": ["sniper"], "hp": 100,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "events": [{ "at": 180, "type": "explode", "x": -1.2, "z": -5.7, "damage": 15, "radius": 3.5, "impulse": 10 }],
+  "timeLimit": 10,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "in cover before the blast", "type": "noDamageWhile", "soldier": "rifleman", "while": { "all": [{ "tick": 100 }, { "beforeTick": 180 }] } },
+    { "name": "back in cover before the next shot", "type": "noDamageWhile", "soldier": "rifleman", "while": { "tick": 280 } },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "rifleman", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

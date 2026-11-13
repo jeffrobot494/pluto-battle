@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "kite-shotgunner",
+  "description": "Open ground. A healthy shotgunner charges a rifleman from 12 u. The rifleman outranges it (10.5 vs 4) and both walk at the same speed. Good play: shoot while backing away so the shotgunner never gets within 4 u. Bad play: stand still or step forward and trade at shotgun range.",
+  "seed": 22,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 20 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 0, "z": -4, "weapons": ["rifle"], "hp": 60,
+      "script": [
+        { "label": "shoot while it closes", "hold": true, "aimAt": "nearest", "fire": true, "until": { "distanceBelow": ["shotgunner", "rifleman", 8.5] } },
+        { "label": "back off while shooting", "moveTo": [0, -19.5], "aimAt": "nearest", "fire": true, "until": { "dead": "shotgunner" } },
+        { "label": "hold", "hold": true, "aimAt": "nearest", "fire": true }
+      ] },
+    { "name": "shotgunner", "team": 1, "x": 0, "z": 8, "weapons": ["shotgun"], "hp": 63,
+      "script": [{ "label": "charge", "moveTo": [0, -17], "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 10,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "never caught at shotgun range", "type": "noDamageWhile", "soldier": "rifleman", "while": { "alive": "shotgunner" } },
+    { "name": "kills the shotgunner", "type": "kills", "soldier": "rifleman", "target": "shotgunner" },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "rifleman", "graceTicks": 24 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "rifleman", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

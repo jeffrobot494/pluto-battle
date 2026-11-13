@@ -47,6 +47,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'farThreat', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Shared threat map: damage over the horizon from enemies beyond the nearby set whose reach covers the waypoint (no lane test) / own health.' },
   { name: 'isCurrent', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Same kind and waypoint (within 0.6 u) as the intent being executed. Anti-shuffle.' },
   { name: 'progress', unit: 'u', scale: 3, clamp: [-1, 1], about: 'How much closer the waypoint is to the target than the current position.' },
+  { name: 'closingThreat', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Nearby enemies with a lane to the waypoint but just out of reach: damage each could deal in the rest of the horizon after walking into reach (worst case, they charge) / own health.' },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

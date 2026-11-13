@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "blocked-shot",
+  "description": "Open ground. A rifleman's only enemy is 9.8 u north, in range, but a tough ally stands in the middle of the lane and will not move. The game refuses shots through allies. Good play: step sideways about 2 u to clear the lane, then shoot. Bad play: stand behind the ally waiting forever.",
+  "seed": 23,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 16 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 0, "z": -6, "weapons": ["rifle"], "hp": 100,
+      "script": [
+        { "label": "step out of the ally's shadow", "moveTo": [2.0, -6], "aimAt": "enemy", "fire": true },
+        { "label": "shoot", "hold": true, "aimAt": "enemy", "fire": true }
+      ] },
+    { "name": "ally", "team": 0, "role": "opponent", "x": 0, "z": -1.5, "weapons": ["rifle"], "hp": 400,
+      "script": [{ "label": "stand in the lane", "hold": true }] },
+    { "name": "enemy", "team": 1, "x": 0, "z": 3.8, "weapons": ["rifle"], "hp": 40,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 8,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "clears the lane and hits", "type": "hits", "soldier": "rifleman", "target": "enemy", "min": 1, "before": 120 },
+    { "name": "kills the enemy", "type": "kills", "soldier": "rifleman", "target": "enemy", "before": 300 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "rifleman", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}
