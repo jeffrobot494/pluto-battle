@@ -6,12 +6,14 @@
  *
  * Postures:
  *   approach  the line walks toward a standoff just outside enemy reach, never more than `slack` ahead of the squad's
- *             stragglers, so the squad arrives together
+ *             pacing soldier, so the squad arrives together
  *   wait      at the standoff, until enough of the army is in place (or `commitAfter` passes): then the side goes in
- *   advance   going in: the line moves to inside own reach, still paced by the stragglers
- *   press     engaged with the odds in our favour: the line moves closer still
- *   hold      engaged at even odds: the line stays
- *   fallBack  engaged and outgunned: the line drops back to the standoff, unpaced
+ *   advance   going in: the line moves to inside own reach, still paced (by the median soldier, by default)
+ *   press     gone in with the odds in our favour (engaged or not: seek the fight): the line moves closer still
+ *   hold      engaged at even odds: the line stays inside own reach. If no squad on the side presses, the hold or
+ *             advance squad with the best odds (at least `spearheadAbove`) presses instead: the spearhead
+ *   fallBack  outgunned (engaged, or gone in but not yet in reach): the line drops back to the standoff, unpaced, so
+ *             the stronger side has to come to it
  *
  * A weight file opts in with a `commander` block (any subset of CommanderConfig; the rest default). Models without one
  * never build a commander, so they play exactly as before. Deterministic: no randomness, fixed iteration order.
@@ -23,12 +25,17 @@ import { dpsFor } from './observation.ts';
 export interface CommanderConfig {
   /** Soldiers per squad when squads form. */
   squadSize: number;
+  /** A side with fewer soldiers alive has no squads: a skirmish is the soldiers' own business. */
+  minSide: number;
   /** Ticks between commander updates. */
   refreshTicks: number;
   /** The standoff: this many units outside the enemy's reach. */
   margin: number;
-  /** The line may run at most this far ahead of the squad's stragglers (the 80th percentile soldier). */
+  /** The line may run at most this far ahead of the pacing soldier. */
   slack: number;
+  /** Which soldier paces the line, as a share from the front (0.5: the median; 1: the last). Wounded soldiers who hang
+   *  back on purpose should not hold the whole squad, so not too near 1. */
+  paceBy: number;
   /** A soldier within this of the line is in place. */
   tolerance: number;
   /** Share of the side in place at the standoff before it goes in. */
@@ -37,6 +44,9 @@ export interface CommanderConfig {
   commitAfter: number;
   /** Squad odds (square-law share) at or above which an engaged squad presses. */
   pressAbove: number;
+  /** Seeking the advantage: once a side has gone in and none of its squads presses, its best-placed squad presses if its
+   *  odds are at least this (a spearhead), so even lines do not settle into a standoff. 1 (default) = never: at 0.45 v5 went 11-5 on v4 instead of 13-3. */
+  spearheadAbove: number;
   /** Squad odds below which an engaged squad falls back. */
   fallBackBelow: number;
   /** Going in: the line's depth as a share of own reach. */
@@ -45,8 +55,8 @@ export interface CommanderConfig {
   pressDepth: number;
 }
 export const COMMANDER_DEFAULTS: CommanderConfig = {
-  squadSize: 8, refreshTicks: 30, margin: 2, slack: 2, tolerance: 1.5, assembled: 0.75, commitAfter: 4,
-  pressAbove: 0.6, fallBackBelow: 0.4, goDepth: 0.85, pressDepth: 0.55,
+  squadSize: 8, minSide: 6, refreshTicks: 30, margin: 2, slack: 2, paceBy: 0.5, tolerance: 1.5, assembled: 0.75, commitAfter: 4,
+  pressAbove: 0.6, spearheadAbove: 1, fallBackBelow: 0.3, goDepth: 0.85, pressDepth: 0.55,
 };
 /** Reads a weight file's `commander` block; throws on a bad value. */
 export function commanderConfig(block: unknown): CommanderConfig {
@@ -71,6 +81,8 @@ export interface Squad {
   /** Depth (distance short of the enemy front, along the axis) the soldiers should not pass. Infinity: no line. */
   line: number;
   posture: Posture; odds: number; engaged: boolean;
+  /** Where the line would be if the squad pressed (for the spearhead). */
+  pressLine: number;
 }
 
 const LEAD = 2;
@@ -81,6 +93,10 @@ export class Commander {
   squads: Squad[] = [];
   /** Squad index per slot (-1: none). */
   private readonly squadOf: Int32Array;
+  /** Per slot, measured once per refresh: longest range, and DPS at that range (0 for the dead). */
+  private readonly reach: Float64Array;
+  private readonly dps: Float64Array;
+  private maxReach = 0;
   /** Per team: the side has gone in; the tick the first squad reached its standoff (-1: not yet). */
   readonly going: [boolean, boolean] = [false, false];
   private readonly waitingSince: [number, number] = [-1, -1];
@@ -89,6 +105,7 @@ export class Commander {
   constructor(sim: BattleSimulation, config: CommanderConfig) {
     this.sim = sim; this.config = config;
     this.squadOf = new Int32Array(sim.hp.length).fill(-1);
+    this.reach = new Float64Array(sim.hp.length); this.dps = new Float64Array(sim.hp.length);
   }
 
   /** Called at every tick boundary; does work every `refreshTicks`. */
@@ -96,18 +113,31 @@ export class Commander {
     const sim = this.sim;
     if (sim.tick - this.refreshedAt < this.config.refreshTicks) return;
     this.refreshedAt = sim.tick;
-    if (!this.squads.length) this.form();
+    this.maxReach = 0;
+    for (let i = 0; i < sim.used; i++) {
+      const alive = sim.hp[i] > 0;
+      this.reach[i] = alive ? sim.longestRange(i) : 0;
+      this.dps[i] = alive ? dpsFor(sim, i, this.reach[i]) : 0;
+      this.maxReach = Math.max(this.maxReach, this.reach[i]);
+    }
+    this.form();
     this.assign();
     for (const s of this.squads) this.update(s);
     for (const team of [0, 1]) this.coordinate(team);
   }
 
-  /** Squads: each side's soldiers sorted across the line of advance and cut into even chunks, so squads stand side by side. */
+  private aliveOn(team: number) {
+    let n = 0;
+    for (let i = 0; i < this.sim.used; i++) if (this.sim.hp[i] > 0 && this.sim.team[i] === team) n++;
+    return n;
+  }
+
+  /** Squads (for a side that has none and is big enough): its soldiers sorted across the line of advance and cut into even chunks, so squads stand side by side. */
   private form() {
     const sim = this.sim, centre = [0, 1].map(t => this.centroid(t));
     for (const team of [0, 1]) {
       const own = centre[team], them = centre[1 - team];
-      if (!own || !them) continue;
+      if (!own || !them || this.squads.some(s => s.team === team) || this.aliveOn(team) < this.config.minSide) continue;
       const ax = them.x - own.x, az = them.z - own.z, l = Math.hypot(ax, az) || 1;
       const slots: number[] = [];
       for (let i = 0; i < sim.used; i++) if (sim.hp[i] > 0 && sim.team[i] === team) slots.push(i);
@@ -115,7 +145,7 @@ export class Commander {
       const count = Math.max(1, Math.round(slots.length / this.config.squadSize));
       for (let n = 0; n < count; n++) {
         const ids = slots.slice(Math.floor(n * slots.length / count), Math.floor((n + 1) * slots.length / count)).map(i => sim.id[i]);
-        this.squads.push({ team, ids, cx: 0, cz: 0, ux: 0, uz: 0, front: 0, line: Infinity, posture: 'none', odds: 0.5, engaged: false });
+        this.squads.push({ team, ids, cx: 0, cz: 0, ux: 0, uz: 0, front: 0, line: Infinity, posture: 'none', odds: 0.5, engaged: false, pressLine: Infinity });
       }
     }
   }
@@ -136,7 +166,8 @@ export class Commander {
       other.ids.push(...s.ids); s.ids = [];
       this.centre(other);
     }
-    this.squads = this.squads.filter(s => s.ids.length);
+    const small = [0, 1].map(t => this.aliveOn(t) < cfg.minSide);
+    this.squads = this.squads.filter(s => s.ids.length && !small[s.team]);
     this.squads.forEach((s, n) => { for (const id of s.ids) this.squadOf[sim.byId.get(id)!] = n; });
     for (let i = 0; i < sim.used; i++) {
       if (sim.hp[i] <= 0 || this.squadOf[i] >= 0) continue;
@@ -150,34 +181,45 @@ export class Commander {
     const sim = this.sim, cfg = this.config, members = s.ids.map(id => sim.byId.get(id)!);
     this.centre(s);
     // The enemies nearest the squad set its axis and front.
-    const enemies: { j: number; d: number }[] = [];
-    for (let j = 0; j < sim.used; j++) if (sim.hp[j] > 0 && sim.team[j] !== s.team) enemies.push({ j, d: Math.hypot(sim.x[j] - s.cx, sim.z[j] - s.cz) });
-    if (!enemies.length) { s.posture = 'none'; s.line = Infinity; s.engaged = false; return; }
-    enemies.sort((a, b) => a.d - b.d || a.j - b.j);
-    const near = enemies.slice(0, Math.max(4, members.length));
+    // The nearest k enemies, kept sorted by insertion (ties: lower slot first, as scan order gives).
+    const k = Math.max(4, members.length), near: { j: number; d: number }[] = [];
+    let anyEnemy = false;
+    for (let j = 0; j < sim.used; j++) {
+      if (sim.hp[j] <= 0 || sim.team[j] === s.team) continue;
+      anyEnemy = true;
+      const d = Math.hypot(sim.x[j] - s.cx, sim.z[j] - s.cz);
+      if (near.length === k && d >= near[k - 1].d) continue;
+      let at = near.length;
+      while (at > 0 && near[at - 1].d > d) at--;
+      near.splice(at, 0, { j, d });
+      if (near.length > k) near.pop();
+    }
+    if (!anyEnemy) { s.posture = 'none'; s.line = Infinity; s.engaged = false; return; }
     let mx = 0, mz = 0, enemyReach = 0;
-    for (const { j } of near) { mx += sim.x[j]; mz += sim.z[j]; enemyReach = Math.max(enemyReach, sim.longestRange(j)); }
+    for (const { j } of near) { mx += sim.x[j]; mz += sim.z[j]; enemyReach = Math.max(enemyReach, this.reach[j]); }
     mx /= near.length; mz /= near.length;
     const l = Math.hypot(mx - s.cx, mz - s.cz) || 1;
     s.ux = (mx - s.cx) / l; s.uz = (mz - s.cz) / l;
     s.front = Math.min(...near.map(({ j }) => (sim.x[j] - s.cx) * s.ux + (sim.z[j] - s.cz) * s.uz));
 
     // Engaged: any member has an enemy in its reach. Odds: square-law strength of everyone near the squad.
-    const reaches = members.map(i => sim.longestRange(i)).sort((a, b) => a - b), ownReach = reaches[reaches.length >> 1] || 0;
+    const reaches = members.map(i => this.reach[i]).sort((a, b) => a - b), ownReach = reaches[reaches.length >> 1] || 0;
     let spread = 0;
     for (const i of members) spread = Math.max(spread, Math.hypot(sim.x[i] - s.cx, sim.z[i] - s.cz));
     const radius = Math.min(spread, 10) + Math.max(ownReach, enemyReach) + sim.tuning.speed * LEAD;
+    // No enemy farther from the centre than spread + the longest reach on the field can be in anyone's reach.
     let engaged = false;
-    for (const i of members) {
-      const r = sim.longestRange(i);
-      for (const { j } of enemies) { if (enemies.length && Math.hypot(sim.x[j] - sim.x[i], sim.z[j] - sim.z[i]) <= Math.max(r, sim.longestRange(j))) { engaged = true; break; } }
+    const beyond = spread + this.maxReach;
+    for (let j = 0; j < sim.used && !engaged; j++) {
+      if (sim.hp[j] <= 0 || sim.team[j] === s.team || Math.hypot(sim.x[j] - s.cx, sim.z[j] - s.cz) > beyond) continue;
+      for (const i of members) if (Math.hypot(sim.x[j] - sim.x[i], sim.z[j] - sim.z[i]) <= Math.max(this.reach[i], this.reach[j])) { engaged = true; break; }
       if (engaged) break;
     }
     const strength = [[0, 0], [0, 0]];
     for (let k = 0; k < sim.used; k++) {
       if (sim.hp[k] <= 0 || Math.hypot(sim.x[k] - s.cx, sim.z[k] - s.cz) > radius) continue;
       const side = sim.team[k] === s.team ? 0 : 1;
-      strength[side][0] += dpsFor(sim, k, sim.longestRange(k)); strength[side][1] += sim.hp[k];
+      strength[side][0] += this.dps[k]; strength[side][1] += sim.hp[k];
     }
     const own = strength[0][0] * strength[0][1], them = strength[1][0] * strength[1][1];
     s.odds = own + them > 0 ? own / (own + them) : 0.5;
@@ -185,20 +227,32 @@ export class Commander {
 
     // The line, as a depth short of the enemy front. Paced lines never run more than `slack` ahead of the stragglers.
     const depths = members.map(i => this.depthOf(s, sim.x[i], sim.z[i])).sort((a, b) => a - b);
-    const straggler = depths[Math.min(depths.length - 1, Math.floor(depths.length * 0.8))], paced = (target: number) => Math.max(target, straggler - cfg.slack);
+    const straggler = depths[Math.min(depths.length - 1, Math.floor(depths.length * cfg.paceBy))], paced = (target: number) => Math.max(target, straggler - cfg.slack);
     const standoff = enemyReach + cfg.margin;
+    s.pressLine = paced(ownReach * cfg.pressDepth);
     if (engaged) {
       if (s.odds >= cfg.pressAbove) { s.posture = 'press'; s.line = paced(ownReach * cfg.pressDepth); }
       else if (s.odds < cfg.fallBackBelow) { s.posture = 'fallBack'; s.line = standoff; }
       else { s.posture = 'hold'; s.line = Math.min(Number.isFinite(s.line) ? s.line : standoff, paced(ownReach * cfg.goDepth)); }
-    } else if (this.going[s.team]) { s.posture = 'advance'; s.line = paced(ownReach * cfg.goDepth); }
+    } else if (this.going[s.team] && s.odds < cfg.fallBackBelow) { s.posture = 'fallBack'; s.line = standoff; }
+    else if (this.going[s.team] && s.odds >= cfg.pressAbove) { s.posture = 'press'; s.line = paced(ownReach * cfg.pressDepth); }
+    else if (this.going[s.team]) { s.posture = 'advance'; s.line = paced(ownReach * cfg.goDepth); }
     else { s.line = paced(standoff); s.posture = s.line <= standoff + 1e-6 ? 'wait' : 'approach'; }
   }
 
   /** The side goes in once enough of it is in place at the standoff, after `commitAfter` seconds of waiting, or when any squad is engaged. */
   private coordinate(team: number) {
-    if (this.going[team]) return;
     const sim = this.sim, cfg = this.config;
+    if (this.going[team]) {
+      let best: Squad | null = null;
+      for (const s of this.squads) {
+        if (s.team !== team) continue;
+        if (s.posture === 'press') return;
+        if ((s.posture === 'hold' || s.posture === 'advance') && s.odds >= cfg.spearheadAbove && (!best || s.odds > best.odds)) best = s;
+      }
+      if (best) { best.posture = 'press'; best.line = Math.min(best.line, best.pressLine); }
+      return;
+    }
     let alive = 0, inPlace = 0, waiting = false, engaged = false;
     for (const s of this.squads) {
       if (s.team !== team) continue;

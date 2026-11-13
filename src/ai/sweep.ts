@@ -6,6 +6,7 @@
  */
 import { ScenarioRun, type Scenario, type Role, type WeaponName } from './scenario.ts';
 import { ModelController } from './model-controller.ts';
+import type { BattleSimulation } from '../simulation.ts';
 import type { Model } from './model.ts';
 import { CONFIG, WEAPON_ID } from '../config.ts';
 
@@ -44,6 +45,8 @@ export interface BattleSpec {
   wounded: number;
   /** Real-time limit in seconds; past it the battle stops and is reported as timed out (default none). */
   wallClock?: number;
+  /** Called after every tick, for diagnostics (read only: it must not change the battle). */
+  probe?: (sim: BattleSimulation, controllers: ModelController[]) => void;
 }
 
 export interface SideStats { soldiers: number; survivors: number; dead: number; woundedSaved: number; woundedLost: number; friendlyHits: number; specialists: number; specialistsDead: number; damageDealt: number }
@@ -140,6 +143,7 @@ export function runBattle(s: BattleSpec): RunResult {
     if (contactTick === sim.tick) for (const t of [0, 1]) Object.assign(behaviour[roles[t]], formation(t));
     if (contactTick >= 0 && sim.tick === contactTick + LATER * second) for (const t of [0, 1]) behaviour[roles[t]].cohesionLater = formation(t).cohesion;
     if (contactTick >= 0 && sim.tick <= contactTick + GUN_WINDOW * second && (sim.tick - contactTick) % second === 0) guns.push([reach(0), reach(1)]);
+    s.probe?.(sim, [controller, opponentController].filter(c => !!c) as ModelController[]);
     if (s.wallClock && sim.tick % 60 === 0 && Date.now() - started > s.wallClock * 1000) { timedOut = true; break; }
   }
   const inReach = guns.filter(([a, b]) => a + b > 0);

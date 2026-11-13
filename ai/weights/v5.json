@@ -1,0 +1,614 @@
+{
+  "format": "pluto-soldier-mlp",
+  "version": 1,
+  "name": "v5",
+  "notes": [
+    "v5: disciplined army. v4 (same net rule, features and survival units) plus the commander layer (src/ai/commander.ts): squads of about 8, local square-law odds, and a line per squad that the soldiers read.",
+    "Soldiers see six new inputs: kindToLine (a straight step toward the line), squadOdds, lineOver, lineProgress, squadPress, squadFallBack. Hidden units: overLine (lineOver, kill -4: do not walk past the line), toPlace (lineProgress, kill +1.5), fromPlace (-lineProgress, kill -0.5). The commander decides when and where; the v4 network still decides how.",
+    "Commander settings are written out in full so a later change to COMMANDER_DEFAULTS cannot change how v5 plays. Lessons: pace lines by the median soldier (paceBy 0.5; 0.8 froze the mirror at 90 s every battle); fall back only below odds 0.3 (at 0.4 engaged squads routed under fire: holdout vs v4 went 7-5 -> 11-1); spearhead off (at 0.45 vs v4 went 13-3 -> 11-5); goDepth 0.85 / tolerance 1.5 (0.7 / 0.75 went 8-8).",
+    "Tuned on the tune maps (30 v 30, both sides). vs v4: 13-2 (1 drawn), 217 dead vs 437, 217 wounded saved vs 31. vs the built-in AI: 16-0, 103 dead vs 480 (v4: 171 vs 480). Mirror: 8-8, 323 dead in all (40 a battle; v4 mirror 47), 2 of 16 battles reach 90 s.",
+    "Holdout: vs v4 11-1, 113 dead vs 306; vs the built-in AI 12-0, 66 dead vs 360. Validation maps vs v4 1-1, 33 dead vs 49 (not a clean check: the fall-back rout was found on that map); vs the built-in AI 2-0, 17 vs 59 (earlier setting).",
+    "Validation suite 14/15 (v4 14/15; same failing check). Practice 32/35 (v4 34/35): mirror-army fails \"a third fall within 60 s\" both ways (3 dead): two disciplined armies at even odds hold their lines; wounded-shotgunner fails protected while outranged, as v4 does.",
+    "Cost (ai-bench, 500 v 500): model team 0 mean 15.5 ms/step vs v4 9.2 ms; observe 142 us/decision vs 104 us; p99 53 ms vs 20 ms (commander refresh runs for every squad on one tick)."
+  ],
+  "features": [
+    {
+      "name": "hp",
+      "scale": 100,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "recentDamage",
+      "scale": 100,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "cooldown",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "outranged",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "enemyShare",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "alliesNear",
+      "scale": 4,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindHoldIdle",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindHoldShoot",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindCover",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindBackAway",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindReposition",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindAdvance",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "travelTime",
+      "scale": 2,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "fires",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "shotNow",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "shotFromDest",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "rangeRatio",
+      "scale": 1,
+      "clamp": [
+        0,
+        2
+      ]
+    },
+    {
+      "name": "damageShare",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "timeToShot",
+      "scale": 2,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "targetThreat",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "exposureNow",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "exposureDest",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "exposureRoute",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "threatCut",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "coverDest",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "friendlyInLane",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "elevation",
+      "scale": 2,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "farThreat",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "isCurrent",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "progress",
+      "scale": 3,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "closingThreat",
+      "scale": 1,
+      "clamp": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "strengthShare",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "hpEdge",
+      "scale": 100,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "routeProgress",
+      "scale": 3,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "stalled",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "shotLead",
+      "scale": 1,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "kindFallBack",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "hpVsAllies",
+      "scale": 100,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "screened",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "kindToLine",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "squadOdds",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "lineOver",
+      "scale": 3,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "lineProgress",
+      "scale": 2,
+      "clamp": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "squadPress",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "squadFallBack",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
+    }
+  ],
+  "hidden": {
+    "activation": "relu",
+    "units": [
+      {
+        "name": "netExposure",
+        "bias": 0,
+        "weights": {
+          "exposureDest": 1,
+          "threatCut": -1,
+          "strengthShare": -1.5,
+          "alliesNear": -1.5,
+          "screened": -1
+        }
+      },
+      {
+        "name": "routeExposure",
+        "bias": 0,
+        "weights": {
+          "exposureRoute": 1,
+          "strengthShare": -1.5,
+          "alliesNear": -1.5
+        }
+      },
+      {
+        "name": "farThreat",
+        "bias": -0.2,
+        "weights": {
+          "farThreat": 1,
+          "strengthShare": -1.5,
+          "alliesNear": -1.5
+        }
+      },
+      {
+        "name": "underFireOpen",
+        "bias": 0,
+        "weights": {
+          "recentDamage": 3,
+          "coverDest": -3
+        }
+      },
+      {
+        "name": "damage",
+        "bias": 0,
+        "weights": {
+          "damageShare": 1
+        }
+      },
+      {
+        "name": "shotSoon",
+        "bias": 0,
+        "weights": {
+          "fires": 1,
+          "timeToShot": -1
+        }
+      },
+      {
+        "name": "approach",
+        "bias": 0,
+        "weights": {
+          "progress": 1,
+          "shotNow": -1,
+          "shotFromDest": -1
+        }
+      },
+      {
+        "name": "current",
+        "bias": 0,
+        "weights": {
+          "isCurrent": 1
+        }
+      },
+      {
+        "name": "travel",
+        "bias": 0,
+        "weights": {
+          "travelTime": 1
+        }
+      },
+      {
+        "name": "killsThreat",
+        "bias": 0,
+        "weights": {
+          "threatCut": 1
+        }
+      },
+      {
+        "name": "laneBlocked",
+        "bias": 0,
+        "weights": {
+          "friendlyInLane": 1
+        }
+      },
+      {
+        "name": "idle",
+        "bias": 0,
+        "weights": {
+          "kindHoldIdle": 1
+        }
+      },
+      {
+        "name": "closing",
+        "bias": 0,
+        "weights": {
+          "closingThreat": 1,
+          "strengthShare": -1.5,
+          "alliesNear": -1.5
+        }
+      },
+      {
+        "name": "unanswered",
+        "bias": 0,
+        "weights": {
+          "exposureDest": 1,
+          "threatCut": -1,
+          "shotFromDest": -3
+        }
+      },
+      {
+        "name": "stuck",
+        "bias": 0,
+        "weights": {
+          "stalled": 1
+        }
+      },
+      {
+        "name": "press",
+        "bias": -4.4,
+        "weights": {
+          "routeProgress": 2,
+          "strengthShare": 4,
+          "hpEdge": 1,
+          "shotLead": 0.5,
+          "hpVsAllies": 1
+        }
+      },
+      {
+        "name": "woundedFallBack",
+        "bias": -1,
+        "weights": {
+          "kindFallBack": 1,
+          "hp": -0.5,
+          "hpVsAllies": -2.5,
+          "screened": 1.5
+        }
+      },
+      {
+        "name": "healthyFallBack",
+        "bias": 0,
+        "weights": {
+          "kindFallBack": 1
+        }
+      },
+      {
+        "name": "overLine",
+        "bias": 0,
+        "weights": {
+          "lineOver": 1
+        }
+      },
+      {
+        "name": "toPlace",
+        "bias": 0,
+        "weights": {
+          "lineProgress": 1
+        }
+      },
+      {
+        "name": "fromPlace",
+        "bias": 0,
+        "weights": {
+          "lineProgress": -1
+        }
+      }
+    ]
+  },
+  "output": {
+    "activation": "sigmoid",
+    "units": [
+      {
+        "name": "danger",
+        "bias": -4.5,
+        "weights": {
+          "netExposure": 6,
+          "routeExposure": 5,
+          "farThreat": 3,
+          "underFireOpen": 1.5,
+          "closing": 5,
+          "unanswered": 6
+        }
+      },
+      {
+        "name": "kill",
+        "bias": -2,
+        "weights": {
+          "damage": 3,
+          "shotSoon": 1.5,
+          "approach": 1.2,
+          "current": 0.4,
+          "travel": -0.6,
+          "killsThreat": 1,
+          "laneBlocked": -1,
+          "idle": -0.3,
+          "press": 2,
+          "stuck": -3,
+          "woundedFallBack": 4,
+          "healthyFallBack": -1,
+          "overLine": -4,
+          "toPlace": 1.5,
+          "fromPlace": -0.5
+        }
+      }
+    ]
+  },
+  "decision": {
+    "riskBands": [
+      0.15,
+      0.35,
+      0.6
+    ],
+    "rule": "net",
+    "dangerWeight": 1.5
+  },
+  "commander": {
+    "squadSize": 8,
+    "minSide": 6,
+    "refreshTicks": 30,
+    "margin": 2,
+    "slack": 2,
+    "paceBy": 0.5,
+    "tolerance": 1.5,
+    "assembled": 0.75,
+    "commitAfter": 4,
+    "pressAbove": 0.6,
+    "spearheadAbove": 1,
+    "fallBackBelow": 0.3,
+    "goDepth": 0.85,
+    "pressDepth": 0.55
+  }
+}
