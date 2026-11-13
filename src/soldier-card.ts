@@ -13,17 +13,44 @@ export class SoldierCard {
   private vehicleId = 0;
   private lastContent = '';
 
+  /** Flagging an AI mistake: `canFlag` says whether the current battle can be saved as a flag, `onOpen` runs when the
+   * note opens (the host pauses), `onSave` gets the soldier and note. Omit to hide the button. */
+  private readonly flag?: { canFlag: () => boolean; onOpen: () => void; onSave: (id: number, note: string) => void };
+  private flagging = false;
+
   /** `record` looks up a soldier's roster entry by simulation id; anonymous soldiers show their number. */
-  constructor(host: HTMLElement, private readonly onClose: () => void, private readonly record: (id: number) => SoldierRecord | undefined = () => undefined) {
+  constructor(host: HTMLElement, private readonly onClose: () => void, private readonly record: (id: number) => SoldierRecord | undefined = () => undefined,
+    flag?: { canFlag: () => boolean; onOpen: () => void; onSave: (id: number, note: string) => void }) {
+    this.flag = flag;
     host.insertAdjacentHTML('beforeend', `<section id="soldier-card" class="soldier-card" hidden aria-live="polite" aria-label="Selected soldier">
-      <div class="soldier-card-body"></div><button class="soldier-card-close" aria-label="Close inspection">×</button></section>`);
+      <div class="soldier-card-body"></div><button class="soldier-card-close" aria-label="Close inspection">×</button>
+      <button type="button" class="soldier-flag-open" hidden title="Save this moment so the soldier AI can be tested on it">⚑ Flag AI mistake</button>
+      <form class="soldier-flag-form" hidden><textarea rows="3" maxlength="600" placeholder="What should this soldier have done?" aria-label="What went wrong"></textarea>
+        <div><button type="submit">Save flag</button><button type="button" class="soldier-flag-cancel">Cancel</button></div></form></section>`);
     this.element = host.querySelector('#soldier-card')!;
     this.element.querySelector('.soldier-card-close')!.addEventListener('click', () => this.onClose());
+    const open = this.element.querySelector<HTMLButtonElement>('.soldier-flag-open')!, form = this.element.querySelector<HTMLFormElement>('.soldier-flag-form')!;
+    const note = form.querySelector('textarea')!;
+    open.addEventListener('click', () => { this.flag?.onOpen(); this.setFlagging(true); note.focus(); });
+    form.querySelector('.soldier-flag-cancel')!.addEventListener('click', () => this.setFlagging(false));
+    form.addEventListener('submit', event => { event.preventDefault(); this.flag?.onSave(this.id, note.value); note.value = ''; this.setFlagging(false); });
+    note.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Escape') this.setFlagging(false); });
+  }
+  private setFlagging(value: boolean) {
+    this.flagging = value;
+    this.element.querySelector<HTMLFormElement>('.soldier-flag-form')!.hidden = !value;
+    this.syncFlag();
+  }
+  private syncFlag() {
+    const button = this.element.querySelector<HTMLButtonElement>('.soldier-flag-open')!;
+    const hidden = !this.flag || !this.id || this.vehicleId > 0 || this.flagging || !this.flag.canFlag();
+    if (button.hidden !== hidden) button.hidden = hidden;
   }
 
   get selectedId() { return this.id; }
   get selectedVehicleId() { return this.vehicleId; }
   show(id: number, vehicleId = 0) {
+    if (id !== this.id || vehicleId !== this.vehicleId) this.setFlagging(false);
     this.id = id; this.vehicleId = vehicleId; this.lastContent = ''; this.element.hidden = !id && !vehicleId;
     this.element.setAttribute('aria-label', vehicleId ? 'Selected truck' : 'Selected soldier');
   }
@@ -58,7 +85,7 @@ export class SoldierCard {
     this.element.classList.toggle('dead', !alive);
     this.paint(content);
   }
-  private paint(content: string) { if (content !== this.lastContent) { this.element.querySelector('.soldier-card-body')!.innerHTML = content; this.lastContent = content; } }
+  private paint(content: string) { this.syncFlag(); if (content !== this.lastContent) { this.element.querySelector('.soldier-card-body')!.innerHTML = content; this.lastContent = content; } }
 
   /** Keeps the card above the soldier on screen, clamped inside the viewport. */
   position(sim: BattleSimulation, renderer: BattleRenderer) {

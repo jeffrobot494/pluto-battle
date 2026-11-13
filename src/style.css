@@ -197,6 +197,14 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .soldier-team.team-0 { color: #75ff32; }.soldier-team.team-1 { color: #ff6b5e; }
 .soldier-card-close { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border: 0; background: transparent; color: #b9a9bf; font-size: 15px; line-height: 1; border-radius: 3px; }
 .soldier-card-close:hover { background: #ffffff14; color: #fff; }
+.soldier-flag-open { display: block; width: 100%; margin-top: 7px; padding: 4px 6px; border: 1px solid #ffffff24; border-radius: 3px; background: transparent; color: #d9b98a; font-size: 10px; text-align: left; }
+.soldier-flag-open:hover { background: #ffffff10; color: #ffd9a0; }
+.soldier-flag-open[hidden], .soldier-flag-form[hidden] { display: none; }
+.soldier-flag-form { margin-top: 7px; display: grid; gap: 5px; }
+.soldier-flag-form textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 5px; border: 1px solid #ffffff2e; border-radius: 3px; background: #15111b; color: #eee; font: 11px/1.3 system-ui, sans-serif; }
+.soldier-flag-form div { display: flex; gap: 5px; }
+.soldier-flag-form button { flex: 1; padding: 4px; border: 1px solid #ffffff2e; border-radius: 3px; background: #2e2637; color: #eee; font-size: 10px; }
+.soldier-flag-form button[type="submit"] { background: #6b4a22; border-color: #d9b98a66; }
 .soldier-hp { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
 .soldier-hp-bar { flex: 1; height: 5px; background: #ffffff1c; border-radius: 3px; overflow: hidden; }
 .soldier-hp-bar i { display: block; height: 100%; background: var(--green); border-radius: 3px; }

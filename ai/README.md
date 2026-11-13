@@ -110,3 +110,23 @@ Run `npm run dev`, then open `/?replay=/artifacts/ai/runs/<scenario>/<label>/rep
 ## In the game
 
 The **Tuning → Soldier AI** tab chooses, for each side, between the built-in AI and any bundled weight file. The choice takes effect at the next battle. Battle replays (v1) store the full weight files, so they always play back the way they were recorded.
+
+### Flagging mistakes
+
+When a soldier does something wrong, select it and press **⚑ Flag AI mistake** on its card. The game pauses. Write what the soldier should have done, then press **Save flag**. This downloads `pluto-flag-<date>-t<tick>-s<id>.json`, which holds the note, the soldier and the battle replay up to that moment. The button works in live battles and in v1 replays. It doesn't appear for trucks or during scenario (v2) playback.
+
+Turn a flag into a scenario:
+
+```
+node --experimental-strip-types --no-warnings scripts/ai-flag.ts pluto-flag-....json [--back 2] [--radius 25] [--allies 8] [--enemies 16] [--seconds 8] [--name x] [--run]
+```
+
+- It re-runs the battle and confirms the state hash at the flagged tick matches. If it doesn't, it warns you.
+- The scenario starts `--back` seconds before the flag, because people flag after they see the mistake.
+- It keeps the flagged soldier as `subject`, plus the nearest allies and enemies on foot within the radius. Soldiers keep their position, HP and weapons. Soldiers that overlap are moved apart slightly so they can be placed.
+- The output is `ai/scenarios/flags/<name>.json`, with the player's note in `description`.
+- The checks are placeholders (survives, no shuffling, safe shot). **Replace them with checks for what the subject should have done.** The note says what that is.
+- The weights are the ones the battle used: the matching file in `ai/weights`, or a copy saved beside the scenario if none matches. If the battle used the built-in AI, the newest bundled weights are used.
+- It lists what the scenario leaves out: vehicles, distant enemies, cooldowns, momentum, orders. Read that list before you trust a result.
+
+When a flagged scenario reproduces the mistake and the checks fail for the right reason, move it into `practice`, or into `validation` if you won't tune against it.

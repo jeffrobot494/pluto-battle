@@ -27,6 +27,7 @@ import { ScenarioAnalysis, ScenarioPlayback, openScenarioReplay, type OpenedRepl
 import { DecisionInspector } from './ai-inspector.ts';
 import { SoldierAiTab, loadSoldierAi, modelsOf, type SoldierAiChoice } from './soldier-ai-panel.ts';
 import { installSideModels } from './ai/game-controllers.ts';
+import { createFlag } from './ai/flag.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 
@@ -300,7 +301,19 @@ const upgradeMenu = new UpgradeMenu($('#battle-app'), upgrade => {
   if (zone && !zone.released) zone.color = zoneColor();
 });
 upgradeMenu.setTruckRange(sim.vehicles.range);
-const soldierCard = new SoldierCard($('#battle-app'), () => selectSoldier(0), id => battleRoster.soldier(id));
+/** The battle so far as a replay, when this battle can be re-run: live and recording, or a v1 replay playing back. */
+const flaggableReplay = () => player instanceof ReplayPlayer ? (player.sim === sim ? player.replay : null) : recorder && recorder.sim === sim ? recorder.finish() : null;
+const soldierCard = new SoldierCard($('#battle-app'), () => selectSoldier(0), id => battleRoster.soldier(id), {
+  canFlag: () => !!(player instanceof ReplayPlayer ? player.sim === sim : recorder && recorder.sim === sim),
+  onOpen: () => setPaused(true),
+  onSave: (id, note) => {
+    const replay = flaggableReplay();
+    if (!replay) return;
+    const flag = createFlag(replay, sim, id, note);
+    downloadJson(JSON.stringify(flag), `pluto-flag-${new Date().toISOString().slice(0, 10)}-t${flag.tick}-s${id}.json`);
+    upgradeMenu.say(`Flag saved: soldier #${id} at ${(flag.tick * CONFIG.step).toFixed(1)}s`, 5);
+  },
+});
 const soldierList = new SoldierList($('#battle-app'), id => selectSoldier(id));
 function resetRoster() {
   roster.reset(); saveRoster(roster); rosterDirty = false;
