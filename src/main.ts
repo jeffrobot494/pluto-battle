@@ -28,7 +28,7 @@ import { DecisionInspector } from './ai-inspector.ts';
 import { SoldierAiTab, loadSoldierAi, modelsOf, skillsOf, type SoldierAiChoice } from './soldier-ai-panel.ts';
 import { installSideModels } from './ai/game-controllers.ts';
 import { createFlag } from './ai/flag.ts';
-import { detectPlatform } from './startup-screen.ts';
+import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 

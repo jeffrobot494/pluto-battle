@@ -1,15 +1,15 @@
-import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, sampleLibrary,
-  type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from './editor-content.ts';
-import { ARMY_ITEMS } from './equipment.ts';
-import { terrainMap } from './editor-map.ts';
-import { WEIGHTS, modelLabel } from './ai-catalog.ts';
-import { loadLibrary, loadStored, saveLibrary, saveStored } from './editor-storage.ts';
-import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './editor-views.ts';
-import { BUILT_IN_PROFILE, GAME_SETTINGS_KEY, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
-  rankOf, defaultGameSettings, type GameSettings } from './game-settings.ts';
-import { openingArmy, type MissionArmy, type MissionResult } from './mission.ts';
+import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary,
+  type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from '../src/content.ts';
+import { ARMY_ITEMS } from '../src/equipment.ts';
+import { terrainMap } from './map.ts';
+import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
+import { loadGameSettings, loadLibrary, saveGameSettings, saveLibrary } from './storage.ts';
+import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
+import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
+  rankOf, defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
+import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import { SceneManager } from './scenes.ts';
-import { type UpgradeId } from './upgrades.ts';
+import { type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
 
 type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
@@ -26,17 +26,18 @@ export async function mountEditors(root: HTMLElement) {
   let library: Library, loadError = '';
   root.innerHTML = '<div class="editor-loading" role="status">Loading the editor library…</div>';
   try {
-    const saved = await loadLibrary();
-    library = saved === null ? sampleLibrary() : parseLibrary(saved);
-  } catch {
-    library = sampleLibrary();
-    loadError = 'The saved library could not be opened. Reload to try again. Editing and playtesting are available for this session.';
+    library = parseLibrary(await loadLibrary());
+  } catch (reason) {
+    console.error('Content library unavailable', reason);
+    library = { version: 1, levels: [], campaigns: [] };
+    loadError = 'content/library.json could not be opened, so saving is off to protect it. Fix the file and reload.';
   }
   let settings: GameSettings, settingsError = '';
-  try { settings = parseGameSettings(await loadStored(GAME_SETTINGS_KEY)); }
-  catch {
+  try { settings = parseGameSettings(await loadGameSettings()); }
+  catch (reason) {
+    console.error('Game settings unavailable', reason);
     settings = defaultGameSettings();
-    settingsError = 'The saved game settings could not be opened, so the defaults are in use. Reload to try again; saving keeps the old settings.';
+    settingsError = 'content/game-settings.json could not be opened, so the defaults are shown and saving the settings is off to protect it. Fix the file and reload.';
   }
   let settingsTab: SettingsTab = 'profiles', profileId = BUILT_IN_PROFILE;
   const models: [string, string][] = [['', 'Built-in (no model)'], ...[...WEIGHTS.keys()].map(name => [name, modelLabel(name)] as [string, string])];
@@ -81,10 +82,10 @@ export async function mountEditors(root: HTMLElement) {
     saving = true; updateSave();
     const savedRevision = revision;
     try {
-      await saveLibrary(JSON.stringify(library));
-      if (!settingsError) await saveStored(GAME_SETTINGS_KEY, JSON.stringify(settings));
+      await saveLibrary(`${JSON.stringify(library, null, 2)}\n`);
+      if (!settingsError) await saveGameSettings(`${JSON.stringify(settings, null, 2)}\n`);
       if (revision === savedRevision) dirty = false;
-      setStatus(settingsError ? 'Library saved. Game settings were not saved because the saved copy could not be opened.' : 'Saved.', Boolean(settingsError));
+      setStatus(settingsError ? 'Library saved. Game settings were not saved because content/game-settings.json could not be opened.' : 'Saved.', Boolean(settingsError));
     } catch { setStatus('The library or game settings could not be saved. Your edits are still open. Try saving again.', true); }
     finally { saving = false; updateSave(); }
   }
@@ -378,10 +379,10 @@ export async function mountEditors(root: HTMLElement) {
     const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
     launch.disabled = true; launch.textContent = 'Preparing battle…';
     try {
-      const { mountMissionBattle } = await import('./mission-battle.ts');
+      const { mountMissionBattle } = await import('../src/mission-battle.ts');
       if (run !== test || !launch.isConnected) return;
       const level = test.levels[test.index], spawn: Position = level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, leave: back, finish: showResult }));
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, leaveLabel: '← Back to editor', leave: back, finish: showResult }));
     } catch (reason) {
       if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
     }

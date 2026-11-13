@@ -1,9 +1,9 @@
 /**
- * Global game settings, edited on the editor's Game Settings screen: AI profiles, and the player's ranks (each rank
- * picks a profile; the number of ranks is the level cap). They apply to every campaign. The sandbox keeps its own
- * 10-level roster and per-side AI choice.
+ * Global game settings, edited on the editor's Game Settings screen and saved to content/game-settings.json: AI
+ * profiles, and the player's ranks (each rank picks a profile; the number of ranks is the level cap). They apply to
+ * every campaign. The sandbox keeps its own 10-level roster and per-side AI choice.
  */
-import { makeId, type Library } from './editor-content.ts';
+import { makeId, type Library } from './content.ts';
 import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
 
 /** An AI a soldier can follow: the built-in behaviour (model null) or a model from ai/weights, with or without weapon skills. */
@@ -11,7 +11,6 @@ export interface AiProfile { id: string; name: string; model: string | null; ski
 export interface Rank { name: string; profile: string }
 export interface GameSettings { version: 1; profiles: AiProfile[]; ranks: Rank[] }
 
-export const GAME_SETTINGS_KEY = 'pluto-battle-game-settings-v1';
 /** The permanent profile for the game's built-in soldier behaviour. */
 export const BUILT_IN_PROFILE = 'built-in';
 export const MAX_RANKS = MAX_SOLDIER_LEVEL;

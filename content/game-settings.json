@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "id": "built-in",
+      "name": "Built-in",
+      "model": null,
+      "skills": false
+    }
+  ],
+  "ranks": [
+    {
+      "name": "Rank 1",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 2",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 3",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 4",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 5",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 6",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 7",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 8",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 9",
+      "profile": "built-in"
+    },
+    {
+      "name": "Rank 10",
+      "profile": "built-in"
+    }
+  ]
+}

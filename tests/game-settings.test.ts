@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { parseModel, withSkills } from '../src/ai/model.ts';
 import { WEAPON_ID } from '../src/config.ts';
-import { parseLibrary, sampleLibrary } from '../src/editor-content.ts';
+import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { BUILT_IN_PROFILE, clampRank, defaultGameSettings, deleteProfile, parseGameSettings, profileUses, rankOf,
   type GameSettings } from '../src/game-settings.ts';
 import { createMission, missionResult, openingArmy, type MissionAi } from '../src/mission.ts';
@@ -118,4 +118,8 @@ test('promotion stops at the rank cap, and starting ranks are clamped to it', ()
   assert.deepEqual(result.army.soldiers.map(soldier => soldier.level), [2, 3, 3, 3, 3, 3]);
   assert.equal(clampRank(settings, 10), 3);
   assert.equal(clampRank(defaultGameSettings(), 10), 10);
+});
+
+test('the game settings shipped with the game are valid', () => {
+  assert.doesNotThrow(() => parseGameSettings(readFileSync('content/game-settings.json', 'utf8')));
 });

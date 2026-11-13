@@ -1,7 +1,7 @@
 import { BattleAudio } from './audio.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
 import { CONFIG } from './config.ts';
-import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level, type Position } from './editor-content.ts';
+import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level, type Position } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
 import { createMission, missionResult, type MissionArmy, type MissionResult } from './mission.ts';
@@ -14,6 +14,8 @@ export interface BattleOptions {
   level: Level; army: MissionArmy; spawn: Position;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
+  /** Text of the HUD button that calls `leave`. */
+  leaveLabel?: string;
   leave: () => void; finish: (result: MissionResult) => void;
 }
 
@@ -23,7 +25,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <div id="viewport"></div><div class="vignette" aria-hidden="true"></div>
     <header class="mission-hud">
-      <button type="button" data-back>← Back to editor</button>
+      <button type="button" data-back></button>
       <div class="mission-hud-center"><strong data-title></strong><div class="mission-counts">
         <span data-allies></span><span data-enemies></span><span data-credits></span>
       </div></div>
@@ -46,6 +48,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   let hold: { point: GroundPoint; at: number } | undefined;
 
   find('[data-title]').textContent = level.name;
+  find('[data-back]').textContent = options.leaveLabel ?? '← Leave battle';
   audio.reset(sim);
   renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   const card = new SoldierCard(app, () => inspect(0), id => soldiers.get(id));

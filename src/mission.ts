@@ -2,7 +2,7 @@ import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
 import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
-import { type ArmySetup, type Level, type Position, missionIssue } from './editor-content.ts';
+import { type ArmySetup, type Level, type Position, missionIssue } from './content.ts';
 import { clampRank, defaultGameSettings, profileById, rankCap, rankOf, type GameSettings } from './game-settings.ts';
 import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';

@@ -170,7 +170,7 @@ Every soldier follows an **AI profile**: the built-in behaviour, or a model with
 
 **Sandbox.** The **Tuning → Soldier AI** tab chooses, for each side, the built-in AI or any bundled weight file, plus a weapon skills checkbox (greyed out for the built-in AI). The choice takes effect at the next battle. Battle replays (v1) store the full weight files, with the skills included, and each side's skills flag (`soldierAi[n].skills`; older replays have none and read as off). So they always play back the way they were recorded.
 
-**Missions.** The editor's **Game settings** screen holds global settings, saved under `pluto-battle-game-settings-v1`:
+**Missions.** The level editor's **Game settings** screen (`npm run editor`) holds global settings. **Save** writes them to `content/game-settings.json`, which the game bundles (`GAME_SETTINGS` in `src/content-library.ts`):
 - **AI profiles:** name, model and skills. The Built-in profile can't be changed or deleted. Deleting a profile lists the ranks and levels that use it and switches them to Built-in.
 - **Player ranks:** 1 to 10, each with a name and a profile. Player soldiers follow their rank's profile. The number of ranks is the promotion cap, and soldiers above a lowered cap count as the top rank.
 
