@@ -162,6 +162,27 @@ This tool re-runs a battle replay, or a flag's replay, headlessly. It checks eve
 
 Totals and the hash check follow the timeline. Run it first, before you write any ad-hoc analysis.
 
+### Results library: `ai/results/` (read this before running a test)
+
+Every model in `ai/weights` has already played the built-in AI, itself, and each other model under four conditions: 30 v 30 and 100 v 100, each with rifles only or with 1 in 7 soldiers carrying a sniper rifle. Each cell is 16 battles: the `tune` maps, from both sides, with a 90 s limit. The battery is defined in `src/ai/results.ts`.
+
+- **`ai/results/summary.md`** lists each model's traits and stats, followed by the head-to-head grids. Read it first. It usually answers "how does vN behave" or "does vN beat vM" without running anything.
+- **`ai/results/results.json`** holds the full data: per-side deaths, wounded saved and lost, hits, decision mix, advance and cohesion at first contact, and digests.
+- **`/ai-results.html`** on the dev server (`npm run dev`) shows the same results as a page, refreshed every 10 s. It's dev-only and not part of the build.
+
+**When a cell goes stale.** A cell records the hashes of its two models and a *code key*: a hash of every source file reachable by imports from `src/ai/sweep.ts`. Editing a model therefore makes only that model's cells stale. Editing the simulation or AI code makes every cell stale. Stale cells show with `*` in the summary and faded on the page.
+
+To bring the cells up to date:
+
+```
+npm run ai:watch                                   # leave running: reruns stale cells whenever ai/weights or src/ change
+... scripts/ai-results.ts                          # one refresh: only missing or stale cells (~900 battles from scratch)
+... scripts/ai-results.ts --status                 # what is current, stale or missing; runs nothing
+... scripts/ai-results.ts --only v3 --force        # rerun one model's cells
+```
+
+The runner uses worker threads at below-normal priority, by default one per core minus four (`--jobs n` sets the count). It saves each cell as soon as it finishes. A battle that runs past 180 s of real time is stopped and counted as timed out. Commit the refreshed `ai/results/` together with any model or code change.
+
 ## Suites
 
 The suites are defined in `ai/scenarios/suites.json`.

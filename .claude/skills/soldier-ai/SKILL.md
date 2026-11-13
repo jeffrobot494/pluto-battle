@@ -1,6 +1,6 @@
 ---
 name: soldier-ai
-description: Workflow for changing how soldiers on foot behave in pluto-battle. Behaviour lives in hand-authored neural-net weights (ai/weights/*.json), weapon-skill add-ons (ai/skills/*.json), candidate and feature code (src/ai/observation.ts, src/ai/features.ts), and a deterministic test harness (scripts/ai-test.ts, ai-rescore, ai-sweep, ai-bench, ai-flag). Use whenever the task is about soldier AI or tactics, e.g. "make snipers smarter", "soldiers should take cover", "wounded soldiers keep dying", a new weights version or weapon skill, a flagged AI mistake (pluto-flag-*.json), AI scenarios or suites, or adding an observation feature or candidate. Also use before changing src/ai/* or the simulation code those files read, because the change can alter existing weights' play.
+description: Workflow for changing how soldiers on foot behave in pluto-battle. Behaviour lives in hand-authored neural-net weights (ai/weights/*.json), weapon-skill add-ons (ai/skills/*.json), candidate and feature code (src/ai/observation.ts, src/ai/features.ts), and a deterministic test harness (scripts/ai-test.ts, ai-rescore, ai-sweep, ai-results, ai-replay, ai-bench, ai-flag) with a results library (ai/results/summary.md). Use whenever the task is about soldier AI or tactics, e.g. "make snipers smarter", "soldiers should take cover", "wounded soldiers keep dying", a new weights version or weapon skill, a flagged AI mistake (pluto-flag-*.json), AI scenarios or suites, or adding an observation feature or candidate. Also use before changing src/ai/* or the simulation code those files read, because the change can alter existing weights' play.
 ---
 
 # Soldier AI work
@@ -11,7 +11,8 @@ Soldier behaviour is **weight-space programming**: you change numbers in JSON, n
 
 1. `ai/README.md`: the whole brief. It covers how a model decides, skills, every tool's flags, the suites, the iteration loop, the inspector, and turning flags into scenarios. Don't skip it. It also records which approaches already failed and why.
 2. `src/ai/features.ts`: every feature's name, unit, scale, clamp and meaning. You need this before editing any weight.
-3. The `notes` array in the latest `ai/weights/v*.json` and in each `ai/skills/*.json`. These record the design reasoning and the measured results that your change must match or beat.
+3. `ai/results/summary.md`: every model's measured traits and head-to-head record, kept current by `npm run ai:watch`. **Answer from it before running any test.** Run new battles only for what it doesn't cover, and run them in the background (`run_in_background`) or in parallel with short timeouts. Never chain long sweeps in the foreground while the person waits.
+4. The `notes` array in the latest `ai/weights/v*.json` and in each `ai/skills/*.json`. These record the design reasoning and the measured results that your change must match or beat.
 
 ## Running things (Windows)
 
@@ -25,6 +26,7 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 | --- | --- |
 | `ai-test.ts --suite practice\|validation --weights W --baseline legacy` | Run the named-check scenarios. Output goes to `artifacts/ai/runs/<scenario>/<label>/` (`summary.txt`, `trace.json`, `replay.json`). |
 | `ai-rescore.ts --trace T --soldier S [--tick N] --weights A --weights B` | Show whether a weight edit changes one recorded decision, before you run anything. |
+| `ai-results.ts [--status] [--only vN] [--force]` | Refresh the results library (`ai/results/`): only stale or missing cells run. `npm run ai:watch` does this automatically on every change. |
 | `ai-sweep.ts --weights W [--opponent legacy\|self\|V] [--maps tune\|holdout\|validation]` | Run 30 v 30 army battles on 8 maps, from both sides, with a tally. This is the evidence for any win/loss claim. `--save` and `--compare` check digests. |
 | `ai-replay.ts [replay.json] [--every s] [--until s]` | Explain a saved battle in about 2 s: per-side timeline of deaths, shots, guns in reach, formation depth and decision mix, with hash checks. With no path it reads the newest file in `artifacts/replays/`. |
 | `ai-bench.ts --count 500 --weights W` | Measure cost per tick. The model has to run on phones. |
@@ -32,7 +34,8 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 
 ## Rules that are easy to break
 
-- **Never edit a committed weight or skill file in place.** Its SHA-256 hash identifies it in replays and scorecards. Make `v5.json`, or a new skill file.
+- **Fix models in place; don't pile up versions.** Each model has an identity (its `MODEL_TAGS` tag). When a model has an obvious flaw, fix that model's file and keep its identity. Don't abandon it for a new version. Old replays still play, because they embed their weights. Record each edit in the file's `notes` (date, what changed, before/after numbers from `ai/results`). Add a new version only for a genuinely new identity, and agree it with the person first.
+- **Commit refreshed `ai/results/` with every model or code change**, so the library matches the code.
 - **Everything in `ai/weights/` and `ai/skills/` ships.** `src/ai-catalog.ts` bundles every file there into the sandbox picker. With skills on, it attaches *every* skill to the model. Keep experiments in `artifacts/` (gitignored) until they've earned a version.
 - **When you add a version**, give it a tag in `MODEL_TAGS` (`src/ai-catalog.ts`). Put its reasoning and measured results in its `notes`.
 - **Never tune against validation.** That means the `validation` suite and `ai-sweep --maps validation`. Use them, plus `--maps holdout`, only to confirm a change at the end. If a result only holds on maps you tuned on, say so.

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model Results</title>
+<!-- Dev-only page (npm run dev, then /ai-results.html): each soldier AI model's character, from ai/results/results.json. -->
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d1f22; --muted: #6b6f76; --line: #e3e1da;
+    --win: #2f8f5b; --win-bg: #dcefe3; --loss: #c2453b; --loss-bg: #f6dcd8; --draw-bg: #ecebe6; --accent: #3a5f9e;
+    --k-advance: #3a7bd5; --k-cover: #2f8f5b; --k-reposition: #8a6fd1; --k-holdShoot: #d08a2c; --k-holdIdle: #b8b4aa; --k-backAway: #c2453b; --k-fallBack: #d0569a;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #9a9ea6; --line: #30343a;
+    --win: #6cc897; --win-bg: #1f3a2b; --loss: #ee8077; --loss-bg: #432522; --draw-bg: #2a2d31; --accent: #8fb1ec;
+  } }
+  :root[data-theme="dark"] {
+    --bg: #15171a; --card: #1e2125; --ink: #e8e6e1; --muted: #9a9ea6; --line: #30343a;
+    --win: #6cc897; --win-bg: #1f3a2b; --loss: #ee8077; --loss-bg: #432522; --draw-bg: #2a2d31; --accent: #8fb1ec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 10px; }
+  .status { color: var(--muted); font-size: 13px; }
+  .status b { color: var(--ink); font-weight: 600; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 4px; }
+  .tabs button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin: 0; font-size: 17px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .card h3 .tag { font-weight: 400; color: var(--muted); font-size: 14px; }
+  .card h3 .hash { margin-left: auto; font: 11px ui-monospace, monospace; color: var(--muted); }
+  .traits { margin: 10px 0; padding-left: 18px; }
+  .traits li { margin: 3px 0; }
+  .traits .none { color: var(--muted); list-style: none; margin-left: -18px; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; margin: 10px 0; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .mix { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0 6px; background: var(--draw-bg); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+  .warn { color: var(--loss); font-size: 12px; margin-top: 6px; }
+  .grid-wrap { overflow-x: auto; }
+  table { border-collapse: separate; border-spacing: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { font-weight: 600; text-align: center; padding: 4px 6px; color: var(--muted); white-space: nowrap; }
+  th.row { text-align: right; color: var(--ink); }
+  td { text-align: center; padding: 6px 8px; border-radius: 5px; background: var(--draw-bg); min-width: 64px; white-space: nowrap; }
+  td.win { background: var(--win-bg); color: var(--win); } td.loss { background: var(--loss-bg); color: var(--loss); }
+  td.blank { background: transparent; } td.stale { opacity: .45; } td.none { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .empty { padding: 32px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Model results</h1>
+  <div class="status" id="status">Loading…</div>
+  <div class="tabs" id="tabs"></div>
+  <h2>What each model is like</h2>
+  <div class="cards" id="cards"></div>
+  <h2>Head to head</h2>
+  <div class="grid-wrap" id="grid"></div>
+  <div class="note">Each cell: the row model's wins-losses-draws over 16 battles (8 maps, both sides), judged on survivors after 90 s. "Mirror" is the model against itself: how many of 16 battles stalled (under 20% of soldiers died). Faded cells are out of date and will rerun.</div>
+</main>
+<script type="module">
+  import { CONDITIONS, BATTERY, KIND_ORDER, profiles, cell, refreshRunning, isCurrent } from '/src/ai/results.ts';
+  import { MODEL_TAGS } from '/src/ai-catalog.ts';
+
+  const KIND_LABEL = { advance: 'advance', cover: 'take cover', reposition: 'reposition', holdShoot: 'hold & shoot', holdIdle: 'hold, no target', backAway: 'back away', fallBack: 'fall back' };
+  let file = null, condition = CONDITIONS[0].key, lastStamp = '';
+  try { condition = localStorage.getItem('ai-results-condition') || condition; } catch {}
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pct = x => x == null ? '–' : Math.round(100 * x) + '%';
+  const rec = r => `${r.wins}-${r.losses}-${r.draws}`;
+  const ago = iso => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : new Date(iso).toLocaleString(); };
+
+  function render() {
+    if (!file) return;
+    const models = Object.keys(file.current.models).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const entries = Object.values(file.entries), current = entries.filter(e => isCurrent(file, e)).length;
+    const total = models.length * (models.length + 3) / 2 * CONDITIONS.length;
+    $('status').innerHTML = refreshRunning(file)
+      ? `<b>Refreshing</b>: ${esc(file.status.message)} ${file.status.pending.length} cells left. Updated ${ago(file.status.updatedAt)}.`
+      : `<b>${current} of ${total}</b> cells current. Last run ${ago(file.status.updatedAt)}${current < total ? ' — run <code>npm run ai:watch</code> to refresh' : ''}.`;
+
+    $('tabs').innerHTML = CONDITIONS.map(c => `<button data-c="${c.key}" aria-pressed="${c.key === condition}">${esc(c.label)}</button>`).join('');
+
+    const list = profiles(file, condition);
+    $('cards').innerHTML = list.map(p => {
+      const total = Object.values(p.style.kinds).reduce((a, b) => a + b, 0);
+      const kinds = KIND_ORDER.filter(k => p.style.kinds[k]).concat(Object.keys(p.style.kinds).filter(k => !KIND_ORDER.includes(k)));
+      const bar = kinds.map(k => `<span style="width:${100 * p.style.kinds[k] / total}%;background:var(--k-${k}, var(--muted))" title="${esc(KIND_LABEL[k] ?? k)} ${pct(p.style.kinds[k] / total)}"></span>`).join('');
+      const legend = kinds.filter(k => p.style.kinds[k] / total >= 0.02).map(k => `<span><i style="background:var(--k-${k}, var(--muted))"></i>${esc(KIND_LABEL[k] ?? k)} ${pct(p.style.kinds[k] / total)}</span>`).join('');
+      return `<article class="card">
+        <h3>${esc(p.name)} <span class="tag">${esc(MODEL_TAGS[p.name] ?? '')}</span><span class="hash" title="weights hash">${p.hash.slice(0, 8)}</span></h3>
+        <ul class="traits">${p.traits.length ? p.traits.map(t => `<li>${esc(t)}</li>`).join('') : '<li class="none">Nothing stands out from the other models here.</li>'}</ul>
+        <dl class="stats">
+          <dt>vs built-in AI</dt><dd>${p.legacy ? `${rec(p.legacy.record)}, loses ${p.legacy.deathsPerBattle.toFixed(1)} per battle` : '–'}</dd>
+          <dt>wounded saved</dt><dd>${pct(p.legacy?.woundedSavedShare)}</dd>
+          <dt>first contact</dt><dd>${p.legacy?.firstContact != null ? p.legacy.firstContact + ' s' : '–'}</dd>
+          <dt>vs other models</dt><dd>${p.versusModels.wins + p.versusModels.losses + p.versusModels.draws ? rec(p.versusModels) : '–'}</dd>
+          <dt>mirror</dt><dd>${p.mirror ? `${p.mirror.stalls}/${p.mirror.runs} stalled, ${p.mirror.deathsPerBattle.toFixed(1)} dead per battle` : '–'}</dd>
+          <dt>at first contact</dt><dd>${pct(p.style.advance)} of the way in, ${pct(p.style.cohesion)} near the front</dd>
+        </dl>
+        ${total ? `<div class="mix">${bar}</div><div class="legend">${legend}</div>` : ''}
+        ${p.missing ? `<div class="warn">${p.missing} matchups not measured yet</div>` : ''}
+      </article>`;
+    }).join('') || '<div class="empty">No models measured yet.</div>';
+
+    const cols = ['legacy', 'self', ...models];
+    $('grid').innerHTML = `<table><thead><tr><th></th>${cols.map(c => `<th>${c === 'legacy' ? 'built-in' : c === 'self' ? 'mirror' : esc(c)}</th>`).join('')}</tr></thead><tbody>${
+      models.map(r => `<tr><th class="row">${esc(r)}</th>${cols.map(c => {
+        if (c === r) return '<td class="blank"></td>';
+        const x = cell(file, r, c, condition);
+        if (!x.text) return '<td class="none">·</td>';
+        const cls = [x.score == null ? '' : x.score >= 0.25 ? 'win' : x.score <= -0.25 ? 'loss' : '', x.current ? '' : 'stale'].join(' ');
+        return `<td class="${cls}">${esc(x.text)}</td>`;
+      }).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+
+  $('tabs').addEventListener('click', e => {
+    const c = e.target.closest('button')?.dataset.c;
+    if (!c) return;
+    condition = c; try { localStorage.setItem('ai-results-condition', c); } catch {}
+    render();
+  });
+
+  async function load() {
+    try {
+      const res = await fetch('/ai/results/results.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      const next = await res.json();
+      if (next.status.updatedAt !== lastStamp) { file = next; lastStamp = next.status.updatedAt; }
+      render();
+    } catch {
+      $('status').textContent = 'No results yet: run npm run ai:watch (or ai:results) to build ai/results/results.json.';
+    }
+  }
+  load();
+  setInterval(load, 10_000);
+</script>
+</body>
+</html>
