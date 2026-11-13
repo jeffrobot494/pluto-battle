@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { BattleSimulation } from '../src/simulation.ts';
 import { stateHash } from '../src/replay.ts';
 import { ScenarioRun, type Scenario } from '../src/ai/scenario.ts';
@@ -15,7 +15,7 @@ import { prepareTerrain } from '../src/navigation.ts';
 import { DEFAULT_TUNING } from '../src/tuning.ts';
 
 const rockFight = (): Scenario => JSON.parse(readFileSync('ai/scenarios/wounded-shotgunner.json', 'utf8'));
-const v1File = (): WeightFile => JSON.parse(readFileSync('ai/weights/v1.json', 'utf8'));
+const v1File = (): WeightFile => JSON.parse(readFileSync('ai/weights/retired/v1.json', 'utf8'));
 const checks = (card: ReturnType<ScenarioRun['scorecard']>) => Object.fromEntries(card.checks.map(c => [c.name, c.status]));
 const events = (run: ScenarioRun, name: string, kind: string) => run.log.filter(e => e.id === run.ids.get(name) && e.kind === kind).length;
 
@@ -58,7 +58,7 @@ test('a bad decision and a good decision the game cannot execute leave different
 });
 
 test('v1 weights win the rock fight deterministically where legacy loses', () => {
-  const model = parseModel(v1File(), 'ai/weights/v1.json');
+  const model = parseModel(v1File(), 'ai/weights/retired/v1.json');
   const cards = [0, 1].map(() => new ScenarioRun(rockFight(), {}, { model: new ModelController(model) }).run());
   assert.equal(cards[0].digest, cards[1].digest);
   assert.deepEqual(Object.values(checks(cards[0])), Array(6).fill('pass'));
@@ -119,7 +119,7 @@ test('terrain gentle-cell fast path gives the same canStand/canTraverse answers 
   assert.ok(fast > 1000, 'fast path should cover a good share of queries');
 });
 
-const weights = (name: string) => parseModel(JSON.parse(readFileSync(`ai/weights/${name}.json`, 'utf8')));
+const weights = (name: string) => parseModel(JSON.parse(readFileSync(existsSync(`ai/weights/${name}.json`) ? `ai/weights/${name}.json` : `ai/weights/retired/${name}.json`, 'utf8')));
 const mirror = (): Scenario => JSON.parse(readFileSync('ai/scenarios/mirror-army.json', 'utf8'));
 
 test('the net rule trades kill against danger; band models keep danger first', () => {
@@ -129,7 +129,7 @@ test('the net rule trades kill against danger; band models keep danger first', (
   assert.ok(decisionScore(v3, 0.1, 0.6) > decisionScore(v3, 0, 0.3));
   // Bands: the safer band always wins, whatever the kill.
   assert.ok(decisionScore(v2, 0.1, 0.3) > decisionScore(v2, 0.2, 0.99));
-  const file = JSON.parse(readFileSync('ai/weights/v3.json', 'utf8')) as WeightFile;
+  const file = JSON.parse(readFileSync('ai/weights/retired/v3.json', 'utf8')) as WeightFile;
   (file.decision as { dangerWeight?: number }).dangerWeight = 0;
   assert.throws(() => parseModel(file), /dangerWeight/);
 });

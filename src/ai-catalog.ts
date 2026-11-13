@@ -18,11 +18,10 @@ export const SKILLS: readonly SkillFile[] = Object.values(skillFiles);
 
 /** What each model is like, in a few words. Kept here rather than in the weight files, so their hashes never change. */
 export const MODEL_TAGS: Readonly<Record<string, string>> = {
-  v1: 'first draft',
-  v2: 'cautious',
-  v3: 'aggressive',
   v4: 'wounded fall back',
+  v5: 'disciplined army',
 };
+// v1-v3 were retired to ai/weights/retired/ (not bundled): v4 plays the "intelligent but uncoordinated" tier better.
 
 /** "v4 – wounded fall back", or just the name for an untagged model. */
 export const modelLabel = (name: string) => MODEL_TAGS[name] ? `${name} – ${MODEL_TAGS[name]}` : name;

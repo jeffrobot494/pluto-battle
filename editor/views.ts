@@ -25,7 +25,7 @@ function armyFields(army: ArmySetup, settings: GameSettings) {
     ${equipmentFields(army.equipment, army.trucks, 'army')}`;
 }
 export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
-  const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.zones;
+  const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.spawnMode === 'choice' ? level.zones : [];
   return [
     ...starts.map((position, i) => ({ position, label: level.spawnMode === 'fixed' ? 'Spawn' : `Zone ${i+1}`,
       id: String(i), action: interactive ? 'select-zone' : undefined, selected: zone === i })),
@@ -35,7 +35,7 @@ export function markersFor(level: Level, groupId?: string, zone?: number, intera
 }
 export function levelEditor(library: Library, settings: GameSettings, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group', open: Set<string>) {
   if (!level) return `<div class="editor-heading"><h2>Saved levels</h2>${button('new-level', '+ New level', 'class="primary"')}</div>`;
-  const fixed = level.spawnMode === 'fixed', point = fixed ? level.spawn : level.zones[zone];
+  const fixed = level.spawnMode === 'fixed', free = level.spawnMode === 'free', point = fixed ? level.spawn : level.zones[zone];
   const group = level.groups.find(group => group.id === groupId);
   const detail = (key: string) => `data-detail="${key}" ${open.has(key) ? 'open' : ''}`;
   const issue = missionIssue(level);
@@ -65,11 +65,11 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
       <aside class="editor-stack" aria-label="Level settings">
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
-          ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone']], level.spawnMode)}
-          ${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
+          ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
+          ${free ? '<p class="editor-muted">Before battle the player holds on the map to draw spawn zones anywhere outside the red circles around enemy groups. Bigger zones take more soldiers.</p>' : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
             ${button('new-zone', '+ Zone', level.zones.length < 8 ? '' : 'disabled')}
             ${button('delete-zone', 'Remove', level.zones.length > 1 ? '' : 'disabled')}</div>`}
-          ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}
+          ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}`}
         </section>
         <section class="editor-panel editor-section">
           <div class="editor-row spread"><h3>Enemy groups</h3>${button('new-group', '+ Group')}</div>
@@ -104,7 +104,7 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
         <section class="editor-panel editor-section">${nameField('Planet name', 'campaign-name', campaign.name)}</section>
         ${preview ? `<section class="editor-panel"><div class="editor-section"><div class="editor-row spread">
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
-          <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${preview.spawnMode === 'fixed' ? 'Fixed spawn' : 'Player chooses spawn'}</p></div><div data-map></div></section>` : ''}
+          <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${{ fixed: 'Fixed spawn', choice: 'Player chooses spawn', free: 'Player draws spawn zones' }[preview.spawnMode]}</p></div><div data-map></div></section>` : ''}
         <details class="editor-panel" data-detail="opening-army" ${opening ? 'open' : ''}><summary>Opening army <small data-army-count>${campaign.army.count} soldiers</small></summary>
           <div class="editor-section">${armyFields(campaign.army, settings)}<p class="editor-muted">After victory, the survivors advance with their equipment, rank increases, and remaining credits.</p></div>
         </details>

@@ -1,5 +1,5 @@
-import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary,
-  type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from '../src/content.ts';
+import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+  type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
@@ -8,7 +8,8 @@ import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
   rankOf, defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
-import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
+import { openingArmy, type MissionArmy, type MissionResult, type PlayerSpawn, type SpawnZone } from '../src/mission.ts';
+import { zoneDrawer } from './spawn-zones.ts';
 import { SceneManager } from './scenes.ts';
 import { type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
@@ -16,6 +17,8 @@ import './editor.css';
 type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
 interface Playtest {
   title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy; zone: number;
+  /** Spawn zones the player drew for the current level (free deployment). */
+  zones: SpawnZone[];
 }
 const numberValue = (field: HTMLInputElement) => {
   const value = Number.isFinite(field.valueAsNumber) ? Math.round(field.valueAsNumber) : Number(field.defaultValue);
@@ -202,7 +205,7 @@ export async function mountEditors(root: HTMLElement) {
       if (key === 'active-zone') zone = Number(field.value);
       if (key === 'active-campaign') { campaignId = field.value; previewId = ''; }
       if (current && key === 'terrain') { current.terrain = field.value; changed(); }
-      if (current && key === 'spawn-mode') { current.spawnMode = field.value === 'choice' ? 'choice' : 'fixed'; changed(); }
+      if (current && key === 'spawn-mode') { current.spawnMode = SPAWN_MODES.includes(field.value as SpawnMode) ? field.value as SpawnMode : 'fixed'; changed(); }
       if (current && key === 'enemy-profile') {
         if (field.value === BUILT_IN_PROFILE) delete current.enemyProfile; else current.enemyProfile = field.value;
         changed();
@@ -330,7 +333,7 @@ export async function mountEditors(root: HTMLElement) {
 
   function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean) {
     if (!levels.length || levels.some(missionIssue)) return;
-    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), zone: 0 };
+    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), zone: 0, zones: [] };
     placing = ''; pendingDelete = false; showBrief();
   }
   function back() { run = undefined; showEditor(); }
@@ -352,7 +355,7 @@ export async function mountEditors(root: HTMLElement) {
     });
   }
   function showBrief(message = '') {
-    const test = run!, mission = test.levels[test.index];
+    const test = run!, mission = test.levels[test.index], free = mission.spawnMode === 'free';
     const { soldiers, credits, crews } = test.army;
     playtestScreen(`<div class="editor-heading"><div><p class="editor-muted">${test.campaign ? `${html(test.title)} · Level ${test.index+1} of ${test.levels.length}` : 'Level playtest'}</p>
       <h2>${html(mission.name)}</h2></div></div>
@@ -361,12 +364,34 @@ export async function mountEditors(root: HTMLElement) {
           <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(mission)} enemies</p>
           <p class="editor-muted">${html(rankOf(settings, Math.min(...soldiers.map(soldier => soldier.level))).name)} · ${crews.length} truck crews</p>
           <div class="editor-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${item.name}</span>`).join('')}</div>
-          ${mission.spawnMode === 'choice' ? select('Spawn zone', 'play-zone', mission.zones.map((_, index) => [String(index), `Zone ${index+1}`]), String(test.zone)) : '<p class="editor-muted">This level uses a fixed spawn point.</p>'}
+          ${free ? `<p data-reserve></p><p class="editor-muted" data-zone-hint aria-live="polite">Hold on the map outside the red circles to draw a spawn zone. Hold longer for a bigger zone.</p>
+            <div class="editor-row">${button('clear-zone', 'Clear zone', 'class="clear-zone" aria-pressed="false"')}</div>`
+            : mission.spawnMode === 'choice' ? select('Spawn zone', 'play-zone', mission.zones.map((_, index) => [String(index), `Zone ${index+1}`]), String(test.zone)) : '<p class="editor-muted">This level uses a fixed spawn point.</p>'}
           ${message ? `<p class="editor-error" role="alert">${html(message)}</p>` : ''}
           ${button('deploy', '▶ Deploy', 'class="primary"')}
-        </section></div>`, action => { if (action === 'deploy') void deploy(); });
+        </section></div>`, action => {
+          if (action === 'deploy') void deploy();
+          if (action === 'clear-zone' && drawer) { drawer.setClearing(!drawer.clearing()); syncZones(drawer.clearing() ? 'Tap a spawn zone to clear it.' : ''); }
+        });
     const picker = root.querySelector<HTMLSelectElement>('[data-field=play-zone]');
     const map = root.querySelector<HTMLElement>('[data-brief-map]')!;
+    let drawer: ReturnType<typeof zoneDrawer> | undefined;
+    function syncZones(hint: string) {
+      const reserve = drawer!.reserve();
+      root.querySelector('[data-reserve]')!.textContent = reserve
+        ? `${reserve} of ${soldiers.length} soldiers in reserve · ${test.zones.length} ${test.zones.length === 1 ? 'zone' : 'zones'}`
+        : `All ${soldiers.length} soldiers deployed in ${test.zones.length} ${test.zones.length === 1 ? 'zone' : 'zones'}`;
+      if (hint) root.querySelector('[data-zone-hint]')!.textContent = hint;
+      root.querySelector('[data-action=clear-zone]')!.setAttribute('aria-pressed', String(drawer!.clearing()));
+      const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
+      launch.disabled = reserve > 0;
+      launch.title = reserve ? 'Draw spawn zones for every soldier first.' : '';
+    }
+    if (free) {
+      try { drawer = zoneDrawer(map, mission, soldiers.length, test.zones, syncZones); syncZones(''); }
+      catch { map.textContent = 'Terrain preview unavailable.'; }
+      return;
+    }
     const redraw = () => terrainMap(map, mission, markersFor(mission, undefined, test.zone));
     try { redraw(); }
     catch { map.textContent = 'Terrain preview unavailable.'; }
@@ -383,7 +408,8 @@ export async function mountEditors(root: HTMLElement) {
       // Read the tuning defaults on every deploy, so values saved from the sandbox apply without reloading the editor.
       const [{ mountMissionBattle }, tuning] = await Promise.all([import('../src/mission-battle.ts'), loadTuningDefaults().then(parseTuningDefaults)]);
       if (run !== test || !launch.isConnected) return;
-      const level = test.levels[test.index], spawn: Position = level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
+      const level = test.levels[test.index];
+      const spawn: PlayerSpawn = level.spawnMode === 'free' ? test.zones : level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
       scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, tuning, leaveLabel: '← Back to editor', leave: back, finish: showResult }));
     } catch (reason) {
       if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
@@ -397,7 +423,7 @@ export async function mountEditors(root: HTMLElement) {
       <p>${result.defeated} ${result.defeated === 1 ? 'enemy' : 'enemies'} defeated · ${result.defeated * ENEMY_REWARD} credits earned · ${result.spent} spent · ${result.army.credits} remaining</p>
       <div class="editor-row">${won && more ? button('next', 'Next level →', 'class="primary"') : button('back', 'Return to editor', 'class="primary"')}
         ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div></section>`, action => {
-      if (action === 'next') { test.index++; test.army = result.army; test.zone = 0; showBrief(); }
+      if (action === 'next') { test.index++; test.army = result.army; test.zone = 0; test.zones = []; showBrief(); }
       if (action === 'retry') showBrief();
     });
   }

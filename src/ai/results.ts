@@ -7,7 +7,7 @@
 import type { WeaponName } from './scenario.ts';
 
 /** Bump when the battery or what an entry records changes: every entry then reruns. */
-export const BATTERY_VERSION = 1;
+export const BATTERY_VERSION = 2;
 export const BATTERY = { maps: 'tune', time: 90, seed: 201, wounded: 40, wallClock: 180 } as const;
 /** A battle where fewer than this share of all soldiers died in 90 s is a stall: the sides never really fought. */
 export const STALL_SHARE = 0.2;
@@ -36,7 +36,9 @@ export interface SideSummary {
   dead: number; survivors: number; woundedSaved: number; woundedLost: number; hits: number;
   decisions: number; kinds: Record<string, number>;
   /** Means over the battles that made contact. */
-  cohesion: number | null; advance: number | null;
+  cohesion: number | null; advance: number | null; cohesionLater: number | null;
+  /** Mean share of the guns in reach in the 20 s after contact: above 0.5 = it outgunned the enemy where it fought. */
+  gunShare: number | null;
 }
 export interface Entry extends Matchup {
   condition: string; battery: number; codeKey: string; aHash: string; bHash: string; finishedAt: string; wallSeconds: number;
@@ -74,7 +76,9 @@ export interface Profile {
   /** Its own mirror: does a battle between two copies actually happen? */
   mirror: { stalls: number; runs: number; deathsPerBattle: number } | null;
   /** Over all its battles (all opponents): how it fights. */
-  style: { advance: number | null; cohesion: number | null; kinds: Record<string, number>; decisions: number };
+  style: { advance: number | null; cohesion: number | null; cohesionLater: number | null; kinds: Record<string, number>; decisions: number };
+  /** Its share of guns in reach after contact: against the built-in AI, and against the other models. */
+  guns: { legacy: number | null; models: number | null };
   /** Head-to-head against other models, all battles together. */
   versusModels: Record3;
   /** Plain-language traits, from comparing the models with each other. */
@@ -97,14 +101,16 @@ export function profiles(file: ResultsFile, condition = '30-rifles'): Profile[] 
     const vsLegacy = sides.find(s => s.e.b === 'legacy' && s.e.a === name), mirror = sides.find(s => s.e.b === 'self' && s.e.a === name);
     const kinds: Record<string, number> = {};
     let decisions = 0;
-    const advance: number[] = [], cohesion: number[] = [];
+    const advance: number[] = [], cohesion: number[] = [], later: number[] = [], gunsModels: number[] = [];
     for (const s of sides) {
       decisions += s.me.decisions;
       for (const [k, n] of Object.entries(s.me.kinds)) kinds[k] = (kinds[k] ?? 0) + n;
       if (s.me.advance !== null) advance.push(s.me.advance);
       if (s.me.cohesion !== null) cohesion.push(s.me.cohesion);
+      if (s.me.cohesionLater != null) later.push(s.me.cohesionLater);
+      if (s.e.b !== 'legacy' && s.e.b !== 'self' && s.me.gunShare != null) gunsModels.push(s.me.gunShare);
       // A mirror's other side is the same model; count it too.
-      if (s.e.b === 'self') { if (s.them.advance !== null) advance.push(s.them.advance); if (s.them.cohesion !== null) cohesion.push(s.them.cohesion); }
+      if (s.e.b === 'self') { if (s.them.advance !== null) advance.push(s.them.advance); if (s.them.cohesion !== null) cohesion.push(s.them.cohesion); if (s.them.cohesionLater != null) later.push(s.them.cohesionLater); }
     }
     const versusModels = { wins: 0, losses: 0, draws: 0 };
     for (const s of sides) if (s.e.b !== 'legacy' && s.e.b !== 'self') add(versusModels, s.w, s.l, s.e.draws);
@@ -118,7 +124,8 @@ export function profiles(file: ResultsFile, condition = '30-rifles'): Profile[] 
         firstContact: vsLegacy.e.firstContact,
       } : null,
       mirror: mirror ? { stalls: mirror.e.stalls, runs: mirror.e.runs, deathsPerBattle: (mirror.me.dead + mirror.them.dead) / mirror.e.runs } : null,
-      style: { advance: mean(advance), cohesion: mean(cohesion), kinds, decisions },
+      style: { advance: mean(advance), cohesion: mean(cohesion), cohesionLater: mean(later), kinds, decisions },
+      guns: { legacy: vsLegacy?.me.gunShare ?? null, models: mean(gunsModels) },
       versusModels, traits: [], missing: Math.max(0, expected - sides.length),
     };
   });
@@ -145,6 +152,8 @@ function describe(list: Profile[]) {
   }
   rank(p => p.style.advance, 0.1, 'Pushes furthest forward before contact', 'Hangs back the most before contact', v => `${pct(v)} of the way to the middle`);
   rank(p => p.style.cohesion, 0.05, 'Arrives most bunched together', 'Arrives most strung out', v => `${pct(v)} within 5 u of its front`);
+  rank(p => p.style.cohesionLater, 0.05, 'Stays most together once fighting', 'Strings out most once fighting', v => `${pct(v)} within 5 u of its front 10 s after contact`);
+  rank(p => p.guns.models, 0.03, 'Brings the most guns to bear against other models', 'Brings the fewest guns to bear against other models', v => `${pct(v)} of the guns in reach`);
   rank(p => p.legacy?.deathsPerBattle, 1, 'Loses the most soldiers against the built-in AI', 'Loses the fewest soldiers against the built-in AI', v => `${v.toFixed(1)} per battle`);
   rank(p => p.legacy?.woundedSavedShare, 0.1, 'Saves the most wounded', 'Saves the fewest wounded', pct);
 }
@@ -160,7 +169,7 @@ export function cell(file: ResultsFile, row: string, col: string, condition: str
   return { text, current: isCurrent(file, e), score: col === 'self' ? null : (w - l) / e.runs };
 }
 
-export const KIND_ORDER = ['advance', 'cover', 'reposition', 'holdShoot', 'holdIdle', 'backAway', 'fallBack'];
+export const KIND_ORDER = ['advance', 'cover', 'reposition', 'holdShoot', 'holdIdle', 'backAway', 'fallBack', 'toLine'];
 export function mix(kinds: Record<string, number>, top = 4) {
   const total = Object.values(kinds).reduce((a, b) => a + b, 0);
   return Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, n]) => `${k} ${Math.round(100 * n / total)}%`).join(', ');
@@ -182,7 +191,8 @@ export function summaryMarkdown(file: ResultsFile, tags: Record<string, string> 
     for (const t of p.traits) out.push(`- ${t}`);
     if (p.legacy) out.push(`- vs built-in: ${p.legacy.record.wins}-${p.legacy.record.losses}-${p.legacy.record.draws}, ${p.legacy.deathsPerBattle.toFixed(1)} dead per battle, wounded saved ${p.legacy.woundedSavedShare === null ? '-' : Math.round(100 * p.legacy.woundedSavedShare) + '%'}, first contact ${p.legacy.firstContact ?? '-'} s`);
     if (p.mirror) out.push(`- mirror: ${p.mirror.stalls}/${p.mirror.runs} stalled, ${p.mirror.deathsPerBattle.toFixed(1)} dead per battle`);
-    out.push(`- style: advance at contact ${p.style.advance === null ? '-' : Math.round(100 * p.style.advance) + '%'}, cohesion ${p.style.cohesion === null ? '-' : Math.round(100 * p.style.cohesion) + '%'}; decisions ${mix(p.style.kinds, 6)}`, '');
+    out.push(`- guns in reach after contact: ${p.guns.legacy === null ? '-' : Math.round(100 * p.guns.legacy) + '%'} vs built-in, ${p.guns.models === null ? '-' : Math.round(100 * p.guns.models) + '%'} vs other models`);
+    out.push(`- style: advance at contact ${p.style.advance === null ? '-' : Math.round(100 * p.style.advance) + '%'}, cohesion ${p.style.cohesion === null ? '-' : Math.round(100 * p.style.cohesion) + '%'} at contact, ${p.style.cohesionLater === null ? '-' : Math.round(100 * p.style.cohesionLater) + '%'} 10 s later; decisions ${mix(p.style.kinds, 6)}`, '');
   }
   const cols = ['legacy', 'self', ...models];
   for (const c of CONDITIONS) {

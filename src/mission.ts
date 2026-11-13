@@ -65,11 +65,73 @@ export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   return terrainCache.value;
 }
 
+/** A player-drawn spawn zone: centre in battlefield percent (fractions allowed), radius in world units, soldiers it takes. */
+export interface SpawnZone { x: number; z: number; radius: number; count: number }
+/** Where the player's army starts: one point (fixed or chosen zone) or the zones the player drew. */
+export type PlayerSpawn = Position | SpawnZone[];
+/** Free deployment keeps this much ground clear beyond each enemy group's own formation. */
+export const FREE_SPAWN_MARGIN = 8;
+
+const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
+const toWorld = (level: Level, point: Position) => ({ x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 });
+function largestRegion(navigation: { regions: Int32Array; regionCount: number }) {
+  const size = new Uint32Array(navigation.regionCount);
+  for (const region of navigation.regions) if (region >= 0) size[region]++;
+  let region = 0;
+  for (let i = 1; i < size.length; i++) if (size[i] > size[region]) region = i;
+  return region;
+}
+/** No-deploy circles around the enemy groups (centre in percent, radius in world units). */
+export function enemyClearance(level: Level) {
+  return level.groups.map(group => ({ ...group.position, radius: formationReach(group.count) + FREE_SPAWN_MARGIN }));
+}
+/** True when a world point lies inside any enemy no-deploy circle. */
+export function insideClearance(level: Level, x: number, z: number, circles = enemyClearance(level)) {
+  return circles.some(circle => { const c = toWorld(level, circle); return (x - c.x) ** 2 + (z - c.z) ** 2 < circle.radius ** 2; });
+}
+/**
+ * Nodes a player soldier may start on in free deployment, as world positions: walkable ground in any region (cliff tops
+ * with no way down included, so the player can hold high ground), outside every enemy no-deploy circle. The order
+ * matches the battle's own navigation grid.
+ */
+export function freeSpawnNodes(level: Level) {
+  const { navigation } = levelTerrain(level), circles = enemyClearance(level);
+  const nodes: number[] = [], x: number[] = [], z: number[] = [];
+  for (let node = 0; node < navigation.walkable.length; node++) {
+    if (navigation.regions[node] < 0) continue;
+    const nx = navigation.x(node), nz = navigation.z(node);
+    if (insideClearance(level, nx, nz, circles)) continue;
+    nodes.push(node); x.push(nx); z.push(nz);
+  }
+  return { nodes, x, z };
+}
+/** How many free spawn nodes lie inside a circle (world units), skipping nodes earlier zones already claimed. */
+export function zoneCapacity(free: ReturnType<typeof freeSpawnNodes>, x: number, z: number, radius: number, claimed: Set<number>) {
+  let count = 0;
+  for (let i = 0; i < free.nodes.length; i++)
+    if (!claimed.has(free.nodes[i]) && (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2 <= radius * radius) count++;
+  return count;
+}
+/** Claims nodes for each zone in order (nearest the centre first), as deployment does. */
+export function claimZones(level: Level, free: ReturnType<typeof freeSpawnNodes>, zones: SpawnZone[]) {
+  const claimed = new Set<number>();
+  for (const zone of zones) {
+    const { x, z } = toWorld(level, zone), inside: { node: number; distance: number }[] = [];
+    for (let i = 0; i < free.nodes.length; i++) {
+      const distance = (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2;
+      if (!claimed.has(free.nodes[i]) && distance <= zone.radius ** 2) inside.push({ node: free.nodes[i], distance });
+    }
+    inside.sort((a, b) => a.distance - b.distance);
+    for (const { node } of inside.slice(0, zone.count)) claimed.add(node);
+  }
+  return claimed;
+}
+
 function deploy(sim: BattleSimulation, team: Team, point: Position, inventories: ArrayLike<number>, label: string, occupied: Set<number>, region: number) {
   const nav = sim.navigation!;
   const x = (point.x / 50 - 1) * sim.grid.halfWidth, z = (point.z / 50 - 1) * sim.grid.halfDepth;
   // Keep each formation close to its pin, including on irregular ground.
-  const reach = 3 + Math.sqrt(inventories.length) * .8;
+  const reach = formationReach(inventories.length);
   const nearby: { node: number; distance: number }[] = [];
   for (let node = 0; node < nav.walkable.length; node++) {
     if (nav.regions[node] !== region || occupied.has(node)) continue;
@@ -77,7 +139,27 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
     if (distance <= reach * reach) nearby.push({ node, distance });
   }
   nearby.sort((a, b) => a.distance - b.distance);
-  const ids: number[] = [];
+  return placeOn(sim, team, nearby, inventories, occupied, `${label} has space for only {n} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
+}
+
+/** Free deployment: each zone's soldiers fill its nodes nearest the centre, spilling just past the edge only if ground is blocked. */
+function deployZones(sim: BattleSimulation, level: Level, zones: SpawnZone[], inventories: ArrayLike<number>, occupied: Set<number>) {
+  const total = zones.reduce((sum, zone) => sum + zone.count, 0);
+  if (total !== inventories.length) throw new Error(`The spawn zones hold ${total} of ${inventories.length} soldiers. Deploy every soldier before starting.`);
+  const free = freeSpawnNodes(level), ids: number[] = [];
+  for (const [index, zone] of zones.entries()) {
+    const { x, z } = toWorld(level, zone), nearby: { node: number; distance: number }[] = [];
+    for (let i = 0; i < free.nodes.length; i++) if (!occupied.has(free.nodes[i])) nearby.push({ node: free.nodes[i], distance: (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2 });
+    nearby.sort((a, b) => a.distance - b.distance);
+    const slice = Array.prototype.slice.call(inventories, ids.length, ids.length + zone.count) as number[];
+    ids.push(...placeOn(sim, 0, nearby, slice, occupied, `Spawn zone ${index + 1} has space for only {n} of ${zone.count} soldiers.`));
+  }
+  return ids;
+}
+
+function placeOn(sim: BattleSimulation, team: Team, nearby: { node: number }[], inventories: ArrayLike<number>, occupied: Set<number>, failure: string) {
+  const nav = sim.navigation!, ids: number[] = [];
+  if (!inventories.length) return ids;
   for (const { node } of nearby) {
     const id = sim.spawn(team, nav.x(node), nav.z(node));
     if (id === null) continue;
@@ -89,22 +171,20 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
     ids.push(id);
     if (ids.length === inventories.length) return ids;
   }
-  throw new Error(`${label} has space for only ${ids.length} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
+  throw new Error(failure.replace('{n}', String(ids.length)));
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
-export function createMission(level: Level, army: MissionArmy, spawn: Position, ai?: MissionAi, defaults: TuningDefaults = {}) {
+export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpawn, ai?: MissionAi, defaults: TuningDefaults = {}) {
   const issue = missionIssue(level);
   if (issue) throw new Error(issue);
   const tuning = missionTuning(level, defaults), { terrain, navigation } = levelTerrain(level, defaults);
   // Navigation owns mutable search fields, so the battle builds its own.
   const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
-  const size = new Uint32Array(navigation.regionCount);
-  for (const region of navigation.regions) if (region >= 0) size[region]++;
-  let region = 0;
-  for (let i = 1; i < size.length; i++) if (size[i] > size[region]) region = i;
-  const used = new Set<number>();
-  const playerIds = deploy(sim, 0, spawn, army.soldiers.map(soldier => soldier.inventory), 'Player spawn', used, region);
+  const region = largestRegion(navigation);
+  const used = new Set<number>(), inventories = army.soldiers.map(soldier => soldier.inventory);
+  const playerIds = Array.isArray(spawn) ? deployZones(sim, level, spawn, inventories, used)
+    : deploy(sim, 0, spawn, inventories, 'Player spawn', used, region);
   const soldiers = new Map(playerIds.map((id, index) => [id, army.soldiers[index]]));
   const byRecord = new Map(playerIds.map((id, index) => [army.soldiers[index].id, id]));
   const crews = army.crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined));

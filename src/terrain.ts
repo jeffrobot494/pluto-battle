@@ -6,7 +6,7 @@ import type { TruckBlocker } from './vehicle-types.ts';
 
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
 export interface Rock { x: number; z: number; radius: number; base: number; height: number; angle: number }
-export const MAX_SLOPE = 0.85;
+export const MAX_SLOPE = 1.1;
 const SIDES = 8, APOTHEM = Math.cos(Math.PI / SIDES);
 
 /** One triangulated support surface; small rocks are separate convex solids.

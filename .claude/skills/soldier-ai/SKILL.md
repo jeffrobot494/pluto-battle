@@ -1,6 +1,6 @@
 ---
 name: soldier-ai
-description: Workflow for changing how soldiers on foot behave in pluto-battle. Behaviour lives in hand-authored neural-net weights (ai/weights/*.json), weapon-skill add-ons (ai/skills/*.json), candidate and feature code (src/ai/observation.ts, src/ai/features.ts), and a deterministic test harness (scripts/ai-test.ts, ai-rescore, ai-sweep, ai-results, ai-replay, ai-bench, ai-flag) with a results library (ai/results/summary.md). Use whenever the task is about soldier AI or tactics, e.g. "make snipers smarter", "soldiers should take cover", "wounded soldiers keep dying", a new weights version or weapon skill, a flagged AI mistake (pluto-flag-*.json), AI scenarios or suites, or adding an observation feature or candidate. Also use before changing src/ai/* or the simulation code those files read, because the change can alter existing weights' play.
+description: Workflow for changing how soldiers on foot behave in pluto-battle. Behaviour lives in hand-authored neural-net weights (ai/weights/*.json), weapon-skill add-ons (ai/skills/*.json), candidate and feature code (src/ai/observation.ts, src/ai/features.ts), and a deterministic test harness (scripts/ai-test.ts, ai-rescore, ai-sweep, ai-results, ai-replay, ai-commander, ai-bench, ai-flag) with a results library (ai/results/summary.md). Use whenever the task is about soldier AI or tactics, e.g. "make snipers smarter", "soldiers should take cover", "wounded soldiers keep dying", a new weights version or weapon skill, a flagged AI mistake (pluto-flag-*.json), AI scenarios or suites, or adding an observation feature or candidate. Also use before changing src/ai/* or the simulation code those files read, because the change can alter existing weights' play.
 ---
 
 # Soldier AI work
@@ -30,6 +30,7 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 | `ai-sweep.ts --weights W [--opponent legacy\|self\|V] [--maps tune\|holdout\|validation]` | Run 30 v 30 army battles on 8 maps, from both sides, with a tally. This is the evidence for any win/loss claim. `--save` and `--compare` check digests. |
 | `ai-replay.ts [replay.json] [--every s] [--until s]` | Explain a saved battle in about 2 s: per-side timeline of deaths, shots, guns in reach, formation depth and decision mix, with hash checks. With no path it reads the newest file in `artifacts/replays/`. |
 | `ai-bench.ts --count 500 --weights W` | Measure cost per tick. The model has to run on phones. |
+| `ai-commander.ts --weights W [--opponent V] [--map craters:3] [--swapped] [--every s] [--kinds]` | Commander timeline for one battle (commander-led models, e.g. v5): each squad's posture, odds, line and front; with `--kinds`, members' distance past the line and chosen kinds. Use it first when a squad model stalls or routs. |
 | `ai-flag.ts <pluto-flag-*.json>` | Turn a player's flagged mistake into a scenario under `ai/scenarios/flags/`. |
 
 ## Rules that are easy to break

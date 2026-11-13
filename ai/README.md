@@ -41,6 +41,47 @@ The model makes a decision for each soldier every `decisionInterval` ticks: 12 t
 
 The weight file format is `"pluto-soldier-mlp"`, with feature names stored next to their columns. `parseModel` validates the file and fails with the first problem it finds. Its SHA-256 hash identifies the weights in every scorecard and replay.
 
+## Commander layer: squads, odds and a line
+
+`src/ai/commander.ts` adds coordination above the individual soldier. A weight file opts in with a `commander` block: any subset of `CommanderConfig`, with the rest defaulting. Weights without one never build a commander and play exactly as before. The block joins the weights' hash.
+
+Every `refreshTicks` (30, so twice a second) the commander:
+
+- **Forms squads.** Each side's soldiers are sorted across the line of advance and cut into squads of about `squadSize` (8), standing side by side. Remnants merge into the nearest squad, and newcomers join one. A side with fewer than `minSide` (6) soldiers left has no squads: a skirmish is the soldiers' own business.
+- **Measures local odds.** Each squad's odds are the square-law share (DPS × HP) of everyone near it: 0.5 is even.
+- **Sets a line and a posture.** The line is a depth short of the nearest enemy front, along the squad's axis. Lines are paced: never more than `slack` ahead of the squad's median soldier (`paceBy`), so the squad arrives together.
+
+| Posture | When | Line |
+| --- | --- | --- |
+| approach / wait | before the side goes in | the standoff, `margin` outside enemy reach |
+| advance | gone in, even odds | `goDepth` × own reach |
+| press | odds ≥ `pressAbove` (0.6) | `pressDepth` × own reach |
+| hold | engaged at even odds | stays where it is (never moves forward) |
+| fallBack | odds < `fallBackBelow` (0.3) | back to the standoff, unpaced |
+
+The side goes in once `assembled` (75%) of it is in place at the standoff, `commitAfter` (4) seconds after the first squad starts waiting, or as soon as any squad is engaged.
+
+Soldiers read the commander through features, and the model still decides how to fight:
+
+- `squadOdds`
+- `lineOver`: how far the waypoint is beyond the line
+- `lineProgress`: how much nearer the line the waypoint is than the soldier now
+- `squadPress`, `squadFallBack`
+- the **toLine** candidate (`kindToLine`): a straight step of up to 3 u toward the line, forward or back. It is proposed only for weights that name `kindToLine`.
+
+Lessons from tuning v5 (all against v4 on the tune maps unless noted):
+
+- **Pace by the median soldier, not the last.** Pacing by the 80th percentile let wounded soldiers who were hanging back on purpose freeze every line: the v5 mirror stalled at 90 s in all 16 battles.
+- **Fall back only when clearly outgunned.** At `fallBackBelow` 0.4, squads already engaged at slightly bad odds all turned and walked out of reach under fire, and were cut down. v5 lost 0-2 to v4 on the validation map (60 dead vs 17). At 0.3, holdout went from 7-5 to 11-1.
+- **The spearhead is off by default.** `spearheadAbove` makes the best hold or advance squad press when none is pressing, so that two even lines do not settle into a standoff. At 0.45 it cost v5 13-3 → 11-5.
+- **Keep the line deep enough.** `goDepth` 0.7 with `tolerance` 0.75 went 8-8; 0.85 with 1.5 went 11-5.
+
+`scripts/ai-commander.ts` prints a commander timeline for one battle: each squad's posture, size, odds, line and front, and whether its side has gone in. With `--kinds` it also prints the members' mean distance past the line and their last chosen kinds. It is the first tool to use when a commander-led model stalls or routs:
+
+```
+... scripts/ai-commander.ts --weights ai/weights/v5.json --opponent ai/weights/v4.json --map craters:3 --swapped --every 3 --kinds
+```
+
 ## Skills: weapon training as add-ons
 
 A skill (`ai/skills/<name>.json`, format `"pluto-soldier-skill"`) teaches one weapon. It is not a new base model: `withSkills(base, skills)` bolts any number of skills onto any weight file (v3, v4, ...). Each skill brings its own features and hidden units, and adds to the outputs only through its own units. Removing it removes exactly what it added.
@@ -162,12 +203,22 @@ This tool re-runs a battle replay, or a flag's replay, headlessly. It checks eve
 
 Totals and the hash check follow the timeline. Run it first, before you write any ad-hoc analysis.
 
+### Model identities
+
+The enemy AI comes in three tiers. Each new model should belong to one of them:
+
+1. **Dumb animals**: the built-in AI.
+2. **Intelligent but uncoordinated fighters** who retreat when wounded: v4.
+3. **A disciplined army**, which should be the strongest. It falls back when it lacks the advantage, presses when it has it, and works to create it: v5, built on the commander layer (see above). Many future models are expected to use that layer.
+
+v1–v3 are retired to `ai/weights/retired/`. They aren't bundled or in the results library; tests still use them as fixtures. Their final 30 v 30 records are in commit d4d0bd0's battery run: v2 was a weaker v1, and v4 superseded v3.
+
 ### Results library: `ai/results/` (read this before running a test)
 
 Every model in `ai/weights` has already played the built-in AI, itself, and each other model under four conditions: 30 v 30 and 100 v 100, each with rifles only or with 1 in 7 soldiers carrying a sniper rifle. Each cell is 16 battles: the `tune` maps, from both sides, with a 90 s limit. The battery is defined in `src/ai/results.ts`.
 
 - **`ai/results/summary.md`** lists each model's traits and stats, followed by the head-to-head grids. Read it first. It usually answers "how does vN behave" or "does vN beat vM" without running anything.
-- **`ai/results/results.json`** holds the full data: per-side deaths, wounded saved and lost, hits, decision mix, advance and cohesion at first contact, and digests.
+- **`ai/results/results.json`** holds the full data: per-side deaths, wounded saved and lost, hits, decision mix, advance and cohesion at first contact, cohesion 10 s later, gun share, and digests. **Gun share** is a side's share of all soldiers with an enemy inside their weapon range, averaged each second over the 20 s after first contact. Because every shot hits, the side with more guns in reach wins disproportionately, so gun share above 50% means the side created the local advantage.
 - **`/ai-results.html`** on the dev server (`npm run dev`) shows the same results as a page, refreshed every 10 s. It's dev-only and not part of the build.
 
 **When a cell goes stale.** A cell records the hashes of its two models and a *code key*: a hash of every source file reachable by imports from `src/ai/sweep.ts`. Editing a model therefore makes only that model's cells stale. Editing the simulation or AI code makes every cell stale. Stale cells show with `*` in the summary and faded on the page.

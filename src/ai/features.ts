@@ -4,7 +4,7 @@
  * Changing a feature's meaning invalidates every weight file that names it: add a new name instead.
  */
 
-export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack'] as const;
+export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine'] as const;
 export type CandidateKind = typeof CANDIDATE_KINDS[number];
 
 export interface FeatureDef { name: string; unit: string; scale: number; clamp: [number, number]; about: string }
@@ -73,6 +73,14 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'trainedShotgun', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option: the soldier is trained in the shotgun.' },
   { name: 'trainedRocket', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option: the soldier is trained in the rocket launcher.' },
   { name: 'blastAllies', unit: 'soldiers', scale: 1, clamp: [0, 3], about: 'Same rocket: allies (the shooter included, at the waypoint) caught in the blast. It hits friends too.' },
+  // Commander layer (src/ai/commander.ts). Measured only for weights with a `commander` block; toLine candidates only
+  // when they also name kindToLine. Each squad has a line (a depth short of the enemy front) its soldiers should hold.
+  { name: 'kindToLine', unit: 'flag', scale: 1, clamp: [0, 1], about: "Walk straight toward the squad's line: forward when behind it, back when beyond it (up to 3 u)." },
+  { name: 'squadOdds', unit: 'fraction', scale: 1, clamp: [0, 1], about: "The squad's square-law share of strength (DPS × HP) among everyone near it: 0.5 even, above favours us. 0.5 without a squad." },
+  { name: 'lineOver', unit: 'u', scale: 3, clamp: [0, 1], about: "How far the waypoint lies beyond the squad's line, toward the enemy (0 when on or behind it)." },
+  { name: 'lineProgress', unit: 'u', scale: 2, clamp: [-1, 1], about: "How much nearer the squad's line the waypoint is than the current spot (distance to the line now minus at the waypoint). Positive: closing on one's place in the line." },
+  { name: 'squadPress', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The squad is engaged with the odds in its favour (posture press).' },
+  { name: 'squadFallBack', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The squad is engaged and outgunned (posture fallBack): its line has dropped back out of enemy reach.' },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

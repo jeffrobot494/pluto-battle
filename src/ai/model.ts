@@ -8,6 +8,7 @@
  *   decision: { riskBands: [..], rule?, dangerWeight? }
  *     rule "bands" (default): lowest danger band first, then highest kill.
  *     rule "net": highest kill − dangerWeight × danger (bands are still reported, for reading traces).
+ *   commander?: { squadSize?, margin?, ... }   opt into the commander layer (src/ai/commander.ts); unset settings default
  * `weights` is either a dense array (one number per input) or an object naming the non-zero inputs.
  * The content hash covers everything except `name` and `notes`.
  *
@@ -19,6 +20,7 @@
 import { FEATURE_INDEX } from './features.ts';
 import { WEAPON_ID } from '../config.ts';
 import { sha256 } from './sha256.ts';
+import { commanderConfig, type CommanderConfig } from './commander.ts';
 
 export type Activation = 'relu' | 'tanh' | 'linear' | 'sigmoid';
 interface UnitSpec { name: string; bias: number; weights: number[] | Record<string, number> }
@@ -30,6 +32,8 @@ export interface WeightFile {
   decision: { riskBands: number[]; rule?: DecisionRule; dangerWeight?: number };
   /** Skills attached by `withSkills` (their units are already in hidden/output). */
   skills?: { name: string; weapon: string }[];
+  /** The commander layer's settings; present = the model plays in squads (see commander.ts). */
+  commander?: Partial<CommanderConfig>;
 }
 export interface SkillFile {
   format: 'pluto-soldier-skill'; version: 1; name: string; weapon: keyof typeof WEAPON_ID; notes?: string | string[];
@@ -53,6 +57,8 @@ export interface Model {
   readonly dangerOutput: number; readonly killOutput: number;
   /** Weapons the attached skills cover (bit per WEAPON_ID); 0 without skills. */
   readonly skillWeapons: number;
+  /** Commander settings (defaults filled in), or null: no commander. */
+  readonly commander: CommanderConfig | null;
   readonly file: WeightFile;
 }
 
@@ -112,18 +118,21 @@ export function parseModel(data: unknown, path?: string): Model {
     if (w === undefined) fail(`skill ${s.name}: unknown weapon "${s.weapon}"`);
     skillWeapons |= 1 << w;
   }
-  // The rule and skills join the hash only when present, so older weight files keep their hashes.
+  let commander: CommanderConfig | null = null;
+  if (f.commander !== undefined) { try { commander = commanderConfig(f.commander); } catch (e) { fail((e as Error).message); } }
+  // The rule, skills and commander join the hash only when present, so older weight files keep their hashes.
   const canonical = JSON.stringify({
     features: f.features.map((x, n) => [x.name, scale[n], min[n], max[n]]),
     hidden: [f.hidden.activation, rows1, b1], output: [f.output.activation, outputNames, rows2, b2], riskBands: bands,
     ...(rule === 'net' ? { rule, dangerWeight } : {}),
     ...(f.skills?.length ? { skills: f.skills.map(s => [s.name, s.weapon]) } : {}),
+    ...(commander ? { commander } : {}),
   });
   return {
     name: f.name, hash: sha256(canonical), path, inputNames, hiddenNames, outputNames, inputs: inputNames.length, hiddenCount: hiddenNames.length,
     source, scale, min, max,
     w1: Float64Array.from(rows1.flat()), b1: Float64Array.from(b1), w2: Float64Array.from(rows2.flat()), b2: Float64Array.from(b2),
-    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), rule, dangerWeight, dangerOutput, killOutput, skillWeapons, file: f,
+    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), rule, dangerWeight, dangerOutput, killOutput, skillWeapons, commander, file: f,
   };
 }
 

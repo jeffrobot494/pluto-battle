@@ -8,9 +8,12 @@ export const ENEMY_REWARD = 4;
 export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
 export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number }
 export interface EnemyGroup { id: string; name: string; count: number; position: Position; equipment: ArmyEquipment; trucks: number }
+export const SPAWN_MODES = ['fixed', 'choice', 'free'] as const;
+export type SpawnMode = typeof SPAWN_MODES[number];
 export interface Level {
   id: string; name: string; terrain: string; seed: number; width: number; length: number;
-  spawnMode: 'fixed' | 'choice'; spawn: Position; zones: Position[];
+  /** fixed: one point · choice: the player picks one of `zones` · free: the player draws spawn zones away from the enemy. */
+  spawnMode: SpawnMode; spawn: Position; zones: Position[];
   groups: EnemyGroup[]; upgrades: UpgradeId[]; testArmy: ArmySetup;
   /** Game Settings AI profile for the enemies; absent (or deleted) = the built-in behaviour. */
   enemyProfile?: string;
@@ -58,7 +61,7 @@ const unique = (values: unknown[]) => new Set(values).size === values.length;
 function level(value: unknown): value is Level {
   return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
     && integer(value.seed, 0, 0xffffffff) && integer(value.width, 12, 100) && integer(value.length, 16, 130)
-    && (value.spawnMode === 'fixed' || value.spawnMode === 'choice') && point(value.spawn)
+    && SPAWN_MODES.includes(value.spawnMode as SpawnMode) && point(value.spawn)
     && Array.isArray(value.zones) && value.zones.length >= 1 && value.zones.length <= 8 && value.zones.every(point)
     && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
     && Array.isArray(value.upgrades) && unique(value.upgrades) && value.upgrades.every(id => UPGRADES.some(upgrade => upgrade.id === id))

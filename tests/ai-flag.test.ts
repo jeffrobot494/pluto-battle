@@ -15,7 +15,7 @@ import { ModelController } from '../src/ai/model-controller.ts';
 
 /** Records a battle the way the game does (model on the Plutonians) and flags a living Plutonian at `tick`. */
 function flagBattle(tick: number) {
-  const model = parseModel(JSON.parse(readFileSync('ai/weights/v2.json', 'utf8')), 'v2');
+  const model = parseModel(JSON.parse(readFileSync('ai/weights/retired/v2.json', 'utf8')), 'v2');
   const tuning = { ...DEFAULT_TUNING, count: 30, columns: 6, seed: 5 }, terrainSeed = 1234;
   const prepared = prepareTerrain(tuning, terrainSeed);
   const sim = new BattleSimulation(tuning.count, tuning.seed, CONFIG.capacity, tuning, prepared.terrain, prepared.navigation, defaultEquipment());

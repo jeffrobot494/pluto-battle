@@ -8,6 +8,7 @@ import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
 import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
 import { MOVE } from './intent.ts';
 import { SpatialGrid } from '../spatial-grid.ts';
+import { Commander, type CommanderConfig } from './commander.ts';
 
 const MUZZLE = 0.7;
 /**
@@ -26,6 +27,7 @@ const I = {
   friendlyInLane: F('friendlyInLane'), elevation: F('elevation'), farThreat: F('farThreat'), isCurrent: F('isCurrent'), progress: F('progress'),
   closingThreat: F('closingThreat'), strengthShare: F('strengthShare'), hpEdge: F('hpEdge'), routeProgress: F('routeProgress'), stalled: F('stalled'), shotLead: F('shotLead'),
   hpVsAllies: F('hpVsAllies'), screened: F('screened'),
+  squadOdds: F('squadOdds'), lineOver: F('lineOver'), lineProgress: F('lineProgress'), squadPress: F('squadPress'), squadFallBack: F('squadFallBack'),
   autoWeapon: F('autoWeapon'), trained: F('trained'), blastExtra: F('blastExtra'), blastAllies: F('blastAllies'),
 };
 const WEAPON_FEATURE = ['wpnRifle', 'wpnHeavy', 'wpnSniper', 'wpnShotgun', 'wpnRocket'].map(F);
@@ -63,6 +65,8 @@ export interface ObservationOptions {
   strength?: boolean; fallBack?: boolean;
   /** Weapons the model carries a skill for (bit per WEAPON_ID). Soldiers trained in one get weapon choices; 0 = none, as before. */
   skillWeapons?: number;
+  /** Commander layer settings (absent: none); `toLine` adds its candidates. */
+  commander?: CommanderConfig | null; toLine?: boolean;
 }
 
 export class Battlefield {
@@ -76,6 +80,7 @@ export class Battlefield {
   readonly columns: number; readonly rows: number;
   private refreshedAt = -Infinity;
   aliveShare: [number, number] = [0.5, 0.5];
+  readonly commander: Commander | null;
   readonly cost: ObservationCost = { shared: 0, candidates: 0, raycasts: 0, decisions: 0, wideScans: 0, cells: 0 };
   profile = false;
   // Scratch
@@ -89,6 +94,7 @@ export class Battlefield {
 
   constructor(sim: BattleSimulation, options: ObservationOptions = {}) {
     this.sim = sim; this.options = options;
+    this.commander = options.commander ? new Commander(sim, options.commander) : null;
     this.columns = Math.ceil(sim.terrain.halfWidth * 2 / THREAT_CELL); this.rows = Math.ceil(sim.terrain.halfDepth * 2 / THREAT_CELL);
     const cells = this.columns * this.rows;
     this.threat = [new Float32Array(cells), new Float32Array(cells)];
@@ -138,6 +144,7 @@ export class Battlefield {
     }
     const total = alive[0] + alive[1] || 1;
     this.aliveShare = [alive[1] / total, alive[0] / total];
+    this.commander?.refresh();
     if (this.profile) this.cost.shared += performance.now() - start;
   }
 
@@ -331,6 +338,7 @@ export class Battlefield {
       return count ? screened / count : 0;
     };
 
+    const squad = this.commander?.squadFor(i) ?? null, aheadNow = squad ? this.commander!.lineAhead(i, x, z) : 0;
     const skilled = !!this.options.skillWeapons;
     const trainedMask = skilled ? sim.skills[i] & this.options.skillWeapons! & sim.inventory[i] : 0;
     const carriesRocket = (sim.inventory[i] & (1 << WEAPON_ID.rocket)) !== 0;
@@ -437,6 +445,11 @@ export class Battlefield {
       raw[I.stalled] = move && blockedNow && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 ? 1 : 0;
       raw[I.hpVsAllies] = hpVsAllies; raw[I.screened] = screenedAt(px, pz);
       raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;
+      if (squad) {
+        const ahead = this.commander!.lineAhead(i, px, pz);
+        raw[I.squadOdds] = squad.odds; raw[I.lineOver] = Math.max(0, ahead); raw[I.lineProgress] = Math.abs(aheadNow) - Math.abs(ahead);
+        raw[I.squadPress] = squad.posture === 'press' ? 1 : 0; raw[I.squadFallBack] = squad.posture === 'fallBack' ? 1 : 0;
+      } else if (this.commander) raw[I.squadOdds] = 0.5;
       if (trainedMask) for (let w = 0; w < TRAINED_FEATURE.length; w++) if (TRAINED_FEATURE[w] >= 0 && trainedMask & (1 << w)) raw[TRAINED_FEATURE[w]] = 1;
       if (skilled && fireable) {
         raw[WEAPON_FEATURE[shot.w]] = 1; raw[I.autoWeapon] = weapon === NO_WEAPON ? 1 : 0;
@@ -568,6 +581,23 @@ export class Battlefield {
       }
     }
 
+    // ---- To the line (commander): straight toward the squad's line, forward or back, up to 3 u ----
+    if (this.options.toLine && squad && Number.isFinite(squad.line)) {
+      const tol = this.commander!.config.tolerance;
+      if (Math.abs(aheadNow) <= tol) ruledOut.push({ kind: 'toLine', reason: 'already on the line' });
+      else {
+        const dir = aheadNow > 0 ? -1 : 1, dist = Math.min(3, Math.abs(aheadNow));
+        let placed = false;
+        for (const turn of [0, 0.5, -0.5]) {
+          const c = Math.cos(turn), s = Math.sin(turn), ux = dir * (squad.ux * c - squad.uz * s), uz = dir * (squad.ux * s + squad.uz * c);
+          const px = x + ux * dist, pz = z + uz * dist;
+          if (!reachable(px, pz) || crowded(px, pz)) continue;
+          add('toLine', true, px, pz, true, `to line ${dir > 0 ? 'forward' : 'back'} ${dist.toFixed(1)}u`); placed = true; break;
+        }
+        if (!placed) ruledOut.push({ kind: 'toLine', reason: 'no open straight path toward the line' });
+      }
+    }
+
     // ---- Keep following the current waypoint (so a good plan is not dropped for a slightly shifted copy) ----
     if (executing && lastKind >= 0) {
       const kind = CANDIDATE_KIND_LIST[lastKind], px = it.x[i], pz = it.z[i];
@@ -584,8 +614,8 @@ export class Battlefield {
 
 const WEAPON_NAMES = Object.keys(WEAPON_ID);
 
-export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack'];
-export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6 };
+export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine'];
+export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6, toLine: 7 };
 
 /** Damage per second soldier `j` can put out at distance `d` with the weapon it would pick. */
 export function dpsFor(sim: BattleSimulation, j: number, d: number) {

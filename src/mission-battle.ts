@@ -1,10 +1,10 @@
 import { BattleAudio } from './audio.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
 import { CONFIG } from './config.ts';
-import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level, type Position } from './content.ts';
+import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
-import { createMission, missionResult, type MissionArmy, type MissionResult } from './mission.ts';
+import { createMission, missionResult, type MissionArmy, type MissionResult, type PlayerSpawn } from './mission.ts';
 import { BattleRenderer } from './renderer.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
@@ -12,7 +12,7 @@ import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
 import type { TuningDefaults } from './tuning.ts';
 
 export interface BattleOptions {
-  level: Level; army: MissionArmy; spawn: Position;
+  level: Level; army: MissionArmy; spawn: PlayerSpawn;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
