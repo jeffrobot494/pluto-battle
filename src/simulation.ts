@@ -1301,8 +1301,12 @@ export class BattleSimulation {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
       moved = this.safeMove(i, ox + sx * c - sz * s, oz + sx * s + sz * c);
     }
-    if (moved) { this.moving[i] = 1; it.stall[i] = 0; }
-    else if (++it.stall[i] >= 6) { it.stall[i] = 0; it.redecide[i] = 1; observer?.event(this, i, 'blocked'); }
+    if (moved) this.moving[i] = 1;
+    // Blocked = no new best distance to the waypoint for 30 ticks (sliding or jittering against an obstacle counts).
+    // A full stop reports sooner (6 ticks).
+    const left = Math.hypot(it.x[i] - this.x[i], it.z[i] - this.z[i]);
+    if (left < it.best[i] - 0.01) { it.best[i] = left; it.stall[i] = 0; }
+    else if (++it.stall[i] >= (moved ? 30 : 6)) { it.stall[i] = 0; it.best[i] = left; it.redecide[i] = 1; observer?.event(this, i, 'blocked'); }
   }
 
   /** Pulls the trigger for a controlled soldier when its intent asks and the game's rules allow it. */

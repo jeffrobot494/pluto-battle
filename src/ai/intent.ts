@@ -45,26 +45,28 @@ export class IntentBuffer {
   readonly fire: Uint8Array;
   /** Tick of the decision that produced the current intent (-1 = none yet). */
   readonly decidedAt: Int32Array;
-  /** Consecutive ticks the move made no progress. */
+  /** Consecutive ticks the move got no closer to the waypoint than its best so far. */
   readonly stall: Uint8Array;
   /** Ask for a decision at the next available slot (blocked waypoint, dead target). */
   readonly redecide: Uint8Array;
   readonly arrived: Uint8Array;
+  /** Closest distance to the current waypoint reached so far. */
+  readonly best: Float32Array;
   constructor(capacity: number) {
     this.mode = new Uint8Array(capacity); this.x = new Float64Array(capacity); this.z = new Float64Array(capacity);
     this.target = new Uint32Array(capacity); this.fire = new Uint8Array(capacity);
     this.decidedAt = new Int32Array(capacity).fill(-1); this.stall = new Uint8Array(capacity);
-    this.redecide = new Uint8Array(capacity); this.arrived = new Uint8Array(capacity);
+    this.redecide = new Uint8Array(capacity); this.arrived = new Uint8Array(capacity); this.best = new Float32Array(capacity).fill(Infinity);
   }
   clear(i: number) {
-    this.mode[i] = HOLD; this.target[i] = 0; this.fire[i] = 0; this.stall[i] = 0; this.redecide[i] = 0; this.arrived[i] = 0;
+    this.mode[i] = HOLD; this.target[i] = 0; this.fire[i] = 0; this.stall[i] = 0; this.redecide[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity;
     this.decidedAt[i] = -1;
   }
   set(i: number, intent: Intent, tick: number) {
     const move = intent.moveTo;
     if (move && Number.isFinite(move.x) && Number.isFinite(move.z)) {
       // A new waypoint resets progress tracking; re-issuing the same one keeps it.
-      if (this.mode[i] !== MOVE || Math.abs(this.x[i] - move.x) > 1e-6 || Math.abs(this.z[i] - move.z) > 1e-6) { this.stall[i] = 0; this.arrived[i] = 0; }
+      if (this.mode[i] !== MOVE || Math.abs(this.x[i] - move.x) > 1e-6 || Math.abs(this.z[i] - move.z) > 1e-6) { this.stall[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity; }
       this.mode[i] = MOVE; this.x[i] = move.x; this.z[i] = move.z;
     } else { this.mode[i] = HOLD; this.stall[i] = 0; }
     this.target[i] = intent.aimAt > 0 ? intent.aimAt >>> 0 : 0;

@@ -23,7 +23,7 @@ import { join, resolve, basename } from 'node:path';
 import { ScenarioRun, validateScenario, type ControllerKind, type Scenario, type Scorecard } from '../src/ai/scenario.ts';
 import { clearLine } from '../src/ai/scripted.ts';
 import { type Model } from '../src/ai/model.ts';
-import { loadModel } from '../src/ai/model-file.ts';
+import { loadModel, readJson } from '../src/ai/model-file.ts';
 import { ModelController } from '../src/ai/model-controller.ts';
 import { DecisionTrace } from '../src/ai/trace.ts';
 import { recordScenarioReplay } from '../src/ai/replay-v2.ts';
@@ -62,7 +62,7 @@ function kind(v: string): ControllerKind {
 
 async function loadScenario(ref: string): Promise<Scenario> {
   const path = existsSync(ref) ? ref : join('ai/scenarios', `${ref}.json`);
-  const data = JSON.parse(await readFile(path, 'utf8'));
+  const data = await readJson(path);
   validateScenario(data);
   return data;
 }
@@ -118,7 +118,7 @@ async function main() {
   const o = parse(process.argv.slice(2));
   const refs = [...o.scenarios];
   if (o.suite) {
-    const suites = JSON.parse(await readFile('ai/scenarios/suites.json', 'utf8')) as Record<string, string[]>;
+    const suites = await readJson('ai/scenarios/suites.json') as Record<string, string[]>;
     if (!suites[o.suite]) throw new Error(`No suite ${o.suite} in ai/scenarios/suites.json`);
     refs.push(...suites[o.suite]);
   }

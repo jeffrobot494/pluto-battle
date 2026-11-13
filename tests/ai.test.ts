@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BattleSimulation } from '../src/simulation.ts';
+import { stateHash } from '../src/replay.ts';
+import { ScenarioRun, type Scenario } from '../src/ai/scenario.ts';
+import { ModelController } from '../src/ai/model-controller.ts';
+import { parseModel, type WeightFile } from '../src/ai/model.ts';
+import { DecisionTrace } from '../src/ai/trace.ts';
+import { findDecision, rescore } from '../src/ai/rescore.ts';
+import { sha256 } from '../src/ai/sha256.ts';
+import { ControllerRouter, type InfantryController } from '../src/ai/intent.ts';
+
+const rockFight = (): Scenario => JSON.parse(readFileSync('ai/scenarios/wounded-shotgunner.json', 'utf8'));
+const v1File = (): WeightFile => JSON.parse(readFileSync('ai/weights/v1.json', 'utf8'));
+const checks = (card: ReturnType<ScenarioRun['scorecard']>) => Object.fromEntries(card.checks.map(c => [c.name, c.status]));
+const events = (run: ScenarioRun, name: string, kind: string) => run.log.filter(e => e.id === run.ids.get(name) && e.kind === kind).length;
+
+test('sha256 matches known vectors', () => {
+  assert.equal(sha256(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  assert.equal(sha256('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(sha256('a'.repeat(1000)), '41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3');
+});
+
+test('an idle controller boundary leaves legacy battles unchanged', () => {
+  const idle: InfantryController = { name: 'idle', decisionInterval: 6, decide: () => ({ moveTo: null, aimAt: 0, fire: false }) };
+  const plain = new BattleSimulation(30, 7), routed = new BattleSimulation(30, 7);
+  routed.setInfantryController(new ControllerRouter(idle, []), 0); // installed, but no team controlled
+  for (let n = 0; n < 900; n++) { plain.step(); routed.step(); }
+  assert.equal(stateHash(routed), stateHash(plain));
+  assert.equal(routed.totalDecisions, 0);
+});
+
+test('a bad decision and a good decision the game cannot execute leave different evidence', () => {
+  // Bad decision: walk into the open toward the rifleman. The game carries it out (arrives, no blocks) and the soldier dies.
+  const bad = rockFight();
+  bad.soldiers[0].script = [{ label: 'walk into the open', moveTo: [3.5, -4], aimAt: 'rifleman', fire: true }, { hold: true, aimAt: 'rifleman', fire: true }];
+  const badRun = new ScenarioRun(bad, { candidate: 'scripted' });
+  const badCard = badRun.run();
+  assert.equal(checks(badCard)['shotgunner survives'], 'fail');
+  assert.equal(checks(badCard)['protected while outranged'], 'fail');
+  assert.ok(events(badRun, 'shotgunner', 'arrived') >= 1, 'the move was executed');
+  assert.equal(events(badRun, 'shotgunner', 'blocked'), 0);
+
+  // Good decision the game cannot execute: a waypoint inside the rock. The soldier reports `blocked` and never arrives.
+  const stuck = rockFight();
+  stuck.soldiers[0].script = [{ label: 'hide inside the rock', moveTo: [0, 0.2], aimAt: 'rifleman', fire: true, until: { dead: 'rifleman' } }];
+  const stuckRun = new ScenarioRun(stuck, { candidate: 'scripted' });
+  stuckRun.run();
+  assert.ok(events(stuckRun, 'shotgunner', 'blocked') >= 1, 'execution failure is reported');
+  assert.equal(events(stuckRun, 'shotgunner', 'arrived'), 0);
+
+  // And a shot the soldier wants but terrain refuses is reported as such, not as a hold.
+  assert.ok(events(stuckRun, 'shotgunner', 'shotBlockedTerrain') >= 1);
+});
+
+test('v1 weights win the rock fight deterministically where legacy loses', () => {
+  const model = parseModel(v1File(), 'ai/weights/v1.json');
+  const cards = [0, 1].map(() => new ScenarioRun(rockFight(), {}, { model: new ModelController(model) }).run());
+  assert.equal(cards[0].digest, cards[1].digest);
+  assert.deepEqual(Object.values(checks(cards[0])), Array(6).fill('pass'));
+  const legacy = new ScenarioRun(rockFight(), { candidate: 'legacy' }).run();
+  assert.equal(checks(legacy)['shotgunner survives'], 'fail');
+});
+
+test('rescoring a saved observation with edited weights changes the choice', () => {
+  const model = parseModel(v1File());
+  const controller = new ModelController(model), run = new ScenarioRun(rockFight(), {}, { model: controller });
+  const trace = new DecisionTrace(run, ['shotgunner']);
+  controller.recorder = trace; run.listeners.push(trace);
+  run.run();
+  const saved = JSON.parse(JSON.stringify(trace.export()));
+  const { decision } = findDecision(saved, 'shotgunner', 60);
+  const same = rescore(decision, model);
+  assert.equal(same.chosen, decision.chosen, 'the same weights reproduce the recorded choice');
+  assert.equal(decision.candidates[decision.chosen].kind, 'holdShoot');
+  // A restless edit: make walking anywhere look valuable instead of costly.
+  const restless = v1File();
+  restless.name = 'restless';
+  (restless.output.units[1].weights as Record<string, number>).travel = 8;
+  const edited = parseModel(restless);
+  assert.notEqual(edited.hash, model.hash);
+  const changed = rescore(decision, edited);
+  assert.notEqual(changed.chosen, decision.chosen);
+  assert.ok(decision.candidates[changed.chosen].move, 'the edited weights pick a move');
+});
+
+test('weight files are validated and hashed by content, not name', () => {
+  const a = v1File(), b = v1File();
+  b.name = 'renamed'; b.notes = 'different notes';
+  assert.equal(parseModel(a).hash, parseModel(b).hash);
+  const bad = v1File();
+  (bad.hidden.units[0].weights as Record<string, number>).noSuchFeature = 1;
+  assert.throws(() => parseModel(bad), /unknown input "noSuchFeature"/);
+  const bands = v1File(); bands.decision.riskBands = [0.5, 0.2];
+  assert.throws(() => parseModel(bands), /riskBands/);
+});

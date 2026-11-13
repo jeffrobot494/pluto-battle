@@ -61,7 +61,8 @@ export function evaluate(sim: BattleSimulation, names: NameTable, c: Condition, 
     return i < 0 || j < 0 ? Infinity : Math.hypot(sim.x[i] - sim.x[j], sim.z[i] - sim.z[j]);
   };
   if ('tick' in c) return sim.tick >= c.tick;
-  if ('arrived' in c) return self >= 0 && !!waypoint && Math.hypot(sim.x[self] - waypoint[0], sim.z[self] - waypoint[1]) < 0.15;
+  // Uses the game's own arrival flag, so a script step ends exactly when the execution layer reports `arrived`.
+  if ('arrived' in c) return self >= 0 && !!waypoint && !!sim.intents.arrived[self] && Math.hypot(sim.intents.x[self] - waypoint[0], sim.intents.z[self] - waypoint[1]) < 1e-6;
   if ('distanceBelow' in c) return dist(c.distanceBelow[0], c.distanceBelow[1]) < c.distanceBelow[2];
   if ('distanceAbove' in c) { const d = dist(c.distanceAbove[0], c.distanceAbove[1]); return d !== Infinity && d > c.distanceAbove[2]; }
   if ('lineOfSight' in c || 'noLineOfSight' in c) {
