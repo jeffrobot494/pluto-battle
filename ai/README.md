@@ -123,6 +123,27 @@ This re-scores recorded decisions with one or more weight files and shows where 
 
 This reports the time per tick for the model against the legacy AI in a 500-vs-500 battle, split into shared summaries (threat map), per-soldier observation (candidates, raycasts) and inference. The model must stay affordable on phones.
 
+### `scripts/ai-sweep.ts`: army battles across maps
+
+```
+... scripts/ai-sweep.ts --weights ai/weights/v4.json                                  # vs the built-in AI
+... scripts/ai-sweep.ts --weights my-v5.json --opponent ai/weights/v4.json             # head-to-head
+... scripts/ai-sweep.ts --weights ai/weights/v4.json --opponent self --skills sniper-range --weapons sniper --every 5
+```
+
+This runs 30 v 30 army battles on generated maps, each map from both sides to cancel spawn advantages. It prints one line per run and then a tally: wins on survivors, deaths, wounded saved and lost, friendly hits, and specialist deaths. Use it to back up any "wins N-M over K maps" claim. A practice scenario is one map from one side.
+
+| Flag | What it does |
+| --- | --- |
+| `--weights <file\|legacy>`, `--skills <a,b>` | The candidate side. |
+| `--opponent legacy\|self\|<file>`, `--opponent-skills` | The other side (default `legacy`). `self` is a mirror on the candidate's controller. Use it for skill experiments, where only the candidate side is trained. |
+| `--maps <set\|list>` | `tune` (default: 8 maps), `quick` (the first 4), `validation` (craters:3, the `army-craters` map, so don't tune on it), `holdout` (6 archetypes nothing was tuned on), `all`, `skill-reports`, or a list like `craters:5,canyon:23`. |
+| `--weapons <a,b>`, `--every <n>`, `--specialists both\|cand`, `--train cand\|both\|none` | Give every nth soldier extra weapons, and train one side, both or neither in them. `--train none` is the control. |
+| `--per-team`, `--time`, `--seed`, `--one-side`, `--filter`, `--wounded <hp>` | Army size, time limit (90 s), simulation seed (201), skip swapped runs, run only matching labels, and the threshold for counting a soldier as wounded (40). |
+| `--save <file>`, `--compare <file>` | Save the sweep, or compare digests with a saved one. Identical digests mean identical fights. Use this to prove a code change leaves existing weights unchanged: save before the change, compare after. A changed digest sets exit code 1. |
+
+The v4 weight notes (vs legacy: 16-0, 171 dead, 90 wounded saved) reproduce on `tune`. The `rocket-crowd` and `sniper-range` numbers in this README reproduce on `skill-reports`, which includes the validation map. Report new work on `tune`, and confirm it on `validation` and `holdout`.
+
 ## Suites
 
 The suites are defined in `ai/scenarios/suites.json`.
@@ -145,7 +166,7 @@ A scenario file (`ai/scenarios/*.json`) contains:
 2. Open that run's `replay.json` in the inspector and find the decision that went wrong.
 3. Look at that decision's features. Edit the weights, either in a copy (`ai/weights/v3.json`) or by changing a few numbers.
 4. `ai-rescore` the bad decision with the old and new weights, and confirm the choice changes for the right reason.
-5. Re-run practice and then validation. Run `ai-bench` if you added width.
+5. Re-run practice and then validation. Run `ai-sweep` against legacy and head-to-head against the previous version (and on `holdout`). If you changed code under `src/`, run `ai-sweep --compare` to show that older weights still play the same. Run `ai-bench` if you added width.
 6. Commit the new weight file. Never edit a weight file that a published replay or scorecard refers to. Make a new version instead.
 
 ## Decision inspector (browser)
