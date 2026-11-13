@@ -5,5 +5,5 @@
     "resolveJsonModule": true, "isolatedModules": true, "strict": true,
     "noEmit": true, "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src", "editor"]
 }

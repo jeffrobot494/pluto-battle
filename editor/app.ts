@@ -1,12 +1,12 @@
-import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, sampleLibrary,
-  type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from './editor-content.ts';
-import { ARMY_ITEMS } from './equipment.ts';
-import { terrainMap } from './editor-map.ts';
-import { loadLibrary, saveLibrary } from './editor-storage.ts';
-import { button, campaignEditor, html, levelEditor, markersFor, select } from './editor-views.ts';
-import { openingArmy, type MissionArmy, type MissionResult } from './mission.ts';
+import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary,
+  type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from '../src/content.ts';
+import { ARMY_ITEMS } from '../src/equipment.ts';
+import { terrainMap } from './map.ts';
+import { loadLibrary, saveLibrary } from './storage.ts';
+import { button, campaignEditor, html, levelEditor, markersFor, select } from './views.ts';
+import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import { SceneManager } from './scenes.ts';
-import { type UpgradeId } from './upgrades.ts';
+import { type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
 
 type Editor = 'level-editor' | 'campaign-editor';
@@ -23,11 +23,11 @@ export async function mountEditors(root: HTMLElement) {
   let library: Library, loadError = '';
   root.innerHTML = '<div class="editor-loading" role="status">Loading the editor library…</div>';
   try {
-    const saved = await loadLibrary();
-    library = saved === null ? sampleLibrary() : parseLibrary(saved);
-  } catch {
-    library = sampleLibrary();
-    loadError = 'The saved library could not be opened. Reload to try again. Editing and playtesting are available for this session.';
+    library = parseLibrary(await loadLibrary());
+  } catch (reason) {
+    console.error('Content library unavailable', reason);
+    library = { version: 1, levels: [], campaigns: [] };
+    loadError = 'content/library.json could not be opened, so saving is off to protect it. Fix the file and reload.';
   }
   let editor: Editor = 'level-editor';
   let levelId = library.levels[0]?.id ?? '', campaignId = library.campaigns[0]?.id ?? '';
@@ -70,7 +70,8 @@ export async function mountEditors(root: HTMLElement) {
     saving = true; updateSave();
     const savedRevision = revision;
     try {
-      await saveLibrary(JSON.stringify(library));
+      await saveLibrary(`${JSON.stringify(library, null, 2)}
+`);
       if (revision === savedRevision) dirty = false;
       setStatus('Library saved.');
     } catch { setStatus('The library could not be saved. Your edits are still open. Try saving again.', true); }
@@ -324,10 +325,10 @@ export async function mountEditors(root: HTMLElement) {
     const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
     launch.disabled = true; launch.textContent = 'Preparing battle…';
     try {
-      const { mountMissionBattle } = await import('./mission-battle.ts');
+      const { mountMissionBattle } = await import('../src/mission-battle.ts');
       if (run !== test || !launch.isConnected) return;
       const level = test.levels[test.index], spawn: Position = level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, leave: back, finish: showResult }));
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, leaveLabel: '← Back to editor', leave: back, finish: showResult }));
     } catch (reason) {
       if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
     }

@@ -1,6 +1,6 @@
 import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
-import { type ArmySetup, type Level, type Position, missionIssue } from './editor-content.ts';
+import { type ArmySetup, type Level, type Position, missionIssue } from './content.ts';
 import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';
 import { BattleSimulation, type Outcome, type Team } from './simulation.ts';

@@ -1,8 +1,8 @@
-import { CAMPAIGN_PRICES, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from './editor-content.ts';
-import { ARMY_ITEMS, type ArmyEquipment } from './equipment.ts';
-import type { Marker } from './editor-map.ts';
-import { ARCHETYPES, archetypeById } from './terrain-archetypes.ts';
-import { UPGRADES } from './upgrades.ts';
+import { CAMPAIGN_PRICES, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
+import type { Marker } from './map.ts';
+import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
+import { UPGRADES } from '../src/upgrades.ts';
 
 export const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]!));
 export const button = (action: string, label: string, attrs = '') => `<button type="button" data-action="${action}" ${attrs}>${label}</button>`;

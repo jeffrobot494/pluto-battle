@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
+    "editor": "vite --config vite.editor.config.ts",
     "build": "tsc --noEmit && vite build",
     "build:browser-fixture": "vite build --mode browser-test --outDir artifacts/browser-build",
     "deploy": "npm run build && rundot deploy",

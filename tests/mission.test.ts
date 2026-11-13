@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { WEAPON_ID } from '../src/config.ts';
-import { parseLibrary, sampleLibrary } from '../src/editor-content.ts';
+import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { createMission, missionResult, openingArmy } from '../src/mission.ts';
 
 test('an authored mission deploys exact army sizes and independently equipped enemy groups', () => {
@@ -55,4 +56,9 @@ test('the library round-trips authored settings and rejects dangling campaign re
   assert.deepEqual(parseLibrary(JSON.stringify(library)), library);
   library.levels.pop();
   assert.throws(() => parseLibrary(JSON.stringify(library)), /missing level/);
+});
+
+test('the content library shipped with the game is valid', () => {
+  const raw = readFileSync(new URL('../content/library.json', import.meta.url), 'utf8');
+  assert.doesNotThrow(() => parseLibrary(raw));
 });

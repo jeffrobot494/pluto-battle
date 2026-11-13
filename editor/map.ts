@@ -1,5 +1,5 @@
-import type { Level, Position } from './editor-content.ts';
-import { levelTerrain } from './mission.ts';
+import type { Level, Position } from '../src/content.ts';
+import { levelTerrain } from '../src/mission.ts';
 
 export interface Marker { position: Position; label: string; action?: string; id?: string; enemy?: boolean; selected?: boolean }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
