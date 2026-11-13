@@ -1,9 +1,9 @@
 import './style.css';
+import { chooseStartupScreen } from './startup-screen.ts';
 
 const parameters = new URLSearchParams(location.search);
-const fixture = import.meta.env.MODE === 'browser-test' && !parameters.has('editors');
-const sandbox = fixture || ['sandbox', 'flat', 'map', 'terrain', 'replay'].some(key => parameters.has(key));
-if (sandbox) {
+const screen = await chooseStartupScreen(parameters, import.meta.env.MODE === 'browser-test');
+if (screen === 'sandbox') {
   await import('./main.ts');
 } else {
   const { mountEditors } = await import('./editor-app.ts');
