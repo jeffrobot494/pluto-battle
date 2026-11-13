@@ -1257,14 +1257,17 @@ export class BattleSimulation {
    */
   private decideInfantry() {
     const controller = this.infantryController!, it = this.intents, f = this.vehicles, observer = this.infantryObserver;
-    const budget = Math.max(8, this.used >> 4), router = controller as InfantryController & { intervalOf?(id: number): number };
-    let prepared = false, early = 0;
+    // Early slots (between scheduled ones): first decisions and lost targets first (the soldier has stopped shooting),
+    // blocked walkers within a smaller share. Small battles keep a floor of 8.
+    const budget = Math.max(8, this.used >> 5), blockedBudget = Math.max(8, this.used >> 7), router = controller as InfantryController & { intervalOf?(id: number): number };
+    let prepared = false, early = 0, blockedEarly = 0;
     for (let i = 0; i < this.used; i++) {
       if (!this.controlled[i] || this.hp[i] <= 0 || f.ride[i] >= 0 || f.reservedVehicle[i] >= 0 || f.awaitingEjection[i] || f.ejected[i]) continue;
       const id = this.id[i], interval = Math.max(1, router.intervalOf?.(id) ?? controller.decisionInterval);
       if ((this.tick + id * 5) % interval !== 0) {
-        if (!(it.redecide[i] || it.decidedAt[i] < 0) || early >= budget) continue;
-        early++;
+        const urgent = it.decidedAt[i] < 0 || it.redecide[i] === 2;
+        if (!(urgent || it.redecide[i]) || early >= budget || (!urgent && blockedEarly >= blockedBudget)) continue;
+        early++; if (!urgent) blockedEarly++;
       }
       if (!prepared) { controller.prepare?.(this); prepared = true; }
       const intent = controller.decide(this, id);
@@ -1278,7 +1281,7 @@ export class BattleSimulation {
     const it = this.intents, observer = this.infantryObserver;
     let target = it.target[i] ? this.byId.get(it.target[i]) ?? -1 : -1;
     if (it.target[i] && (target < 0 || this.hp[target] <= 0 || this.team[target] === this.team[i])) {
-      it.target[i] = 0; it.redecide[i] = 1; target = -1; observer?.event(this, i, 'targetLost');
+      it.target[i] = 0; it.redecide[i] = 2; target = -1; observer?.event(this, i, 'targetLost');
     }
     this.target[i] = target >= 0 ? this.id[target] : 0;
     let reach = Infinity;
@@ -1308,7 +1311,7 @@ export class BattleSimulation {
     // A full stop reports sooner (6 ticks).
     const left = Math.hypot(it.x[i] - this.x[i], it.z[i] - this.z[i]);
     if (left < it.best[i] - 0.01) { it.best[i] = left; it.stall[i] = 0; }
-    else if (++it.stall[i] >= (moved ? 30 : 6)) { it.stall[i] = 0; it.best[i] = left; it.redecide[i] = 1; observer?.event(this, i, 'blocked'); }
+    else if (++it.stall[i] >= (moved ? 30 : 6)) { it.stall[i] = 0; it.best[i] = left; it.redecide[i] = Math.max(it.redecide[i], 1); observer?.event(this, i, 'blocked'); }
   }
 
   /** Pulls the trigger for a controlled soldier when its intent asks and the game's rules allow it. */

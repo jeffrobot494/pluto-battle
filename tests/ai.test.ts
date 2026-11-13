@@ -10,6 +10,8 @@ import { DecisionTrace } from '../src/ai/trace.ts';
 import { findDecision, rescore } from '../src/ai/rescore.ts';
 import { sha256 } from '../src/ai/sha256.ts';
 import { ControllerRouter, type InfantryController } from '../src/ai/intent.ts';
+import { prepareTerrain } from '../src/navigation.ts';
+import { DEFAULT_TUNING } from '../src/tuning.ts';
 
 const rockFight = (): Scenario => JSON.parse(readFileSync('ai/scenarios/wounded-shotgunner.json', 'utf8'));
 const v1File = (): WeightFile => JSON.parse(readFileSync('ai/weights/v1.json', 'utf8'));
@@ -94,4 +96,24 @@ test('weight files are validated and hashed by content, not name', () => {
   assert.throws(() => parseModel(bad), /unknown input "noSuchFeature"/);
   const bands = v1File(); bands.decision.riskBands = [0.5, 0.2];
   assert.throws(() => parseModel(bands), /riskBands/);
+});
+
+test('terrain gentle-cell fast path gives the same canStand/canTraverse answers as sampling', () => {
+  let fast = 0;
+  for (const archetype of ['canyon', 'craters', 'fortress', 'mesas']) {
+    const { terrain } = prepareTerrain(DEFAULT_TUNING, 7, archetype);
+    const t = terrain as unknown as { gentle: (...a: number[]) => boolean }, gentle = t.gentle.bind(t), r = DEFAULT_TUNING.radius;
+    let s = 12345;
+    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let n = 0; n < 3000; n++) {
+      const x = (rnd() * 2 - 1) * terrain.halfWidth, z = (rnd() * 2 - 1) * terrain.halfDepth, a = rnd() * 6.283, l = rnd() * 3.2;
+      const tx = x + Math.cos(a) * l, tz = z + Math.sin(a) * l;
+      if (gentle(Math.min(x, tx) - r, Math.min(z, tz) - r, Math.max(x, tx) + r, Math.max(z, tz) + r)) fast++;
+      t.gentle = gentle; const quick = [terrain.canStand(x, z, r), terrain.canTraverse(x, z, tx, tz, r)];
+      t.gentle = () => false; const sampled = [terrain.canStand(x, z, r), terrain.canTraverse(x, z, tx, tz, r)];
+      assert.deepEqual(quick, sampled, `${archetype} (${x}, ${z}) → (${tx}, ${tz})`);
+    }
+    t.gentle = gentle;
+  }
+  assert.ok(fast > 1000, 'fast path should cover a good share of queries');
 });

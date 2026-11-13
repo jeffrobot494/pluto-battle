@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "army-500",
+  "description": "Full-scale army battle on a generated crater field (seed 3): 500 soldiers per side (the performance target) deployed by the game, one side on the candidate controller and the other on today's AI. Suites also run it with the factions swapped to cancel map and spawn advantages. Compare survivors first, then enemy casualties.",
+  "seed": 201,
+  "terrain": { "kind": "generated", "seed": 3, "archetype": "craters" },
+  "tuning": { "count": 500, "columns": 23 },
+  "controllers": { "candidate": "model", "opponent": "legacy" },
+  "army": { "perTeam": 500, "roles": ["candidate", "opponent"] },
+  "soldiers": [],
+  "timeLimit": 90,
+  "checks": [
+    { "name": "candidate side keeps at least 10", "type": "teamSurvives", "team": 0, "min": 100 }
+  ]
+}

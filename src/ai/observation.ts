@@ -7,6 +7,7 @@ import type { BattleSimulation } from '../simulation.ts';
 import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
 import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
 import { MOVE } from './intent.ts';
+import { SpatialGrid } from '../spatial-grid.ts';
 
 const MUZZLE = 0.7;
 /**
@@ -43,7 +44,7 @@ export interface Observation {
 /** Per-soldier memory the observation needs across decisions (kept by the controller). */
 export interface SoldierMemory { recentDamage: Float64Array; lastHp: Float64Array; lastKind: Int8Array }
 
-export interface ObservationCost { shared: number; candidates: number; raycasts: number; decisions: number; wideScans: number }
+export interface ObservationCost { shared: number; candidates: number; raycasts: number; decisions: number; wideScans: number; cells: number }
 
 const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
 const dirName = (dx: number, dz: number) => DIRS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -55,12 +56,13 @@ export class Battlefield {
   readonly columns: number; readonly rows: number;
   private refreshedAt = -Infinity;
   aliveShare: [number, number] = [0.5, 0.5];
-  readonly cost: ObservationCost = { shared: 0, candidates: 0, raycasts: 0, decisions: 0, wideScans: 0 };
+  readonly cost: ObservationCost = { shared: 0, candidates: 0, raycasts: 0, decisions: 0, wideScans: 0, cells: 0 };
   profile = false;
   // Scratch
   private readonly enemyBuf = new Int32Array(LOCAL_ENEMIES); private readonly enemyDist = new Float64Array(LOCAL_ENEMIES);
   private readonly allyBuf = new Int32Array(LOCAL_ALLIES); private readonly allyDist = new Float64Array(LOCAL_ALLIES);
   private enemyCount = 0; private allyCount = 0;
+  private readonly blockList: Int32Array; private readonly blockDist: Float64Array;
   private readonly reach = new Float64Array(LOCAL_ENEMIES);
   /** Where each soldier stood when the map was last built (so nearby enemies can be subtracted exactly). */
   private readonly snapX: Float64Array; private readonly snapZ: Float64Array; private readonly snapReach: Float64Array; private readonly mapped: Uint8Array;
@@ -70,6 +72,7 @@ export class Battlefield {
     this.columns = Math.ceil(sim.terrain.halfWidth * 2 / THREAT_CELL); this.rows = Math.ceil(sim.terrain.halfDepth * 2 / THREAT_CELL);
     this.threat = [new Float32Array(this.columns * this.rows), new Float32Array(this.columns * this.rows)];
     const n = sim.hp.length;
+    this.blockList = new Int32Array(sim.grid.blockCounts[0].length); this.blockDist = new Float64Array(sim.grid.blockCounts[0].length);
     this.snapX = new Float64Array(n); this.snapZ = new Float64Array(n); this.snapReach = new Float64Array(n); this.mapped = new Uint8Array(n);
   }
 
@@ -115,29 +118,59 @@ export class Battlefield {
     return this.threat[team][r * this.columns + c];
   }
 
+  /**
+   * Nearest LOCAL_ENEMIES enemies within WIDE_RADIUS and nearest LOCAL_ALLIES allies within ALLY_RADIUS.
+   * Allies: the cells under the ally box. Enemies: the grid's coarse blocks that hold any, nearest first, stopping
+   * once the next block is farther than the current fifth enemy; so a crowded front costs a block or two and an
+   * empty field almost nothing. (Same set as "within LOCAL_RADIUS, widening to WIDE_RADIUS when fewer than
+   * LOCAL_ENEMIES are found".)
+   */
   private gather(i: number) {
-    this.scan(i, LOCAL_RADIUS, true);
-    if (this.enemyCount < LOCAL_ENEMIES) { this.cost.wideScans++; this.scan(i, WIDE_RADIUS, false); }
-  }
-
-  private scan(i: number, radius: number, withAllies: boolean) {
-    const sim = this.sim, grid = sim.grid, x = sim.x[i], z = sim.z[i], team = sim.team[i];
-    this.enemyCount = 0; this.enemyDist.fill(Infinity);
-    if (withAllies) { this.allyCount = 0; this.allyDist.fill(Infinity); }
-    const c0 = grid.column(x - radius), c1 = grid.column(x + radius), r0 = grid.row(z - radius), r1 = grid.row(z + radius);
-    const allyC0 = grid.column(x - ALLY_RADIUS), allyC1 = grid.column(x + ALLY_RADIUS), allyR0 = grid.row(z - ALLY_RADIUS), allyR1 = grid.row(z + ALLY_RADIUS);
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const cell = r * grid.columns + c, nearAlly = withAllies && r >= allyR0 && r <= allyR1 && c >= allyC0 && c <= allyC1;
-      if (!grid.teamCounts[1 - team][cell] && !(nearAlly && grid.teamCounts[team][cell])) continue;
+    const sim = this.sim, grid = sim.grid, x = sim.x[i], z = sim.z[i], team = sim.team[i], size = grid.cellSize;
+    this.enemyCount = 0; this.enemyDist.fill(Infinity); this.allyCount = 0; this.allyDist.fill(Infinity);
+    const enemyCounts = grid.teamCounts[1 - team], allyCounts = grid.teamCounts[team];
+    const wide2 = WIDE_RADIUS * WIDE_RADIUS, ally2 = ALLY_RADIUS * ALLY_RADIUS;
+    const ac0 = grid.column(x - ALLY_RADIUS), ac1 = grid.column(x + ALLY_RADIUS), ar0 = grid.row(z - ALLY_RADIUS), ar1 = grid.row(z + ALLY_RADIUS);
+    for (let r = ar0; r <= ar1; r++) for (let c = ac0; c <= ac1; c++) {
+      const cell = r * grid.columns + c;
+      this.cost.cells++;
+      if (!allyCounts[cell]) continue;
       for (let j = grid.heads[cell]; j >= 0; j = grid.next[j]) {
-        if (j === i || sim.hp[j] <= 0) continue;
-        const d = (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2;
-        if (sim.team[j] !== team) insert(this.enemyBuf, this.enemyDist, LOCAL_ENEMIES, j, d, radius * radius);
-        else if (nearAlly) insert(this.allyBuf, this.allyDist, LOCAL_ALLIES, j, d, ALLY_RADIUS * ALLY_RADIUS);
+        if (j === i || sim.hp[j] <= 0 || sim.team[j] !== team) continue;
+        insert(this.allyBuf, this.allyDist, LOCAL_ALLIES, j, (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2, ally2);
+      }
+    }
+    // Enemy blocks within the wide radius, sorted by their nearest point.
+    const B = SpatialGrid.BLOCK, blockSize = B * size, blocks = grid.blockCounts[1 - team], list = this.blockList, dist = this.blockDist;
+    let count = 0;
+    for (let br = Math.floor(grid.row(z - WIDE_RADIUS) / B); br <= Math.floor(grid.row(z + WIDE_RADIUS) / B); br++)
+      for (let bc = Math.floor(grid.column(x - WIDE_RADIUS) / B); bc <= Math.floor(grid.column(x + WIDE_RADIUS) / B); bc++) {
+        const b = br * grid.blockColumns + bc;
+        if (!blocks[b]) continue;
+        const left = bc * blockSize - grid.halfWidth, near = br * blockSize - grid.halfDepth;
+        const ox = Math.max(left - x, 0, x - left - blockSize), oz = Math.max(near - z, 0, z - near - blockSize), d = ox * ox + oz * oz;
+        if (d > wide2) continue;
+        let at = count++;
+        while (at > 0 && d < dist[at - 1]) { dist[at] = dist[at - 1]; list[at] = list[at - 1]; at--; }
+        dist[at] = d; list[at] = b;
+      }
+    for (let n = 0; n < count; n++) {
+      if (dist[n] > this.enemyDist[LOCAL_ENEMIES - 1]) break;
+      const br = Math.floor(list[n] / grid.blockColumns), bc = list[n] - br * grid.blockColumns;
+      const r1 = Math.min(grid.rows, (br + 1) * B), c1 = Math.min(grid.columns, (bc + 1) * B);
+      for (let r = br * B; r < r1; r++) for (let c = bc * B; c < c1; c++) {
+        const cell = r * grid.columns + c;
+        this.cost.cells++;
+        if (!enemyCounts[cell]) continue;
+        for (let j = grid.heads[cell]; j >= 0; j = grid.next[j]) {
+          if (sim.hp[j] <= 0 || sim.team[j] === team) continue;
+          insert(this.enemyBuf, this.enemyDist, LOCAL_ENEMIES, j, (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2, wide2);
+        }
       }
     }
     while (this.enemyCount < LOCAL_ENEMIES && this.enemyDist[this.enemyCount] < Infinity) this.enemyCount++;
-    if (withAllies) while (this.allyCount < LOCAL_ALLIES && this.allyDist[this.allyCount] < Infinity) this.allyCount++;
+    while (this.allyCount < LOCAL_ALLIES && this.allyDist[this.allyCount] < Infinity) this.allyCount++;
+    if (this.enemyDist[LOCAL_ENEMIES - 1] > LOCAL_RADIUS * LOCAL_RADIUS) this.cost.wideScans++;
   }
 
   private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {

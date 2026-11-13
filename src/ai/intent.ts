@@ -48,6 +48,7 @@ export class IntentBuffer {
   /** Consecutive ticks the move got no closer to the waypoint than its best so far. */
   readonly stall: Uint8Array;
   /** Ask for a decision at the next available slot (blocked waypoint, dead target). */
+  /** Asks for an early decision: 1 = blocked walker, 2 = target lost (served first). */
   readonly redecide: Uint8Array;
   readonly arrived: Uint8Array;
   /** Closest distance to the current waypoint reached so far. */

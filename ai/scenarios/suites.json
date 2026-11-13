@@ -1,4 +1,5 @@
 {
   "practice": ["wounded-shotgunner", "open-clear-shot", "kite-shotgunner", "blocked-shot", "canyon-route", "sniper-and-blast"],
-  "validation": ["v-rock-heavy-west", "v-kite-heavy", "v-terraces-hill", "army-craters"]
+  "validation": ["v-rock-heavy-west", "v-kite-heavy", "v-terraces-hill", "army-craters"],
+  "scale": ["army-500"]
 }

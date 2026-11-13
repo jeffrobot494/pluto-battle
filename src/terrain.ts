@@ -21,6 +21,8 @@ export class Terrain {
   readonly maximum: Float32Array;
   readonly buckets: number[][];
   readonly rockStamp: Uint32Array;
+  /** Summed-area table of "hard" cells (a triangle steeper than MAX_SLOPE, or a rock bucket); built by rebuild(). */
+  private readonly hardSum: Int32Array;
   private stamp = 0;
   rayQueries = 0;
   rayCells = 0;
@@ -56,6 +58,7 @@ export class Terrain {
     this.slope = new Float32Array(this.columns * this.rows * 2);
     this.maximum = new Float32Array(this.columns * this.rows);
     this.buckets = Array.from({ length: this.columns * this.rows }, () => []);
+    this.hardSum = new Int32Array((this.columns + 1) * (this.rows + 1));
     this.rockStamp = new Uint32Array(256);
   }
   static flat(halfWidth = 28, halfDepth = 34) { return new Terrain(halfWidth, halfDepth); }
@@ -88,6 +91,16 @@ export class Terrain {
       for (let r = this.row(rock.z - rock.radius); r <= this.row(rock.z + rock.radius); r++)
         for (let c = this.column(rock.x - rock.radius); c <= this.column(rock.x + rock.radius); c++) this.buckets[r * this.columns + c].push(i);
     }
+    const stride = this.columns + 1, sum = this.hardSum;
+    for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.columns; c++) {
+      const cell = r * this.columns + c, hard = this.slope[cell * 2] > MAX_SLOPE || this.slope[cell * 2 + 1] > MAX_SLOPE || this.buckets[cell].length > 0 ? 1 : 0;
+      sum[(r + 1) * stride + c + 1] = hard + sum[r * stride + c + 1] + sum[(r + 1) * stride + c] - sum[r * stride + c];
+    }
+  }
+  /** True when every cell touching the box is gentle and rock-free, so canStand holds at every point whose disk lies inside it. */
+  private gentle(left: number, near: number, right: number, far: number) {
+    const c0 = this.column(left), c1 = this.column(right) + 1, r0 = this.row(near), r1 = this.row(far) + 1, stride = this.columns + 1, s = this.hardSum;
+    return s[r1 * stride + c1] - s[r0 * stride + c1] - s[r1 * stride + c0] + s[r0 * stride + c0] === 0;
   }
   private supports(x: number, z: number, radius: number, slope: number) {
     return this.slopeAt(x, z) <= slope && this.slopeAt(x - radius, z) <= slope && this.slopeAt(x + radius, z) <= slope
@@ -95,6 +108,7 @@ export class Terrain {
   }
   canStand(x: number, z: number, radius: number) {
     if (Math.abs(x) > this.halfWidth - radius || Math.abs(z) > this.halfDepth - radius) return false;
+    if (this.gentle(x - radius, z - radius, x + radius, z + radius)) return true;
     if (!this.supports(x, z, radius, MAX_SLOPE)) return false;
     for (let r = this.row(z - radius); r <= this.row(z + radius); r++) for (let c = this.column(x - radius); c <= this.column(x + radius); c++) {
       for (const i of this.buckets[r * this.columns + c]) {
@@ -164,6 +178,10 @@ export class Terrain {
     return true;
   }
   canTraverse(x: number, z: number, tx: number, tz: number, radius: number) {
+    // Fast path (exact): inside the field and over gentle, rock-free cells every sample stands, and no step can
+    // climb more than MAX_SLOPE per unit because no triangle is steeper than that.
+    if (Math.abs(x) <= this.halfWidth - radius && Math.abs(z) <= this.halfDepth - radius && Math.abs(tx) <= this.halfWidth - radius && Math.abs(tz) <= this.halfDepth - radius
+      && this.gentle(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius)) return true;
     const length = Math.hypot(tx - x, tz - z), count = Math.max(1, Math.ceil(length / Math.min(0.2, radius * 0.75)));
     let py = this.heightAt(x, z);
     for (let i = 1; i <= count; i++) {
