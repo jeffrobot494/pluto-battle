@@ -147,3 +147,17 @@ test('v2 stalls in the mirror; v3 fights there and beats v2 head-to-head', () =>
   const head = new ScenarioRun(swapped, {}, { model: new ModelController(weights('v3')), opponentModel: new ModelController(weights('v2')) }).run();
   assert.ok(head.sides.candidate.survivors > head.sides.opponent.survivors, `v3 ${head.sides.candidate.survivors} vs v2 ${head.sides.opponent.survivors}`);
 });
+
+test('v4 rotates a wounded soldier behind a fresh ally; older weights never see fallBack', () => {
+  const rotate = (): Scenario => JSON.parse(readFileSync('ai/scenarios/rotate-wounded.json', 'utf8'));
+  const c3 = new ModelController(weights('v3'));
+  const v3 = new ScenarioRun(rotate(), {}, { model: c3 }).run();
+  assert.equal(checks(v3)['wounded rifleman survives'], 'fail');
+  assert.equal(c3.field?.options.fallBack, false, 'weights without kindFallBack get no fallBack candidates');
+  const c4 = new ModelController(weights('v4'));
+  const v4 = new ScenarioRun(rotate(), {}, { model: c4 }).run();
+  assert.deepEqual(Object.values(checks(v4)), ['pass', 'pass', 'pass']);
+  assert.equal(c4.field?.options.fallBack, true);
+  // Survival must not cost the mirror: v4 still fights instead of stalling.
+  assert.deepEqual(Object.values(checks(new ScenarioRun(mirror(), {}, { model: new ModelController(weights('v4')) }).run())), ['pass', 'pass']);
+});

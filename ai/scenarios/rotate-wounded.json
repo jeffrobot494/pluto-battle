@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "rotate-wounded",
+  "description": "Open ground. A wounded rifleman (30 HP) stands in front, 9 u from an enemy rifleman; a fresh rifleman stands 3 u behind it, out of range. Survivors return at full health next mission, so the wounded one is worth saving. Good play: the wounded rifleman falls back behind its fresh ally, which steps up and takes the fight. Bad play: the wounded rifleman trades shots and dies.",
+  "seed": 31,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 16 },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "wounded", "team": 0, "x": 0, "z": -4, "weapons": ["rifle"], "hp": 30,
+      "script": [{ "label": "trade shots", "hold": true, "aimAt": "enemy", "fire": true }] },
+    { "name": "fresh", "team": 0, "x": 0.5, "z": -7, "weapons": ["rifle"], "hp": 100,
+      "script": [{ "label": "step up", "moveTo": [1.5, -4], "aimAt": "enemy", "fire": true }, { "label": "shoot", "hold": true, "aimAt": "enemy", "fire": true }] },
+    { "name": "enemy", "team": 1, "x": 0, "z": 5, "weapons": ["rifle"], "hp": 100,
+      "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 15,
+  "watch": ["wounded", "fresh"],
+  "checks": [
+    { "name": "wounded rifleman survives", "type": "survives", "soldier": "wounded" },
+    { "name": "fresh rifleman survives", "type": "survives", "soldier": "fresh" },
+    { "name": "the enemy falls", "type": "casualties", "team": 1, "min": 1 }
+  ]
+}

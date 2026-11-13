@@ -25,6 +25,7 @@ const I = {
   exposureDest: F('exposureDest'), exposureRoute: F('exposureRoute'), threatCut: F('threatCut'), coverDest: F('coverDest'),
   friendlyInLane: F('friendlyInLane'), elevation: F('elevation'), farThreat: F('farThreat'), isCurrent: F('isCurrent'), progress: F('progress'),
   closingThreat: F('closingThreat'), strengthShare: F('strengthShare'), hpEdge: F('hpEdge'), routeProgress: F('routeProgress'), stalled: F('stalled'), shotLead: F('shotLead'),
+  hpVsAllies: F('hpVsAllies'), screened: F('screened'),
 };
 /** Strength map: a soldier counts at points it could fire on within ENGAGE_LEAD seconds of walking (reach + speed × lead); the horizon, so it agrees with closingThreat. */
 const ENGAGE_LEAD = HORIZON;
@@ -52,7 +53,7 @@ const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
 const dirName = (dx: number, dz: number) => DIRS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
 
 /** What the observation builds beyond the original set; enabled per weight file so older weights see exactly what they were written for. */
-export interface ObservationOptions { strength?: boolean }
+export interface ObservationOptions { strength?: boolean; fallBack?: boolean }
 
 export class Battlefield {
   readonly sim: BattleSimulation;
@@ -295,6 +296,30 @@ export class Battlefield {
     const lastKind = memory.lastKind[i];
     const executing = it.mode[i] === MOVE && !it.arrived[i] && it.decidedAt[i] >= 0;
     const blockedNow = executing && it.redecide[i] === 1;
+    // Survival: own health against the allies around, and which of them are fresher (they can take the fire first).
+    // Health is capped at the standard maximum, so a scenario's extra-tough ally does not make a healthy soldier read as wounded.
+    const full = sim.tuning.health, health = (k: number) => Math.min(sim.hp[k], full);
+    let allyHp = 0;
+    for (let n = 0; n < this.allyCount; n++) allyHp += health(this.allyBuf[n]);
+    const hpVsAllies = this.allyCount ? health(i) - allyHp / this.allyCount : 0;
+    const fresher = (k: number) => health(k) > health(i) + 10;
+    const screenedAt = (px: number, pz: number) => {
+      let count = 0, screened = 0;
+      for (let n = 0; n < enemies.length; n++) {
+        const j = enemies[n], dx = px - sim.x[j], dz = pz - sim.z[j], len2 = dx * dx + dz * dz;
+        if (len2 > (this.reach[n] + speed * HORIZON) ** 2 || len2 < 1e-6) continue;
+        count++;
+        for (let m = 0; m < this.allyCount; m++) {
+          const k = this.allyBuf[m];
+          if (!fresher(k)) continue;
+          const u = ((sim.x[k] - sim.x[j]) * dx + (sim.z[k] - sim.z[j]) * dz) / len2;
+          if (u <= 0.05 || u >= 0.95) continue;
+          const qx = sim.x[j] + dx * u - sim.x[k], qz = sim.z[j] + dz * u - sim.z[k];
+          if (qx * qx + qz * qz < 1) { screened++; break; }
+        }
+      }
+      return count ? screened / count : 0;
+    };
 
     const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string): Candidate => {
       const raw = new Float64Array(FEATURE_COUNT);
@@ -378,6 +403,7 @@ export class Battlefield {
       raw[I.isCurrent] = it.decidedAt[i] >= 0 && lastKind === KIND_CODE[kind] && sameSpot ? 1 : 0;
       raw[I.routeProgress] = routeHere - routeDistance(px, pz);
       raw[I.stalled] = move && blockedNow && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 ? 1 : 0;
+      raw[I.hpVsAllies] = hpVsAllies; raw[I.screened] = screenedAt(px, pz);
       raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;
       return { kind, move, x: px, z: pz, fire: fireable, raw, note };
     };
@@ -386,6 +412,42 @@ export class Battlefield {
     if (target < 0) ruledOut.push({ kind: 'holdShoot', reason: 'no enemy nearby' });
     else if (!canShoot) ruledOut.push({ kind: 'holdShoot', reason: 'no weapon' });
     else candidates.push(build('holdShoot', false, x, z, true, `hold, shoot ${sim.id[target]}`));
+
+    // ---- Fall back (v4): behind the nearest fresher ally, away from the main threat; and back along the route, away from the enemy. ----
+    const fallBack = (main: number) => {
+      let behind = -1, bestD = Infinity;
+      for (let n = 0; n < this.allyCount; n++) {
+        const k = this.allyBuf[n];
+        if (!fresher(k)) continue;
+        // The ally must be nearer the threat than we are, or stepping behind it means walking toward the enemy.
+        if (Math.hypot(sim.x[k] - sim.x[main], sim.z[k] - sim.z[main]) > Math.hypot(x - sim.x[main], z - sim.z[main]) + 1) continue;
+        const d = this.allyDist[n];
+        if (d < bestD) { bestD = d; behind = k; }
+      }
+      let placed = false;
+      if (behind >= 0) {
+        const ax = sim.x[behind] - sim.x[main], az = sim.z[behind] - sim.z[main], al = Math.hypot(ax, az) || 1;
+        for (const [turn, back] of [[0, 2.5], [0.4, 2.5], [-0.4, 2.5], [0, 1.6]]) {
+          const c = Math.cos(turn), s = Math.sin(turn), px = sim.x[behind] + (ax * c - az * s) / al * back, pz = sim.z[behind] + (ax * s + az * c) / al * back;
+          if (Math.hypot(px - x, pz - z) < 1 || !reachable(px, pz) || crowded(px, pz)) continue;
+          candidates.push(build('fallBack', true, px, pz, true, `fall back behind ${sim.id[behind]}`)); placed = true; break;
+        }
+      }
+      const nav = sim.navigation;
+      let rx = x, rz = z, ok = false;
+      if (nav) for (let n = 0; n < 4; n++) {
+        if (!nav.direction(team, rx, rz)) break;
+        const l = Math.hypot(nav.directionX, nav.directionZ);
+        if (l < 1e-6) break;
+        const step = Math.min(l, 5 - Math.hypot(rx - x, rz - z));
+        if (step <= 0.05) break;
+        const nx = rx - nav.directionX / l * step, nz = rz - nav.directionZ / l * step;
+        if (!reachable(nx, nz)) break;
+        rx = nx; rz = nz; ok = true;
+      }
+      if (ok && Math.hypot(rx - x, rz - z) > 2.5 && !crowded(rx, rz)) { candidates.push(build('fallBack', true, rx, rz, true, 'fall back along route')); placed = true; }
+      if (!placed) ruledOut.push({ kind: 'fallBack', reason: behind >= 0 ? 'no open point behind a fresher ally, nor along the route' : 'no fresher ally ahead; no route back' });
+    };
 
     // ---- Ring points around the soldier ----
     const ring: { x: number; z: number; exposure: number; shot: boolean; d: number }[] = [];
@@ -429,6 +491,7 @@ export class Battlefield {
         candidates.push(build('backAway', true, px, pz, true, `back away from ${sim.id[main]}`)); placed = true; break;
       }
       if (!placed) ruledOut.push({ kind: 'backAway', reason: 'blocked behind' });
+      if (this.options.fallBack) fallBack(main);
     }
 
     // ---- Advance along the navigation field (it leads toward the enemy) ----
@@ -471,8 +534,8 @@ export class Battlefield {
   }
 }
 
-export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance'];
-export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5 };
+export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack'];
+export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6 };
 
 /** Damage per second soldier `j` can put out at distance `d` with the weapon it would pick. */
 export function dpsFor(sim: BattleSimulation, j: number, d: number) {

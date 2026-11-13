@@ -4,7 +4,7 @@
  * Changing a feature's meaning invalidates every weight file that names it: add a new name instead.
  */
 
-export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance'] as const;
+export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack'] as const;
 export type CandidateKind = typeof CANDIDATE_KINDS[number];
 
 export interface FeatureDef { name: string; unit: string; scale: number; clamp: [number, number]; about: string }
@@ -54,6 +54,10 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'routeProgress', unit: 'u', scale: 3, clamp: [-1, 1], about: 'How much nearer the waypoint is to a firing position than the current spot, measured along the walkable route (the team navigation field), so a step around a crater rim counts even when it does not shorten the straight line. 0 when the field is not ready.' },
   { name: 'stalled', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This action walks to the current waypoint and the walk there was just reported blocked (no closer for a while).' },
   { name: 'shotLead', unit: 's', scale: 1, clamp: [-1, 1], about: 'Who shoots first if this action is taken: the time until the target could hit the soldier at the waypoint (its cooldown, or when the walk enters its reach) minus the time until this action could hit the target, each capped at the horizon. Positive means the soldier fires first; 0 when neither can.' },
+  // Survival (v4). The observation only proposes fallBack candidates for weights that name kindFallBack.
+  { name: 'kindFallBack', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Fall back several units: behind a healthier ally (on the far side from the main threat), or back along the walkable route away from the enemy.' },
+  { name: 'hpVsAllies', unit: 'hp', scale: 100, clamp: [-1, 1], about: 'Own health minus the mean health of nearby allies (0 with none), each capped at the standard maximum. Negative: more hurt than the soldiers around; the one who should step back.' },
+  { name: 'screened', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Share of nearby enemies within reach of the waypoint (plus the horizon of walking) whose line to it passes a healthier ally standing in front: someone fresher takes the fire first.' },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

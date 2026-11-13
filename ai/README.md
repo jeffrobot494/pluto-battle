@@ -24,7 +24,12 @@ The model makes a decision for each soldier every `decisionInterval` ticks: 12 t
    - `routeProgress`: walkable route distance gained toward a firing position.
    - `stalled`: this walk was just reported blocked.
 
-   A weight file that doesn't name a feature ignores it, so older weights behave exactly as before. The strength map, the costly part, is built only for weights that name `strengthShare` (`ObservationOptions.strength`).
+   The survival features were added for v4 (survivors return at full health next mission, so a wounded soldier who gets away is worth a whole soldier):
+   - `kindFallBack`: a new candidate kind. The soldier falls back several units, behind a healthier ally (on the far side from the main threat) or, failing that, back along the walkable route. It keeps shooting if it has a shot.
+   - `hpVsAllies`: own health minus the mean health of nearby allies. Negative means the soldier is the most hurt one around, the one who should step back. Falling back on relative health, not raw health, stops a whole battered line from routing at once.
+   - `screened`: the share of nearby enemies whose line to the waypoint passes a healthier ally.
+
+   A weight file that doesn't name a feature ignores it, so older weights behave exactly as before. The strength map, the costly part, is built only for weights that name `strengthShare` (`ObservationOptions.strength`). FallBack candidates are proposed only for weights that name `kindFallBack` (`ObservationOptions.fallBack`).
 3. **MLP.** `src/ai/model.ts` scores every candidate with a small multilayer perceptron. It has two outputs:
    - **danger**: the expected share of own HP lost over the horizon.
    - **kill**: the chance of killing the target.
@@ -84,7 +89,7 @@ This reports the time per tick for the model against the legacy AI in a 500-vs-5
 
 The suites are defined in `ai/scenarios/suites.json`.
 
-- **practice**: hand-built situations, each with a few named checks. Iterate on these. `mirror-army` puts 30 v 30 on the model, both sides, on a crater field. Its `casualties` checks fail when the two lines stall out of reach, as v2 does.
+- **practice**: hand-built situations, each with a few named checks. Iterate on these. `mirror-army` puts 30 v 30 on the model, both sides, on a crater field. Its `casualties` checks fail when the two lines stall out of reach, as v2 does. `rotate-wounded` checks that a wounded soldier gives the front to a fresh ally and lives; v3 and the built-in AI lose it.
 - **validation**: scenarios you **don't tune against**. Run them only to confirm that a change generalises. If you tune against them, they stop telling you anything.
 - **scale**: `army-500`, used for performance and sanity checks.
 

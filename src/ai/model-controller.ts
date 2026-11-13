@@ -46,7 +46,7 @@ export class ModelController implements InfantryController {
   prepare(sim: BattleSimulation) {
     if (!this.field || this.field.sim !== sim) {
       const names = this.model.inputNames;
-      this.field = new Battlefield(sim, { strength: names.includes('strengthShare') });
+      this.field = new Battlefield(sim, { strength: names.includes('strengthShare'), fallBack: names.includes('kindFallBack') });
       const n = sim.hp.length;
       this.memory = { recentDamage: new Float64Array(n), lastHp: new Float64Array(n), lastKind: new Int8Array(n).fill(-1) };
     }
