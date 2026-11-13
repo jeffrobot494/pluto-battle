@@ -144,6 +144,24 @@ This runs 30 v 30 army battles on generated maps, each map from both sides to ca
 
 The v4 weight notes (vs legacy: 16-0, 171 dead, 90 wounded saved) reproduce on `tune`. The `rocket-crowd` and `sniper-range` numbers in this README reproduce on `skill-reports`, which includes the validation map. Report new work on `tune`, and confirm it on `validation` and `holdout`.
 
+### `scripts/ai-replay.ts`: why a saved battle went the way it did
+
+```
+... scripts/ai-replay.ts                                    # newest file in artifacts/replays
+... scripts/ai-replay.ts artifacts/replays/pluto-replay-<time>.json --every 2 --until 20
+```
+
+This tool re-runs a battle replay, or a flag's replay, headlessly. It checks every recorded state hash and prints a timeline for each side. It takes a couple of seconds, even at 100 v 100. The columns are:
+
+- alive and died
+- shots (every shot that fires hits)
+- **reach**: soldiers with an enemy in range, meaning guns actually in the fight
+- **front 2/5/10**: soldiers within 2, 5 and 10 u of their side's most forward soldier. A thin front against a thick one means that side is arriving piecemeal.
+- mean predicted danger and kill
+- the mix of chosen candidate kinds
+
+Totals and the hash check follow the timeline. Run it first, before you write any ad-hoc analysis.
+
 ## Suites
 
 The suites are defined in `ai/scenarios/suites.json`.

@@ -26,6 +26,7 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 | `ai-test.ts --suite practice\|validation --weights W --baseline legacy` | Run the named-check scenarios. Output goes to `artifacts/ai/runs/<scenario>/<label>/` (`summary.txt`, `trace.json`, `replay.json`). |
 | `ai-rescore.ts --trace T --soldier S [--tick N] --weights A --weights B` | Show whether a weight edit changes one recorded decision, before you run anything. |
 | `ai-sweep.ts --weights W [--opponent legacy\|self\|V] [--maps tune\|holdout\|validation]` | Run 30 v 30 army battles on 8 maps, from both sides, with a tally. This is the evidence for any win/loss claim. `--save` and `--compare` check digests. |
+| `ai-replay.ts [replay.json] [--every s] [--until s]` | Explain a saved battle in about 2 s: per-side timeline of deaths, shots, guns in reach, formation depth and decision mix, with hash checks. With no path it reads the newest file in `artifacts/replays/`. |
 | `ai-bench.ts --count 500 --weights W` | Measure cost per tick. The model has to run on phones. |
 | `ai-flag.ts <pluto-flag-*.json>` | Turn a player's flagged mistake into a scenario under `ai/scenarios/flags/`. |
 
@@ -44,6 +45,8 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 ## Replays and flags from the person
 
 When the person says "look at this match" or "I flagged one", check `artifacts/replays/` first. Under `npm run dev`, **Save replay file** and **Save flag** write there: `pluto-replay-*.json` (a v1 battle replay with both sides' weights) and `pluto-flag-*.json` (a replay up to the flagged tick, plus soldier id and note). Take the newest unless they name one. Flags go through `ai-flag.ts`.
+
+For "why did this side win or lose", **run `ai-replay.ts` first and answer from its timeline.** Don't write scratch scripts or read the replay/observer APIs unless the timeline can't answer the question. Then confirm the cause isn't a one-off: run `ai-sweep` with the same two models head-to-head at the replay's army size (`--per-team`). Reply quickly. The person is waiting while they watch matches.
 
 ## The loop
 
