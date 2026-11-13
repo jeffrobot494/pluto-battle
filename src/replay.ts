@@ -9,6 +9,7 @@
 import type { BattleSimulation, Command } from './simulation.ts';
 import type { TuningValues } from './tuning.ts';
 import type { EquipmentSettings } from './equipment.ts';
+import type { WeightFile } from './ai/model.ts';
 
 export interface ReplayHeader {
   version: 1;
@@ -16,6 +17,8 @@ export interface ReplayHeader {
   flat: boolean; archetype?: string;
   tuning: TuningValues; equipment: EquipmentSettings; roster: string;
   recordedAt: string; screen: { width: number; height: number };
+  /** Model controlling each side's infantry, with its full weight file; absent when both sides use the built-in AI. */
+  soldierAi?: ({ name: string; hash: string; file: WeightFile } | null)[];
 }
 type Vec = [number, number, number];
 export type ReplayEvent =
@@ -101,6 +104,7 @@ export class ReplayPlayer {
       if (expected !== undefined) { this.checkedHashes++; if (expected !== stateHash(sim) && this.desyncTick === null) this.desyncTick = sim.tick; }
     };
   }
+  get endTick() { return this.replay.endTick; }
   get finished() { return this.sim.tick >= this.replay.endTick && this.cursor >= this.replay.events.length; }
   /** Applies every recorded input that arrived on or before the current tick. */
   feed() {

@@ -22,6 +22,12 @@ import { SoldierCard } from './soldier-card.ts';
 import { BattleRoster, Roster, loadRoster, saveRoster } from './soldiers.ts';
 import { SoldierList, SoldiersTab } from './soldiers-panel.ts';
 import { ReplayPlayer, ReplayRecorder, validReplay, type Replay, type ReplayEvent } from './replay.ts';
+import { isScenarioReplay, type ScenarioReplay } from './ai/replay-v2.ts';
+import { ScenarioAnalysis, ScenarioPlayback, openScenarioReplay, type OpenedReplay } from './ai/playback.ts';
+import { DecisionInspector } from './ai-inspector.ts';
+import { SoldierAiTab, loadSoldierAi, modelsOf, type SoldierAiChoice } from './soldier-ai-panel.ts';
+import { installSideModels } from './ai/game-controllers.ts';
+import { parseModel, type Model } from './ai/model.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 
 const icons = {
@@ -96,6 +102,7 @@ let tuningPanel: TuningPanel;
 let equipment = loadEquipment();
 let equipmentTab: EquipmentTab;
 let soldiersTab: SoldiersTab | undefined;
+let soldierAiTab: SoldierAiTab | undefined;
 let renderer: BattleRenderer;
 try { renderer = new BattleRenderer($('#viewport'), tuning); }
 catch (error) { $('#error').hidden = false; $('#error').textContent = `The battlefield could not start. Enable WebGL and reload. ${error instanceof Error ? error.message : ''}`; throw error; }
@@ -148,6 +155,14 @@ let terrainSeed = parameters.has('terrain') ? Number(parameters.get('terrain')) 
 let prepared: ReturnType<typeof prepareTerrain> | null = null;
 prepared = flatFixture ? null : prepareTerrain(tuning, terrainSeed, forcedArchetype);
 let sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, tuning, prepared?.terrain, prepared?.navigation, equipment), paused = false, accumulator = 0, endAge = 0;
+/** Who drives each side's infantry in this battle (Soldier AI tab; null = built-in behaviour). */
+let activeAi: SoldierAiChoice = loadSoldierAi(), activeModels: [Model | null, Model | null] = modelsOf(activeAi);
+installSideModels(sim, activeModels);
+/** A replay's controllers: the weight files travel inside the replay, so playback never depends on what is bundled now. */
+function replayModels(replay: Replay): [Model | null, Model | null] {
+  const sides = replay.header.soldierAi ?? [null, null];
+  return [0, 1].map(n => { const s = sides[n]; return s ? parseModel(s.file) : null; }) as [Model | null, Model | null];
+}
 // Plutonians are drafted at random from the persistent soldier pool every battle.
 const roster = loadRoster(); saveRoster(roster);
 let battleRoster = new BattleRoster(roster, sim), rosterDirty = false;
@@ -156,13 +171,16 @@ function updateRankAppearance() {
 }
 updateRankAppearance();
 // Replays (prototype): every battle records its inputs; the viewer re-runs them through the same sim.
-let recorder: ReplayRecorder | null = null, player: ReplayPlayer | null = null, lastReplay: Replay | null = null;
+let recorder: ReplayRecorder | null = null, player: ReplayPlayer | ScenarioPlayback | null = null, lastReplay: Replay | null = null;
+/** A v2 scenario replay under inspection: the visible playback plus a headless analysis run that logs every decision. */
+let scenarioView: { opened: OpenedReplay; analysis: ScenarioAnalysis; playback: ScenarioPlayback } | null = null;
 /** The player's own settings while a replay borrows the recorded ones. */
 let replayBackup: { tuning: typeof tuning; equipment: EquipmentSettings } | null = null;
 function startRecording() {
   recorder = new ReplayRecorder({
     version: 1, perTeam, seed, terrainSeed, flat: flatFixture, archetype: forcedArchetype,
     tuning: { ...sim.tuning }, equipment: copyEquipment(sim.equipment), roster: roster.serialize(),
+    ...(activeModels[0] || activeModels[1] ? { soldierAi: activeModels.map(m => m && { name: m.name, hash: m.hash, file: m.file }) } : {}),
     recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
   }, sim);
 }
@@ -353,6 +371,9 @@ function restart(count?: number, nextSeed?: number, nextTerrainSeed?: number, be
   stopTruckTrace();
   flushRoster();
   sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, candidate, prepared?.terrain, prepared?.navigation, equipment); accumulator = 0; endAge = 0;
+  activeAi = replay ? (replay.header.soldierAi ?? [null, null]).map(s => s?.name ?? null) as SoldierAiChoice : soldierAiTab?.choice ?? loadSoldierAi();
+  activeModels = replay ? replayModels(replay) : modelsOf(activeAi);
+  installSideModels(sim, activeModels);
   deploymentRevision = 0; upgradeMenu.setTruckRange(sim.vehicles.range);
   battleRoster = new BattleRoster(replay ? replayRoster(replay) : roster, sim); updateRankAppearance(); soldiersTab?.refresh();
   if (replay) beginReplayMode(replay); else startRecording();
@@ -363,13 +384,14 @@ function restart(count?: number, nextSeed?: number, nextTerrainSeed?: number, be
   intervalCount = intervalCursor = frames = slowFrames = 0; simMs = renderMs = 0;
   previousTime = 0; droppedSimulationSeconds = 0;
   if (!replay) { saveTuning(tuning); saveEquipment(equipment); }
-  tuningPanel.sync(tuning, sim.tuning); equipmentTab.sync(equipment, sim.equipment, perTeam);
+  tuningPanel.sync(tuning, sim.tuning); equipmentTab.sync(equipment, sim.equipment, perTeam); soldierAiTab?.sync(activeAi);
   $<HTMLSelectElement>('#deployment').value = [100, 250, 500].includes(perTeam) ? String(perTeam) : 'custom';
   outcome.hidden = true; setPaused(false); updateHud();
   return true;
 }
 const replayBar = $('#replay-bar'), replayTaps = $('#replay-taps');
 function beginReplayMode(replay: Replay) {
+  closeScenario();
   const previous = player;
   player = new ReplayPlayer(replay, sim, showReplayTap);
   if (previous) { player.speed = previous.speed; player.followCamera = previous.followCamera; }
@@ -378,12 +400,13 @@ function beginReplayMode(replay: Replay) {
 }
 /** Back to the player's own settings; the caller then starts a normal battle. */
 function endReplayMode() {
+  closeScenario();
   player = null; replayBar.hidden = true; replayTaps.replaceChildren();
   if (replayBackup) { tuning = replayBackup.tuning; equipment = replayBackup.equipment; replayBackup = null; }
 }
 function watchReplay(replay?: Replay) {
   if (!player) finishRecording();
-  const chosen = replay ?? player?.replay ?? lastReplay;
+  const chosen = replay ?? (player instanceof ReplayPlayer ? player.replay : null) ?? lastReplay;
   if (!chosen) { $('#replay-status').textContent = 'No replay yet. Play a battle first.'; return false; }
   return restart(undefined, chosen.header.seed, chosen.header.terrainSeed, undefined, chosen);
 }
@@ -396,7 +419,7 @@ function showReplayTap(tap: Extract<ReplayEvent, { kind: 'tap' }>) {
 }
 function updateReplayBar() {
   if (!player) return;
-  $('#replay-progress').textContent = `${elapsedLabel(sim.tick * CONFIG.step)} / ${elapsedLabel(player.replay.endTick * CONFIG.step)}${player.finished ? ' · END' : ''}`;
+  $('#replay-progress').textContent = `${elapsedLabel(sim.tick * CONFIG.step)} / ${elapsedLabel(player.endTick * CONFIG.step)}${player.finished ? ' · END' : ''}`;
   for (const button of replayBar.querySelectorAll<HTMLButtonElement>('[data-speed]')) button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === player.speed));
   $('#replay-camera').setAttribute('aria-pressed', String(player.followCamera));
   $('#replay-camera').textContent = player.followCamera ? 'Player camera' : 'Free camera';
@@ -404,6 +427,60 @@ function updateReplayBar() {
   sync.textContent = player.desyncTick !== null ? `DESYNC at ${elapsedLabel(player.desyncTick * CONFIG.step)}` : player.checkedHashes ? `in sync · ${player.checkedHashes} checks` : '';
   sync.classList.toggle('desync', player.desyncTick !== null);
 }
+// ---- v2 scenario replays: the decision inspector ---------------------------------------------------------
+const inspector = new DecisionInspector($('#battle-app'), {
+  seek: tick => seekScenario(tick),
+  step: ticks => { if (scenarioView) { scenarioView.playback.advanceTo(sim.tick + ticks); accumulator = 0; setPaused(true); updateHud(); } },
+  togglePause: () => setPaused(!paused),
+  select: id => selectSoldier(id),
+});
+function openScenario(replay: ScenarioReplay) {
+  let opened: OpenedReplay;
+  try { opened = openScenarioReplay(replay); } catch (error) { $('#replay-status').textContent = `Scenario replay could not open: ${error instanceof Error ? error.message : error}`; return false; }
+  if (!player) finishRecording();
+  scenarioView = { opened, analysis: new ScenarioAnalysis(opened), playback: new ScenarioPlayback(opened) };
+  showScenario(scenarioView.playback);
+  selectSoldier(inspector.defaultSoldier());
+  setPaused(true);
+  return true;
+}
+/** Puts a scenario playback on screen (a fresh one when seeking backwards), like restart() does for a battle. */
+function showScenario(playback: ScenarioPlayback) {
+  const view = scenarioView!, selected = renderer.selectedId;
+  stopBenchmark('Benchmark stopped: scenario replay.');
+  finishRecording();
+  replayBackup ??= { tuning: { ...tuning }, equipment: copyEquipment(equipment) };
+  view.playback = playback;
+  sim = playback.sim; tuning = { ...sim.tuning }; accumulator = 0; endAge = 0;
+  perTeam = Math.max(1, sim.alive[0], sim.alive[1]); seed = view.opened.replay.seed;
+  stopTruckTrace(); flushRoster();
+  deploymentRevision = 0; upgradeMenu.setTruckRange(sim.vehicles.range);
+  // A throwaway roster: scenario deaths never touch the player's soldiers.
+  const scratch = new Roster(); scratch.reset();
+  battleRoster = new BattleRoster(scratch, sim); updateRankAppearance();
+  const previous = player;
+  player = playback; recorder = null;
+  if (previous) playback.speed = previous.speed;
+  replayBar.hidden = false; $('#replay-key').textContent = `SCENARIO ${view.opened.replay.scenario.name}`; replayTaps.replaceChildren();
+  toggleDiagnostics(false);
+  setExplosionTesting(false);
+  input.reset(); zone = null; renderer.setZone(null); upgradeMenu.select(null);
+  audio.reset(sim); updateMapLabel();
+  intervalCount = intervalCursor = frames = slowFrames = 0; simMs = renderMs = 0; previousTime = 0; droppedSimulationSeconds = 0;
+  tuningPanel.sync(tuning, sim.tuning);
+  outcome.hidden = true;
+  inspector.show(view.analysis, playback);
+  selectSoldier(selected);
+  updateReplayBar(); updateHud();
+}
+/** Jumps to `tick`: forward by stepping, backward by re-running from the start (the run is deterministic). */
+function seekScenario(tick: number) {
+  if (!scenarioView) return;
+  if (tick < sim.tick) showScenario(new ScenarioPlayback(scenarioView.opened));
+  scenarioView.playback.advanceTo(tick);
+  accumulator = 0; setPaused(true); updateHud();
+}
+function closeScenario() { if (scenarioView) { scenarioView = null; inspector.hide(); } }
 /** Same map, fresh battle. */
 const restartMap = () => restart(undefined, undefined, terrainSeed);
 /** New battle on a different landscape. */
@@ -543,7 +620,7 @@ $('#replay-camera').addEventListener('click', () => { if (player) { player.follo
 for (const button of replayBar.querySelectorAll<HTMLButtonElement>('[data-speed]')) button.addEventListener('click', () => { if (player) { player.speed = Number(button.dataset.speed); updateReplayBar(); } });
 $('#replay-save').addEventListener('click', () => {
   // Mid-battle, this saves the battle so far and keeps recording.
-  const replay = player?.replay ?? (recorder && recorder.sim.tick > 0 ? recorder.finish() : lastReplay);
+  const replay = (player instanceof ReplayPlayer ? player.replay : null) ?? (recorder && recorder.sim.tick > 0 ? recorder.finish() : lastReplay);
   if (!replay) { $('#replay-status').textContent = 'No replay yet. Play a battle first.'; return; }
   const url = URL.createObjectURL(new Blob([JSON.stringify(replay)], { type: 'application/json' }));
   const link = document.createElement('a'); link.href = url; link.download = `pluto-replay-${replay.header.recordedAt.replace(/[:.]/g, '-')}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -554,7 +631,7 @@ $<HTMLInputElement>('#replay-load').addEventListener('change', async event => {
   if (!file) return;
   try {
     const data: unknown = JSON.parse(await file.text());
-    if (validReplay(data)) watchReplay(data); else $('#replay-status').textContent = 'That file is not a Pluto Battle replay.';
+    if (isScenarioReplay(data)) openScenario(data); else if (validReplay(data)) watchReplay(data); else $('#replay-status').textContent = 'That file is not a Pluto Battle replay.';
   } catch { $('#replay-status').textContent = 'That replay file could not be read.'; }
 });
 /** What a tap hit, in words a viewer can read. */
@@ -569,7 +646,7 @@ document.addEventListener('pointerdown', event => { recorder?.tap(tapLabel(event
 document.addEventListener('keydown', event => { if (!event.repeat) recorder?.tap(`key ${event.key === ' ' ? 'Space' : event.key}`); }, { capture: true, signal: audioEvents.signal });
 // Dev route: `?replay=<url>` opens a saved replay file.
 const replayUrl = parameters.get('replay');
-if (replayUrl) fetch(replayUrl).then(response => response.json()).then((data: unknown) => { if (validReplay(data)) watchReplay(data); else throw new Error('not a replay'); })
+if (replayUrl) fetch(replayUrl).then(response => response.json()).then((data: unknown) => { if (isScenarioReplay(data)) openScenario(data); else if (validReplay(data)) watchReplay(data); else throw new Error('not a replay'); })
   .catch(error => { $('#error').hidden = false; $('#error').textContent = `Replay could not load: ${error instanceof Error ? error.message : error}`; });
 
 function truckTraceReport() { return sim.vehicles.trace?.report() ?? savedTruckTrace; }
@@ -617,6 +694,7 @@ $('#apply-battle').addEventListener('click', () => {
 equipmentTab = new EquipmentTab(equipment, tuning.count, values => { equipment = values; saveEquipment(equipment); });
 equipmentTab.updateRifle(sim.rifle);
 soldiersTab = new SoldiersTab(roster, resetRoster, () => soldierList.toggle(true, battleRoster));
+soldierAiTab = new SoldierAiTab(loadSoldierAi());
 tuningPanel = new TuningPanel($('#battle-app'), tuning, values => {
   stopBenchmark('Benchmark stopped: tuning changed.');
   tuning = values; sim.applyLiveTuning(tuning);
@@ -624,7 +702,7 @@ tuningPanel = new TuningPanel($('#battle-app'), tuning, values => {
   tuningPanel.sync(tuning, sim.tuning);
   upgradeMenu.setTruckRange(sim.vehicles.range, effectiveTurretRange(tuning) === null);
   equipmentTab.updateCount(tuning.count); equipmentTab.updateRifle(sim.rifle); updateHud();
-}, () => restartMap(), [equipmentTab, soldiersTab]);
+}, () => restartMap(), [equipmentTab, soldiersTab, soldierAiTab]);
 function closeOtherPanels() { if (!tuningPanel.element.hidden) { soundPanel.open = false; toggleDiagnostics(false); } }
 function openTuning() { tuningPanel.toggle(); closeOtherPanels(); }
 function openEquipment() { if (tuningPanel.isPageOpen(equipmentTab.id)) tuningPanel.toggle(false); else tuningPanel.showPage(equipmentTab.id); closeOtherPanels(); }
@@ -679,14 +757,14 @@ function frame(now: number) {
   if (capture.active) sim.weaponsEnabled = !capture.movementPhase;
   // After the result, bodies and blast effects keep settling while the battle clock stays fixed.
   // A replay holds on its last recorded frame instead of inventing what happened next.
-  const advancing = (sim.result === 'running' || sim.activeBodies > 0 || sim.time - sim.endedAt < CONFIG.corpseLifetime) && !(player && sim.tick >= player.replay.endTick);
+  const advancing = (sim.result === 'running' || sim.activeBodies > 0 || sim.time - sim.endedAt < CONFIG.corpseLifetime) && !(player && sim.tick >= player.endTick);
   if (!paused && advancing) {
     droppedSimulationSeconds += Math.max(0, elapsed - 0.1);
     const speed = player?.speed ?? 1;
     accumulator += Math.min(elapsed, 0.1) * speed;
     let steps = 0;
     while (accumulator >= CONFIG.step && steps < 4 * Math.max(1, speed)) {
-      if (player && sim.tick >= player.replay.endTick) { accumulator = 0; break; }
+      if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
       benchmarkFixture?.beforeStep(sim);
       sim.step(); accumulator -= CONFIG.step; steps++; hzTicks++;
     }
@@ -703,6 +781,12 @@ function frame(now: number) {
   else recorder?.camera(renderer);
   renderer.update(sim, paused || !advancing ? 1 : accumulator / CONFIG.step, sim.time + endAge);
   soldierCard.position(sim, renderer);
+  if (scenarioView) {
+    // The analysis run logs the whole fight in slices of a few milliseconds so the page stays responsive.
+    const a = scenarioView.analysis, budget = performance.now() + 6;
+    while (!a.done && performance.now() < budget) a.advance(15);
+    inspector.update(sim, renderer.selectedId, paused, renderer, renderer.webgl.domElement);
+  }
   lastSimMs = afterSim - start; lastRenderMs = performance.now() - afterSim;
   simMs = simMs * 0.9 + lastSimMs * 0.1; renderMs = renderMs * 0.9 + lastRenderMs * 0.1;
   if (capture.active) {
@@ -723,9 +807,10 @@ const api = {
   get map() { const t = sim.terrain; return { archetype: t.archetype, name: t.name, region: t.region, defender: t.defender, repairs: t.repairs, ramps: t.ramps.length }; },
   replay() { tuning = { ...sim.tuning }; return restart(undefined, seed, terrainSeed); },
   startBenchmark,
-  get lastReplay() { return player ? player.replay : recorder && recorder.sim.tick > 0 ? recorder.finish() : lastReplay; },
-  watchReplay,
-  get replayPlayback() { return player && { tick: sim.tick, endTick: player.replay.endTick, finished: player.finished, desyncTick: player.desyncTick, checkedHashes: player.checkedHashes, speed: player.speed }; },
+  get lastReplay() { return player instanceof ReplayPlayer ? player.replay : recorder && recorder.sim.tick > 0 ? recorder.finish() : lastReplay; },
+  watchReplay, openScenario, seekScenario,
+  get scenarioInspection() { return scenarioView && { tick: sim.tick, analysedTo: scenarioView.analysis.tick, analysisDone: scenarioView.analysis.done, desyncTick: scenarioView.playback.desyncTick, analysisDesyncTick: scenarioView.analysis.playback.desyncTick, traceChecked: scenarioView.analysis.traceChecked, traceMismatch: scenarioView.analysis.traceMismatch }; },
+  get replayPlayback() { return player && { tick: sim.tick, endTick: player.endTick, finished: player.finished, desyncTick: player.desyncTick, checkedHashes: player.checkedHashes, speed: player.speed }; },
   setReplaySpeed(speed: number) { if (player) player.speed = speed; },
   startTruckTrace, stopTruckTrace, truckTraceReport,
   get benchmark() { return { active: capture.active, report: capture.report }; },

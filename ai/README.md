@@ -1,0 +1,112 @@
+# Soldier AI: the Astra brief
+
+Soldiers on foot can be driven by a small hand-authored neural network, which we call *weight-space programming*. You change behaviour by editing numbers in `ai/weights/*.json`, not by writing code. Everything here is deterministic: the same scenario, weights and revision always give the same fight, bit for bit.
+
+## How a model decides
+
+The model makes a decision for each soldier every `decisionInterval` ticks: 12 ticks at 60 Hz, so 5 times a second, staggered by soldier ID.
+
+1. **Candidates.** `src/ai/observation.ts` proposes a few actions:
+   - hold idle
+   - hold and shoot
+   - move to cover
+   - back away
+   - reposition for a clear shot
+   - advance along the navigation field
+
+   Each action has a waypoint, an aim target and a fire flag. The model only ever picks one of these, so it can never ask for anything the game can't carry out.
+2. **Features.** `src/ai/features.ts` describes each candidate with about 30 normalised numbers. Each feature lists its name, unit, scale, clamp and a one-line explanation. That file is the reference, so read it before you edit weights.
+3. **MLP.** `src/ai/model.ts` scores every candidate with a small multilayer perceptron. It has two outputs:
+   - **danger**: the expected share of own HP lost over the horizon.
+   - **kill**: the chance of killing the target.
+4. **Rule.** The soldier picks the candidate in the lowest danger band (`riskBands`, for example `[0.15, 0.35, 0.6]`, gives safe / low / some / high). Ties within a band go to the candidate with the highest kill. Danger always comes first.
+
+The weight file format is `"pluto-soldier-mlp"`, with feature names stored next to their columns. `parseModel` validates the file and fails with the first problem it finds. Its SHA-256 hash identifies the weights in every scorecard and replay.
+
+## Workflow
+
+On Windows PowerShell, `npm run x -- --flags` drops the flags. Run the scripts directly instead:
+
+```
+node --experimental-strip-types --no-warnings scripts/ai-test.ts --scenario wounded-shotgunner --weights ai/weights/v2.json --baseline legacy
+```
+
+### `scripts/ai-test.ts`: run scenarios
+
+| Flag | What it does |
+| --- | --- |
+| `--scenario <name>` (repeatable) | Run one or more scenarios. |
+| `--suite practice\|validation\|scale` | Run every scenario in a suite. |
+| `--weights <file>` | The weights to use. |
+| `--baseline legacy\|scripted\|other.json` | Also run a baseline to compare against. |
+| `--trace <name,...>` / `--trace-all` | Which soldiers to trace. |
+| `--timeline <ticks>` | Print a timeline at that tick interval. |
+| `--repeat <n>` | Run each scenario several times. A mismatch between repeats is a determinism bug. |
+| `--swap` | Army scenarios only: swap the two sides. |
+
+Each run writes these files to `artifacts/ai/runs/<scenario>/<label>/`:
+- `summary.txt`: checks, score and the decision trace for the soldiers you are watching.
+- `scorecard.json`
+- `trace.json`: every model decision for traced soldiers, with all candidates, features and outputs.
+- `replay.json`: a v2 replay that the browser can open.
+
+### `scripts/ai-rescore.ts`: try weights on recorded decisions
+
+```
+... scripts/ai-rescore.ts --trace <trace.json> --soldier shotgunner --tick 211 --weights ai/weights/v2.json --weights my-edit.json
+```
+
+This re-scores recorded decisions with one or more weight files and shows where they would choose differently. Use it to check an edit on the exact moment you are trying to fix before you run anything. Without `--tick`, it lists every decision where the weight files disagree.
+
+### `scripts/ai-bench.ts`: cost at scale
+
+```
+... scripts/ai-bench.ts --count 500 --weights ai/weights/v2.json --ticks 900 --seeds 3,11
+```
+
+This reports the time per tick for the model against the legacy AI in a 500-vs-500 battle, split into shared summaries (threat map), per-soldier observation (candidates, raycasts) and inference. The model must stay affordable on phones.
+
+## Suites
+
+The suites are defined in `ai/scenarios/suites.json`.
+
+- **practice**: hand-built situations, each with a few named checks. Iterate on these.
+- **validation**: scenarios you **don't tune against**. Run them only to confirm that a change generalises. If you tune against them, they stop telling you anything.
+- **scale**: `army-500`, used for performance and sanity checks.
+
+A scenario file (`ai/scenarios/*.json`) contains:
+- terrain (rocks, craters, hills)
+- soldiers with names, teams, HP, weapons and positions
+- per-side controllers (`model` / `legacy` / `scripted`)
+- scripted behaviour
+- a `watch` list
+- `checks`: survives, kills, takes a safe shot, no waypoint shuffling, and so on.
+
+## Iteration loop
+
+1. Run the practice suite with `--baseline legacy` and read `summary.txt` for each failing check.
+2. Open that run's `replay.json` in the inspector and find the decision that went wrong.
+3. Look at that decision's features. Edit the weights, either in a copy (`ai/weights/v3.json`) or by changing a few numbers.
+4. `ai-rescore` the bad decision with the old and new weights, and confirm the choice changes for the right reason.
+5. Re-run practice and then validation. Run `ai-bench` if you added width.
+6. Commit the new weight file. Never edit a weight file that a published replay or scorecard refers to. Make a new version instead.
+
+## Decision inspector (browser)
+
+Run `npm run dev`, then open `/?replay=/artifacts/ai/runs/<scenario>/<label>/replay.json`, or use **Load replay file** in the replay panel.
+
+- The replay re-runs the scenario from its embedded scenario, settings and weights, and checks state hashes against the recorded checkpoints and decisions against the embedded trace.
+- The panel shows, for the selected soldier:
+  - the decision in force
+  - every candidate with its band, danger and kill
+  - the rule that picked the winner
+  - the chosen candidate's features
+  - what happened before the next decision
+- On the map, the waypoint is drawn as a green dashed line. The target line is red, and solid while the soldier is firing.
+- Flag buttons jump to key moments: the first exposure, first shot, first hit, blocked moves, death and each scenario check.
+- Seeking backward re-runs the fight from the start.
+- Limitation: if a run drifts between Node and the browser, the inspector flags the tick where it diverged. It doesn't fall back to recorded positions.
+
+## In the game
+
+The **Tuning → Soldier AI** tab chooses, for each side, between the built-in AI and any bundled weight file. The choice takes effect at the next battle. Battle replays (v1) store the full weight files, so they always play back the way they were recorded.
