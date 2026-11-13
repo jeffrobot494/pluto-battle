@@ -5,7 +5,9 @@
  *   features: [{ name, scale, clamp }]         input order and scaling; names come from features.ts
  *   hidden:   { activation: 'relu', units: [{ name, bias, weights }] }
  *   output:   { activation: 'sigmoid', units: [{ name: 'danger' | 'kill', bias, weights }] }
- *   decision: { riskBands: [..] }              danger thresholds, fixed for a comparison
+ *   decision: { riskBands: [..], rule?, dangerWeight? }
+ *     rule "bands" (default): lowest danger band first, then highest kill.
+ *     rule "net": highest kill − dangerWeight × danger (bands are still reported, for reading traces).
  * `weights` is either a dense array (one number per input) or an object naming the non-zero inputs.
  * The content hash covers everything except `name` and `notes`.
  */
@@ -19,8 +21,9 @@ export interface WeightFile {
   features: { name: string; scale?: number; clamp?: [number, number]; unit?: string }[];
   hidden: { activation: Activation; units: UnitSpec[] };
   output: { activation: Activation; units: UnitSpec[] };
-  decision: { riskBands: number[] };
+  decision: { riskBands: number[]; rule?: DecisionRule; dangerWeight?: number };
 }
+export type DecisionRule = 'bands' | 'net';
 
 export interface Model {
   readonly name: string; readonly hash: string; readonly path?: string;
@@ -32,6 +35,7 @@ export interface Model {
   readonly w1: Float64Array; readonly b1: Float64Array; readonly w2: Float64Array; readonly b2: Float64Array;
   readonly hiddenActivation: Activation; readonly outputActivation: Activation;
   readonly riskBands: number[];
+  readonly rule: DecisionRule; readonly dangerWeight: number;
   readonly dangerOutput: number; readonly killOutput: number;
   readonly file: WeightFile;
 }
@@ -83,15 +87,20 @@ export function parseModel(data: unknown, path?: string): Model {
   for (const v of [...rows1.flat(), ...rows2.flat(), ...b1, ...b2]) if (!Number.isFinite(v)) fail('every weight and bias must be a finite number');
   const bands = f.decision?.riskBands;
   if (!Array.isArray(bands) || bands.some((b, n) => !(b > 0 && b < 1) || (n && b <= bands[n - 1]))) fail('decision.riskBands must be increasing numbers between 0 and 1');
+  const rule = f.decision.rule ?? 'bands', dangerWeight = Number(f.decision.dangerWeight ?? 1);
+  if (rule !== 'bands' && rule !== 'net') fail('decision.rule must be "bands" or "net"');
+  if (rule === 'net' && !(dangerWeight > 0 && Number.isFinite(dangerWeight))) fail('decision.dangerWeight must be a positive number');
+  // The rule joins the hash only when it is not the original one, so older weight files keep their hashes.
   const canonical = JSON.stringify({
     features: f.features.map((x, n) => [x.name, scale[n], min[n], max[n]]),
     hidden: [f.hidden.activation, rows1, b1], output: [f.output.activation, outputNames, rows2, b2], riskBands: bands,
+    ...(rule === 'net' ? { rule, dangerWeight } : {}),
   });
   return {
     name: f.name, hash: sha256(canonical), path, inputNames, hiddenNames, outputNames, inputs: inputNames.length, hiddenCount: hiddenNames.length,
     source, scale, min, max,
     w1: Float64Array.from(rows1.flat()), b1: Float64Array.from(b1), w2: Float64Array.from(rows2.flat()), b2: Float64Array.from(b2),
-    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), dangerOutput, killOutput, file: f,
+    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), rule, dangerWeight, dangerOutput, killOutput, file: f,
   };
 }
 
@@ -118,6 +127,11 @@ export function evaluateModel(m: Model, x: ArrayLike<number>, hidden: Float64Arr
     out[u] = act(m.outputActivation, s);
   }
   return out;
+}
+
+/** The decision score: higher wins. Under "bands" this is for display (kill − band); the rule itself compares band, then kill. */
+export function decisionScore(m: Model, danger: number, kill: number) {
+  return m.rule === 'net' ? kill - m.dangerWeight * danger : kill - riskBand(m, danger);
 }
 
 /** Index of the risk band a danger estimate falls in (0 = safest). */

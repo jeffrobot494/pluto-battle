@@ -15,11 +15,24 @@ The model makes a decision for each soldier every `decisionInterval` ticks: 12 t
    - advance along the navigation field
 
    Each action has a waypoint, an aim target and a fire flag. The model only ever picks one of these, so it can never ask for anything the game can't carry out.
-2. **Features.** `src/ai/features.ts` describes each candidate with about 30 normalised numbers. Each feature lists its name, unit, scale, clamp and a one-line explanation. That file is the reference, so read it before you edit weights.
+2. **Features.** `src/ai/features.ts` describes each candidate with about 35 normalised numbers. Each feature lists its name, unit, scale, clamp and a one-line explanation. That file is the reference, so read it before you edit weights.
+
+   The local-advantage features were added for v3:
+   - `strengthShare`: our share of the HP that can engage the waypoint within the horizon.
+   - `hpEdge`
+   - `shotLead`
+   - `routeProgress`: walkable route distance gained toward a firing position.
+   - `stalled`: this walk was just reported blocked.
+
+   A weight file that doesn't name a feature ignores it, so older weights behave exactly as before. The strength map, the costly part, is built only for weights that name `strengthShare` (`ObservationOptions.strength`).
 3. **MLP.** `src/ai/model.ts` scores every candidate with a small multilayer perceptron. It has two outputs:
    - **danger**: the expected share of own HP lost over the horizon.
    - **kill**: the chance of killing the target.
-4. **Rule.** The soldier picks the candidate in the lowest danger band (`riskBands`, for example `[0.15, 0.35, 0.6]`, gives safe / low / some / high). Ties within a band go to the candidate with the highest kill. Danger always comes first.
+4. **Rule.** `decision.rule` picks one of two rules:
+   - `"bands"` (the default; v1 and v2): the soldier picks the candidate in the lowest danger band (`riskBands`, for example `[0.15, 0.35, 0.6]`, gives safe / low / some / high). Ties within a band go to the candidate with the highest kill. Danger always comes first.
+   - `"net"` (v3): the soldier picks the highest `kill − dangerWeight × danger`. A big enough kill can justify a little danger. Under bands, two equal lines each see only risk in advancing, so neither moves.
+
+   Traces, the rescore tool and the inspector show each candidate's score.
 
 The weight file format is `"pluto-soldier-mlp"`, with feature names stored next to their columns. `parseModel` validates the file and fails with the first problem it finds. Its SHA-256 hash identifies the weights in every scorecard and replay.
 
@@ -38,6 +51,7 @@ node --experimental-strip-types --no-warnings scripts/ai-test.ts --scenario woun
 | `--scenario <name>` (repeatable) | Run one or more scenarios. |
 | `--suite practice\|validation\|scale` | Run every scenario in a suite. |
 | `--weights <file>` | The weights to use. |
+| `--opponent-weights <file>` | Weights for the opponent side when it runs the model: a head-to-head, for example v3 vs v2 in `mirror-army`. By default the opponent uses `--weights`. |
 | `--baseline legacy\|scripted\|other.json` | Also run a baseline to compare against. |
 | `--trace <name,...>` / `--trace-all` | Which soldiers to trace. |
 | `--timeline <ticks>` | Print a timeline at that tick interval. |
@@ -70,7 +84,7 @@ This reports the time per tick for the model against the legacy AI in a 500-vs-5
 
 The suites are defined in `ai/scenarios/suites.json`.
 
-- **practice**: hand-built situations, each with a few named checks. Iterate on these.
+- **practice**: hand-built situations, each with a few named checks. Iterate on these. `mirror-army` puts 30 v 30 on the model, both sides, on a crater field. Its `casualties` checks fail when the two lines stall out of reach, as v2 does.
 - **validation**: scenarios you **don't tune against**. Run them only to confirm that a change generalises. If you tune against them, they stop telling you anything.
 - **scale**: `army-500`, used for performance and sanity checks.
 
@@ -80,7 +94,7 @@ A scenario file (`ai/scenarios/*.json`) contains:
 - per-side controllers (`model` / `legacy` / `scripted`)
 - scripted behaviour
 - a `watch` list
-- `checks`: survives, kills, takes a safe shot, no waypoint shuffling, and so on.
+- `checks`: survives, kills, takes a safe shot, no waypoint shuffling, casualties (at least `min` deaths, optionally for one team and `before` a tick), and so on.
 
 ## Iteration loop
 

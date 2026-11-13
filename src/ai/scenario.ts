@@ -42,7 +42,9 @@ export type Check =
   | { name: string; type: 'takesSafeShot'; soldier: string; graceTicks?: number; when?: Condition }
   /** Fails when the waypoint direction reverses more than `maxReversals` times within `windowTicks`. */
   | { name: string; type: 'noShuffle'; soldier: string; maxReversals?: number; windowTicks?: number }
-  | { name: string; type: 'teamSurvives'; team: 0 | 1; min: number };
+  | { name: string; type: 'teamSurvives'; team: 0 | 1; min: number }
+  /** At least `min` deaths (on `team`, or both sides when omitted) by tick `before` (or by the end of the run). */
+  | { name: string; type: 'casualties'; team?: 0 | 1; min: number; before?: number };
 
 export interface Scenario {
   version: 1;
@@ -85,7 +87,8 @@ export interface Scorecard {
   digest: string; finalHash: number;
 }
 
-export interface ControllerSet { model?: InfantryController; legacy?: null; resolve?: (kind: ControllerKind) => InfantryController | null }
+/** `opponentModel` drives the opponent role when it is 'model' (a head-to-head between two weight files); otherwise both roles share `model`. */
+export interface ControllerSet { model?: InfantryController; opponentModel?: InfantryController; legacy?: null; resolve?: (kind: ControllerKind) => InfantryController | null }
 
 const nameTable = (ids: Map<string, number>): NameTable => {
   // Soldiers are named after the table is made, so the reverse map is rebuilt whenever it falls behind.
@@ -168,9 +171,13 @@ export class ScenarioRun implements InfantryObserver {
       if (!controllers.model) throw new Error('A model controller is needed (pass --weights).');
       return controllers.model;
     };
-    const roleControllers: Record<Role, InfantryController | null> = { candidate: resolve(this.kinds.candidate), opponent: resolve(this.kinds.opponent) };
+    const roleControllers: Record<Role, InfantryController | null> = {
+      candidate: resolve(this.kinds.candidate),
+      opponent: this.kinds.opponent === 'model' && controllers.opponentModel ? controllers.opponentModel : resolve(this.kinds.opponent),
+    };
     const any = roleControllers.candidate ?? roleControllers.opponent;
-    this.router = any ? new ControllerRouter(any, [roleControllers.candidate, roleControllers.opponent].filter((c): c is InfantryController => !!c)) : null;
+    const distinct = [...new Set([roleControllers.candidate, roleControllers.opponent].filter((c): c is InfantryController => !!c))];
+    this.router = any ? new ControllerRouter(any, distinct) : null;
     if (this.router) this.sim.setInfantryController(this.router, 0);
     // Observe every run, legacy-only baselines included, so hits, damage and kills are measured the same way.
     this.sim.infantryObserver = this;
@@ -290,7 +297,7 @@ export class ScenarioRun implements InfantryObserver {
         const id = this.ids.get(def.soldier), list = id === undefined ? [] : this.reversalTicks.get(id) ?? [];
         const window = def.windowTicks ?? 180, max = def.maxReversals ?? 2, recent = list.filter(t => t > sim.tick - window);
         if (recent.length > max) this.settle(r, 'fail', `${recent.length} waypoint reversals within ${window} ticks`);
-      } else if ((def.type === 'hits' || def.type === 'kills') && def.before !== undefined && sim.tick >= def.before) {
+      } else if ((def.type === 'hits' || def.type === 'kills' || def.type === 'casualties') && def.before !== undefined && sim.tick >= def.before) {
         this.settle(r, 'fail', `none by tick ${def.before} (${c.state.count ?? 0})`);
       }
     }
@@ -334,6 +341,10 @@ export class ScenarioRun implements InfantryObserver {
     if (def.type === 'noDamageWhile' && this.slot(def.soldier) === slot) this.onDamage(c, slot);
     if (def.type === 'kills' && this.slot(def.soldier) === killer && (!def.target || def.target === name)) this.settle(c.result, 'pass', `killed ${name}`);
     if (def.type === 'teamSurvives' && sim.alive[def.team] < def.min) this.settle(c.result, 'fail', `team ${def.team} down to ${sim.alive[def.team]}`);
+    if (def.type === 'casualties' && (def.team === undefined || sim.team[slot] === def.team)) {
+      c.state.count = (c.state.count ?? 0) + 1;
+      if (c.state.count >= def.min) this.settle(c.result, 'pass', `${c.state.count} dead by ${(sim.tick * CONFIG.step).toFixed(1)} s`);
+    }
     if (def.type === 'kills' && def.target === name && c.result.status === 'pending' && this.slot(def.soldier) !== killer) this.settle(c.result, 'fail', `${name} died to someone else`);
   }
   private onHit(c: { def: Check; result: CheckResult; state: Record<string, number> }, shooter: number, victim: number) {
@@ -360,6 +371,7 @@ export class ScenarioRun implements InfantryObserver {
       else if (def.type === 'takesSafeShot') this.settle(r, 'pass', `never passed up a ready shot (${c.state.offered ?? 0} ticks with one available)`);
       else if (def.type === 'noShuffle') this.settle(r, 'pass', 'no repeated waypoint reversals');
       else if (def.type === 'teamSurvives') this.settle(r, sim.alive[def.team] >= def.min ? 'pass' : 'fail', `${sim.alive[def.team]} alive`);
+      else if (def.type === 'casualties') this.settle(r, 'fail', `${c.state.count ?? 0} dead (needed ${def.min})`);
     }
     const soldiers = [...this.metrics.values()].map(m => {
       const s = sim.byId.get(m.id);

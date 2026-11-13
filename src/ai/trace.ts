@@ -11,7 +11,7 @@ import type { ScenarioRun } from './scenario.ts';
 
 export interface TracedCandidate {
   kind: string; note: string; move: boolean; x: number; z: number; fire: boolean;
-  danger: number; kill: number; band: number;
+  danger: number; kill: number; band: number; score?: number;
   features: Record<string, number>; hidden: Record<string, number>;
 }
 export interface TracedDecision {
@@ -62,7 +62,7 @@ export class DecisionTrace implements InfantryObserver, DecisionRecorder {
           const e = evaluations[n], features: Record<string, number> = {}, hidden: Record<string, number> = {};
           FEATURES.forEach((f, k) => { if (c.raw[k] !== 0) features[f.name] = r4(c.raw[k]); });
           model.hiddenNames.forEach((h, k) => { if (e.hidden[k] !== 0) hidden[h] = r4(e.hidden[k]); });
-          return { kind: c.kind, note: c.note, move: c.move, x: r4(c.x), z: r4(c.z), fire: c.fire, danger: r4(e.danger), kill: r4(e.kill), band: e.band, features, hidden };
+          return { kind: c.kind, note: c.note, move: c.move, x: r4(c.x), z: r4(c.z), fire: c.fire, danger: r4(e.danger), kill: r4(e.kill), band: e.band, ...(model.rule === 'net' ? { score: r4(e.score) } : {}), features, hidden };
         }),
       });
     } else if (this.ringAll) {

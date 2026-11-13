@@ -1,0 +1,81 @@
+{
+  "format": "pluto-soldier-mlp",
+  "version": 1,
+  "name": "v3",
+  "notes": [
+    "Hand-authored by Astra. v2 plus local advantage, so a mirror match fights instead of hovering just out of reach.",
+    "Rule 'net': score = kill - 1.5 x danger. v2's bands put danger strictly first, so two equal lines both saw only risk in advancing and neither moved.",
+    "Threat discount: netExposure, routeExposure, farThreat and closing each subtract 1.5 x strengthShare + 1.5 x alliesNear. A threat counts for less when friends share it.",
+    "unanswered: exposure at a waypoint with no shot back (shotFromDest) is extra danger. This keeps a lone rifleman in cover from a sniper even when the discount applies.",
+    "press: kill bonus for walking route distance toward firing positions (routeProgress) when the local strength share, the HP edge and the shot lead favour us. Bias -4.4 keeps it at 0 when things are even or worse.",
+    "stuck: -3 kill for re-choosing a waypoint whose walk was just reported blocked. Without it, crater-rim walks froze the craters mirror by 50 s.",
+    "No time or pressure terms: aggression comes only from local advantage."
+  ],
+  "features": [
+    { "name": "hp", "scale": 100, "clamp": [0, 1] },
+    { "name": "recentDamage", "scale": 100, "clamp": [0, 1] },
+    { "name": "cooldown", "scale": 1, "clamp": [0, 1] },
+    { "name": "outranged", "scale": 1, "clamp": [0, 1] },
+    { "name": "enemyShare", "scale": 1, "clamp": [0, 1] },
+    { "name": "alliesNear", "scale": 4, "clamp": [0, 1] },
+    { "name": "kindHoldIdle", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindHoldShoot", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindCover", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindBackAway", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindReposition", "scale": 1, "clamp": [0, 1] },
+    { "name": "kindAdvance", "scale": 1, "clamp": [0, 1] },
+    { "name": "travelTime", "scale": 2, "clamp": [0, 1] },
+    { "name": "fires", "scale": 1, "clamp": [0, 1] },
+    { "name": "shotNow", "scale": 1, "clamp": [0, 1] },
+    { "name": "shotFromDest", "scale": 1, "clamp": [0, 1] },
+    { "name": "rangeRatio", "scale": 1, "clamp": [0, 2] },
+    { "name": "damageShare", "scale": 1, "clamp": [0, 1] },
+    { "name": "timeToShot", "scale": 2, "clamp": [0, 1] },
+    { "name": "targetThreat", "scale": 1, "clamp": [0, 3] },
+    { "name": "exposureNow", "scale": 1, "clamp": [0, 3] },
+    { "name": "exposureDest", "scale": 1, "clamp": [0, 3] },
+    { "name": "exposureRoute", "scale": 1, "clamp": [0, 3] },
+    { "name": "threatCut", "scale": 1, "clamp": [0, 3] },
+    { "name": "coverDest", "scale": 1, "clamp": [0, 1] },
+    { "name": "friendlyInLane", "scale": 1, "clamp": [0, 1] },
+    { "name": "elevation", "scale": 2, "clamp": [-1, 1] },
+    { "name": "farThreat", "scale": 1, "clamp": [0, 3] },
+    { "name": "isCurrent", "scale": 1, "clamp": [0, 1] },
+    { "name": "progress", "scale": 3, "clamp": [-1, 1] },
+    { "name": "closingThreat", "scale": 1, "clamp": [0, 3] },
+    { "name": "strengthShare", "scale": 1, "clamp": [0, 1] },
+    { "name": "hpEdge", "scale": 100, "clamp": [-1, 1] },
+    { "name": "routeProgress", "scale": 3, "clamp": [-1, 1] },
+    { "name": "stalled", "scale": 1, "clamp": [0, 1] },
+    { "name": "shotLead", "scale": 1, "clamp": [-1, 1] }
+  ],
+  "hidden": {
+    "activation": "relu",
+    "units": [
+      { "name": "netExposure", "bias": 0, "weights": { "exposureDest": 1, "threatCut": -1, "strengthShare": -1.5, "alliesNear": -1.5 } },
+      { "name": "routeExposure", "bias": 0, "weights": { "exposureRoute": 1, "strengthShare": -1.5, "alliesNear": -1.5 } },
+      { "name": "farThreat", "bias": -0.2, "weights": { "farThreat": 1, "strengthShare": -1.5, "alliesNear": -1.5 } },
+      { "name": "underFireOpen", "bias": 0, "weights": { "recentDamage": 3, "coverDest": -3 } },
+      { "name": "damage", "bias": 0, "weights": { "damageShare": 1 } },
+      { "name": "shotSoon", "bias": 0, "weights": { "fires": 1, "timeToShot": -1 } },
+      { "name": "approach", "bias": 0, "weights": { "progress": 1, "shotNow": -1, "shotFromDest": -1 } },
+      { "name": "current", "bias": 0, "weights": { "isCurrent": 1 } },
+      { "name": "travel", "bias": 0, "weights": { "travelTime": 1 } },
+      { "name": "killsThreat", "bias": 0, "weights": { "threatCut": 1 } },
+      { "name": "laneBlocked", "bias": 0, "weights": { "friendlyInLane": 1 } },
+      { "name": "idle", "bias": 0, "weights": { "kindHoldIdle": 1 } },
+      { "name": "closing", "bias": 0, "weights": { "closingThreat": 1, "strengthShare": -1.5, "alliesNear": -1.5 } },
+      { "name": "unanswered", "bias": 0, "weights": { "exposureDest": 1, "threatCut": -1, "shotFromDest": -3 } },
+      { "name": "stuck", "bias": 0, "weights": { "stalled": 1 } },
+      { "name": "press", "bias": -4.4, "weights": { "routeProgress": 2, "strengthShare": 4, "hpEdge": 1, "shotLead": 0.5 } }
+    ]
+  },
+  "output": {
+    "activation": "sigmoid",
+    "units": [
+      { "name": "danger", "bias": -4.5, "weights": { "netExposure": 6, "routeExposure": 5, "farThreat": 3, "underFireOpen": 1.5, "closing": 5, "unanswered": 6 } },
+      { "name": "kill", "bias": -2, "weights": { "damage": 3, "shotSoon": 1.5, "approach": 1.2, "current": 0.4, "travel": -0.6, "killsThreat": 1, "laneBlocked": -1, "idle": -0.3, "press": 2, "stuck": -3 } }
+    ]
+  },
+  "decision": { "riskBands": [0.15, 0.35, 0.6], "rule": "net", "dangerWeight": 1.5 }
+}

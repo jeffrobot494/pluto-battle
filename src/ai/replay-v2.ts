@@ -15,6 +15,8 @@ export interface ScenarioReplay {
   scenario: Scenario; seed: number; settings: TuningValues; revision: string;
   controllers: Record<Role, ControllerKind>;
   weights: { name: string; hash: string; path?: string; file: WeightFile } | null;
+  /** Head-to-head runs: the opponent role's own weights (otherwise both roles use `weights`). */
+  opponentWeights?: { name: string; hash: string; path?: string; file: WeightFile };
   decisionInterval: number;
   checkpoints: { tick: number; hash: number }[];
   endTick: number; result: string;
@@ -23,12 +25,13 @@ export interface ScenarioReplay {
   scorecard?: Scorecard;
 }
 
-export function recordScenarioReplay(scenario: Scenario, config: { candidate: ControllerKind; opponent: ControllerKind; model?: Model }, run: ScenarioRun, revision: string, extras: { trace?: TraceExport; scorecard?: Scorecard; decisionInterval?: number } = {}): ScenarioReplay {
+export function recordScenarioReplay(scenario: Scenario, config: { candidate: ControllerKind; opponent: ControllerKind; model?: Model; opponentModel?: Model }, run: ScenarioRun, revision: string, extras: { trace?: TraceExport; scorecard?: Scorecard; decisionInterval?: number } = {}): ScenarioReplay {
   const usesModel = config.candidate === 'model' || config.opponent === 'model';
   return {
     version: 2, kind: 'scenario', scenario, seed: scenario.seed, settings: { ...run.sim.tuning }, revision,
     controllers: { candidate: config.candidate, opponent: config.opponent },
     weights: usesModel && config.model ? { name: config.model.name, hash: config.model.hash, path: config.model.path, file: config.model.file } : null,
+    ...(config.opponent === 'model' && config.opponentModel ? { opponentWeights: { name: config.opponentModel.name, hash: config.opponentModel.hash, path: config.opponentModel.path, file: config.opponentModel.file } } : {}),
     decisionInterval: extras.decisionInterval ?? 12,
     checkpoints: run.checkpoints.slice(), endTick: run.sim.tick, result: run.sim.result,
     trace: extras.trace, scorecard: extras.scorecard,

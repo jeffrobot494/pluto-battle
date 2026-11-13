@@ -173,10 +173,11 @@ export class DecisionInspector {
     const chosen = d.candidates[d.chosen];
     let table = '';
     if (d.chosen >= 0) {
-      const rows = d.candidates.slice(0, SHOWN_ALTERNATIVES).map((c, n) => `<tr class="${n === d.chosen ? 'chosen' : ''}"><td>${n === d.chosen ? '▶' : n + 1}</td><td>${esc(c.kind)}<small>${esc(c.note)}</small></td><td class="band-${c.band}">${BAND_NAMES[c.band] ?? c.band}</td><td>${fmt(c.danger)}</td><td>${fmt(c.kill)}</td></tr>`).join('');
+      const net = d.candidates.some(c => c.score !== undefined);
+      const rows = d.candidates.slice(0, SHOWN_ALTERNATIVES).map((c, n) => `<tr class="${n === d.chosen ? 'chosen' : ''}"><td>${n === d.chosen ? '▶' : n + 1}</td><td>${esc(c.kind)}<small>${esc(c.note)}</small></td><td class="band-${c.band}">${BAND_NAMES[c.band] ?? c.band}</td><td>${fmt(c.danger)}</td><td>${fmt(c.kill)}</td>${net ? `<td>${fmt(c.score ?? 0)}</td>` : ''}</tr>`).join('');
       const more = d.considered - Math.min(SHOWN_ALTERNATIVES, d.candidates.length);
-      table = `<table class="inspector-table"><thead><tr><th></th><th>candidate</th><th>band</th><th>danger</th><th>kill</th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="inspector-note">Rule: lowest danger band first, then highest kill.${more > 0 ? ` ${more} more candidate${more === 1 ? '' : 's'} not shown${s!.named ? '' : ' (army soldiers keep the top 3)'}.` : ''}</p>
+      table = `<table class="inspector-table"><thead><tr><th></th><th>candidate</th><th>band</th><th>danger</th><th>kill</th>${net ? '<th>score</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
+        <p class="inspector-note">Rule: ${net ? 'highest score (kill minus weighted danger)' : 'lowest danger band first, then highest kill'}.${more > 0 ? ` ${more} more candidate${more === 1 ? '' : 's'} not shown${s!.named ? '' : ' (army soldiers keep the top 3)'}.` : ''}</p>
         ${d.ruledOut.length ? `<p class="inspector-note">Ruled out: ${d.ruledOut.map(r => `${esc(r.kind)} (${esc(r.reason)})`).join(', ')}</p>` : ''}
         ${chosen?.features ? `<details><summary>Features of the chosen candidate</summary><dl class="inspector-features">${Object.entries(chosen.features).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${fmt(v, 3)}</dd>`).join('')}</dl></details>` : ''}`;
     } else table = '<p class="inspector-note">Scripted soldier: intent only.</p>';

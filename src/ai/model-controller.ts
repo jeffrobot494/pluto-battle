@@ -1,14 +1,15 @@
 /**
  * Model controller: observe → list complete candidate actions → score each with the MLP → pick by risk band.
- * Rule: take the lowest risk band (by predicted danger) that has any candidate, then the highest kill score in it;
- * ties keep the earlier candidate (holds come first, so a tie never starts a walk).
+ * Rule "bands": take the lowest risk band (by predicted danger) that has any candidate, then the highest kill score in it.
+ * Rule "net": take the highest kill − dangerWeight × danger.
+ * Either way ties keep the earlier candidate (holds come first, so a tie never starts a walk).
  */
 import type { BattleSimulation } from '../simulation.ts';
 import type { InfantryController, Intent } from './intent.ts';
-import { evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
+import { decisionScore, evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
 import { Battlefield, KIND_CODE, type Candidate, type Observation, type SoldierMemory } from './observation.ts';
 
-export interface Evaluation { danger: number; kill: number; band: number; hidden: Float64Array; inputs: Float64Array }
+export interface Evaluation { danger: number; kill: number; band: number; score: number; hidden: Float64Array; inputs: Float64Array }
 export interface DecisionRecord { sim: BattleSimulation; observation: Observation; evaluations: Evaluation[]; chosen: number; model: Model }
 export interface DecisionRecorder { record(r: DecisionRecord): void }
 
@@ -16,13 +17,14 @@ export interface DecisionRecorder { record(r: DecisionRecord): void }
 export function choose(model: Model, candidates: { raw: ArrayLike<number> }[]) {
   const evaluations: Evaluation[] = [];
   const out = new Float64Array(2);
-  let chosen = -1, bestBand = Infinity, bestKill = -Infinity;
+  let chosen = -1, bestBand = Infinity, bestKill = -Infinity, bestScore = -Infinity;
+  const net = model.rule === 'net';
   candidates.forEach((c, n) => {
     const inputs = scaleInputs(model, c.raw, new Float64Array(model.inputs)), hidden = new Float64Array(model.hiddenCount);
     evaluateModel(model, inputs, hidden, out);
-    const danger = out[model.dangerOutput], kill = out[model.killOutput], band = riskBand(model, danger);
-    evaluations.push({ danger, kill, band, hidden, inputs });
-    if (band < bestBand || (band === bestBand && kill > bestKill)) { chosen = n; bestBand = band; bestKill = kill; }
+    const danger = out[model.dangerOutput], kill = out[model.killOutput], band = riskBand(model, danger), score = decisionScore(model, danger, kill);
+    evaluations.push({ danger, kill, band, score, hidden, inputs });
+    if (net ? score > bestScore : band < bestBand || (band === bestBand && kill > bestKill)) { chosen = n; bestBand = band; bestKill = kill; bestScore = score; }
   });
   return { evaluations, chosen };
 }
@@ -43,7 +45,8 @@ export class ModelController implements InfantryController {
 
   prepare(sim: BattleSimulation) {
     if (!this.field || this.field.sim !== sim) {
-      this.field = new Battlefield(sim);
+      const names = this.model.inputNames;
+      this.field = new Battlefield(sim, { strength: names.includes('strengthShare') });
       const n = sim.hp.length;
       this.memory = { recentDamage: new Float64Array(n), lastHp: new Float64Array(n), lastKind: new Int8Array(n).fill(-1) };
     }

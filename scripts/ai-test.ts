@@ -8,6 +8,7 @@
  *   --scenario <name|path>   one scenario (repeatable); names resolve to ai/scenarios/<name>.json
  *   --suite <practice|validation>  every scenario in that suite (ai/scenarios/suites.json)
  *   --weights <path>         model weights for any side using the 'model' controller
+ *   --opponent-weights <path>  weights for the opponent role when it is 'model' (head-to-head); default: --weights
  *   --candidate <model|legacy|scripted>, --opponent <model|legacy|scripted>   override the scenario's controllers
  *   --baseline <legacy|scripted|path.json>   also run the candidate role with this controller (or weights) and compare
  *   --trace <name,...>       soldiers to trace in full (default: the scenario's watch list); --trace-all for ring buffers on everyone
@@ -30,7 +31,7 @@ import { recordScenarioReplay } from '../src/ai/replay-v2.ts';
 import { compareCards, formatCard, formatComparison } from '../src/ai/report.ts';
 
 interface Options {
-  scenarios: string[]; suite?: string; weights?: string; candidate?: ControllerKind; opponent?: ControllerKind; baseline?: string;
+  scenarios: string[]; suite?: string; weights?: string; opponentWeights?: string; candidate?: ControllerKind; opponent?: ControllerKind; baseline?: string;
   trace?: string[]; traceAll: boolean; repeat?: number; timeline?: number; out: string; swap: boolean; quiet: boolean;
 }
 
@@ -41,6 +42,7 @@ function parse(argv: string[]): Options {
     if (a === '--scenario') o.scenarios.push(v());
     else if (a === '--suite') o.suite = v();
     else if (a === '--weights') o.weights = v();
+    else if (a === '--opponent-weights') o.opponentWeights = v();
     else if (a === '--candidate') o.candidate = kind(v());
     else if (a === '--opponent') o.opponent = kind(v());
     else if (a === '--baseline') o.baseline = v();
@@ -75,7 +77,7 @@ function revision() {
   } catch { return 'unknown'; }
 }
 
-interface Config { label: string; candidate: ControllerKind; opponent: ControllerKind; model?: Model; swapped: boolean }
+interface Config { label: string; candidate: ControllerKind; opponent: ControllerKind; model?: Model; opponentModel?: Model; swapped: boolean }
 
 function swapScenario(s: Scenario): Scenario {
   // Mirror the field (z → -z, x → -x) and swap teams so the other faction plays the candidate's side.
@@ -92,9 +94,11 @@ function swapScenario(s: Scenario): Scenario {
 function runOnce(scenario: Scenario, config: Config, traced: string[], o: Options) {
   const model = config.model;
   const controller = model ? new ModelController(model) : undefined;
-  const run = new ScenarioRun(scenario, { candidate: config.candidate, opponent: config.opponent }, { model: controller });
+  const opponentController = config.opponentModel ? new ModelController(config.opponentModel) : undefined;
+  const run = new ScenarioRun(scenario, { candidate: config.candidate, opponent: config.opponent }, { model: controller, opponentModel: opponentController });
   const trace = new DecisionTrace(run, traced, { ringAll: o.traceAll });
   if (controller) controller.recorder = trace;
+  if (opponentController) opponentController.recorder = trace;
   run.listeners.push(trace);
   const timeline: string[] = [];
   const card = run.run(() => {
@@ -124,6 +128,8 @@ async function main() {
   }
   if (!refs.length) throw new Error('Pass --scenario <name> or --suite <name>.');
   const model = o.weights ? await loadModel(o.weights) : undefined;
+  const opponentModel = o.opponentWeights ? await loadModel(o.opponentWeights) : undefined;
+  const vs = opponentModel ? `-vs-${opponentModel.name}-${opponentModel.hash.slice(0, 8)}` : '';
   const repeat = o.repeat ?? (refs.length === 1 ? 2 : 1);
   const rev = revision();
   const allCards: { scenario: string; candidate: Scorecard; baseline?: Scorecard }[] = [];
@@ -135,12 +141,13 @@ async function main() {
     for (const scenario of variants) {
       const candidate = o.candidate ?? scenario.controllers?.candidate ?? 'model', opponent = o.opponent ?? scenario.controllers?.opponent ?? 'scripted';
       if ((candidate === 'model' || opponent === 'model') && !model) throw new Error(`${scenario.name} uses the model controller: pass --weights.`);
-      const configs: Config[] = [{ label: candidate === 'model' ? `model-${model!.name}-${model!.hash.slice(0, 8)}` : candidate, candidate, opponent, model, swapped: scenario !== base }];
+      const versus = opponent === 'model' ? opponentModel : undefined;
+      const configs: Config[] = [{ label: (candidate === 'model' ? `model-${model!.name}-${model!.hash.slice(0, 8)}` : candidate) + (versus ? vs : ''), candidate, opponent, model, opponentModel: versus, swapped: scenario !== base }];
       if (o.baseline) {
         if (o.baseline.endsWith('.json')) {
           const bm = await loadModel(o.baseline);
-          configs.push({ label: `model-${bm.name}-${bm.hash.slice(0, 8)}`, candidate: 'model', opponent: opponent === 'model' ? 'model' : opponent, model: bm, swapped: false });
-        } else configs.push({ label: kind(o.baseline), candidate: kind(o.baseline), opponent, model, swapped: false });
+          configs.push({ label: `model-${bm.name}-${bm.hash.slice(0, 8)}` + (versus ? vs : ''), candidate: 'model', opponent: opponent === 'model' ? 'model' : opponent, model: bm, opponentModel: versus, swapped: false });
+        } else configs.push({ label: kind(o.baseline) + (versus ? vs : ''), candidate: kind(o.baseline), opponent, model, opponentModel: versus, swapped: false });
       }
       const traced = o.trace ?? scenario.watch ?? [];
       const cards: Scorecard[] = [];
@@ -153,6 +160,7 @@ async function main() {
         const dir = join(o.out, scenario.name, config.label);
         await mkdir(dir, { recursive: true });
         const card = { ...first.card, revision: rev, controllerLabel: config.label, weights: config.model ? { name: config.model.name, hash: config.model.hash, path: config.model.path } : null,
+          opponentWeights: config.opponentModel ? { name: config.opponentModel.name, hash: config.opponentModel.hash, path: config.opponentModel.path } : null,
           settings: first.run.sim.tuning, determinism: { runs: repeat, digests: runs.map(x => x.card.digest), matching: same } };
         const traceData = first.trace.export();
         const replay = recordScenarioReplay(scenario, config, first.run, rev, { trace: traceData, scorecard: card });

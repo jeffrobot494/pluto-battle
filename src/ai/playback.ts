@@ -19,6 +19,8 @@ import { ScenarioRun } from './scenario.ts';
 export interface LoggedCandidate {
   kind: string; note: string; move: boolean; x: number; z: number; fire: boolean;
   danger: number; kill: number; band: number;
+  /** Decision score (higher wins); present for "net" weights. */
+  score?: number;
   /** Non-zero raw features; only kept for named (scenario) soldiers. */
   features?: Record<string, number>;
 }
@@ -27,7 +29,7 @@ export interface LoggedDecision {
   target: number; enemies: number;
   /** Index into `candidates` of the chosen one; -1 for scripted soldiers (intent only). */
   chosen: number;
-  /** Ordered as the decision rule ranks them: lowest band first, then highest kill. The chosen one is first. */
+  /** Ordered as the decision rule ranks them (bands: lowest band, then highest kill; net: highest score). The chosen one is first. */
   candidates: LoggedCandidate[];
   ruledOut: { kind: string; reason: string }[];
   /** Total candidates before trimming (unnamed army soldiers keep only the top few). */
@@ -68,7 +70,10 @@ export class DecisionLog implements InfantryObserver, DecisionRecorder {
   record(r: DecisionRecord) {
     const { observation: o, evaluations, chosen } = r, named = this.named.has(o.id);
     if (!named) { if (this.armyDecisions >= ARMY_DECISION_CAP) { this.truncated = true; return; } this.armyDecisions++; }
-    const order = o.candidates.map((_, n) => n).sort((a, b) => (a === chosen ? -1 : b === chosen ? 1 : evaluations[a].band - evaluations[b].band || evaluations[b].kill - evaluations[a].kill || a - b));
+    const net = r.model.rule === 'net';
+    const order = o.candidates.map((_, n) => n).sort((a, b) => (a === chosen ? -1 : b === chosen ? 1
+      : net ? evaluations[b].score - evaluations[a].score || a - b
+      : evaluations[a].band - evaluations[b].band || evaluations[b].kill - evaluations[a].kill || a - b));
     const keep = named ? order : order.slice(0, ARMY_CANDIDATES);
     const c = o.candidates[chosen];
     this.soldier(o.id).decisions.push({
@@ -79,6 +84,7 @@ export class DecisionLog implements InfantryObserver, DecisionRecorder {
       candidates: keep.map(n => {
         const k = o.candidates[n], e = evaluations[n];
         const out: LoggedCandidate = { kind: k.kind, note: k.note, move: k.move, x: r4(k.x), z: r4(k.z), fire: k.fire, danger: r4(e.danger), kill: r4(e.kill), band: e.band };
+        if (net) out.score = r4(e.score);
         if (named) { const f: Record<string, number> = {}; FEATURES.forEach((d, j) => { if (k.raw[j] !== 0) f[d.name] = r4(k.raw[j]); }); out.features = f; }
         return out;
       }),
@@ -146,7 +152,7 @@ export class DecisionLog implements InfantryObserver, DecisionRecorder {
   private isEnemy(id: number, other?: number) { return other !== undefined && other !== 0 && this.soldiers.get(other)?.team !== this.soldiers.get(id)?.team; }
 }
 
-export interface OpenedReplay { replay: ScenarioReplay; model: Model | null; warnings: string[] }
+export interface OpenedReplay { replay: ScenarioReplay; model: Model | null; opponentModel?: Model | null; warnings: string[] }
 
 /** Validates the replay's weights (content hash) and returns what is needed to build runs from it. */
 export function openScenarioReplay(replay: ScenarioReplay): OpenedReplay {
@@ -156,17 +162,23 @@ export function openScenarioReplay(replay: ScenarioReplay): OpenedReplay {
     model = parseModel(replay.weights.file, replay.weights.path);
     if (model.hash !== replay.weights.hash) warnings.push(`weight hash ${model.hash.slice(0, 12)} differs from recorded ${replay.weights.hash.slice(0, 12)}`);
   } else if (replay.controllers.candidate === 'model' || replay.controllers.opponent === 'model') throw new Error('Replay uses the model controller but carries no weights.');
-  return { replay, model, warnings };
+  let opponentModel: Model | null = null;
+  if (replay.opponentWeights) {
+    opponentModel = parseModel(replay.opponentWeights.file, replay.opponentWeights.path);
+    if (opponentModel.hash !== replay.opponentWeights.hash) warnings.push(`opponent weight hash ${opponentModel.hash.slice(0, 12)} differs from recorded ${replay.opponentWeights.hash.slice(0, 12)}`);
+  }
+  return { replay, model, opponentModel, warnings };
 }
 
 /** A fresh run of the replay's scenario with its recorded settings and controllers. */
 export function buildRun(opened: OpenedReplay, decisions?: DecisionLog | ((run: ScenarioRun) => DecisionLog)) {
-  const { replay, model } = opened;
+  const { replay, model, opponentModel } = opened;
   const scenario = { ...replay.scenario, tuning: { ...replay.scenario.tuning, ...replay.settings } };
   const controller = model ? new ModelController(model, replay.decisionInterval) : undefined;
-  const run = new ScenarioRun(scenario, replay.controllers, { model: controller });
+  const opponentController = opponentModel ? new ModelController(opponentModel, replay.decisionInterval) : undefined;
+  const run = new ScenarioRun(scenario, replay.controllers, { model: controller, opponentModel: opponentController });
   const log = typeof decisions === 'function' ? decisions(run) : decisions;
-  if (log) { if (controller) controller.recorder = log; run.listeners.push(log); }
+  if (log) { if (controller) controller.recorder = log; if (opponentController) opponentController.recorder = log; run.listeners.push(log); }
   return { run, controller, log };
 }
 

@@ -9,7 +9,7 @@ export function describeDecision(d: TracedDecision) {
   if (d.intent) return `${sec(d.tick)} ${d.intent.moveTo ? `move ${d.intent.moveTo.map(v => v.toFixed(2)).join(',')}` : 'hold'}${d.intent.fire ? ' fire' : ''}${d.targetName ? ` @${d.targetName}` : ''}`;
   const c = d.candidates[d.chosen];
   const alts = d.candidates.map((x, n) => n === d.chosen ? null : `${x.kind}(${x.danger.toFixed(2)}/${x.kill.toFixed(2)})`).filter(Boolean).join(' ');
-  return `${sec(d.tick)} (${d.x.toFixed(1)},${d.z.toFixed(1)}) ${c.note} [d ${c.danger.toFixed(2)} k ${c.kill.toFixed(2)} b${c.band}]${d.targetName ? ` @${d.targetName}` : ''} | ${alts}`;
+  return `${sec(d.tick)} (${d.x.toFixed(1)},${d.z.toFixed(1)}) ${c.note} [d ${c.danger.toFixed(2)} k ${c.kill.toFixed(2)} ${c.score !== undefined ? `s ${c.score.toFixed(2)}` : `b${c.band}`}]${d.targetName ? ` @${d.targetName}` : ''} | ${alts}`;
 }
 
 export function formatCard(card: Scorecard & { controllerLabel?: string; revision?: string }, trace?: DecisionTrace) {

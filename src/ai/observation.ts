@@ -24,8 +24,10 @@ const I = {
   damageShare: F('damageShare'), timeToShot: F('timeToShot'), targetThreat: F('targetThreat'), exposureNow: F('exposureNow'),
   exposureDest: F('exposureDest'), exposureRoute: F('exposureRoute'), threatCut: F('threatCut'), coverDest: F('coverDest'),
   friendlyInLane: F('friendlyInLane'), elevation: F('elevation'), farThreat: F('farThreat'), isCurrent: F('isCurrent'), progress: F('progress'),
-  closingThreat: F('closingThreat'),
+  closingThreat: F('closingThreat'), strengthShare: F('strengthShare'), hpEdge: F('hpEdge'), routeProgress: F('routeProgress'), stalled: F('stalled'), shotLead: F('shotLead'),
 };
+/** Strength map: a soldier counts at points it could fire on within ENGAGE_LEAD seconds of walking (reach + speed × lead); the horizon, so it agrees with closingThreat. */
+const ENGAGE_LEAD = HORIZON;
 
 export interface Candidate {
   kind: CandidateKind; move: boolean; x: number; z: number; fire: boolean;
@@ -49,10 +51,17 @@ export interface ObservationCost { shared: number; candidates: number; raycasts:
 const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
 const dirName = (dx: number, dz: number) => DIRS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
 
+/** What the observation builds beyond the original set; enabled per weight file so older weights see exactly what they were written for. */
+export interface ObservationOptions { strength?: boolean }
+
 export class Battlefield {
   readonly sim: BattleSimulation;
+  readonly options: ObservationOptions;
   /** Shared threat map: for team t, the best enemy DPS whose weapon reaches each cell center (no lane test), summed over enemies. */
   readonly threat: [Float32Array, Float32Array];
+  /** Strength maps, indexed by the team that owns the soldiers: summed DPS and summed HP of soldiers who could engage each cell soon. */
+  readonly engageDps: [Float32Array, Float32Array];
+  readonly engageHp: [Float32Array, Float32Array];
   readonly columns: number; readonly rows: number;
   private refreshedAt = -Infinity;
   aliveShare: [number, number] = [0.5, 0.5];
@@ -67,10 +76,12 @@ export class Battlefield {
   /** Where each soldier stood when the map was last built (so nearby enemies can be subtracted exactly). */
   private readonly snapX: Float64Array; private readonly snapZ: Float64Array; private readonly snapReach: Float64Array; private readonly mapped: Uint8Array;
 
-  constructor(sim: BattleSimulation) {
-    this.sim = sim;
+  constructor(sim: BattleSimulation, options: ObservationOptions = {}) {
+    this.sim = sim; this.options = options;
     this.columns = Math.ceil(sim.terrain.halfWidth * 2 / THREAT_CELL); this.rows = Math.ceil(sim.terrain.halfDepth * 2 / THREAT_CELL);
-    this.threat = [new Float32Array(this.columns * this.rows), new Float32Array(this.columns * this.rows)];
+    const cells = this.columns * this.rows;
+    this.threat = [new Float32Array(cells), new Float32Array(cells)];
+    this.engageDps = [new Float32Array(cells), new Float32Array(cells)]; this.engageHp = [new Float32Array(cells), new Float32Array(cells)];
     const n = sim.hp.length;
     this.blockList = new Int32Array(sim.grid.blockCounts[0].length); this.blockDist = new Float64Array(sim.grid.blockCounts[0].length);
     this.snapX = new Float64Array(n); this.snapZ = new Float64Array(n); this.snapReach = new Float64Array(n); this.mapped = new Uint8Array(n);
@@ -83,6 +94,8 @@ export class Battlefield {
     const start = this.profile ? performance.now() : 0;
     this.refreshedAt = sim.tick;
     this.threat[0].fill(0); this.threat[1].fill(0);
+    if (this.options.strength) for (const m of [...this.engageDps, ...this.engageHp]) m.fill(0);
+    const lead = sim.tuning.speed * ENGAGE_LEAD;
     const alive = [0, 0], hw = sim.terrain.halfWidth, hd = sim.terrain.halfDepth;
     this.mapped.fill(0);
     for (let e = 0; e < sim.used; e++) {
@@ -98,6 +111,19 @@ export class Battlefield {
         const cx = (c + 0.5) * THREAT_CELL - hw, cz = (r + 0.5) * THREAT_CELL - hd, d = Math.hypot(cx - ex, cz - ez);
         if (d <= reach) grid[r * this.columns + c] += dpsFor(sim, e, d);
       }
+      if (!this.options.strength) continue;
+      // Strength: the DPS of the soldier's longest weapon and its HP over every cell within reach + lead.
+      const far = reach + lead, team = sim.team[e], dps = dpsFor(sim, e, reach), hp = sim.hp[e], ed = this.engageDps[team], eh = this.engageHp[team];
+      const s0 = Math.max(0, Math.floor((ex - far + hw) / THREAT_CELL)), s1 = Math.min(this.columns - 1, Math.floor((ex + far + hw) / THREAT_CELL));
+      const t0 = Math.max(0, Math.floor((ez - far + hd) / THREAT_CELL)), t1 = Math.min(this.rows - 1, Math.floor((ez + far + hd) / THREAT_CELL));
+      const far2 = far * far;
+      for (let r = t0; r <= t1; r++) {
+        const cz = (r + 0.5) * THREAT_CELL - hd - ez, dz2 = cz * cz;
+        for (let c = s0; c <= s1; c++) {
+          const cx = (c + 0.5) * THREAT_CELL - hw - ex;
+          if (cx * cx + dz2 <= far2) { const k = r * this.columns + c; ed[k] += dps; eh[k] += hp; }
+        }
+      }
     }
     const total = alive[0] + alive[1] || 1;
     this.aliveShare = [alive[1] / total, alive[0] / total];
@@ -112,6 +138,12 @@ export class Battlefield {
   cellCenter(x: number, z: number) {
     const [c, r] = this.cellOf(x, z);
     return [(c + 0.5) * THREAT_CELL - this.sim.terrain.halfWidth, (r + 0.5) * THREAT_CELL - this.sim.terrain.halfDepth];
+  }
+  /** Square-law share of local strength for `team` at a point (0.5 = even; 1 when no enemy could engage it). */
+  strengthShare(team: number, x: number, z: number) {
+    const [c, r] = this.cellOf(x, z), k = r * this.columns + c;
+    const own = this.engageDps[team][k] * this.engageHp[team][k], them = this.engageDps[1 - team][k] * this.engageHp[1 - team][k];
+    return own + them > 0 ? own / (own + them) : 1;
   }
   threatAt(team: number, x: number, z: number) {
     const [c, r] = this.cellOf(x, z);
@@ -251,8 +283,18 @@ export class Battlefield {
       for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 0.6 * 0.6) return true; }
       return false;
     };
+    // Distance along the walkable route to the nearest firing position (the team's navigation field), capped so an unready field or unreachable cell reads as no progress.
+    const field = sim.navigation?.fields[team];
+    const routeHereRaw = field?.ready ? field.distance[sim.terrain.cell(x, z)] : NaN;
+    const routeKnown = Number.isFinite(routeHereRaw), routeHere = routeKnown ? routeHereRaw : 0;
+    const routeDistance = (px: number, pz: number) => {
+      if (!routeKnown) return 0;
+      const d = field!.distance[sim.terrain.cell(px, pz)];
+      return Number.isFinite(d) ? d : routeHere;
+    };
     const lastKind = memory.lastKind[i];
     const executing = it.mode[i] === MOVE && !it.arrived[i] && it.decidedAt[i] >= 0;
+    const blockedNow = executing && it.redecide[i] === 1;
 
     const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string): Candidate => {
       const raw = new Float64Array(FEATURE_COUNT);
@@ -322,8 +364,20 @@ export class Battlefield {
       raw[I.friendlyInLane] = target >= 0 && this.laneBlocked(px, pz, target) ? 1 : 0;
       raw[I.elevation] = target >= 0 ? py - sim.y[target] : 0;
       raw[I.farThreat] = far; raw[I.closingThreat] = closing / hp;
+      raw[I.strengthShare] = this.options.strength ? this.strengthShare(team, px, pz) : 0;
+      raw[I.hpEdge] = target >= 0 ? sim.hp[i] - sim.hp[target] : 0;
+      // Who fires first: the target once the walk enters its reach (and its cooldown ends), against this action's first shot.
+      let theirs = HORIZON;
+      if (tIndex >= 0 && there[tIndex] > 0) {
+        const d0 = Math.hypot(sim.x[target] - x, sim.z[target] - z), d1 = Math.hypot(sim.x[target] - px, sim.z[target] - pz), reachT = this.reach[tIndex];
+        const entry = !move || here[tIndex] > 0 || d0 <= reachT ? 0 : travel * Math.min(1, Math.max(0, (d0 - reachT) / Math.max(1e-6, d0 - d1)));
+        theirs = Math.min(HORIZON, Math.max(entry, Math.max(0, sim.nextFire[target] - sim.time)));
+      }
+      raw[I.shotLead] = theirs - Math.min(timeToShot, HORIZON);
       const sameSpot = move ? executing && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 : it.mode[i] !== MOVE || !!it.arrived[i];
       raw[I.isCurrent] = it.decidedAt[i] >= 0 && lastKind === KIND_CODE[kind] && sameSpot ? 1 : 0;
+      raw[I.routeProgress] = routeHere - routeDistance(px, pz);
+      raw[I.stalled] = move && blockedNow && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 ? 1 : 0;
       raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;
       return { kind, move, x: px, z: pz, fire: fireable, raw, note };
     };

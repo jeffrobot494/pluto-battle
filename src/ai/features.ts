@@ -48,6 +48,12 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'isCurrent', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Same kind and waypoint (within 0.6 u) as the intent being executed. Anti-shuffle.' },
   { name: 'progress', unit: 'u', scale: 3, clamp: [-1, 1], about: 'How much closer the waypoint is to the target than the current position.' },
   { name: 'closingThreat', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Nearby enemies with a lane to the waypoint but just out of reach: damage each could deal in the rest of the horizon after walking into reach (worst case, they charge) / own health.' },
+  // Local advantage (v3). The observation only builds the strength map for weights that name strengthShare.
+  { name: 'strengthShare', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Square-law local strength at the waypoint: own side (summed DPS × summed HP of every soldier, self included, who could fire on that point within the horizon of walking, no lane test) / both sides. 0.5 is an even fight, 0.8 is roughly two to one.' },
+  { name: 'hpEdge', unit: 'hp', scale: 100, clamp: [-1, 1], about: 'Own health minus the health of the target (0 without a target).' },
+  { name: 'routeProgress', unit: 'u', scale: 3, clamp: [-1, 1], about: 'How much nearer the waypoint is to a firing position than the current spot, measured along the walkable route (the team navigation field), so a step around a crater rim counts even when it does not shorten the straight line. 0 when the field is not ready.' },
+  { name: 'stalled', unit: 'flag', scale: 1, clamp: [0, 1], about: 'This action walks to the current waypoint and the walk there was just reported blocked (no closer for a while).' },
+  { name: 'shotLead', unit: 's', scale: 1, clamp: [-1, 1], about: 'Who shoots first if this action is taken: the time until the target could hit the soldier at the waypoint (its cooldown, or when the walk enters its reach) minus the time until this action could hit the target, each capped at the horizon. Positive means the soldier fires first; 0 when neither can.' },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

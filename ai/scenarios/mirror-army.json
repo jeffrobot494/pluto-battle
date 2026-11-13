@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "mirror-army",
+  "description": "Army battle on a generated crater field (seed 3): 30 soldiers per side deployed by the game, both sides on the model controller (the same weights, or --opponent-weights for a head-to-head). v2 stalls here: both lines hover just out of each other's reach. A good model starts fighting where it has the local advantage, so casualties come early.",
+  "seed": 201,
+  "terrain": { "kind": "generated", "seed": 3, "archetype": "craters" },
+  "controllers": { "candidate": "model", "opponent": "model" },
+  "army": { "perTeam": 30, "roles": ["candidate", "opponent"] },
+  "soldiers": [],
+  "timeLimit": 60,
+  "checks": [
+    { "name": "first death within 25 s", "type": "casualties", "min": 1, "before": 1500 },
+    { "name": "a third of the soldiers fall within 60 s", "type": "casualties", "min": 20 }
+  ]
+}

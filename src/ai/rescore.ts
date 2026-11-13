@@ -19,18 +19,19 @@ export function rawFeatures(features: Record<string, number>) {
 
 export interface Rescored {
   chosen: number;
-  rows: { kind: string; note: string; danger: number; kill: number; band: number; hidden: Record<string, number> }[];
+  rows: { kind: string; note: string; danger: number; kill: number; band: number; score: number; hidden: Record<string, number> }[];
+  net: boolean;
 }
 
 export function rescore(decision: TracedDecision, model: Model): Rescored {
   if (!decision.candidates.length) throw new Error(`Decision at tick ${decision.tick} has no candidates (not a model decision)`);
   const { evaluations, chosen } = choose(model, decision.candidates.map(c => ({ raw: rawFeatures(c.features) })));
   return {
-    chosen,
+    chosen, net: model.rule === 'net',
     rows: decision.candidates.map((c, n) => {
       const e = evaluations[n], hidden: Record<string, number> = {};
       model.hiddenNames.forEach((h, k) => { if (e.hidden[k]) hidden[h] = +e.hidden[k].toFixed(4); });
-      return { kind: c.kind, note: c.note, danger: e.danger, kill: e.kill, band: e.band, hidden };
+      return { kind: c.kind, note: c.note, danger: e.danger, kill: e.kill, band: e.band, score: e.score, hidden };
     }),
   };
 }
@@ -52,7 +53,7 @@ export function formatRescore(decision: TracedDecision, results: { label: string
   decision.candidates.forEach((c, n) => {
     const cells = results.map(r => {
       const row = r.result.rows[n], mark = r.result.chosen === n ? '*' : ' ';
-      return `${mark}d ${row.danger.toFixed(3)} k ${row.kill.toFixed(3)} b${row.band}`.padEnd(24);
+      return `${mark}d ${row.danger.toFixed(3)} k ${row.kill.toFixed(3)} ${r.result.net ? `s ${row.score.toFixed(2)}` : `b${row.band}`}`.padEnd(24);
     }).join('');
     lines.push(`${String(n).padEnd(3)}${`${c.kind}: ${c.note}`.slice(0, 30).padEnd(31)}${cells}`);
   });
