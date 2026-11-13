@@ -6,13 +6,14 @@ import { existsSync } from 'node:fs';
 import { DEFAULT_TUNING } from '../src/tuning.ts';
 import { prepareTerrain } from '../src/navigation.ts';
 import { ARCHETYPES } from '../src/terrain-archetypes.ts';
+import { MAX_SLOPE } from '../src/terrain.ts';
 
 const perArchetype = Number(process.argv[2] ?? 2), count = Number(process.argv[3] ?? 100);
 const tuning = { ...DEFAULT_TUNING, count, columns: count > 200 ? 23 : DEFAULT_TUNING.columns };
 const maps = [];
 for (const a of ARCHETYPES) for (let i = 0; i < perArchetype; i++) {
   const seed = 1000 + i * 7919 + a.id.length * 31, start = performance.now(), { terrain, navigation } = prepareTerrain(tuning, seed, a.id), ms = performance.now() - start;
-  let steep = 0; for (const s of terrain.slope) if (s > 0.85) steep++;
+  let steep = 0; for (const s of terrain.slope) if (s > MAX_SLOPE) steep++;
   maps.push({
     id: a.id, name: terrain.name, region: terrain.region, seed, defender: terrain.defender, columns: terrain.columns, rows: terrain.rows,
     heights: Array.from(terrain.heights, h => Math.round(h * 100) / 100), walkable: Array.from(navigation.walkable),

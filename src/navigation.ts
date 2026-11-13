@@ -533,16 +533,24 @@ function requirements(terrain: Terrain, tuning: TuningValues) {
   for (const f of terrain.features) if (f.climbable && Math.abs(f.x) < terrain.halfWidth - 1 && Math.abs(f.z) < terrain.halfDepth - 1) points.push([f.x, f.z]);
   return points;
 }
-/** Requirements outside the main region, one per foreign region: empty when connected, `undefined` when the front itself is unusable. */
+/** Walkable regions smaller than this many cells (a few square metres) are bumps and pits, not ground worth a ramp. */
+const MIN_ISLAND = 12;
+/** Repair rounds spent on cut-off ground that no requirement names (connectIslands). */
+const ISLAND_ROUNDS = 4;
+/** Requirements outside the main region, one per foreign region, plus every other cut-off region of at least
+ * MIN_ISLAND cells (`islands`, as region ids): empty when connected, `undefined` when the front itself is unusable. */
 function missing(navigation: Navigation, points: [number, number][]) {
   const origin = navigation.nodeAt(points[0][0], points[0][1]);
   if (origin < 0) return undefined;
-  const gaps: { x: number; z: number }[] = [], seen = new Set<number>();
+  const gaps: { x: number; z: number }[] = [], seen = new Set<number>(), main = navigation.regions[origin];
   for (const [x, z] of points) {
     const n = navigation.nodeAt(x, z), region = n < 0 ? -1 - navigation.terrain.cell(x, z) : navigation.regions[n];
-    if (region !== navigation.regions[origin] && !seen.has(region)) { seen.add(region); gaps.push({ x, z }); }
+    if (region !== main && !seen.has(region)) { seen.add(region); gaps.push({ x, z }); }
   }
-  return { origin, gaps };
+  const sizes = new Int32Array(navigation.regionCount), islands: number[] = [];
+  for (let n = 0; n < navigation.walkable.length; n++) if (navigation.walkable[n] && navigation.regions[n] >= 0) sizes[navigation.regions[n]]++;
+  for (let r = 0; r < sizes.length; r++) if (r !== main && sizes[r] >= MIN_ISLAND && !seen.has(r)) islands.push(r);
+  return { origin, gaps, islands };
 }
 
 const regionMask = (navigation: Navigation, origin: number) => navigation.regions.map(r => +(r === navigation.regions[origin])) as unknown as Uint8Array;
@@ -558,15 +566,17 @@ function wideReach(navigation: Navigation, origin: number, goal: number) {
   return mask;
 }
 
-/** Cheapest place to cut a walkway from the main region to (tx, tz): Dijkstra
- * over every cell, where steep steps cost in proportion to the excess climb. */
-function cheapestCut(navigation: Navigation, source: Uint8Array, tx: number, tz: number, halfWidth: number, bounds: DeploymentBounds) {
-  const terrain = navigation.terrain, size = terrain.columns * terrain.rows, goal = terrain.cell(tx, tz);
+/** Cheapest place to cut a walkway from the main region to (tx, tz), or to the nearest cell of region `region`
+ * when given: Dijkstra over every cell, where steep steps cost in proportion to the excess climb. */
+function cheapestCut(navigation: Navigation, source: Uint8Array, tx: number, tz: number, halfWidth: number, bounds: DeploymentBounds, region = -1) {
+  const terrain = navigation.terrain, size = terrain.columns * terrain.rows;
+  let goal = region < 0 ? terrain.cell(tx, tz) : -1;
   const score = new Float32Array(size).fill(Infinity), parent = new Int32Array(size).fill(-1), heap = new Heap(score), height = navigation.elevation;
   for (let n = 0; n < size; n++) if (source[n]) { score[n] = 0; heap.push(n); }
   const edgeX = terrain.halfWidth - halfWidth - 0.6, edgeZ = terrain.halfDepth - halfWidth - 0.6;
   while (heap.length) {
     const node = heap.pop();
+    if (region >= 0 && navigation.walkable[node] && navigation.regions[node] === region) goal = node;
     if (node === goal) break;
     const c = node % terrain.columns, r = Math.floor(node / terrain.columns);
     for (let dir = 0; dir < 8; dir++) {
@@ -578,7 +588,7 @@ function cheapestCut(navigation: Navigation, source: Uint8Array, tx: number, tz:
       if (cost < score[next] - 1e-5) { score[next] = cost; parent[next] = node; heap.push(next); }
     }
   }
-  if (parent[goal] < 0 && !source[goal]) return null;
+  if (goal < 0 || parent[goal] < 0 && !source[goal]) return null;
   const cells: number[] = [];
   for (let n = goal; n >= 0; n = parent[n]) cells.push(n);
   cells.reverse();
@@ -609,8 +619,74 @@ function cheapestCut(navigation: Navigation, source: Uint8Array, tx: number, tz:
   return Float64Array.from(smoothed.flat());
 }
 
+/** Carves `paths` as repair ramps (clearing rocks on them) and rebuilds the terrain. */
+function carveRepairs(terrain: Terrain, paths: Float64Array[], width: number, guard: (x: number, z: number) => number) {
+  for (const path of paths) {
+    carveRamp(terrain, path, width, 0.5, 2, guard);
+    for (let i = terrain.rocks.length - 1; i >= 0; i--) { const rock = terrain.rocks[i]; if (polylineDistance(path, rock.x, rock.z) < width + rock.radius + 0.6) terrain.rocks.splice(i, 1); }
+    terrain.ramps.push({ points: path, halfWidth: width, repair: true }); terrain.repairs++;
+  }
+  for (const rock of terrain.rocks) rock.base = terrain.heightAt(rock.x, rock.z) - 0.22;
+  terrain.rebuild();
+}
+
+/** Whether the requirements are met: every point connected and, if `wide` was, the armies' approach still wide. */
+function intact(navigation: Navigation, points: [number, number][], wide: boolean) {
+  const state = missing(navigation, points);
+  if (!state || state.gaps.length) return false;
+  if (!wide) return true;
+  const other = navigation.nodeAt(points[1][0], points[1][1]);
+  return other >= 0 && wideReach(navigation, state.origin, other) === null;
+}
+
+/** Best-effort ramps to every other cut-off region of at least MIN_ISLAND cells (high ledges, sunken floors),
+ * on a map that already meets its requirements. A ramp that would break a requirement is undone, never re-rolled. */
+function connectIslands(terrain: Terrain, navigation: Navigation, points: [number, number][], radius: number, halfWidth: number, bounds: DeploymentBounds, guard: (x: number, z: number) => number) {
+  const other = navigation.nodeAt(points[1][0], points[1][1]), origin = navigation.nodeAt(points[0][0], points[0][1]);
+  const wide = other >= 0 && wideReach(navigation, origin, other) === null, failed = new Set<string>();
+  const snapshot = () => ({ heights: terrain.heights.slice(), rocks: terrain.rocks.map(r => ({ ...r })), ramps: terrain.ramps.length, repairs: terrain.repairs });
+  const restore = (s: ReturnType<typeof snapshot>) => { terrain.heights.set(s.heights); terrain.rocks.splice(0, terrain.rocks.length, ...s.rocks); terrain.ramps.length = s.ramps; terrain.repairs = s.repairs; terrain.rebuild(); };
+  for (let round = 0; round < ISLAND_ROUNDS; round++) {
+    const state = missing(navigation, points)!, source = regionMask(navigation, state.origin), paths: Float64Array[] = [];
+    for (const region of state.islands) {
+      const path = cheapestCut(navigation, source, 0, 0, halfWidth, bounds, region);
+      // A ramp already undone once is not retried (region ids change between rounds, so key on the path).
+      if (path && !failed.has(path.join())) paths.push(path);
+    }
+    if (!paths.length) break;
+    const before = snapshot();
+    carveRepairs(terrain, paths, halfWidth, guard);
+    let next = new Navigation(terrain, radius);
+    if (!intact(next, points, wide)) {
+      // One of the ramps cut through something the map needs: undo the batch and keep the ramps that are safe alone.
+      restore(before);
+      for (const path of paths) {
+        const one = snapshot();
+        carveRepairs(terrain, [path], halfWidth, guard);
+        next = new Navigation(terrain, radius);
+        // Mend what the ramp broke (a cut-off top, a narrowed approach) before giving up on it.
+        for (let mend = 0; mend < 2 && !intact(next, points, wide); mend++) {
+          const broken = missing(next, points);
+          if (!broken) break;
+          const target = next.nodeAt(points[1][0], points[1][1]), reach = broken.gaps.length || target < 0 ? null : wideReach(next, broken.origin, target);
+          const fixes = broken.gaps.length ? broken.gaps.map(g => cheapestCut(next, regionMask(next, broken.origin), g.x, g.z, halfWidth, bounds)) : reach ? [cheapestCut(next, reach, points[1][0], points[1][1], halfWidth * 1.5, bounds)] : [];
+          const found = fixes.filter(p => p !== null);
+          if (!found.length) break;
+          carveRepairs(terrain, found, broken.gaps.length ? halfWidth : halfWidth * 1.5, guard);
+          next = new Navigation(terrain, radius);
+        }
+        if (!intact(next, points, wide)) { restore(one); failed.add(path.join()); }
+      }
+      next = new Navigation(terrain, radius);
+    }
+    navigation = next;
+  }
+  return navigation;
+}
+
 /** Connectivity repair that keeps relief: carve graded ramps where the map is cut off,
- * then re-roll the layout (same seed and archetype) and only flatten as a last resort. */
+ * then re-roll the layout (same seed and archetype) and only flatten as a last resort.
+ * Once the requirements hold, other cut-off ground gets ramps too (connectIslands). */
 export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string) {
   const halfWidth = Math.max(1.6, tuning.radius * 5), attempts = 6, bounds = deploymentBounds(tuning), guard = padGuard(bounds);
   for (let variant = 0; variant < 4; variant++) {
@@ -625,7 +701,7 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
         const other = navigation.nodeAt(points[1][0], points[1][1]), reach = other < 0 ? null : wideReach(navigation, state.origin, other);
         // Width repair is best effort: a connected map is kept rather than re-rolled.
         if (reach && attempt >= attempts - 2) (globalThis as { narrowMaps?: number }).narrowMaps = ((globalThis as { narrowMaps?: number }).narrowMaps ?? 0) + 1;
-        if (!reach || attempt >= attempts - 2) { return { terrain, navigation }; }
+        if (!reach || attempt >= attempts - 2) return { terrain, navigation: connectIslands(terrain, navigation, points, tuning.radius, halfWidth, bounds, guard) };
         // Army approaches get a broader road than a connectivity link: unit radius eats into a cut's edges.
         width = halfWidth * 1.5;
         const path = cheapestCut(navigation, reach, points[1][0], points[1][1], width, bounds);
@@ -637,13 +713,7 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
         paths = state.gaps.map(g => cheapestCut(navigation, source, g.x, g.z, halfWidth, bounds)).filter(p => p !== null);
       }
       if (!paths.length) break;
-      for (const path of paths) {
-        carveRamp(terrain, path, width, 0.5, 2, guard);
-        for (let i = terrain.rocks.length - 1; i >= 0; i--) { const rock = terrain.rocks[i]; if (polylineDistance(path, rock.x, rock.z) < width + rock.radius + 0.6) terrain.rocks.splice(i, 1); }
-        terrain.ramps.push({ points: path, halfWidth: width, repair: true }); terrain.repairs++;
-      }
-      for (const rock of terrain.rocks) rock.base = terrain.heightAt(rock.x, rock.z) - 0.22;
-      terrain.rebuild();
+      carveRepairs(terrain, paths, width, guard);
     }
   }
   // Last-resort playable fallback: gentle relief and no solids. The corpus tests forbid it.

@@ -104,6 +104,9 @@ test('a truck can steer in reverse when the same rock blocks both straight recov
   const seed = 74319;
   const tuning = { ...DEFAULT_TUNING, count: 20, columns: 5, seed };
   const { terrain, navigation } = prepareTerrain(tuning, seed, 'canyon');
+  // The rock by the truck, found by position: map repairs that remove other rocks shift its index.
+  const rock = terrain.rocks.findIndex(r => Math.hypot(r.x + 6.7, r.z + 10) < 0.3);
+  assert.ok(rock >= 0);
   const sim = new BattleSimulation(0, seed, 64, tuning, terrain, navigation);
   sim.weaponsEnabled = false;
   assert.ok(sim.spawn(0, -6.5, -13.5));
@@ -122,13 +125,13 @@ test('a truck can steer in reverse when the same rock blocks both straight recov
 
   const [truck] = trace.report().trucks;
   assert.ok(truck?.snapshot);
-  const contact = truck.events.find(event => event.kind === 'contact' && event.blocker.kind === 'rock' && event.blocker.id === 12);
+  const contact = truck.events.find(event => event.kind === 'contact' && event.blocker.kind === 'rock' && event.blocker.id === rock);
   const decision = truck.events.find(event => event.kind === 'decision' && event.recovery.some(check => check.steering && !check.blockedBy));
   assert.ok(contact);
   assert.ok(decision?.kind === 'decision');
   assert.equal(decision.outcome, 'fallback-reverse');
   assert.deepEqual(decision.recovery.slice(0, 2).map(check => [check.direction, check.blockedBy?.blocker.id]), [
-    ['reverse', 12], ['forward', 12],
+    ['reverse', rock], ['forward', rock],
   ]);
   assert.ok(Math.hypot(truck.snapshot.x - contact.x, truck.snapshot.z - contact.z) > 0.85);
   assert.equal(truck.events.some(event => event.kind === 'contact' && event.tick > decision.tick), false);

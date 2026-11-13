@@ -71,6 +71,19 @@ test('every landscape type supports legal connected deployments and reachable cl
   }
 });
 
+test('every sizeable stretch of walkable ground, raised or sunken, has a route to the armies', () => {
+  // Best effort (a ramp that would break a required route is dropped), so allow a sliver across the corpus.
+  let walkable = 0, cutOff = 0;
+  for (let i = 0; i < ARCHETYPES.length * 2; i++) {
+    const archetype = ARCHETYPES[i % ARCHETYPES.length].id, seed = 3 + i * 6271;
+    const { navigation } = prepareTerrain(DEFAULT_TUNING, seed, archetype), main = navigation.regions[navigation.nodeAt(0, DEFAULT_TUNING.frontline)];
+    const sizes = new Map<number, number>();
+    for (let n = 0; n < navigation.walkable.length; n++) if (navigation.walkable[n]) { walkable++; const r = navigation.regions[n]; if (r !== main) sizes.set(r, (sizes.get(r) ?? 0) + 1); }
+    for (const size of sizes.values()) if (size >= 12) cutOff += size;
+  }
+  assert.ok(cutOff / walkable < 0.005, `${(100 * cutOff / walkable).toFixed(2)}% of walkable ground is cut off`);
+});
+
 test('asymmetric fortress maps put the defender on a raised, level plateau', () => {
   for (const seed of [3, 41, 977]) {
     const { terrain } = prepareTerrain(DEFAULT_TUNING, seed, 'fortress'), bounds = deploymentBounds(DEFAULT_TUNING);
