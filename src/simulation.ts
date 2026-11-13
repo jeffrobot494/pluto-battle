@@ -18,6 +18,8 @@ export { SpatialGrid } from './spatial-grid.ts';
 /** Cached line-of-sight refresh on a held target. Only guides movement; every shot casts its own ray. */
 const SIGHT_INTERVAL = 0.12;
 const ROCKET_BIT = 1 << WEAPON_ID.rocket;
+/** `skills` value for a soldier trained in every weapon. */
+export const ALL_SKILLS = 0xff;
 /** Rocket aim points above the target's feet, lowest first: a low miss still lands at his feet. */
 const ROCKET_AIM = [0.12, 0.4, 0.7];
 /** Rockets that hit nothing detonate after this multiple of rocket range. */
@@ -234,6 +236,8 @@ export class BattleSimulation {
   infantryObserver: InfantryObserver | null = null;
   /** Team bitmask (bit 0 = Plutonians, bit 1 = Sectoids): soldiers spawned on these teams start controlled. */
   controlledTeams = 0;
+  /** Team bitmask: soldiers spawned on these teams start trained in every weapon (`skills` = ALL_SKILLS). */
+  skillTeams = 0;
   readonly controlled: Uint8Array;
   readonly intents: IntentBuffer;
   totalDecisions = 0;
@@ -310,6 +314,18 @@ export class BattleSimulation {
   setInfantryController(controller: InfantryController | null, teams = 3) {
     this.infantryController = controller; this.controlledTeams = controller ? teams : 0;
     for (let i = 0; i < this.used; i++) { this.controlled[i] = (this.controlledTeams >> this.team[i]) & 1; this.intents.clear(i); }
+  }
+  /** After `setInfantryController`: hands one soldier to the controller (true) or back to the built-in AI (false). */
+  setSoldierControlled(slot: number, on: boolean) {
+    this.controlled[slot] = on && this.infantryController ? 1 : 0; this.intents.clear(slot);
+  }
+  /**
+   * Trains the listed teams' soldiers in every weapon, now and when spawned later; the rest are untrained. Training only
+   * matters for the weapons a soldier carries and the model has skills for, so a weapon issued mid-battle brings its skill.
+   */
+  setSkillTeams(teams: number) {
+    this.skillTeams = teams;
+    for (let i = 0; i < this.used; i++) this.skills[i] = (teams >> this.team[i]) & 1 ? ALL_SKILLS : 0;
   }
 
   weaponFor(index: number): Weapon { return index === 0 ? this.rifle : index === WEAPON_ID.rocket ? this.rocket : WEAPONS[index]; }
@@ -447,7 +463,7 @@ export class BattleSimulation {
     this.velocityX[slot] = this.velocityY[slot] = this.velocityZ[slot] = 0; this.grounded[slot] = 1;
     this.hp[slot] = this.tuning.health; this.radius[slot] = r;
     this.detourSide[slot] = this.steeringRng() < 0.5 ? -1 : 1;
-    this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = 0; this.target[slot] = 0; this.moving[slot] = 0;
+    this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = (this.skillTeams >> team) & 1 ? ALL_SKILLS : 0; this.target[slot] = 0; this.moving[slot] = 0;
     this.rebuildX[slot] = this.rebuildZ[slot] = Infinity;
     this.upgrades[slot] = 0; this.upgradeWeapon[slot] = NO_WEAPON;
     this.facing[slot] = team === 0 ? Math.PI : 0;
