@@ -88,14 +88,15 @@ export function insideClearance(level: Level, x: number, z: number, circles = en
   return circles.some(circle => { const c = toWorld(level, circle); return (x - c.x) ** 2 + (z - c.z) ** 2 < circle.radius ** 2; });
 }
 /**
- * Nodes a player soldier may start on in free deployment, as world positions: walkable, in the main region, outside every
- * enemy no-deploy circle. The order matches the battle's own navigation grid.
+ * Nodes a player soldier may start on in free deployment, as world positions: walkable ground in any region (cliff tops
+ * with no way down included, so the player can hold high ground), outside every enemy no-deploy circle. The order
+ * matches the battle's own navigation grid.
  */
 export function freeSpawnNodes(level: Level) {
-  const { navigation } = levelTerrain(level), region = largestRegion(navigation), circles = enemyClearance(level);
+  const { navigation } = levelTerrain(level), circles = enemyClearance(level);
   const nodes: number[] = [], x: number[] = [], z: number[] = [];
   for (let node = 0; node < navigation.walkable.length; node++) {
-    if (navigation.regions[node] !== region) continue;
+    if (navigation.regions[node] < 0) continue;
     const nx = navigation.x(node), nz = navigation.z(node);
     if (insideClearance(level, nx, nz, circles)) continue;
     nodes.push(node); x.push(nx); z.push(nz);
