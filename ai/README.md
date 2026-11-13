@@ -76,7 +76,7 @@ No skill for the other weapons:
 - **Shotgun:** fights almost never come within its 4 u reach (0% of the time in 30 v 30 armies), and charging across rifle range to get there is suicidal. Every shotgun skill tried, including one that offered a close-in move, played exactly like no skill. Making shotguns useful is a balance question (range, or close terrain), not an AI one.
 - **Laser rifle:** v4 is already the rifle model, and a rifle-only soldier has no weapon choice to make.
 
-There is no in-game training yet: nothing sets `sim.skills` outside scenarios. Wiring it to persistent soldiers, and a Tuning toggle to load skills, is still to do.
+In the game, skills follow weapons: a soldier whose AI profile has skills on gets every skill bit (`ALL_SKILLS`), and the observation only counts weapons the soldier carries and the model has a skill for. A weapon issued mid-battle therefore brings its skill with it. There is no training system beyond that yet.
 
 ## Workflow
 
@@ -166,7 +166,15 @@ Run `npm run dev`, then open `/?replay=/artifacts/ai/runs/<scenario>/<label>/rep
 
 ## In the game
 
-The **Tuning → Soldier AI** tab chooses, for each side, between the built-in AI and any bundled weight file. The choice takes effect at the next battle. Battle replays (v1) store the full weight files, so they always play back the way they were recorded.
+Every soldier follows an **AI profile**: the built-in behaviour, or a model with weapon skills on or off. `installSoldierAi` (`src/ai/game-controllers.ts`) installs a profile per soldier, so built-in and model soldiers can share a side. Soldiers on the same weights share one controller. Soldiers spawned later follow their side's default. Each model has a short tag (`MODEL_TAGS` in `src/ai-catalog.ts`: v1 first draft, v2 cautious, v3 aggressive, v4 wounded fall back). The tags live in code because changing a weight file changes its hash.
+
+**Sandbox.** The **Tuning → Soldier AI** tab chooses, for each side, the built-in AI or any bundled weight file, plus a weapon skills checkbox (greyed out for the built-in AI). The choice takes effect at the next battle. Battle replays (v1) store the full weight files, with the skills included, and each side's skills flag (`soldierAi[n].skills`; older replays have none and read as off). So they always play back the way they were recorded.
+
+**Missions.** The editor's **Game settings** screen holds global settings, saved under `pluto-battle-game-settings-v1`:
+- **AI profiles:** name, model and skills. The Built-in profile can't be changed or deleted. Deleting a profile lists the ranks and levels that use it and switches them to Built-in.
+- **Player ranks:** 1 to 10, each with a name and a profile. Player soldiers follow their rank's profile. The number of ranks is the promotion cap, and soldiers above a lowered cap count as the top rank.
+
+Each level picks its **Enemy AI** profile (`Level.enemyProfile`; missing or deleted means Built-in). With the default settings (one Built-in profile, ten Built-in ranks), missions play exactly as they did before profiles existed. The sandbox keeps its own ten-level roster; ranks apply only to missions.
 
 ### Flagging mistakes
 

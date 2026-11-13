@@ -1,6 +1,7 @@
 import { CAMPAIGN_PRICES, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from './editor-content.ts';
 import { ARMY_ITEMS, type ArmyEquipment } from './equipment.ts';
 import type { Marker } from './editor-map.ts';
+import { BUILT_IN_PROFILE, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from './game-settings.ts';
 import { ARCHETYPES, archetypeById } from './terrain-archetypes.ts';
 import { UPGRADES } from './upgrades.ts';
 
@@ -17,9 +18,10 @@ function equipmentFields(equipment: ArmyEquipment, trucks: number, prefix: strin
   return `<div class="editor-fields">${ARMY_ITEMS.map(item => number(`${item.name} (%)`, `${prefix}-kit-${item.id}`, equipment[item.id], 0, 100)).join('')}
     ${number('Soldiers in trucks (%)', `${prefix}-trucks`, trucks, 0, 100)}</div>`;
 }
-function armyFields(army: ArmySetup) {
+function armyFields(army: ArmySetup, settings: GameSettings) {
+  const cap = rankCap(settings);
   return `<div class="editor-fields">${number('Soldiers', 'army-count', army.count, 1, MAX_ARMY)}
-    ${number('Starting rank', 'army-level', army.level, 1, 10)}${number('Starting credits', 'army-credits', army.credits, 0, 99999)}</div>
+    ${number(`Starting rank (1–${cap})`, 'army-level', Math.min(army.level, cap), 1, cap)}${number('Starting credits', 'army-credits', army.credits, 0, 99999)}</div>
     ${equipmentFields(army.equipment, army.trucks, 'army')}`;
 }
 export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
@@ -31,7 +33,7 @@ export function markersFor(level: Level, groupId?: string, zone?: number, intera
       id: group.id, action: interactive ? 'select-group' : undefined, selected: group.id === groupId, enemy: true })),
   ];
 }
-export function levelEditor(library: Library, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group', open: Set<string>) {
+export function levelEditor(library: Library, settings: GameSettings, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group', open: Set<string>) {
   if (!level) return `<div class="editor-heading"><h2>Saved levels</h2>${button('new-level', '+ New level', 'class="primary"')}</div>`;
   const fixed = level.spawnMode === 'fixed', point = fixed ? level.spawn : level.zones[zone];
   const group = level.groups.find(group => group.id === groupId);
@@ -56,7 +58,7 @@ export function levelEditor(library: Library, level: Level | undefined, groupId:
         <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'group' ? html(group?.name) : 'the selected spawn'}.` :
           '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select a marker to edit it.</span>'}</div></section>
         <details class="editor-panel" ${detail('test-army')}><summary>Test army <small data-army-count>${level.testArmy.count} soldiers</small></summary>
-          <div class="editor-section">${armyFields(level.testArmy)}<p class="editor-muted">Equipment percentages are independent. A soldier can carry multiple weapons.</p></div>
+          <div class="editor-section">${armyFields(level.testArmy, settings)}<p class="editor-muted">Equipment percentages are independent. A soldier can carry multiple weapons.</p></div>
         </details>
         <p class="editor-error" data-mission-issue ${issue ? '' : 'hidden'}>${html(issue)}</p>
       </div>
@@ -71,6 +73,7 @@ export function levelEditor(library: Library, level: Level | undefined, groupId:
         </section>
         <section class="editor-panel editor-section">
           <div class="editor-row spread"><h3>Enemy groups</h3>${button('new-group', '+ Group')}</div>
+          ${select('Enemy AI', 'enemy-profile', profileOptions(settings), profileById(settings, level.enemyProfile).id)}
           ${group ? `${select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id)}
             <div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}</div>
             ${positionFields(group.position, 'group')}
@@ -87,7 +90,7 @@ export function levelEditor(library: Library, level: Level | undefined, groupId:
     </div>`;
 }
 
-export function campaignEditor(library: Library, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean) {
+export function campaignEditor(library: Library, settings: GameSettings, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean) {
   if (!campaign) return `<div class="editor-heading"><h2>Saved campaigns</h2>${button('new-campaign', '+ New campaign', 'class="primary"')}</div>`;
   const ordered = campaign.levels.map(id => library.levels.find(level => level.id === id)!);
   const available = library.levels.filter(level => !campaign.levels.includes(level.id));
@@ -103,7 +106,7 @@ export function campaignEditor(library: Library, campaign: Campaign | undefined,
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
           <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${preview.spawnMode === 'fixed' ? 'Fixed spawn' : 'Player chooses spawn'}</p></div><div data-map></div></section>` : ''}
         <details class="editor-panel" data-detail="opening-army" ${opening ? 'open' : ''}><summary>Opening army <small data-army-count>${campaign.army.count} soldiers</small></summary>
-          <div class="editor-section">${armyFields(campaign.army)}<p class="editor-muted">After victory, the survivors advance with their equipment, rank increases, and remaining credits.</p></div>
+          <div class="editor-section">${armyFields(campaign.army, settings)}<p class="editor-muted">After victory, the survivors advance with their equipment, rank increases, and remaining credits.</p></div>
         </details>
         <div>${button('delete-campaign', 'Delete campaign', 'class="danger"')}</div>
       </div><section class="editor-panel">
@@ -121,4 +124,37 @@ export function campaignEditor(library: Library, campaign: Campaign | undefined,
             ${button('remove-from-campaign', '×', `data-id="${level.id}" aria-label="Remove ${html(level.name)} from campaign"`)}
           </div></li>`).join('')}</ol>
       </section></div>`;
+}
+
+const profileOptions = (settings: GameSettings): [string, string][] => settings.profiles.map(p => [p.id, `${p.name} (${profileSummary(p)})`]);
+export type SettingsTab = 'profiles' | 'ranks';
+/** The Game Settings screen. `models` lists [weight file name, label] pairs; '' is the built-in behaviour. */
+export function gameSettingsEditor(settings: GameSettings, library: Library, models: [string, string][], tab: SettingsTab, profileId: string) {
+  const tabs = `<nav class="editor-row" aria-label="Game settings tabs">
+    ${button('settings-tab', 'AI profiles', `data-id="profiles" aria-pressed="${tab === 'profiles'}"`)}
+    ${button('settings-tab', 'Player ranks', `data-id="ranks" aria-pressed="${tab === 'ranks'}"`)}</nav>`;
+  const heading = `<div class="editor-heading"><div><h2>Game settings</h2><p class="editor-muted">These apply to every campaign.</p></div>${tabs}</div>`;
+  if (tab === 'ranks') {
+    const cap = rankCap(settings);
+    return `${heading}<section class="editor-panel editor-section"><div class="editor-row spread"><h3>Player ranks</h3>
+        <div class="editor-row">${button('add-rank', '+ Rank', cap < MAX_RANKS ? '' : 'disabled')}${button('remove-rank', 'Remove top rank', cap > 1 ? '' : 'disabled')}</div></div>
+      <p class="editor-muted">Survivors rise one rank per mission, up to rank ${cap}. Each rank's soldiers follow its AI profile.</p>
+      <ol class="rank-list">${settings.ranks.map((rank, i) => `<li><span class="order-number">${String(i+1).padStart(2, '0')}</span>
+        <div class="editor-fields">${nameField('Rank name', `rank-name-${i}`, rank.name)}${select('AI profile', `rank-profile-${i}`, profileOptions(settings), rank.profile)}</div></li>`).join('')}</ol>
+    </section>`;
+  }
+  const profile = profileById(settings, profileId), locked = profile.id === BUILT_IN_PROFILE;
+  const uses = profileUses(settings, library, profile.id);
+  const used = [...uses.ranks, ...uses.levels.map(name => `level “${name}”`)];
+  return `${heading}<section class="editor-panel editor-section">
+    <div class="editor-row spread"><h3>AI profiles</h3><div class="editor-row">
+      ${select('Profile', 'active-profile', settings.profiles.map(p => [p.id, p.name]), profile.id)}${button('new-profile', '+ New profile')}</div></div>
+    ${locked ? '<p class="editor-muted">The built-in profile uses the game&#39;s own soldier behaviour. It can&#39;t be changed or deleted.</p>' : `
+      <div class="editor-fields">${nameField('Profile name', 'profile-name', profile.name)}
+        ${select('Model', 'profile-model', models, profile.model ?? '')}</div>
+      <label class="editor-upgrade"><input type="checkbox" data-field="profile-skills" ${profile.skills ? 'checked' : ''} ${profile.model ? '' : 'disabled'}>
+        Weapon skills<small>${profile.model ? 'Each soldier uses the skill for every weapon it carries.' : 'Pick a model first.'}</small></label>`}
+    <p class="editor-muted" data-profile-uses>${used.length ? `Used by ${html(used.join(', '))}.` : 'Not used by any rank or level.'}</p>
+    ${locked ? '' : `<div>${button('delete-profile', 'Delete profile', 'class="danger"')}</div>`}
+  </section>`;
 }

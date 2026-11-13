@@ -2,14 +2,17 @@ import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIs
   type ArmySetup, type Campaign, type EnemyGroup, type Level, type Library, type Position } from './editor-content.ts';
 import { ARMY_ITEMS } from './equipment.ts';
 import { terrainMap } from './editor-map.ts';
-import { loadLibrary, saveLibrary } from './editor-storage.ts';
-import { button, campaignEditor, html, levelEditor, markersFor, select } from './editor-views.ts';
+import { WEIGHTS, modelLabel } from './ai-catalog.ts';
+import { loadLibrary, loadStored, saveLibrary, saveStored } from './editor-storage.ts';
+import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './editor-views.ts';
+import { BUILT_IN_PROFILE, GAME_SETTINGS_KEY, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
+  rankOf, defaultGameSettings, type GameSettings } from './game-settings.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from './mission.ts';
 import { SceneManager } from './scenes.ts';
 import { type UpgradeId } from './upgrades.ts';
 import './editor.css';
 
-type Editor = 'level-editor' | 'campaign-editor';
+type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
 interface Playtest {
   title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy; zone: number;
 }
@@ -29,6 +32,14 @@ export async function mountEditors(root: HTMLElement) {
     library = sampleLibrary();
     loadError = 'The saved library could not be opened. Reload to try again. Editing and playtesting are available for this session.';
   }
+  let settings: GameSettings, settingsError = '';
+  try { settings = parseGameSettings(await loadStored(GAME_SETTINGS_KEY)); }
+  catch {
+    settings = defaultGameSettings();
+    settingsError = 'The saved game settings could not be opened, so the defaults are in use. Reload to try again; saving keeps the old settings.';
+  }
+  let settingsTab: SettingsTab = 'profiles', profileId = BUILT_IN_PROFILE;
+  const models: [string, string][] = [['', 'Built-in (no model)'], ...[...WEIGHTS.keys()].map(name => [name, modelLabel(name)] as [string, string])];
   let editor: Editor = 'level-editor';
   let levelId = library.levels[0]?.id ?? '', campaignId = library.campaigns[0]?.id ?? '';
   let groupId = library.levels[0]?.groups[0]?.id ?? '', zone = 0, previewId = '';
@@ -36,7 +47,7 @@ export async function mountEditors(root: HTMLElement) {
   let dirty = false, saving = false, revision = 0, status = '', error = false;
   let run: Playtest | undefined;
   let mapHost: HTMLElement;
-  const scroll = { 'level-editor': 0, 'campaign-editor': 0 };
+  const scroll = { 'level-editor': 0, 'campaign-editor': 0, 'game-settings': 0 };
   const details = new Set(['upgrades']);
   const level = () => library.levels.find(item => item.id === levelId);
   const campaign = () => library.campaigns.find(item => item.id === campaignId);
@@ -62,8 +73,8 @@ export async function mountEditors(root: HTMLElement) {
   function updateSave() {
     const save = root.querySelector<HTMLButtonElement>('[data-action=save]');
     const state = root.querySelector<HTMLElement>('[data-save-state]');
-    if (save) { save.disabled = saving || Boolean(loadError); save.textContent = saving ? 'Saving…' : 'Save library'; }
-    if (state) state.textContent = loadError ? 'Session only' : dirty ? 'Unsaved changes' : 'Level & campaign library';
+    if (save) { save.disabled = saving || Boolean(loadError); save.textContent = saving ? 'Saving…' : 'Save'; }
+    if (state) state.textContent = loadError ? 'Session only' : dirty ? 'Unsaved changes' : 'Library & game settings';
   }
   async function save() {
     if (saving || loadError) return;
@@ -71,12 +82,14 @@ export async function mountEditors(root: HTMLElement) {
     const savedRevision = revision;
     try {
       await saveLibrary(JSON.stringify(library));
+      if (!settingsError) await saveStored(GAME_SETTINGS_KEY, JSON.stringify(settings));
       if (revision === savedRevision) dirty = false;
-      setStatus('Library saved.');
-    } catch { setStatus('The library could not be saved. Your edits are still open. Try saving again.', true); }
+      setStatus(settingsError ? 'Library saved. Game settings were not saved because the saved copy could not be opened.' : 'Saved.', Boolean(settingsError));
+    } catch { setStatus('The library or game settings could not be saved. Your edits are still open. Try saving again.', true); }
     finally { saving = false; updateSave(); }
   }
   function drawEditorMap() {
+    if (editor === 'game-settings') return;
     const target = editor === 'level-editor' ? level() : preview();
     if (!target || !mapHost) return;
     try {
@@ -116,24 +129,50 @@ export async function mountEditors(root: HTMLElement) {
       <nav class="editor-row" aria-label="Editors">
         ${button('show-levels', 'Level editor', `aria-pressed="${editor === 'level-editor'}"`)}
         ${button('show-campaigns', 'Campaign editor', `aria-pressed="${editor === 'campaign-editor'}"`)}
+        ${button('show-settings', 'Game settings', `aria-pressed="${editor === 'game-settings'}"`)}
       </nav>
       <div class="editor-row editor-save"><small data-save-state></small>${button('save', 'Save library')}</div>
     </div></header>
     <main class="editor-body">
       ${loadError ? `<p class="editor-error" role="alert">${html(loadError)}</p>` : ''}
+      ${settingsError && editor === 'game-settings' ? `<p class="editor-error" role="alert">${html(settingsError)}</p>` : ''}
       ${pendingDelete ? `<section class="editor-panel editor-section deletion" aria-label="Confirm deletion">
-        <strong>Delete ${html(editor === 'level-editor' ? selectedLevel?.name : selectedCampaign?.name)}?</strong>
+        <strong>Delete ${html(editor === 'level-editor' ? selectedLevel?.name : editor === 'campaign-editor' ? selectedCampaign?.name : profileById(settings, profileId).name)}?</strong>
         ${editor === 'level-editor' && references ? `<p>This removes the level from ${references} ${references === 1 ? 'campaign' : 'campaigns'}.</p>` : ''}
+        ${editor === 'game-settings' ? profileDeleteNote() : ''}
         <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
       </section>` : ''}
-      ${editor === 'level-editor' ? levelEditor(library, selectedLevel, groupId, zone, placing, details)
-        : campaignEditor(library, selectedCampaign, preview(), details.has('opening-army'))}
+      ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details)
+        : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'))
+        : gameSettingsEditor(settings, library, models, settingsTab, profileId)}
       <p class="editor-status" data-editor-status aria-live="polite"></p>
     </main>`;
     mapHost = host.querySelector<HTMLElement>('[data-map]')!;
     drawEditorMap(); updateSave(); setStatus(status, error);
     host.scrollTop = currentScroll;
     if (focus) host.querySelector<HTMLElement>(focus)?.focus();
+  }
+  function profileDeleteNote() {
+    const { ranks, levels } = profileUses(settings, library, profileId);
+    if (!ranks.length && !levels.length) return '<p>No rank or level uses this profile.</p>';
+    const list = (names: string[]) => html(names.map(name => `“${name}”`).join(', '));
+    return `<p>${[ranks.length ? `Ranks ${list(ranks)}` : '', levels.length ? `levels ${list(levels)}` : ''].filter(Boolean).join(' and ')} use it and will switch to Built-in.</p>`;
+  }
+  function settingsChange(field: HTMLInputElement | HTMLSelectElement, key: string) {
+    const profile = settings.profiles.find(p => p.id === profileId);
+    const rank = /^rank-(name|profile)-(\d+)$/.exec(key);
+    if (key === 'active-profile') { profileId = field.value; pendingDelete = false; renderEditor(`[data-field="${key}"]`); return; }
+    if (rank) {
+      const item = settings.ranks[Number(rank[2])];
+      if (rank[1] === 'profile') item.profile = field.value;
+      else updateText(field as HTMLInputElement, item.name = field.value.trim() || (field as HTMLInputElement).defaultValue);
+    } else if (profile && profile.id !== BUILT_IN_PROFILE) {
+      if (key === 'profile-name') updateText(field as HTMLInputElement, profile.name = field.value.trim() || (field as HTMLInputElement).defaultValue, undefined, '[data-field=active-profile]');
+      if (key === 'profile-model') { profile.model = field.value || null; if (!profile.model) profile.skills = false; }
+      if (key === 'profile-skills') profile.skills = (field as HTMLInputElement).checked;
+    }
+    changed(); updateSave(); setStatus('');
+    if (key === 'profile-model') renderEditor(`[data-field="${key}"]`);
   }
   function updateText(input: HTMLInputElement, text: string, heading?: string, picker?: string) {
     input.value = text; input.defaultValue = text;
@@ -152,6 +191,7 @@ export async function mountEditors(root: HTMLElement) {
   function editorChange(event: Event) {
     const field = event.target as HTMLInputElement | HTMLSelectElement, key = field.dataset.field;
     if (!key || key === 'add-level') return;
+    if (editor === 'game-settings') { settingsChange(field, key); return; }
     const current = level(), item = group(), planet = campaign();
     if (field instanceof HTMLSelectElement) {
       placing = ''; pendingDelete = false;
@@ -161,6 +201,10 @@ export async function mountEditors(root: HTMLElement) {
       if (key === 'active-campaign') { campaignId = field.value; previewId = ''; }
       if (current && key === 'terrain') { current.terrain = field.value; changed(); }
       if (current && key === 'spawn-mode') { current.spawnMode = field.value === 'choice' ? 'choice' : 'fixed'; changed(); }
+      if (current && key === 'enemy-profile') {
+        if (field.value === BUILT_IN_PROFILE) delete current.enemyProfile; else current.enemyProfile = field.value;
+        changed();
+      }
       renderEditor(`[data-field="${key}"]`);
       return;
     }
@@ -211,8 +255,8 @@ export async function mountEditors(root: HTMLElement) {
     const current = level(), planet = campaign();
     let focus: string | undefined;
     switch (action) {
-      case 'show-levels': case 'show-campaigns':
-        editor = action === 'show-levels' ? 'level-editor' : 'campaign-editor';
+      case 'show-levels': case 'show-campaigns': case 'show-settings':
+        editor = action === 'show-levels' ? 'level-editor' : action === 'show-campaigns' ? 'campaign-editor' : 'game-settings';
         pendingDelete = false; placing = ''; showEditor(`[data-action=${action}]`); return;
       case 'save': void save(); return;
       case 'new-level': {
@@ -241,10 +285,20 @@ export async function mountEditors(root: HTMLElement) {
         current!.groups = current!.groups.filter(item => item.id !== groupId);
         groupId = current!.groups[0]?.id ?? ''; placing = ''; changed(); break;
       case 'reroll': current!.seed = crypto.getRandomValues(new Uint32Array(1))[0]; changed(); break;
-      case 'delete-level': case 'delete-campaign': pendingDelete = true; focus = '[data-action=cancel-delete]'; break;
+      case 'settings-tab': settingsTab = id === 'ranks' ? 'ranks' : 'profiles'; pendingDelete = false; focus = `[data-action=settings-tab][data-id=${settingsTab}]`; break;
+      case 'new-profile': {
+        const fresh = makeProfile(settings); settings.profiles.push(fresh); profileId = fresh.id;
+        pendingDelete = false; focus = '[data-field=profile-name]'; changed(); break;
+      }
+      case 'add-rank':
+        if (settings.ranks.length < MAX_RANKS) settings.ranks.push({ name: `Rank ${settings.ranks.length + 1}`, profile: settings.ranks.at(-1)!.profile });
+        focus = `[data-field="rank-name-${settings.ranks.length - 1}"]`; changed(); break;
+      case 'remove-rank': if (settings.ranks.length > 1) settings.ranks.pop(); focus = '[data-action=remove-rank]'; changed(); break;
+      case 'delete-profile': case 'delete-level': case 'delete-campaign': pendingDelete = true; focus = '[data-action=cancel-delete]'; break;
       case 'cancel-delete': pendingDelete = false; break;
       case 'confirm-delete':
-        if (editor === 'level-editor') {
+        if (editor === 'game-settings') { deleteProfile(settings, library, profileId); profileId = BUILT_IN_PROFILE; }
+        else if (editor === 'level-editor') {
           library.levels = library.levels.filter(item => item.id !== levelId);
           for (const campaign of library.campaigns) campaign.levels = campaign.levels.filter(id => id !== levelId);
           chooseLevel(library.levels[0]?.id);
@@ -274,7 +328,7 @@ export async function mountEditors(root: HTMLElement) {
 
   function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean) {
     if (!levels.length || levels.some(missionIssue)) return;
-    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed), zone: 0 };
+    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), zone: 0 };
     placing = ''; pendingDelete = false; showBrief();
   }
   function back() { run = undefined; showEditor(); }
@@ -303,7 +357,7 @@ export async function mountEditors(root: HTMLElement) {
       <div class="editor-grid"><section class="editor-panel"><div data-brief-map></div></section>
         <section class="editor-panel editor-section"><h3>Deploy army</h3>
           <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(mission)} enemies</p>
-          <p class="editor-muted">Rank ${Math.min(...soldiers.map(soldier => soldier.level))} · ${crews.length} truck crews</p>
+          <p class="editor-muted">${html(rankOf(settings, Math.min(...soldiers.map(soldier => soldier.level))).name)} · ${crews.length} truck crews</p>
           <div class="editor-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${item.name}</span>`).join('')}</div>
           ${mission.spawnMode === 'choice' ? select('Spawn zone', 'play-zone', mission.zones.map((_, index) => [String(index), `Zone ${index+1}`]), String(test.zone)) : '<p class="editor-muted">This level uses a fixed spawn point.</p>'}
           ${message ? `<p class="editor-error" role="alert">${html(message)}</p>` : ''}
@@ -327,7 +381,7 @@ export async function mountEditors(root: HTMLElement) {
       const { mountMissionBattle } = await import('./mission-battle.ts');
       if (run !== test || !launch.isConnected) return;
       const level = test.levels[test.index], spawn: Position = level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, leave: back, finish: showResult }));
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, leave: back, finish: showResult }));
     } catch (reason) {
       if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
     }

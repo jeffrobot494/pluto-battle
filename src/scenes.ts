@@ -1,4 +1,4 @@
-export type Scene = 'level-editor' | 'campaign-editor' | 'battle';
+export type Scene = 'level-editor' | 'campaign-editor' | 'game-settings' | 'battle';
 type Mount = (host: HTMLElement) => void | (() => void);
 
 export class SceneManager {

@@ -12,6 +12,8 @@ export interface Level {
   id: string; name: string; terrain: string; seed: number; width: number; length: number;
   spawnMode: 'fixed' | 'choice'; spawn: Position; zones: Position[];
   groups: EnemyGroup[]; upgrades: UpgradeId[]; testArmy: ArmySetup;
+  /** Game Settings AI profile for the enemies; absent (or deleted) = the built-in behaviour. */
+  enemyProfile?: string;
 }
 export interface Campaign { id: string; name: string; levels: string[]; army: ArmySetup }
 export interface Library { version: 1; levels: Level[]; campaigns: Campaign[] }
@@ -60,7 +62,7 @@ function level(value: unknown): value is Level {
     && Array.isArray(value.zones) && value.zones.length >= 1 && value.zones.length <= 8 && value.zones.every(point)
     && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
     && Array.isArray(value.upgrades) && unique(value.upgrades) && value.upgrades.every(id => UPGRADES.some(upgrade => upgrade.id === id))
-    && army(value.testArmy);
+    && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile));
 }
 function campaign(value: unknown): value is Campaign {
   return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)

@@ -1,15 +1,23 @@
+import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
+import type { Model } from './ai/model.ts';
 import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
 import { type ArmySetup, type Level, type Position, missionIssue } from './editor-content.ts';
+import { clampRank, defaultGameSettings, profileById, rankCap, rankOf, type GameSettings } from './game-settings.ts';
 import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';
 import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
-import { MAX_SOLDIER_LEVEL, randomName, type SoldierRecord } from './soldiers.ts';
+import { randomName, type SoldierRecord } from './soldiers.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
 
 export interface MissionSoldier extends SoldierRecord { inventory: number }
 export interface MissionArmy { soldiers: MissionSoldier[]; crews: number[][]; credits: number }
 export interface MissionResult { outcome: Exclude<Outcome, 'running'>; army: MissionArmy; defeated: number; spent: number }
+/**
+ * Who controls each mission soldier: player soldiers follow their rank's AI profile, enemies the level's. `model` looks up
+ * a weight file by name (with weapon skills attached when asked); an unknown name falls back to the built-in behaviour.
+ */
+export interface MissionAi { settings: GameSettings; model: (name: string, skills: boolean) => Model | null }
 
 function shuffled(count: number, rng: () => number) {
   const order = Array.from({ length: count }, (_, i) => i);
@@ -35,9 +43,11 @@ function crewsFor<T>(soldiers: T[], percent: number) {
   return crews;
 }
 
-export function openingArmy(setup: ArmySetup, seed: number): MissionArmy {
+/** `settings` caps the starting rank at the number of ranks. */
+export function openingArmy(setup: ArmySetup, seed: number, settings = defaultGameSettings()): MissionArmy {
   const rng = random(seed ^ 0x43df27b), inventories = loadouts(setup.count, setup.equipment, seed);
-  const soldiers = Array.from(inventories, (inventory, index) => ({ id: index + 1, name: randomName(rng), level: setup.level, inventory }));
+  const level = clampRank(settings, setup.level);
+  const soldiers = Array.from(inventories, (inventory, index) => ({ id: index + 1, name: randomName(rng), level, inventory }));
   return { soldiers, credits: setup.credits, crews: crewsFor(soldiers.map(soldier => soldier.id), setup.trucks) };
 }
 
@@ -80,7 +90,7 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
   throw new Error(`${label} has space for only ${ids.length} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
 }
 
-export function createMission(level: Level, army: MissionArmy, spawn: Position) {
+export function createMission(level: Level, army: MissionArmy, spawn: Position, ai?: MissionAi) {
   const issue = missionIssue(level);
   if (issue) throw new Error(issue);
   const tuning = missionTuning(level), { terrain, navigation } = levelTerrain(level);
@@ -101,16 +111,29 @@ export function createMission(level: Level, army: MissionArmy, spawn: Position) 
   });
   sim.vehicles.deployCrews(crews);
   sim.vehicles.place(true);
+  if (ai) installMissionAi(sim, level, soldiers, ai);
   return { sim, soldiers };
 }
 
-export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number): MissionResult {
+function installMissionAi(sim: BattleSimulation, level: Level, records: Map<number, MissionSoldier>, { settings, model }: MissionAi) {
+  const { profiles } = settings;
+  const ready: SoldierAi[] = profiles.map(p => { const m = p.model ? model(p.model, p.skills) : null; return { model: m, skills: !!m && p.skills }; });
+  const index = (id: string | undefined) => profiles.indexOf(profileById(settings, id));
+  const enemy = index(level.enemyProfile), lowest = index(settings.ranks[0].profile);
+  installSoldierAi(sim, ready, slot => {
+    const record = sim.team[slot] === 0 ? records.get(sim.id[slot]) : undefined;
+    return record ? index(rankOf(settings, record.level).profile) : sim.team[slot] === 0 ? lowest : enemy;
+  }, [lowest, enemy]);
+}
+
+/** Survivors are promoted one rank, up to the settings' rank cap. */
+export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number, settings = defaultGameSettings()): MissionResult {
   if (sim.result === 'running') throw new Error('This battle has not ended.');
   const outcome = sim.result, soldiers: MissionSoldier[] = [], trucks = new Map<number, number[]>();
   for (const [id, record] of records) {
     const slot = sim.byId.get(id);
     if (slot === undefined || sim.hp[slot] <= 0) continue;
-    soldiers.push({ ...record, level: Math.min(MAX_SOLDIER_LEVEL, record.level + 1), inventory: sim.inventory[slot] });
+    soldiers.push({ ...record, level: Math.min(rankCap(settings), record.level + 1), inventory: sim.inventory[slot] });
     const vehicle = sim.vehicles.ride[slot];
     if (vehicle < 0 || sim.vehicles.hp[vehicle] <= 0) continue;
     const crew = trucks.get(vehicle) ?? [];

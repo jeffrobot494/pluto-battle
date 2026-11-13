@@ -75,6 +75,8 @@
 .campaign-order li { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 5px 10px; border-top: 1px solid var(--editor-line); }
 .campaign-order li.selected { background: #d7b8ff17; }
 .order-number { font: 12px ui-monospace, monospace; color: var(--editor-muted); }
+.rank-list { list-style: none; margin: 0; padding: 0; }
+.rank-list li { display: grid; grid-template-columns: 30px minmax(0,1fr); align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--editor-line); }
 .order-controls { display: flex; gap: 4px; }
 .editor-scroll .order-controls button { min-width: 35px; padding: 4px 7px; }
 .editor-scroll button.level-link { border-color: transparent; background: transparent; text-align: left; overflow-wrap: anywhere; padding: 5px; }

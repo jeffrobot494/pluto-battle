@@ -1,0 +1,73 @@
+/**
+ * Global game settings, edited on the editor's Game Settings screen: AI profiles, and the player's ranks (each rank
+ * picks a profile; the number of ranks is the level cap). They apply to every campaign. The sandbox keeps its own
+ * 10-level roster and per-side AI choice.
+ */
+import { makeId, type Library } from './editor-content.ts';
+import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
+
+/** An AI a soldier can follow: the built-in behaviour (model null) or a model from ai/weights, with or without weapon skills. */
+export interface AiProfile { id: string; name: string; model: string | null; skills: boolean }
+export interface Rank { name: string; profile: string }
+export interface GameSettings { version: 1; profiles: AiProfile[]; ranks: Rank[] }
+
+export const GAME_SETTINGS_KEY = 'pluto-battle-game-settings-v1';
+/** The permanent profile for the game's built-in soldier behaviour. */
+export const BUILT_IN_PROFILE = 'built-in';
+export const MAX_RANKS = MAX_SOLDIER_LEVEL;
+
+const builtIn = (): AiProfile => ({ id: BUILT_IN_PROFILE, name: 'Built-in', model: null, skills: false });
+/** One built-in profile and ten built-in ranks: missions play exactly as they did before settings existed. */
+export function defaultGameSettings(): GameSettings {
+  return { version: 1, profiles: [builtIn()], ranks: Array.from({ length: MAX_RANKS }, (_, i) => ({ name: `Rank ${i + 1}`, profile: BUILT_IN_PROFILE })) };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const name = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 60;
+const id = (value: unknown) => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
+const profile = (value: unknown): value is AiProfile => isRecord(value) && id(value.id) && name(value.name)
+  && (value.model === null || (typeof value.model === 'string' && /^[\w.-]{1,80}$/.test(value.model))) && typeof value.skills === 'boolean';
+
+/** Reads saved settings; null (nothing saved yet) gives the defaults. Throws when the saved settings are damaged. */
+export function parseGameSettings(raw: string | null): GameSettings {
+  if (raw === null) return defaultGameSettings();
+  const data: unknown = JSON.parse(raw);
+  if (!isRecord(data) || data.version !== 1 || !Array.isArray(data.profiles) || !data.profiles.every(profile)
+    || !Array.isArray(data.ranks) || data.ranks.length < 1 || data.ranks.length > MAX_RANKS) throw new Error('The game settings could not be read.');
+  const profiles = data.profiles as AiProfile[], ids = new Set(profiles.map(p => p.id));
+  const fixed = profiles.find(p => p.id === BUILT_IN_PROFILE);
+  if (ids.size !== profiles.length || !fixed || fixed.model !== null) throw new Error('The game settings could not be read.');
+  if (!data.ranks.every(rank => isRecord(rank) && name(rank.name) && ids.has(rank.profile as string))) throw new Error('A rank uses a missing AI profile.');
+  return { version: 1, profiles, ranks: data.ranks as Rank[] };
+}
+
+/** The highest rank a soldier can reach. */
+export const rankCap = (settings: GameSettings) => settings.ranks.length;
+/** A soldier's rank (1-based), with soldiers above a lowered cap treated as the top rank. */
+export const clampRank = (settings: GameSettings, level: number) => Math.max(1, Math.min(rankCap(settings), Math.round(level)));
+export const rankOf = (settings: GameSettings, level: number) => settings.ranks[clampRank(settings, level) - 1];
+/** The profile with this id, or the built-in one for a missing or deleted id. */
+export const profileById = (settings: GameSettings, profileId: string | undefined) =>
+  settings.profiles.find(p => p.id === profileId) ?? settings.profiles.find(p => p.id === BUILT_IN_PROFILE) ?? builtIn();
+/** "v4 · skills on", or "built-in". */
+export const profileSummary = (p: AiProfile) => p.model ? `${p.model} · skills ${p.skills ? 'on' : 'off'}` : 'built-in';
+
+/** Ranks and levels that use a profile, by name. */
+export function profileUses(settings: GameSettings, library: Library, profileId: string) {
+  return {
+    ranks: settings.ranks.filter(rank => rank.profile === profileId).map(rank => rank.name),
+    levels: library.levels.filter(level => level.enemyProfile === profileId).map(level => level.name),
+  };
+}
+/** Deletes a profile; the ranks and levels that used it switch to the built-in profile. The built-in one stays. */
+export function deleteProfile(settings: GameSettings, library: Library, profileId: string) {
+  if (profileId === BUILT_IN_PROFILE) return;
+  settings.profiles = settings.profiles.filter(p => p.id !== profileId);
+  for (const rank of settings.ranks) if (rank.profile === profileId) rank.profile = BUILT_IN_PROFILE;
+  for (const level of library.levels) if (level.enemyProfile === profileId) delete level.enemyProfile;
+}
+export function makeProfile(settings: GameSettings): AiProfile {
+  let n = settings.profiles.length;
+  while (settings.profiles.some(p => p.name === `Profile ${n}`)) n++;
+  return { id: makeId(), name: `Profile ${n}`, model: null, skills: false };
+}
