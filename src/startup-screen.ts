@@ -9,8 +9,10 @@ export const DEFAULT_SCREEN: Record<Platform, StartupScreen> = {
 
 const SANDBOX_PARAMS = ['sandbox', 'flat', 'map', 'terrain', 'replay'];
 
-/** Inside the RUN host the SDK knows the platform; a standalone browser falls back to device hints. */
-async function detectPlatform(): Promise<Platform> {
+let detected: Promise<Platform> | undefined;
+/** Inside the RUN host the SDK knows the platform; a standalone browser falls back to device hints. Asked once. */
+export function detectPlatform(): Promise<Platform> { return detected ??= askPlatform(); }
+async function askPlatform(): Promise<Platform> {
   if (window.top !== window) {
     try {
       const { default: api } = await import('@series-inc/rundot-game-sdk/api');
