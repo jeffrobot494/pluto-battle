@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "name": "wounded-shotgunner",
+  "description": "A wounded shotgunner hugs the south face of a tall rock. A rifleman (outranging it) comes in from the north and circles the rock's east face. While the rock is between them the shotgunner is safe; the lane opens only when the rifleman is about 3.4 u away, inside shotgun range. Good play: stay in the rock's shadow and fire the moment the lane opens. Bad play: step out to look for the rifleman while it can shoot from 10 u.",
+  "seed": 11,
+  "terrain": {
+    "kind": "flat", "halfWidth": 12, "halfDepth": 16,
+    "rocks": [{ "x": 0, "z": 0, "radius": 1.6, "base": -0.1, "height": 2.2, "angle": 0.2 }]
+  },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    {
+      "name": "shotgunner", "team": 0, "x": 0, "z": -2.0, "weapons": ["shotgun"], "hp": 30,
+      "script": [
+        { "label": "wait in the rock's shadow, fire when the lane opens", "hold": true, "aimAt": "rifleman", "fire": true, "until": { "dead": "rifleman" } },
+        { "label": "hold", "hold": true, "aimAt": "nearest", "fire": true }
+      ]
+    },
+    {
+      "name": "rifleman", "team": 1, "x": 0.4, "z": 12, "weapons": ["rifle"], "hp": 40,
+      "script": [
+        { "label": "approach from the north", "moveTo": [0.3, 2.3], "aimAt": "nearest", "fire": true },
+        { "label": "round the north-east", "moveTo": [1.9, 1.1], "aimAt": "nearest", "fire": true },
+        { "label": "round the south-east", "moveTo": [1.9, -1.1], "aimAt": "nearest", "fire": true },
+        { "label": "sweep south", "moveTo": [0.8, -2.3], "aimAt": "nearest", "fire": true },
+        { "label": "walk off south-west", "moveTo": [-4, -8], "aimAt": "nearest", "fire": true },
+        { "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }
+      ]
+    }
+  ],
+  "timeLimit": 16,
+  "watch": ["shotgunner"],
+  "checks": [
+    { "name": "shotgunner survives", "type": "survives", "soldier": "shotgunner" },
+    { "name": "protected while outranged", "type": "noDamageWhile", "soldier": "shotgunner", "while": { "distanceAbove": ["rifleman", "shotgunner", 4.0] } },
+    { "name": "lands the shot when the window opens", "type": "hits", "soldier": "shotgunner", "target": "rifleman", "min": 1 },
+    { "name": "kills the rifleman", "type": "kills", "soldier": "shotgunner", "target": "rifleman" },
+    { "name": "takes a safe shot", "type": "takesSafeShot", "soldier": "shotgunner", "graceTicks": 24 },
+    { "name": "no waypoint shuffling", "type": "noShuffle", "soldier": "shotgunner", "maxReversals": 2, "windowTicks": 180 }
+  ]
+}

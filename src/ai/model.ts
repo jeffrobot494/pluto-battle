@@ -1,0 +1,128 @@
+/**
+ * The soldier model: a small MLP shared by every option and soldier. Same evaluator in Node and the browser.
+ *
+ * Weight file (ai/weights/*.json, format "pluto-soldier-mlp"):
+ *   features: [{ name, scale, clamp }]         input order and scaling; names come from features.ts
+ *   hidden:   { activation: 'relu', units: [{ name, bias, weights }] }
+ *   output:   { activation: 'sigmoid', units: [{ name: 'danger' | 'kill', bias, weights }] }
+ *   decision: { riskBands: [..] }              danger thresholds, fixed for a comparison
+ * `weights` is either a dense array (one number per input) or an object naming the non-zero inputs.
+ * The content hash covers everything except `name` and `notes`.
+ */
+import { FEATURE_INDEX } from './features.ts';
+import { sha256 } from './sha256.ts';
+
+export type Activation = 'relu' | 'tanh' | 'linear' | 'sigmoid';
+interface UnitSpec { name: string; bias: number; weights: number[] | Record<string, number> }
+export interface WeightFile {
+  format: 'pluto-soldier-mlp'; version: 1; name: string; notes?: string | string[];
+  features: { name: string; scale?: number; clamp?: [number, number]; unit?: string }[];
+  hidden: { activation: Activation; units: UnitSpec[] };
+  output: { activation: Activation; units: UnitSpec[] };
+  decision: { riskBands: number[] };
+}
+
+export interface Model {
+  readonly name: string; readonly hash: string; readonly path?: string;
+  readonly inputNames: string[]; readonly hiddenNames: string[]; readonly outputNames: string[];
+  readonly inputs: number; readonly hiddenCount: number;
+  /** Registry index (features.ts) of each model input. */
+  readonly source: Int32Array;
+  readonly scale: Float64Array; readonly min: Float64Array; readonly max: Float64Array;
+  readonly w1: Float64Array; readonly b1: Float64Array; readonly w2: Float64Array; readonly b2: Float64Array;
+  readonly hiddenActivation: Activation; readonly outputActivation: Activation;
+  readonly riskBands: number[];
+  readonly dangerOutput: number; readonly killOutput: number;
+  readonly file: WeightFile;
+}
+
+const act = (a: Activation, v: number) => a === 'relu' ? (v > 0 ? v : 0) : a === 'tanh' ? Math.tanh(v) : a === 'sigmoid' ? 1 / (1 + Math.exp(-v)) : v;
+const ACTIVATIONS = new Set(['relu', 'tanh', 'linear', 'sigmoid']);
+
+function dense(unit: UnitSpec, names: string[], where: string): number[] {
+  if (Array.isArray(unit.weights)) {
+    if (unit.weights.length !== names.length) throw new Error(`${where}: ${unit.weights.length} weights for ${names.length} inputs`);
+    return unit.weights.map(Number);
+  }
+  if (!unit.weights || typeof unit.weights !== 'object') throw new Error(`${where}: weights must be an array or an object`);
+  const row = new Array(names.length).fill(0);
+  for (const [k, v] of Object.entries(unit.weights)) {
+    const n = names.indexOf(k);
+    if (n < 0) throw new Error(`${where}: unknown input "${k}"`);
+    row[n] = Number(v);
+  }
+  return row;
+}
+
+/** Validates a weight file and expands it to dense matrices. Throws with the first problem found. */
+export function parseModel(data: unknown, path?: string): Model {
+  const f = data as WeightFile, fail = (m: string) => { throw new Error(`Weights ${path ?? f?.name ?? ''}: ${m}`); };
+  if (!f || f.format !== 'pluto-soldier-mlp' || f.version !== 1) fail('format must be "pluto-soldier-mlp", version 1');
+  if (typeof f.name !== 'string' || !f.name) fail('needs a name');
+  if (!Array.isArray(f.features) || !f.features.length) fail('features must be a non-empty list');
+  const inputNames = f.features.map(x => x.name);
+  if (new Set(inputNames).size !== inputNames.length) fail('duplicate feature names');
+  const source = new Int32Array(inputNames.length), scale = new Float64Array(inputNames.length), min = new Float64Array(inputNames.length), max = new Float64Array(inputNames.length);
+  f.features.forEach((x, n) => {
+    const at = FEATURE_INDEX.get(x.name);
+    if (at === undefined) fail(`unknown feature "${x.name}" (see src/ai/features.ts)`);
+    source[n] = at!;
+    scale[n] = x.scale ?? 1; [min[n], max[n]] = x.clamp ?? [-Infinity, Infinity];
+    if (!(scale[n] > 0) || !(min[n] <= max[n])) fail(`feature ${x.name}: scale must be > 0 and clamp [min, max]`);
+  });
+  for (const layer of ['hidden', 'output'] as const) {
+    const l = f[layer];
+    if (!l || !ACTIVATIONS.has(l.activation) || !Array.isArray(l.units) || !l.units.length) fail(`${layer} needs an activation and units`);
+  }
+  const hiddenNames = f.hidden.units.map((u, n) => u.name || `h${n}`), outputNames = f.output.units.map(u => u.name);
+  const dangerOutput = outputNames.indexOf('danger'), killOutput = outputNames.indexOf('kill');
+  if (outputNames.length !== 2 || dangerOutput < 0 || killOutput < 0) fail('output must have exactly two units named "danger" and "kill"');
+  const rows1 = f.hidden.units.map((u, n) => dense(u, inputNames, `hidden unit ${hiddenNames[n]}`));
+  const rows2 = f.output.units.map((u, n) => dense(u, hiddenNames, `output unit ${outputNames[n]}`));
+  const b1 = f.hidden.units.map(u => Number(u.bias ?? 0)), b2 = f.output.units.map(u => Number(u.bias ?? 0));
+  for (const v of [...rows1.flat(), ...rows2.flat(), ...b1, ...b2]) if (!Number.isFinite(v)) fail('every weight and bias must be a finite number');
+  const bands = f.decision?.riskBands;
+  if (!Array.isArray(bands) || bands.some((b, n) => !(b > 0 && b < 1) || (n && b <= bands[n - 1]))) fail('decision.riskBands must be increasing numbers between 0 and 1');
+  const canonical = JSON.stringify({
+    features: f.features.map((x, n) => [x.name, scale[n], min[n], max[n]]),
+    hidden: [f.hidden.activation, rows1, b1], output: [f.output.activation, outputNames, rows2, b2], riskBands: bands,
+  });
+  return {
+    name: f.name, hash: sha256(canonical), path, inputNames, hiddenNames, outputNames, inputs: inputNames.length, hiddenCount: hiddenNames.length,
+    source, scale, min, max,
+    w1: Float64Array.from(rows1.flat()), b1: Float64Array.from(b1), w2: Float64Array.from(rows2.flat()), b2: Float64Array.from(b2),
+    hiddenActivation: f.hidden.activation, outputActivation: f.output.activation, riskBands: bands.slice(), dangerOutput, killOutput, file: f,
+  };
+}
+
+/** Scales raw registry-ordered features into the model's input order. */
+export function scaleInputs(m: Model, raw: ArrayLike<number>, out: Float64Array) {
+  for (let n = 0; n < m.inputs; n++) {
+    const v = raw[m.source[n]] / m.scale[n];
+    out[n] = v < m.min[n] ? m.min[n] : v > m.max[n] ? m.max[n] : v;
+  }
+  return out;
+}
+
+/** Runs the network on scaled inputs; fills `hidden` (activations) and returns [danger, kill]. */
+export function evaluateModel(m: Model, x: ArrayLike<number>, hidden: Float64Array, out: Float64Array) {
+  const n = m.inputs, h = m.hiddenCount;
+  for (let u = 0; u < h; u++) {
+    let s = m.b1[u];
+    for (let k = 0, o = u * n; k < n; k++) s += m.w1[o + k] * x[k];
+    hidden[u] = act(m.hiddenActivation, s);
+  }
+  for (let u = 0; u < 2; u++) {
+    let s = m.b2[u];
+    for (let k = 0, o = u * h; k < h; k++) s += m.w2[o + k] * hidden[k];
+    out[u] = act(m.outputActivation, s);
+  }
+  return out;
+}
+
+/** Index of the risk band a danger estimate falls in (0 = safest). */
+export function riskBand(m: Model, danger: number) {
+  let b = 0;
+  while (b < m.riskBands.length && danger >= m.riskBands[b]) b++;
+  return b;
+}

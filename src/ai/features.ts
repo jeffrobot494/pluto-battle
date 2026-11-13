@@ -1,0 +1,56 @@
+/**
+ * Named model inputs. The observation measures each feature in its own unit; the weight file stores the order,
+ * scale and clamp, so a scaled input is clamp(raw / scale, min, max). ai/README.md documents these for Astra.
+ * Changing a feature's meaning invalidates every weight file that names it: add a new name instead.
+ */
+
+export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance'] as const;
+export type CandidateKind = typeof CANDIDATE_KINDS[number];
+
+export interface FeatureDef { name: string; unit: string; scale: number; clamp: [number, number]; about: string }
+
+/** Prediction horizon for exposure and damage features, in seconds. */
+export const HORIZON = 2;
+
+export const FEATURES: readonly FeatureDef[] = [
+  // The soldier
+  { name: 'hp', unit: 'hp', scale: 100, clamp: [0, 1], about: 'Own health.' },
+  { name: 'recentDamage', unit: 'hp', scale: 100, clamp: [0, 1], about: 'Damage taken recently (decays by 10% per decision, about 2 s memory).' },
+  { name: 'cooldown', unit: 's', scale: 1, clamp: [0, 1], about: 'Time until the soldier can fire again.' },
+  { name: 'outranged', unit: 'flag', scale: 1, clamp: [0, 1], about: '1 if the target out-reaches every weapon the soldier carries.' },
+  // Allies and enemies
+  { name: 'enemyShare', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Enemies alive / all soldiers alive, map-wide.' },
+  { name: 'alliesNear', unit: 'soldiers', scale: 4, clamp: [0, 1], about: 'Living allies within 4 u of the destination.' },
+  // Candidate kind (one-hot)
+  { name: 'kindHoldIdle', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Hold position, trigger released.' },
+  { name: 'kindHoldShoot', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Hold position and shoot the target.' },
+  { name: 'kindCover', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Move to a nearby point hidden from the main threats.' },
+  { name: 'kindBackAway', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Step directly away from the main threat.' },
+  { name: 'kindReposition', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Move to the nearest nearby point with a clear shot at the target.' },
+  { name: 'kindAdvance', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Step along the navigation field (toward the enemy).' },
+  // The proposed action
+  { name: 'travelTime', unit: 's', scale: 2, clamp: [0, 1], about: 'Walking time to the waypoint (0 for holds).' },
+  { name: 'fires', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The action pulls the trigger when the game allows.' },
+  { name: 'shotNow', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Target in range with a clear lane (terrain and allies) from the current position.' },
+  { name: 'shotFromDest', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Target in range with a clear lane from the waypoint.' },
+  { name: 'rangeRatio', unit: 'ratio', scale: 1, clamp: [0, 2], about: 'Distance from the waypoint to the target / range of the weapon that would fire.' },
+  { name: 'damageShare', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Damage this action can deal to the target within the horizon / target health (0 without a shot).' },
+  { name: 'timeToShot', unit: 's', scale: 2, clamp: [0, 1], about: 'Time until the first shot could land (travel + cooldown); the clamp (2 s) means never.' },
+  { name: 'targetThreat', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Damage the target alone would deal at the waypoint over the horizon / own health.' },
+  { name: 'exposureNow', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Damage nearby enemies with a lane would deal at the current position over the horizon / own health.' },
+  { name: 'exposureDest', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Same, at the waypoint, ignoring any kill this action makes.' },
+  { name: 'exposureRoute', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Damage expected while walking there; the target is left out where this action would already be shooting it.' },
+  { name: 'threatCut', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Part of exposureDest removed because this action kills the target within the horizon.' },
+  { name: 'coverDest', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Share of nearby enemy firepower in reach whose lane to the waypoint is blocked by terrain.' },
+  { name: 'friendlyInLane', unit: 'flag', scale: 1, clamp: [0, 1], about: 'An ally stands in the lane from the waypoint to the target.' },
+  { name: 'elevation', unit: 'u', scale: 2, clamp: [-1, 1], about: 'Waypoint height minus the target height.' },
+  { name: 'farThreat', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Shared threat map: damage over the horizon from enemies beyond the nearby set whose reach covers the waypoint (no lane test) / own health.' },
+  { name: 'isCurrent', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Same kind and waypoint (within 0.6 u) as the intent being executed. Anti-shuffle.' },
+  { name: 'progress', unit: 'u', scale: 3, clamp: [-1, 1], about: 'How much closer the waypoint is to the target than the current position.' },
+];
+
+export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));
+export const FEATURE_COUNT = FEATURES.length;
+export type FeatureName = typeof FEATURES[number]['name'];
+
+export const kindFeature = (kind: CandidateKind) => `kind${kind[0].toUpperCase()}${kind.slice(1)}`;

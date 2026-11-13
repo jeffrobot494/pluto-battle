@@ -1,0 +1,397 @@
+/**
+ * The battlefield snapshot and per-soldier observation. The shared part (threat map, team counts) is rebuilt from
+ * every living unit at decision time; each soldier then pulls exact details on nearby enemies and allies from the
+ * spatial grid and measures a bounded list of complete candidate actions. The model only scores what is listed here.
+ */
+import type { BattleSimulation } from '../simulation.ts';
+import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
+import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
+import { MOVE } from './intent.ts';
+
+const MUZZLE = 0.7;
+/** Nearby detail: enemies within this ground radius, nearest `LOCAL_ENEMIES` of them. */
+const LOCAL_RADIUS = 17, LOCAL_ENEMIES = 5, LOCAL_ALLIES = 8, ALLY_RADIUS = 6;
+const RING = [{ r: 1.8, n: 8, phase: 0 }, { r: 3.0, n: 8, phase: Math.PI / 8 }];
+const THREAT_CELL = 2, THREAT_REFRESH = 6;
+const F = (name: string) => FEATURE_INDEX.get(name)!;
+const I = {
+  hp: F('hp'), recentDamage: F('recentDamage'), cooldown: F('cooldown'), outranged: F('outranged'), enemyShare: F('enemyShare'), alliesNear: F('alliesNear'),
+  travelTime: F('travelTime'), fires: F('fires'), shotNow: F('shotNow'), shotFromDest: F('shotFromDest'), rangeRatio: F('rangeRatio'),
+  damageShare: F('damageShare'), timeToShot: F('timeToShot'), targetThreat: F('targetThreat'), exposureNow: F('exposureNow'),
+  exposureDest: F('exposureDest'), exposureRoute: F('exposureRoute'), threatCut: F('threatCut'), coverDest: F('coverDest'),
+  friendlyInLane: F('friendlyInLane'), elevation: F('elevation'), farThreat: F('farThreat'), isCurrent: F('isCurrent'), progress: F('progress'),
+};
+
+export interface Candidate {
+  kind: CandidateKind; move: boolean; x: number; z: number; fire: boolean;
+  /** Raw (unscaled) feature values in registry order (features.ts). */
+  raw: Float64Array;
+  /** Short human note for traces, e.g. "cover W 1.8u". */
+  note: string;
+}
+export interface RuledOut { kind: CandidateKind; reason: string; x?: number; z?: number }
+export interface Observation {
+  tick: number; slot: number; id: number; team: number; x: number; z: number; hp: number;
+  target: number; targetId: number; enemies: number[]; allies: number[];
+  candidates: Candidate[]; ruledOut: RuledOut[];
+}
+
+/** Per-soldier memory the observation needs across decisions (kept by the controller). */
+export interface SoldierMemory { recentDamage: Float64Array; lastHp: Float64Array; lastKind: Int8Array }
+
+export interface ObservationCost { shared: number; candidates: number; raycasts: number; decisions: number }
+
+const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
+const dirName = (dx: number, dz: number) => DIRS[((Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) % 8) + 8) % 8];
+
+export class Battlefield {
+  readonly sim: BattleSimulation;
+  /** Shared threat map: for team t, the best enemy DPS whose weapon reaches each cell center (no lane test), summed over enemies. */
+  readonly threat: [Float32Array, Float32Array];
+  readonly columns: number; readonly rows: number;
+  private refreshedAt = -Infinity;
+  aliveShare: [number, number] = [0.5, 0.5];
+  readonly cost: ObservationCost = { shared: 0, candidates: 0, raycasts: 0, decisions: 0 };
+  profile = false;
+  // Scratch
+  private readonly enemyBuf = new Int32Array(LOCAL_ENEMIES); private readonly enemyDist = new Float64Array(LOCAL_ENEMIES);
+  private readonly allyBuf = new Int32Array(LOCAL_ALLIES); private readonly allyDist = new Float64Array(LOCAL_ALLIES);
+  private enemyCount = 0; private allyCount = 0;
+  private readonly reach = new Float64Array(LOCAL_ENEMIES);
+  /** Where each soldier stood when the map was last built (so nearby enemies can be subtracted exactly). */
+  private readonly snapX: Float64Array; private readonly snapZ: Float64Array; private readonly snapReach: Float64Array; private readonly mapped: Uint8Array;
+
+  constructor(sim: BattleSimulation) {
+    this.sim = sim;
+    this.columns = Math.ceil(sim.terrain.halfWidth * 2 / THREAT_CELL); this.rows = Math.ceil(sim.terrain.halfDepth * 2 / THREAT_CELL);
+    this.threat = [new Float32Array(this.columns * this.rows), new Float32Array(this.columns * this.rows)];
+    const n = sim.hp.length;
+    this.snapX = new Float64Array(n); this.snapZ = new Float64Array(n); this.snapReach = new Float64Array(n); this.mapped = new Uint8Array(n);
+  }
+
+  /** Rebuilds the shared summaries (every THREAT_REFRESH ticks). Called from the tick boundary before movement. */
+  refresh() {
+    const sim = this.sim;
+    if (sim.tick - this.refreshedAt < THREAT_REFRESH) return;
+    const start = this.profile ? performance.now() : 0;
+    this.refreshedAt = sim.tick;
+    this.threat[0].fill(0); this.threat[1].fill(0);
+    const alive = [0, 0], hw = sim.terrain.halfWidth, hd = sim.terrain.halfDepth;
+    this.mapped.fill(0);
+    for (let e = 0; e < sim.used; e++) {
+      if (sim.hp[e] <= 0) continue;
+      alive[sim.team[e]]++;
+      const reach = sim.longestRange(e);
+      if (reach <= 0) continue;
+      this.mapped[e] = 1; this.snapX[e] = sim.x[e]; this.snapZ[e] = sim.z[e]; this.snapReach[e] = reach;
+      const grid = this.threat[1 - sim.team[e]], ex = sim.x[e], ez = sim.z[e];
+      const c0 = Math.max(0, Math.floor((ex - reach + hw) / THREAT_CELL)), c1 = Math.min(this.columns - 1, Math.floor((ex + reach + hw) / THREAT_CELL));
+      const r0 = Math.max(0, Math.floor((ez - reach + hd) / THREAT_CELL)), r1 = Math.min(this.rows - 1, Math.floor((ez + reach + hd) / THREAT_CELL));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const cx = (c + 0.5) * THREAT_CELL - hw, cz = (r + 0.5) * THREAT_CELL - hd, d = Math.hypot(cx - ex, cz - ez);
+        if (d <= reach) grid[r * this.columns + c] += dpsFor(sim, e, d);
+      }
+    }
+    const total = alive[0] + alive[1] || 1;
+    this.aliveShare = [alive[1] / total, alive[0] / total];
+    if (this.profile) this.cost.shared += performance.now() - start;
+  }
+
+  private cellOf(x: number, z: number) {
+    const c = Math.max(0, Math.min(this.columns - 1, Math.floor((x + this.sim.terrain.halfWidth) / THREAT_CELL)));
+    const r = Math.max(0, Math.min(this.rows - 1, Math.floor((z + this.sim.terrain.halfDepth) / THREAT_CELL)));
+    return [c, r];
+  }
+  cellCenter(x: number, z: number) {
+    const [c, r] = this.cellOf(x, z);
+    return [(c + 0.5) * THREAT_CELL - this.sim.terrain.halfWidth, (r + 0.5) * THREAT_CELL - this.sim.terrain.halfDepth];
+  }
+  threatAt(team: number, x: number, z: number) {
+    const [c, r] = this.cellOf(x, z);
+    return this.threat[team][r * this.columns + c];
+  }
+
+  private gather(i: number) {
+    const sim = this.sim, grid = sim.grid, x = sim.x[i], z = sim.z[i], team = sim.team[i];
+    this.enemyCount = this.allyCount = 0;
+    this.enemyDist.fill(Infinity); this.allyDist.fill(Infinity);
+    const c0 = grid.column(x - LOCAL_RADIUS), c1 = grid.column(x + LOCAL_RADIUS), r0 = grid.row(z - LOCAL_RADIUS), r1 = grid.row(z + LOCAL_RADIUS);
+    const allyC0 = grid.column(x - ALLY_RADIUS), allyC1 = grid.column(x + ALLY_RADIUS), allyR0 = grid.row(z - ALLY_RADIUS), allyR1 = grid.row(z + ALLY_RADIUS);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const cell = r * grid.columns + c, nearAlly = r >= allyR0 && r <= allyR1 && c >= allyC0 && c <= allyC1;
+      if (!grid.teamCounts[1 - team][cell] && !(nearAlly && grid.teamCounts[team][cell])) continue;
+      for (let j = grid.heads[cell]; j >= 0; j = grid.next[j]) {
+        if (j === i || sim.hp[j] <= 0) continue;
+        const d = (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2;
+        if (sim.team[j] !== team) insert(this.enemyBuf, this.enemyDist, LOCAL_ENEMIES, j, d, LOCAL_RADIUS * LOCAL_RADIUS);
+        else if (nearAlly) insert(this.allyBuf, this.allyDist, LOCAL_ALLIES, j, d, ALLY_RADIUS * ALLY_RADIUS);
+      }
+    }
+    while (this.enemyCount < LOCAL_ENEMIES && this.enemyDist[this.enemyCount] < Infinity) this.enemyCount++;
+    while (this.allyCount < LOCAL_ALLIES && this.allyDist[this.allyCount] < Infinity) this.allyCount++;
+  }
+
+  private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+    this.cost.raycasts++;
+    return this.sim.terrain.visible(ax, ay + MUZZLE, az, bx, by + MUZZLE, bz);
+  }
+
+  /** Ally standing in the lane from (px,pz) to slot t (local allies only). */
+  private laneBlocked(px: number, pz: number, t: number) {
+    const sim = this.sim, dx = sim.x[t] - px, dz = sim.z[t] - pz, len2 = dx * dx + dz * dz, reach = sim.tuning.radius + 0.12;
+    if (len2 < 1e-9) return false;
+    for (let n = 0; n < this.allyCount; n++) {
+      const k = this.allyBuf[n], u = ((sim.x[k] - px) * dx + (sim.z[k] - pz) * dz) / len2;
+      if (u <= 0 || u >= 1) continue;
+      const qx = px + dx * u - sim.x[k], qz = pz + dz * u - sim.z[k];
+      if (qx * qx + qz * qz < reach * reach) return true;
+    }
+    return false;
+  }
+
+  observe(i: number, memory: SoldierMemory): Observation {
+    const sim = this.sim, start = this.profile ? performance.now() : 0;
+    this.cost.decisions++;
+    this.gather(i);
+    const x = sim.x[i], z = sim.z[i], y = sim.y[i], team = sim.team[i], hp = Math.max(1, sim.hp[i]);
+    const enemies = Array.from(this.enemyBuf.subarray(0, this.enemyCount)), allies = Array.from(this.allyBuf.subarray(0, this.allyCount));
+    for (let n = 0; n < enemies.length; n++) this.reach[n] = sim.longestRange(enemies[n]);
+    const it = sim.intents, cooldown = Math.max(0, sim.nextFire[i] - sim.time), speed = sim.tuning.speed;
+    const myReach = sim.longestRange(i), canShoot = sim.inventory[i] !== 0;
+
+    // ---- Target: the current target is kept unless another enemy offers a shot it does not. ----
+    let target = -1, best = Infinity;
+    const current = it.target[i] ? sim.byId.get(it.target[i]) ?? -1 : -1;
+    for (let n = 0; n < enemies.length; n++) {
+      const j = enemies[n], d = Math.hypot(sim.x[j] - x, sim.z[j] - z), w = sim.selectWeapon(i, Math.hypot(d, sim.y[j] - y));
+      const shot = w !== NO_WEAPON && d <= sim.weaponFor(w).range && this.visible(x, y, z, sim.x[j], sim.y[j], sim.z[j]);
+      const score = (shot ? 0 : 100) + d - (j === current ? 1.5 : 0);
+      if (score < best) { best = score; target = j; }
+    }
+
+    // ---- Exposure helpers ----
+    const dpsAtPoint = (px: number, pz: number, out: Float64Array, ignoreLos = false) => {
+      const py = sim.terrain.heightAt(px, pz);
+      let lanes = 0, reachable = 0;
+      for (let n = 0; n < enemies.length; n++) {
+        const j = enemies[n], d = Math.hypot(sim.x[j] - px, sim.z[j] - pz, sim.y[j] - py);
+        out[n] = 0;
+        if (d > this.reach[n]) continue;
+        const dps = dpsFor(sim, j, d);
+        if (dps <= 0) continue;
+        reachable += dps;
+        if (ignoreLos || this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz)) { out[n] = dps; lanes += dps; }
+      }
+      return { lanes, reachable, py };
+    };
+    const tIndex = target >= 0 ? enemies.indexOf(target) : -1;
+    const targetHp = target >= 0 ? Math.max(1, sim.hp[target]) : 1;
+    const shotFrom = (px: number, py: number, pz: number) => {
+      if (target < 0 || !canShoot) return { shot: false, w: NO_WEAPON, d: Infinity, range: 0 };
+      const d = Math.hypot(sim.x[target] - px, sim.z[target] - pz, sim.y[target] - py), w = sim.selectWeapon(i, d);
+      if (w === NO_WEAPON) return { shot: false, w, d, range: 0 };
+      const range = sim.weaponFor(w).range;
+      const shot = d <= range && this.visible(px, py, pz, sim.x[target], sim.y[target], sim.z[target]) && !this.laneBlocked(px, pz, target);
+      return { shot, w, d, range };
+    };
+
+    const here = new Float64Array(LOCAL_ENEMIES), there = new Float64Array(LOCAL_ENEMIES), mid = new Float64Array(LOCAL_ENEMIES);
+    const now = dpsAtPoint(x, z, here);
+    const exposureNow = now.lanes * HORIZON / hp;
+    const shotHere = shotFrom(x, y, z);
+    const outranged = target >= 0 && sim.longestRange(target) > myReach ? 1 : 0;
+    const enemyShare = this.aliveShare[team];
+    const recent = memory.recentDamage[i];
+
+    const candidates: Candidate[] = [], ruledOut: RuledOut[] = [];
+    const reachable = (px: number, pz: number) => sim.terrain.canStand(px, pz, sim.tuning.radius) && sim.terrain.canTraverse(x, z, px, pz, sim.tuning.radius);
+    const crowded = (px: number, pz: number) => {
+      for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 0.6 * 0.6) return true; }
+      return false;
+    };
+    const lastKind = memory.lastKind[i];
+    const executing = it.mode[i] === MOVE && !it.arrived[i] && it.decidedAt[i] >= 0;
+
+    const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string): Candidate => {
+      const raw = new Float64Array(FEATURE_COUNT);
+      const travel = move ? Math.hypot(px - x, pz - z) / speed : 0;
+      const dest = move ? dpsAtPoint(px, pz, there) : { ...now };
+      if (!move) there.set(here);
+      const py = dest.py;
+      const shot = move ? shotFrom(px, py, pz) : shotHere;
+      const fireable = fire && shot.w !== NO_WEAPON;
+      const gun = shot.w !== NO_WEAPON ? sim.weaponFor(shot.w) : null;
+      // When could the first shot land, and how much can this action deal within the horizon?
+      let timeToShot = Infinity, damage = 0, tKill = Infinity;
+      if (fireable && shot.shot && gun) {
+        timeToShot = Math.max(travel, cooldown);
+        if (timeToShot <= HORIZON) {
+          const shots = shot.w === WEAPON_ID.rocket ? 1 : 1 + Math.floor((HORIZON - timeToShot) / gun.interval);
+          damage = shots * gun.damage;
+          const needed = Math.ceil(targetHp / gun.damage);
+          if (needed <= shots) tKill = timeToShot + (needed - 1) * gun.interval;
+        }
+      }
+      // Route: midpoint sample over the walking time. The target is left out where this action would already be shooting it.
+      let route = 0;
+      if (move && travel > 0) {
+        const mx = (x + px) / 2, mz = (z + pz) / 2, m = dpsAtPoint(mx, mz, mid);
+        let lanes = m.lanes;
+        if (tIndex >= 0 && fireable && cooldown <= travel / 2 + 0.05) {
+          const d = Math.hypot(sim.x[target] - mx, sim.z[target] - mz), w = sim.selectWeapon(i, d);
+          if (w !== NO_WEAPON && d <= sim.weaponFor(w).range) lanes -= mid[tIndex];
+        }
+        route = lanes * travel / hp;
+      }
+      const targetDps = tIndex >= 0 ? there[tIndex] : 0;
+      const cut = tKill < Infinity ? targetDps * Math.max(0, HORIZON - Math.max(0, tKill - travel) - 0.1) / hp : 0;
+      // Threat from enemies beyond the nearby set, from the shared map.
+      // Subtract the nearby enemies exactly as the map counted them (at the cell center), so only the others remain.
+      const [cx, cz] = this.cellCenter(px, pz);
+      let localReach = 0;
+      for (let n = 0; n < enemies.length; n++) {
+        const j = enemies[n];
+        if (!this.mapped[j]) continue;
+        const d = Math.hypot(this.snapX[j] - cx, this.snapZ[j] - cz);
+        if (d <= this.snapReach[j]) localReach += dpsFor(sim, j, d);
+      }
+      const far = Math.max(0, this.threatAt(team, px, pz) - localReach - 1e-3) * HORIZON / hp;
+      let near = 0;
+      for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 16) near++; }
+      raw[I.hp] = sim.hp[i]; raw[I.recentDamage] = recent; raw[I.cooldown] = cooldown; raw[I.outranged] = outranged;
+      raw[I.enemyShare] = enemyShare; raw[I.alliesNear] = near;
+      raw[FEATURE_INDEX.get(kindFeature(kind))!] = 1;
+      raw[I.travelTime] = travel; raw[I.fires] = fireable ? 1 : 0;
+      raw[I.shotNow] = shotHere.shot ? 1 : 0; raw[I.shotFromDest] = shot.shot ? 1 : 0;
+      raw[I.rangeRatio] = target >= 0 && shot.range > 0 ? shot.d / shot.range : 2;
+      raw[I.damageShare] = Math.min(1, damage / targetHp);
+      raw[I.timeToShot] = Math.min(timeToShot, HORIZON);
+      raw[I.targetThreat] = targetDps * HORIZON / hp;
+      raw[I.exposureNow] = exposureNow; raw[I.exposureDest] = dest.lanes * HORIZON / hp; raw[I.exposureRoute] = route; raw[I.threatCut] = cut;
+      raw[I.coverDest] = dest.reachable > 0 ? 1 - dest.lanes / dest.reachable : 1;
+      raw[I.friendlyInLane] = target >= 0 && this.laneBlocked(px, pz, target) ? 1 : 0;
+      raw[I.elevation] = target >= 0 ? py - sim.y[target] : 0;
+      raw[I.farThreat] = far;
+      const sameSpot = move ? executing && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 : it.mode[i] !== MOVE || !!it.arrived[i];
+      raw[I.isCurrent] = it.decidedAt[i] >= 0 && lastKind === KIND_CODE[kind] && sameSpot ? 1 : 0;
+      raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;
+      return { kind, move, x: px, z: pz, fire: fireable, raw, note };
+    };
+
+    candidates.push(build('holdIdle', false, x, z, false, 'hold, trigger released'));
+    if (target < 0) ruledOut.push({ kind: 'holdShoot', reason: 'no enemy nearby' });
+    else if (!canShoot) ruledOut.push({ kind: 'holdShoot', reason: 'no weapon' });
+    else candidates.push(build('holdShoot', false, x, z, true, `hold, shoot ${sim.id[target]}`));
+
+    // ---- Ring points around the soldier ----
+    const ring: { x: number; z: number; exposure: number; shot: boolean; d: number }[] = [];
+    if (enemies.length) for (const band of RING) for (let n = 0; n < band.n; n++) {
+      const a = band.phase + n * Math.PI * 2 / band.n, px = x + Math.cos(a) * band.r, pz = z + Math.sin(a) * band.r;
+      if (!reachable(px, pz) || crowded(px, pz)) continue;
+      const e = dpsAtPoint(px, pz, there);
+      ring.push({ x: px, z: pz, exposure: e.lanes, shot: shotFrom(px, e.py, pz).shot, d: band.r });
+    }
+    if (!enemies.length) ruledOut.push({ kind: 'cover', reason: 'no enemy nearby' }, { kind: 'reposition', reason: 'no enemy nearby' }, { kind: 'backAway', reason: 'no enemy nearby' });
+    else {
+      // Cover: the two least exposed reachable ring points, at least 60° apart.
+      const covers = ring.slice().sort((a, b) => a.exposure - b.exposure || a.d - b.d);
+      const picked: typeof ring = [];
+      for (const p of covers) {
+        if (picked.length >= 2) break;
+        if (p.exposure >= now.lanes && now.lanes > 0) break;
+        if (picked.some(q => angleBetween(q.x - x, q.z - z, p.x - x, p.z - z) < Math.PI / 3)) continue;
+        picked.push(p);
+      }
+      if (!picked.length) ruledOut.push({ kind: 'cover', reason: ring.length ? (now.lanes === 0 ? 'already hidden; no better point' : 'no reachable point less exposed') : 'no reachable point' });
+      for (const p of picked) candidates.push(build('cover', true, p.x, p.z, true, `cover ${dirName(p.x - x, p.z - z)} ${p.d}u`));
+      // Reposition: the nearest ring point with a clear shot (least exposed among equals).
+      if (target < 0 || !canShoot) ruledOut.push({ kind: 'reposition', reason: 'no target' });
+      else {
+        const shots = ring.filter(p => p.shot).sort((a, b) => a.d - b.d || a.exposure - b.exposure);
+        const p = shots[0];
+        if (!p) ruledOut.push({ kind: 'reposition', reason: 'no reachable point with a clear shot' });
+        else if (shotHere.shot && p.exposure >= now.lanes) ruledOut.push({ kind: 'reposition', reason: 'already has the shot; no safer shooting point', x: p.x, z: p.z });
+        else candidates.push(build('reposition', true, p.x, p.z, true, `shot ${dirName(p.x - x, p.z - z)} ${p.d}u`));
+      }
+      // Back away from the main threat (highest DPS on the soldier now, else the target).
+      let main = target, top = -1;
+      for (let n = 0; n < enemies.length; n++) if (here[n] > top) { top = here[n]; main = enemies[n]; }
+      if (main < 0) main = enemies[0];
+      const ax = x - sim.x[main], az = z - sim.z[main], al = Math.hypot(ax, az) || 1;
+      let placed = false;
+      for (const turn of [0, 0.5, -0.5, 1, -1]) {
+        const c = Math.cos(turn), s = Math.sin(turn), dx = (ax * c - az * s) / al, dz = (ax * s + az * c) / al, px = x + dx * 2.2, pz = z + dz * 2.2;
+        if (!reachable(px, pz)) continue;
+        candidates.push(build('backAway', true, px, pz, true, `back away from ${sim.id[main]}`)); placed = true; break;
+      }
+      if (!placed) ruledOut.push({ kind: 'backAway', reason: 'blocked behind' });
+    }
+
+    // ---- Advance along the navigation field (it leads toward the enemy) ----
+    {
+      let px = x, pz = z, ok = false;
+      const nav = sim.navigation;
+      if (nav) {
+        for (let n = 0; n < 3; n++) {
+          if (!nav.direction(team, px, pz)) break;
+          const l = Math.hypot(nav.directionX, nav.directionZ);
+          if (l < 1e-6) break;
+          const step = Math.min(l, 2.6 - Math.hypot(px - x, pz - z));
+          if (step <= 0.05) break;
+          px += nav.directionX / l * step; pz += nav.directionZ / l * step; ok = true;
+        }
+      } else if (target >= 0) {
+        const dx = sim.x[target] - x, dz = sim.z[target] - z, l = Math.hypot(dx, dz);
+        if (l > 0.5) { px = x + dx / l * Math.min(2.5, l - 0.5); pz = z + dz / l * Math.min(2.5, l - 0.5); ok = true; }
+      }
+      if (!ok) ruledOut.push({ kind: 'advance', reason: nav ? 'no route step (field not ready or at the goal)' : 'no target' });
+      else if (!sim.terrain.canStand(px, pz, sim.tuning.radius)) ruledOut.push({ kind: 'advance', reason: 'route step lands on blocked ground', x: px, z: pz });
+      else {
+        const c = build('advance', true, px, pz, true, 'advance along route');
+        if (target < 0) c.raw[I.progress] = Math.hypot(px - x, pz - z);
+        candidates.push(c);
+      }
+    }
+
+    // ---- Keep following the current waypoint (so a good plan is not dropped for a slightly shifted copy) ----
+    if (executing && lastKind >= 0) {
+      const kind = CANDIDATE_KIND_LIST[lastKind], px = it.x[i], pz = it.z[i];
+      const duplicate = candidates.some(c => c.move && c.kind === kind && Math.hypot(c.x - px, c.z - pz) < 0.6);
+      if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot') {
+        if (sim.terrain.canStand(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`));
+        else ruledOut.push({ kind, reason: 'current waypoint no longer standable', x: px, z: pz });
+      }
+    }
+    if (this.profile) this.cost.candidates += performance.now() - start;
+    return { tick: sim.tick, slot: i, id: sim.id[i], team, x, z, hp: sim.hp[i], target, targetId: target >= 0 ? sim.id[target] : 0, enemies, allies, candidates, ruledOut };
+  }
+}
+
+export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance'];
+export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5 };
+
+/** Damage per second soldier `j` can put out at distance `d` with the weapon it would pick. */
+export function dpsFor(sim: BattleSimulation, j: number, d: number) {
+  const w = sim.selectWeapon(j, d);
+  if (w === NO_WEAPON) return 0;
+  const gun = sim.weaponFor(w);
+  if (d > gun.range) return 0;
+  // A rocket is one blast; spread it over a second so it ranks with sustained guns.
+  return w === WEAPON_ID.rocket ? gun.damage : gun.damage / gun.interval;
+}
+
+function insert(buf: Int32Array, dist: Float64Array, cap: number, j: number, d: number, limit: number) {
+  if (d > limit || d >= dist[cap - 1]) return;
+  let at = cap - 1;
+  // Stable: equal distances keep scan order.
+  while (at > 0 && d < dist[at - 1]) { dist[at] = dist[at - 1]; buf[at] = buf[at - 1]; at--; }
+  dist[at] = d; buf[at] = j;
+}
+
+function angleBetween(ax: number, az: number, bx: number, bz: number) {
+  const d = (ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1);
+  return Math.acos(Math.max(-1, Math.min(1, d)));
+}
+
+export const featureSnapshot = (raw: Float64Array) => Array.from(raw, v => +v.toFixed(4));
+void CONFIG; void WEAPONS;

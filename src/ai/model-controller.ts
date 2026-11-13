@@ -1,0 +1,68 @@
+/**
+ * Model controller: observe → list complete candidate actions → score each with the MLP → pick by risk band.
+ * Rule: take the lowest risk band (by predicted danger) that has any candidate, then the highest kill score in it;
+ * ties keep the earlier candidate (holds come first, so a tie never starts a walk).
+ */
+import type { BattleSimulation } from '../simulation.ts';
+import type { InfantryController, Intent } from './intent.ts';
+import { evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
+import { Battlefield, KIND_CODE, type Candidate, type Observation, type SoldierMemory } from './observation.ts';
+
+export interface Evaluation { danger: number; kill: number; band: number; hidden: Float64Array; inputs: Float64Array }
+export interface DecisionRecord { sim: BattleSimulation; observation: Observation; evaluations: Evaluation[]; chosen: number; model: Model }
+export interface DecisionRecorder { record(r: DecisionRecord): void }
+
+/** Scores every candidate and applies the decision rule. Pure: used by the controller and the rescore tool. */
+export function choose(model: Model, candidates: { raw: ArrayLike<number> }[]) {
+  const evaluations: Evaluation[] = [];
+  const out = new Float64Array(2);
+  let chosen = -1, bestBand = Infinity, bestKill = -Infinity;
+  candidates.forEach((c, n) => {
+    const inputs = scaleInputs(model, c.raw, new Float64Array(model.inputs)), hidden = new Float64Array(model.hiddenCount);
+    evaluateModel(model, inputs, hidden, out);
+    const danger = out[model.dangerOutput], kill = out[model.killOutput], band = riskBand(model, danger);
+    evaluations.push({ danger, kill, band, hidden, inputs });
+    if (band < bestBand || (band === bestBand && kill > bestKill)) { chosen = n; bestBand = band; bestKill = kill; }
+  });
+  return { evaluations, chosen };
+}
+
+export class ModelController implements InfantryController {
+  readonly name: string;
+  /** 12 ticks = five decisions per second (the plan's starting rate). */
+  decisionInterval = 12;
+  readonly model: Model;
+  recorder?: DecisionRecorder;
+  field: Battlefield | null = null;
+  private memory: SoldierMemory | null = null;
+  private readonly hold: Intent = { moveTo: null, aimAt: 0, fire: false };
+
+  constructor(model: Model, decisionInterval = 12) {
+    this.model = model; this.decisionInterval = decisionInterval; this.name = `model:${model.name}`;
+  }
+
+  prepare(sim: BattleSimulation) {
+    if (!this.field || this.field.sim !== sim) {
+      this.field = new Battlefield(sim);
+      const n = sim.hp.length;
+      this.memory = { recentDamage: new Float64Array(n), lastHp: new Float64Array(n), lastKind: new Int8Array(n).fill(-1) };
+    }
+    this.field.refresh();
+  }
+
+  decide(sim: BattleSimulation, id: number): Intent {
+    if (!this.field || this.field.sim !== sim) this.prepare(sim);
+    const i = sim.byId.get(id);
+    if (i === undefined || sim.hp[i] <= 0) return this.hold;
+    const m = this.memory!;
+    if (sim.intents.decidedAt[i] < 0) { m.recentDamage[i] = 0; m.lastHp[i] = sim.hp[i]; m.lastKind[i] = -1; }
+    m.recentDamage[i] = m.recentDamage[i] * 0.9 + Math.max(0, m.lastHp[i] - sim.hp[i]);
+    m.lastHp[i] = sim.hp[i];
+    const observation = this.field!.observe(i, m);
+    const { evaluations, chosen } = choose(this.model, observation.candidates);
+    const c: Candidate = observation.candidates[chosen];
+    m.lastKind[i] = KIND_CODE[c.kind];
+    this.recorder?.record({ sim, observation, evaluations, chosen, model: this.model });
+    return { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: observation.targetId, fire: c.fire };
+  }
+}
