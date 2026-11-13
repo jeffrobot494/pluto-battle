@@ -25,7 +25,7 @@ import { ReplayPlayer, ReplayRecorder, validReplay, type Replay, type ReplayEven
 import { isScenarioReplay, type ScenarioReplay } from './ai/replay-v2.ts';
 import { ScenarioAnalysis, ScenarioPlayback, openScenarioReplay, type OpenedReplay } from './ai/playback.ts';
 import { DecisionInspector } from './ai-inspector.ts';
-import { SoldierAiTab, loadSoldierAi, modelsOf, type SoldierAiChoice } from './soldier-ai-panel.ts';
+import { SoldierAiTab, loadSoldierAi, modelsOf, skillsOf, type SoldierAiChoice } from './soldier-ai-panel.ts';
 import { installSideModels } from './ai/game-controllers.ts';
 import { createFlag } from './ai/flag.ts';
 import { detectPlatform } from './startup-screen.ts';
@@ -161,7 +161,7 @@ let sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, tuning, prepared?
 /** Mobile is for sandbox play: the Soldier AI tab stays (built-in by default), but AI training tools like flagging are hidden. */
 const aiTools = (await detectPlatform()) !== 'mobile';
 let activeAi: SoldierAiChoice = loadSoldierAi(), activeModels: [Model | null, Model | null] = modelsOf(activeAi);
-installSideModels(sim, activeModels);
+installSideModels(sim, activeModels, skillsOf(activeAi));
 /** A replay's controllers: the weight files travel inside the replay, so playback never depends on what is bundled now. */
 function replayModels(replay: Replay): [Model | null, Model | null] {
   const sides = replay.header.soldierAi ?? [null, null];
@@ -184,7 +184,7 @@ function startRecording() {
   recorder = new ReplayRecorder({
     version: 1, perTeam, seed, terrainSeed, flat: flatFixture, archetype: forcedArchetype,
     tuning: { ...sim.tuning }, equipment: copyEquipment(sim.equipment), roster: roster.serialize(),
-    ...(activeModels[0] || activeModels[1] ? { soldierAi: activeModels.map(m => m && { name: m.name, hash: m.hash, file: m.file }) } : {}),
+    ...(activeModels[0] || activeModels[1] ? { soldierAi: activeModels.map((m, side) => m && { name: activeAi.models[side] ?? m.name, hash: m.hash, file: m.file, ...(skillsOf(activeAi)[side] ? { skills: true as const } : {}) }) } : {}),
     recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
   }, sim);
 }
@@ -387,9 +387,9 @@ function restart(count?: number, nextSeed?: number, nextTerrainSeed?: number, be
   stopTruckTrace();
   flushRoster();
   sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, candidate, prepared?.terrain, prepared?.navigation, equipment); accumulator = 0; endAge = 0;
-  activeAi = replay ? (replay.header.soldierAi ?? [null, null]).map(s => s?.name ?? null) as SoldierAiChoice : soldierAiTab?.choice ?? loadSoldierAi();
+  activeAi = replay ? { models: [0, 1].map(n => replay.header.soldierAi?.[n]?.name ?? null), skills: [0, 1].map(n => !!replay.header.soldierAi?.[n]?.skills) } as SoldierAiChoice : soldierAiTab?.choice ?? loadSoldierAi();
   activeModels = replay ? replayModels(replay) : modelsOf(activeAi);
-  installSideModels(sim, activeModels);
+  installSideModels(sim, activeModels, skillsOf(activeAi));
   deploymentRevision = 0; upgradeMenu.setTruckRange(sim.vehicles.range);
   battleRoster = new BattleRoster(replay ? replayRoster(replay) : roster, sim); updateRankAppearance(); soldiersTab?.refresh();
   if (replay) beginReplayMode(replay); else startRecording();

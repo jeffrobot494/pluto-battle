@@ -53,6 +53,8 @@ export function replayModels(replay: Replay): [Model | null, Model | null] {
   const sides = replay.header.soldierAi ?? [null, null];
   return [0, 1].map(n => { const s = sides[n]; return s ? parseModel(s.file, `replay:${s.name}`) : null; }) as [Model | null, Model | null];
 }
+/** Which sides of a battle replay were trained in their weapons. */
+export const replaySkills = (replay: Replay) => [0, 1].map(n => !!replay.header.soldierAi?.[n]?.skills) as [boolean, boolean];
 
 /** Rebuilds a battle replay headlessly, the same way the game's restart() does, ready to step. */
 export function openBattleReplay(replay: Replay) {
@@ -60,7 +62,7 @@ export function openBattleReplay(replay: Replay) {
   const prepared = h.flat ? null : prepareTerrain(tuning, h.terrainSeed, h.archetype);
   const sim = new BattleSimulation(tuning.count, h.seed, CONFIG.capacity, tuning, prepared?.terrain, prepared?.navigation, h.equipment);
   const models = replayModels(replay);
-  installSideModels(sim, models);
+  installSideModels(sim, models, replaySkills(replay));
   const player = new ReplayPlayer(replay, sim, () => {});
   return { sim, player, models };
 }
@@ -134,9 +136,11 @@ export function extractScenario(flag: FlagFile, options: ExtractOptions = {}): E
   const soldier = (i: number, name: string): ScenarioSoldier => {
     const drawn = weaponName(sim.weapon[i]);
     const carried = WEAPONS.map((_, w) => w).filter(w => w !== sim.weapon[i] && sim.inventory[i] & (1 << w)).map(weaponName).filter((w): w is WeaponName => !!w);
+    const trained = WEAPONS.map((_, w) => w).filter(w => sim.skills[i] & sim.inventory[i] & (1 << w)).map(weaponName).filter((w): w is WeaponName => !!w);
     return {
       name, team: sim.team[i] as 0 | 1, x: r2(sim.x[i]), z: r2(sim.z[i]),
       ...(drawn ? { weapons: [drawn, ...carried] } : carried.length ? { weapons: carried } : {}),
+      ...(trained.length ? { skills: trained } : {}),
       ...(Math.round(sim.hp[i]) !== sim.tuning.health ? { hp: Math.max(1, Math.round(sim.hp[i])) } : {}),
       role: sim.team[i] === team ? 'candidate' : 'opponent',
     };

@@ -17,8 +17,11 @@ export interface ReplayHeader {
   flat: boolean; archetype?: string;
   tuning: TuningValues; equipment: EquipmentSettings; roster: string;
   recordedAt: string; screen: { width: number; height: number };
-  /** Model controlling each side's infantry, with its full weight file; absent when both sides use the built-in AI. */
-  soldierAi?: ({ name: string; hash: string; file: WeightFile } | null)[];
+  /**
+   * Model controlling each side's infantry, with its full weight file (skills included); absent when both sides use the
+   * built-in AI. `skills`: that side's soldiers are trained in their weapons (absent = untrained).
+   */
+  soldierAi?: ({ name: string; hash: string; file: WeightFile; skills?: true } | null)[];
 }
 type Vec = [number, number, number];
 export type ReplayEvent =
