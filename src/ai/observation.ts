@@ -29,6 +29,8 @@ const I = {
   autoWeapon: F('autoWeapon'), trained: F('trained'), blastExtra: F('blastExtra'), blastAllies: F('blastAllies'),
 };
 const WEAPON_FEATURE = ['wpnRifle', 'wpnHeavy', 'wpnSniper', 'wpnShotgun', 'wpnRocket'].map(F);
+/** Per-soldier training flags, set on every option (by WEAPON_ID; the heavy laser is a developer fixture with no skill). */
+const TRAINED_FEATURE = [F('trainedRifle'), -1, F('trainedSniper'), F('trainedShotgun'), F('trainedRocket')];
 /** Strength map: a soldier counts at points it could fire on within ENGAGE_LEAD seconds of walking (reach + speed × lead); the horizon, so it agrees with closingThreat. */
 const ENGAGE_LEAD = HORIZON;
 
@@ -435,6 +437,7 @@ export class Battlefield {
       raw[I.stalled] = move && blockedNow && Math.hypot(it.x[i] - px, it.z[i] - pz) < 0.6 ? 1 : 0;
       raw[I.hpVsAllies] = hpVsAllies; raw[I.screened] = screenedAt(px, pz);
       raw[I.progress] = target >= 0 ? Math.hypot(sim.x[target] - x, sim.z[target] - z) - Math.hypot(sim.x[target] - px, sim.z[target] - pz) : 0;
+      if (trainedMask) for (let w = 0; w < TRAINED_FEATURE.length; w++) if (TRAINED_FEATURE[w] >= 0 && trainedMask & (1 << w)) raw[TRAINED_FEATURE[w]] = 1;
       if (skilled && fireable) {
         raw[WEAPON_FEATURE[shot.w]] = 1; raw[I.autoWeapon] = weapon === NO_WEAPON ? 1 : 0;
         raw[I.trained] = trainedMask & (1 << shot.w) ? 1 : 0;

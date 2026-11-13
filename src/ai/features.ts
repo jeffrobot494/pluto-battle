@@ -68,6 +68,10 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'autoWeapon', unit: 'flag', scale: 1, clamp: [0, 1], about: "The weapon is the game's own pick (the only choice untrained soldiers get); 0 on a trained soldier's alternative." },
   { name: 'trained', unit: 'flag', scale: 1, clamp: [0, 1], about: "The soldier is trained in this option's weapon (and the model carries that skill)." },
   { name: 'blastExtra', unit: 'soldiers', scale: 1, clamp: [0, 5], about: 'Firing options of a soldier carrying a rocket (whatever the option fires): enemies a rocket fired at the target from the waypoint would catch beyond the first. It bursts on the first soldier in its path (friend or foe), else on the target.' },
+  { name: 'trainedRifle', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option: the soldier is trained in the laser rifle (carries it, and the model carries that skill).' },
+  { name: 'trainedSniper', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option: the soldier is trained in the sniper rifle.' },
+  { name: 'trainedShotgun', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option: the soldier is trained in the shotgun.' },
+  { name: 'trainedRocket', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option: the soldier is trained in the rocket launcher.' },
   { name: 'blastAllies', unit: 'soldiers', scale: 1, clamp: [0, 3], about: 'Same rocket: allies (the shooter included, at the waypoint) caught in the blast. It hits friends too.' },
 ];
 

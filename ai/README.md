@@ -57,6 +57,7 @@ Skill features (only measured when the model carries a skill):
 - `autoWeapon`: the option uses the game's own pick.
 - `trained`: the soldier is trained in this option's weapon.
 - `blastExtra`, `blastAllies`: what a rocket fired at the target from the waypoint would catch. The rocket bursts on the first soldier in its path, which is often an ally in front. These are set on every firing option of a soldier who carries a rocket, so a skill can also tell when *not* firing it is the mistake.
+- `trainedRifle`, `trainedSniper`, `trainedShotgun`, `trainedRocket`: the soldier is trained in that weapon. Unlike `trained`, these are set on every option, including moves that don't fire, so a skill can change where a soldier stands. (The heavy laser in `config.ts` is a developer fixture, not an infantry weapon; it has no skill.)
 
 `rocket-crowd`, the first skill: never waste the single rocket on one soldier, never blast your own side, and otherwise use it exactly as an untrained soldier would. Results:
 - `rocket-crowd` scenario: the trained soldier rifles the lone enemy, then rockets the huddle of four. All five are down in 3.3 s; untrained, 0 kills in 8 s.
@@ -64,6 +65,16 @@ Skill features (only measured when the model carries a skill):
 - 30 v 30 armies where everyone carries a rocket and only one side is trained, 8 maps × both sides: the trained side wins 11–5 (8–8 when neither is trained). Deaths: 371 trained vs 417 untrained. The trained side's rockets hit 63 friends vs 91.
 
 Rockets can still hit friends because the check happens at decision time, and the shot can come a few ticks later. An earlier draft that also rewarded crowds lost 2–14: it pulled trained soldiers forward into rocket range.
+
+`sniper-range`: a sniper wins at range and loses up close (60 damage every 1.8 s against a rifle's 9 every 0.46 s). A trained sniper therefore discounts the kill value of any option that leaves it exposed or lets enemies close in. It still fights at the front when that is the only ground, and it doesn't hang back at a fixed distance. Results, measured on mixed armies rather than all-sniper ones:
+- `sniper-standoff` scenario: one sniper 14 u from three riflemen. Trained, it kills all three and survives; untrained, it dies after two kills.
+- 30 v 30, every 5th soldier rifle+sniper, only one side trained, 8 maps × both sides: 14–2. Snipers dead: 41/96 trained vs 92/96 untrained. Adding a shotgun to the carriers: also 14–2.
+- Denser sniper squads (8 v 8 half snipers, 16 v 16 one in three) come out about even: no gain, no harm.
+- The penalty lowers `kill` rather than raising `danger`. When a sniper is caught inside rifle range, the base's danger is already near 1 on every option. Extra danger saturates all of them, erases the base's own escape signal, and the sniper stands and trades. That version died faster than an untrained sniper.
+
+No skill for the other weapons:
+- **Shotgun:** fights almost never come within its 4 u reach (0% of the time in 30 v 30 armies), and charging across rifle range to get there is suicidal. Every shotgun skill tried, including one that offered a close-in move, played exactly like no skill. Making shotguns useful is a balance question (range, or close terrain), not an AI one.
+- **Laser rifle:** v4 is already the rifle model, and a rifle-only soldier has no weapon choice to make.
 
 There is no in-game training yet: nothing sets `sim.skills` outside scenarios. Wiring it to persistent soldiers, and a Tuning toggle to load skills, is still to do.
 

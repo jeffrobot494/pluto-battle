@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "sniper-standoff",
+  "description": "Open ground. A sniper-trained soldier (sniper rifle and laser rifle) starts 14 u from three riflemen on the model: inside sniper range, outside rifle range (10.5 u). They fight back and advance; up close three rifles beat one slow sniper. Good play: keep the distance and snipe them as they come. Bad play (the untrained default): let them close and trade shots.",
+  "seed": 43,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 18 },
+  "controllers": { "candidate": "model", "opponent": "model" },
+  "soldiers": [
+    { "name": "sniper", "team": 0, "x": 0, "z": -6, "weapons": ["rifle", "sniper"], "skills": ["sniper"], "hp": 100 },
+    { "name": "rifle1", "team": 1, "x": -1.5, "z": 8, "weapons": ["rifle"], "hp": 100 },
+    { "name": "rifle2", "team": 1, "x": 1.5, "z": 8, "weapons": ["rifle"], "hp": 100 },
+    { "name": "rifle3", "team": 1, "x": 0, "z": 9.5, "weapons": ["rifle"], "hp": 100 }
+  ],
+  "timeLimit": 30,
+  "watch": ["sniper"],
+  "checks": [
+    { "name": "sniper survives", "type": "survives", "soldier": "sniper" },
+    { "name": "kills all three", "type": "casualties", "team": 1, "min": 3 }
+  ]
+}

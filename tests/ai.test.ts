@@ -185,4 +185,13 @@ test('skills attach to any weights; a rocket-trained soldier saves its rocket, u
     assert.ok(Object.values(checks(plain)).includes('fail'), `${name} untrained fails a check`);
     assert.equal(untrained.digest, plain.digest, `${name}: an untrained soldier ignores the skill`);
   }
+  // Sniper training: keep the distance instead of trading shots up close. Skills stack.
+  const sniperSkill: SkillFile = JSON.parse(readFileSync('ai/skills/sniper-range.json', 'utf8'));
+  const withSniper = parseModel(withSkills(v4File(), [sniperSkill]));
+  assert.equal(withSniper.skillWeapons, 1 << WEAPON_ID.sniper);
+  assert.equal(parseModel(withSkills(v4File(), [skill(), sniperSkill])).skillWeapons, (1 << WEAPON_ID.rocket) | (1 << WEAPON_ID.sniper));
+  assert.deepEqual(Object.values(checks(play('sniper-standoff', withSniper, true))), ['pass', 'pass']);
+  const plainSniper = play('sniper-standoff', weights('v4'), true);
+  assert.ok(Object.values(checks(plainSniper)).includes('fail'), 'sniper-standoff untrained fails a check');
+  assert.equal(play('sniper-standoff', withSniper, false).digest, plainSniper.digest, 'an untrained sniper ignores the skill');
 });

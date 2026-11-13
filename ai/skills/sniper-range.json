@@ -1,0 +1,27 @@
+{
+  "format": "pluto-soldier-skill",
+  "version": 1,
+  "name": "sniper-range",
+  "weapon": "sniper",
+  "notes": [
+    "Sniper training: a sniper wins exchanges at range and loses them up close (one 60-damage shot every 1.8 s against a rifle's 9 every 0.46 s), so a trained sniper discounts any option that leaves it exposed or lets enemies close in.",
+    "exposed = relu(3*trainedSniper + exposureDest + closingThreat - 3): 0 for everyone else, and for a trained sniper the exposure at the waypoint plus the enemies closing on it -> kill -2 per unit. It applies to every option, firing or not, so a trained sniper picks quieter ground and shoots from there.",
+    "Why kill and not danger: the base's danger is already near 1 when a sniper is caught inside rifle range; adding danger there pushes every option to 1 and erases the base's own escape signal (the trained sniper then stood and traded, and died faster than an untrained one). Lowering kill keeps danger readable.",
+    "Weapon choice needs no help: the base already agrees with the game's pick for sniper options (8 overrides in 5,596 decisions), so unlike rocket-crowd there are no keep units.",
+    "Results (v4, 16 mirror runs on 8 maps, 30 v 30, every 5th soldier rifle+sniper, only the candidate side trained): 14-2, snipers dead 41/96 vs 92/96. One side alone: 16-0, 1/96 dead (untrained 14-2, 27/96). Rifle+sniper+shotgun carriers: 14-2. Denser sniper squads (8 v 8 half snipers, 16 v 16 one in three) come out about even, 21/48 and 14/32 over replications: no gain, no harm.",
+    "Scenario sniper-standoff: one sniper 14 u from three riflemen. Untrained dies after two kills; trained wins with about a third of its health left."
+  ],
+  "features": [
+    { "name": "trainedSniper", "scale": 1, "clamp": [0, 1] },
+    { "name": "exposureDest", "scale": 1, "clamp": [0, 3] },
+    { "name": "closingThreat", "scale": 1, "clamp": [0, 3] }
+  ],
+  "hidden": {
+    "units": [
+      { "name": "exposed", "bias": -3, "weights": { "trainedSniper": 3, "exposureDest": 1, "closingThreat": 1 } }
+    ]
+  },
+  "output": {
+    "kill": { "exposed": -2 }
+  }
+}
