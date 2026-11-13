@@ -41,6 +41,10 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 - **Run `ai-test --repeat 2` (the default for one scenario) after touching code.** A digest mismatch between repeats is a determinism bug. Fix that before anything else.
 - **Run `ai-bench`** if you add hidden units, features or candidates, and report the cost change.
 
+## Replays and flags from the person
+
+When the person says "look at this match" or "I flagged one", check `artifacts/replays/` first. Under `npm run dev`, **Save replay file** and **Save flag** write there: `pluto-replay-*.json` (a v1 battle replay with both sides' weights) and `pluto-flag-*.json` (a replay up to the flagged tick, plus soldier id and note). Take the newest unless they name one. Flags go through `ai-flag.ts`.
+
 ## The loop
 
 1. Reproduce the problem: an existing scenario, a new hand-built one in `ai/scenarios/`, or `ai-flag.ts` on a flag file. Then **replace its placeholder checks** with checks for what the soldier should have done. Confirm the scenario fails for the right reason.

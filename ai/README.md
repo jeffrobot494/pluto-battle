@@ -199,7 +199,9 @@ Each level picks its **Enemy AI** profile (`Level.enemyProfile`; missing or dele
 
 ### Flagging mistakes
 
-When a soldier does something wrong, select it and press **⚑ Flag AI mistake** on its card. The game pauses. Write what the soldier should have done, then press **Save flag**. This downloads `pluto-flag-<date>-t<tick>-s<id>.json`, which holds the note, the soldier and the battle replay up to that moment. The button works in live battles and in v1 replays. It doesn't appear for trucks or during scenario (v2) playback.
+When a soldier does something wrong, select it and press **⚑ Flag AI mistake** on its card. The game pauses. Write what the soldier should have done, then press **Save flag**. This saves `pluto-flag-<date>-t<tick>-s<id>.json`, which holds the note, the soldier and the battle replay up to that moment.
+
+Under `npm run dev`, exported files go to `artifacts/replays/` in the repo (gitignored), not the browser's Downloads folder. That covers **Save replay file** (the whole battle so far, mid-battle too), flags, truck traces and benchmark reports, and it works from a phone on the LAN as well. Production builds download as usual. The newest file there is usually the one the person means. The button works in live battles and in v1 replays. It doesn't appear for trucks or during scenario (v2) playback.
 
 Turn a flag into a scenario:
 

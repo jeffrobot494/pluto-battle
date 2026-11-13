@@ -313,8 +313,8 @@ const soldierCard = new SoldierCard($('#battle-app'), () => selectSoldier(0), id
     const replay = flaggableReplay();
     if (!replay) return;
     const flag = createFlag(replay, sim, id, note);
-    downloadJson(JSON.stringify(flag), `pluto-flag-${new Date().toISOString().slice(0, 10)}-t${flag.tick}-s${id}.json`);
-    upgradeMenu.say(`Flag saved: soldier #${id} at ${(flag.tick * CONFIG.step).toFixed(1)}s`, 5);
+    void downloadJson(JSON.stringify(flag), `pluto-flag-${new Date().toISOString().slice(0, 10)}-t${flag.tick}-s${id}.json`)
+      .then(where => upgradeMenu.say(`Flag saved: soldier #${id} at ${(flag.tick * CONFIG.step).toFixed(1)}s → ${where}`, 5));
   },
 });
 const soldierList = new SoldierList($('#battle-app'), id => selectSoldier(id));
@@ -618,13 +618,24 @@ $('#benchmark-start').addEventListener('click', () => {
   if (capture.active) stopBenchmark();
   else startBenchmark(300, 600, $<HTMLSelectElement>('#benchmark-scenario').value as BenchmarkScenario);
 });
-function downloadJson(json: string, filename: string) {
+/**
+ * Saves an exported file. Under the dev server it goes to artifacts/replays in the repo (vite.config.ts), where AI tools
+ * and Claude can find it; otherwise, or if that fails, the browser downloads it. Resolves to where it went.
+ */
+async function downloadJson(json: string, filename: string): Promise<string> {
+  if (import.meta.env.DEV) {
+    try {
+      const response = await fetch(`/api/save-file?name=${encodeURIComponent(filename)}`, { method: 'POST', body: json, headers: { 'Content-Type': 'application/json' } });
+      if (response.ok) return ((await response.json()) as { path: string }).path;
+    } catch { /* fall back to a download */ }
+  }
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return `Downloads/${filename}`;
 }
 $('#benchmark-save').addEventListener('click', () => {
   if (capture.report) downloadJson(JSON.stringify(capture.report, null, 2), `pluto-1000-${capture.report.scenario}-${terrainSeed}.json`);
@@ -638,8 +649,8 @@ $('#replay-save').addEventListener('click', () => {
   // Mid-battle, this saves the battle so far and keeps recording.
   const replay = (player instanceof ReplayPlayer ? player.replay : null) ?? (recorder && recorder.sim.tick > 0 ? recorder.finish() : lastReplay);
   if (!replay) { $('#replay-status').textContent = 'No replay yet. Play a battle first.'; return; }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(replay)], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = `pluto-replay-${replay.header.recordedAt.replace(/[:.]/g, '-')}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void downloadJson(JSON.stringify(replay), `pluto-replay-${replay.header.recordedAt.replace(/[:.]/g, '-')}.json`)
+    .then(where => { $('#replay-status').textContent = `Replay saved to ${where}`; });
 });
 $('#replay-load-button').addEventListener('click', () => $<HTMLInputElement>('#replay-load').click());
 $<HTMLInputElement>('#replay-load').addEventListener('change', async event => {
