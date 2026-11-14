@@ -4,7 +4,8 @@ import { CONFIG } from './config.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
-import { createMission, missionResult, type MissionArmy, type MissionResult, type PlayerSpawn } from './mission.ts';
+import { createMission, deployArmy, missionResult, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
+import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
 import { BattleRenderer } from './renderer.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
@@ -12,7 +13,13 @@ import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
 import type { TuningDefaults } from './tuning.ts';
 
 export interface BattleOptions {
-  level: Level; army: MissionArmy; spawn: PlayerSpawn;
+  level: Level; army: MissionArmy;
+  /** Start the battle at once from this spawn. Without it, the battle opens on the deploy phase. */
+  spawn?: PlayerSpawn;
+  /** Deployment choices for the deploy phase; edited in place, so passing the same plan to a retry keeps the zones. */
+  plan?: DeployPlan;
+  /** A line above the deploy panel's title, such as the campaign and level number. */
+  heading?: string;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
@@ -23,8 +30,10 @@ export interface BattleOptions {
 }
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
-  const { level, army, spawn, settings, tuning } = options;
-  const { sim, soldiers } = createMission(level, army, spawn, { settings, model: aiModel }, tuning);
+  const { level, army, settings, tuning } = options, ai = { settings, model: aiModel };
+  // The deploy phase shows a prepared mission; deploying builds the battle afresh, with the same enemy layout.
+  const prepared = options.spawn ? undefined : prepareMission(level, tuning);
+  let { sim, soldiers } = options.spawn ? createMission(level, army, options.spawn, ai, tuning) : { sim: prepared!.sim, soldiers: new Map<number, MissionSoldier>() };
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <div id="viewport"></div><div class="vignette" aria-hidden="true"></div>
     <header class="mission-hud">
@@ -45,20 +54,39 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const listeners = new AbortController();
   const pause = find<HTMLButtonElement>('[data-pause]'), creditsLabel = find('[data-credits]');
   const initialEnemies = sim.alive[1];
-  let credits = army.credits, spent = 0, defeated = 0, vehicleCount = sim.vehicles.totalDeployed, buyingTrucks = false;
+  let credits = army.credits, spent = 0, defeated = 0, vehicleCount = 0, buyingTrucks = false;
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity;
   let paused = false, disposed = false, resultTime = 0, result: MissionResult | undefined;
   let hold: { point: GroundPoint; at: number } | undefined;
 
   find('[data-title]').textContent = level.name;
   find('[data-back]').textContent = options.leaveLabel ?? '← Leave battle';
-  audio.reset(sim);
-  renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
-  const card = new SoldierCard(app, () => inspect(0), id => soldiers.get(id));
+  const card = new SoldierCard(app, () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
   const menu = new UpgradeMenu(app, () => {});
-  menu.setTruckRange(sim.vehicles.range);
   find('.upgrade-target').hidden = true;
-  menu.element.hidden = level.upgrades.length === 0;
+  let deploy: DeployPhase | undefined = prepared
+    && new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, start, options.heading);
+  /** Leaves the deploy phase (or skips it) and starts the clock. */
+  function begin() {
+    deploy?.dispose(); deploy = undefined;
+    renderer.idle = false; app.classList.remove('deploying');
+    inspect(0);
+    vehicleCount = sim.vehicles.totalDeployed;
+    audio.reset(sim);
+    renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
+    menu.setTruckRange(sim.vehicles.range);
+    menu.element.hidden = level.upgrades.length === 0;
+    pause.hidden = false;
+    lastFrame = 0; accumulator = 0;
+    updateHud();
+  }
+  function start(spawn: PlayerSpawn) {
+    if (disposed || !deploy) return;
+    try { ({ sim, soldiers } = deployArmy(prepareMission(level, tuning), army, spawn, ai)); }
+    catch (reason) { deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
+    begin();
+  }
+  if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; }
   for (const upgrade of UPGRADES) {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
     button.hidden = !level.upgrades.includes(upgrade.id);
@@ -120,17 +148,22 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     pick: (x, y) => renderer.pickGround(x, y, sim),
     tap(x, y) {
       void audio.unlock();
+      if (deploy?.tap(renderer.pickGround(x, y, sim))) { inspect(0); return; }
       const vehicle = renderer.pickVehicle(x, y, sim);
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
       const slot = renderer.pickSoldier(x, y, sim);
       if (slot < 0) { inspect(0); return; }
-      const upgrade = menu.selected;
+      const upgrade = deploy ? undefined : menu.selected;
       if (sim.result === 'running' && upgrade?.kind === 'weapon') buyWeapons(upgrade, [slot]);
       if (sim.result === 'running' && upgrade?.kind === 'vehicle') menu.say('Hold the battlefield to deploy a truck crew.');
       inspect(sim.id[slot]);
     },
-    holdStart(point) { if (sim.result === 'running') hold = { point, at: performance.now() }; },
+    holdStart(point) {
+      if (deploy) deploy.holdStart(point);
+      else if (sim.result === 'running') hold = { point, at: performance.now() };
+    },
     holdEnd(commit) {
+      if (deploy) { deploy.holdEnd(commit); return; }
       if (commit && hold && menu.selected && sim.result === 'running') {
         const { point } = hold, size = radius(performance.now());
         if (menu.selected.kind === 'vehicle') buyTrucks(point, size);
@@ -146,7 +179,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     lockPan(locked) { renderer.controls.enablePan = !locked; },
   });
   function setPaused(value: boolean) {
-    if (result) return;
+    if (result || deploy) return;
     paused = value; accumulator = 0; lastFrame = 0; input.reset();
     if (paused) audio.stop();
     pause.textContent = paused ? 'Resume' : 'Pause'; pause.setAttribute('aria-pressed', String(paused));
@@ -168,8 +201,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   document.addEventListener('keydown', event => {
     if (event.repeat || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
     if (event.code === 'Escape') options.leave();
-    else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else if (event.code === 'KeyC') renderer.resetCamera();
+    else if (deploy) return;
+    else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else {
       const upgrade = UPGRADES.find(upgrade => event.code === `Digit${upgrade.key}` && level.upgrades.includes(upgrade.id));
       if (upgrade) menu.toggle(upgrade.id);
@@ -180,6 +214,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (disposed) return;
     const dt = lastFrame ? Math.min(.1, (now - lastFrame) / 1000) : CONFIG.step;
     lastFrame = now;
+    if (deploy) {
+      deploy.frame(now);
+      renderer.update(sim, 1, sim.time);
+      card.position(sim, renderer);
+      if (now - lastHud >= 160) { updateHud(); lastHud = now; }
+      frame = requestAnimationFrame(animate);
+      return;
+    }
     if (!paused) {
       accumulator = Math.min(accumulator + dt, CONFIG.step * 4);
       while (accumulator >= CONFIG.step) {
@@ -200,10 +242,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (result && now - resultTime > 900) { options.finish(result); return; }
     frame = requestAnimationFrame(animate);
   }
-  updateHud();
+  if (deploy) updateHud(); else begin();
   frame = requestAnimationFrame(animate);
   return () => {
-    disposed = true; cancelAnimationFrame(frame); listeners.abort();
+    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
     input.dispose(); menu.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
   };

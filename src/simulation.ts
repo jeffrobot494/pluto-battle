@@ -478,6 +478,17 @@ export class BattleSimulation {
     return id;
   }
 
+  /**
+   * Removes a living soldier on foot as if it never deployed: no death, no corpse, and its slot is free to reuse.
+   * For pre-battle previews only; mid-battle removal should go through damage.
+   */
+  withdraw(slot: number) {
+    if (slot < 0 || slot >= this.used || this.hp[slot] <= 0 || this.vehicles.ride[slot] >= 0) return;
+    this.grid.remove(slot); this.alive[this.team[slot]]--;
+    this.hp[slot] = 0; this.diedAt[slot] = -Infinity; this.pendingCorpse[slot] = 0; this.moving[slot] = 0;
+    this.byId.delete(this.id[slot]); this.id[slot] = 0;
+  }
+
   clearPosition(ignore: number, x: number, z: number, radius: number): boolean {
     if (this.navigation && !this.terrain.canStand(x, z, radius)) return false;
     const base = ignore >= 0 ? this.y[ignore] : this.terrain.heightAt(x, z);

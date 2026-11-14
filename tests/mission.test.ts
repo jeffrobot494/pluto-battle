@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { WEAPON_ID } from '../src/config.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
-import { createMission, missionResult, openingArmy } from '../src/mission.ts';
+import { ArmyPreview, createMission, deployArmy, missionResult, openingArmy, prepareMission } from '../src/mission.ts';
 import { DEFAULT_TUNING, parseTuningDefaults, validValue, type TuningKey } from '../src/tuning.ts';
 
 test('missions start from the saved tuning defaults, and the shipped defaults file is valid', () => {
@@ -16,7 +16,7 @@ test('missions start from the saved tuning defaults, and the shipped defaults fi
   const army = openingArmy(level.testArmy, level.seed);
   const { sim } = createMission(level, army, level.spawn, undefined, defaults);
   assert.equal(sim.tuning.health, 240);
-  assert.equal(sim.hp[0], 240);
+  assert.ok(sim.hp.slice(0, sim.used).every(hp => hp === 240));
   assert.equal(sim.tuning.halfWidth, level.width / 2, 'the level still sets its own size');
   assert.equal(createMission(level, army, level.spawn).sim.tuning.health, DEFAULT_TUNING.health);
 });
@@ -32,7 +32,7 @@ test('an authored mission deploys exact army sizes and independently equipped en
   const { sim } = createMission(level, army, level.spawn);
   assert.deepEqual([...sim.alive], [18, 20]);
   assert.equal(army.soldiers.filter(soldier => soldier.inventory & (1 << WEAPON_ID.shotgun)).length, 9);
-  assert.equal(sim.inventory.slice(18, sim.used).filter(mask => mask & (1 << WEAPON_ID.sniper)).length, 7);
+  assert.equal([...sim.inventory.slice(0, sim.used)].filter((mask, i) => sim.team[i] === 1 && mask & (1 << WEAPON_ID.sniper)).length, 7);
   const retry = createMission(level, army, level.spawn).sim;
   assert.deepEqual(retry.x, sim.x);
   assert.deepEqual(retry.z, sim.z);
@@ -61,7 +61,8 @@ test('campaign advancement deploys the exact survivors with promotions and remai
   const deployment = createMission(second, result.army, second.zones[1]);
   assert.deepEqual([...deployment.sim.alive], [9, 75]);
   assert.deepEqual([...deployment.soldiers.values()], result.army.soldiers);
-  assert.equal(deployment.sim.inventory[0], result.army.soldiers[0].inventory);
+  const [firstId] = deployment.soldiers.keys();
+  assert.equal(deployment.sim.inventory[deployment.sim.byId.get(firstId)!], result.army.soldiers[0].inventory);
 });
 
 test('the library round-trips authored settings and rejects dangling campaign references', () => {
@@ -93,11 +94,38 @@ test('free deployment fills drawn zones in order and keeps clear of the enemy', 
   assert.ok(zones.every(zone => zone.count > 0));
   level.testArmy.count = zones[0].count + zones[1].count;
   const army = openingArmy(level.testArmy, level.seed);
-  const { sim } = createMission(level, army, zones);
+  const { sim, soldiers } = createMission(level, army, zones);
   assert.equal(sim.alive[0], level.testArmy.count);
-  let slot = 0;
-  for (const zone of zones) for (let i = 0; i < zone.count; i++, slot++)
-    assert.ok(Math.hypot(sim.x[slot] - world(zone.x, level.width), sim.z[slot] - world(zone.z, level.length)) <= zone.radius + 1e-6);
+  const slots = [...soldiers.keys()].map(id => sim.byId.get(id)!);
+  let n = 0;
+  for (const zone of zones) for (let i = 0; i < zone.count; i++, n++)
+    assert.ok(Math.hypot(sim.x[slots[n]] - world(zone.x, level.width), sim.z[slots[n]] - world(zone.z, level.length)) <= zone.radius + 1e-6);
   assert.throws(() => createMission(level, openingArmy({ ...level.testArmy, count: level.testArmy.count + 1 }, level.seed), zones), /Deploy every soldier/);
   assert.equal(parseLibrary(JSON.stringify({ version: 1, levels: [level], campaigns: [] })).levels[0].spawnMode, 'free');
+});
+
+test('the deploy phase shows the enemy the battle fights, and previews the army where the battle places it', () => {
+  const { levels: [level] } = sampleLibrary();
+  level.spawnMode = 'free';
+  level.testArmy.count = 12;
+  const army = openingArmy(level.testArmy, level.seed);
+  const scouted = prepareMission(level);
+  const enemy = (sim: typeof scouted.sim) => [...Array(sim.used).keys()].filter(i => sim.team[i] === 1 && sim.hp[i] > 0).map(i => [sim.x[i], sim.z[i], sim.inventory[i]]);
+  const before = enemy(scouted.sim);
+  assert.equal(scouted.sim.alive[0], 0);
+  const preview = new ArmyPreview(scouted, army);
+  const zones = [{ x: 40, z: 80, radius: 3, count: 5 }];
+  assert.equal(preview.show(zones), 5, 'a partly drawn plan shows only the soldiers deployed so far');
+  assert.equal(scouted.sim.alive[0], 5);
+  zones.push({ x: 44, z: 82, radius: 3, count: 7 });
+  assert.equal(preview.show(zones), 12);
+  assert.equal(scouted.sim.alive[0], 12, 'showing again replaces the last preview');
+  assert.deepEqual([...preview.records.values()], army.soldiers);
+  const previewed = [...preview.records.keys()].map(id => { const i = scouted.sim.byId.get(id)!; return [scouted.sim.x[i], scouted.sim.z[i]]; });
+  const battle = deployArmy(prepareMission(level), army, zones);
+  assert.deepEqual(enemy(battle.sim), before);
+  assert.deepEqual([...battle.soldiers.keys()].map(id => { const i = battle.sim.byId.get(id)!; return [battle.sim.x[i], battle.sim.z[i]]; }), previewed);
+  preview.clear();
+  assert.equal(scouted.sim.alive[0], 0);
+  assert.deepEqual(enemy(scouted.sim), before);
 });
