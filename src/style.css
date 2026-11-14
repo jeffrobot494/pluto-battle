@@ -179,6 +179,8 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .upgrade-button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 7px; background: #2d2436; border: 1px solid #ffffff22; border-radius: 4px; color: #ddd2e2; font-size: 10px; transition: border-color 0.12s, background 0.12s, box-shadow 0.12s; }
 .upgrade-button svg { width: 22px; height: 22px; color: var(--upgrade); }
 .upgrade-button small { font: 7px Consolas, monospace; color: #a593ad; letter-spacing: 0.06em; }
+.upgrade-button.cooling { opacity: 0.55; }
+.upgrade-button.cooling small { color: #ffcf7a; }
 .upgrade-button kbd { position: absolute; top: 3px; right: 4px; font: 7px Consolas, monospace; color: #8f7f98; }
 .upgrade-button:hover { border-color: color-mix(in srgb, var(--upgrade) 55%, transparent); }
 .upgrade-button[aria-pressed="true"] { border-color: var(--upgrade); background: color-mix(in srgb, var(--upgrade) 22%, #2d2436); color: #fff; box-shadow: 0 0 0 1px var(--upgrade), 0 0 18px color-mix(in srgb, var(--upgrade) 45%, transparent); }

@@ -8,6 +8,7 @@ import { Terrain } from './terrain.ts';
 import { addTerrainWorld, loadBedrockDetail, paletteOf } from './terrain-renderer.ts';
 import type { GroundPoint } from './battle-input.ts';
 import { UPGRADES } from './upgrades.ts';
+import { AbilityRenderer } from './ability-renderer.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { makeRankBody } from './rank-armor.ts';
@@ -72,6 +73,7 @@ export class BattleRenderer {
   private pulseAt = new Float64Array(CONFIG.capacity).fill(-Infinity);
   private pulseSim: BattleSimulation | null = null;
   private corpseRenderer: CorpseRenderer | null = null;
+  private abilityRenderer!: AbilityRenderer;
   private corpseArmor?: CorpseArmor;
   private readonly corpseRanks = new Map<number, number>();
   private readonly projected = new THREE.Vector3();
@@ -199,6 +201,7 @@ export class BattleRenderer {
     smokeMaterial.customProgramCacheKey = () => 'pluto-smoke-v1';
     this.smokePuffs = this.instances(smokeGeometry, smokeMaterial, CONFIG.rocket.smoke);
     this.smokePuffs.renderOrder = 2;
+    this.abilityRenderer = new AbilityRenderer(this.scene);
     this.blastSpheres.renderOrder = 3;
     this.blastPreview = new THREE.Mesh(new THREE.RingGeometry(0.98, 1, 64), new THREE.MeshBasicMaterial({ color: '#ffd184', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.blastPreview.rotation.x = -Math.PI / 2; this.blastPreview.visible = false; this.scene.add(this.blastPreview);
@@ -683,7 +686,8 @@ export class BattleRenderer {
     }
     this.smokePuffs.count = puffs;
     if (puffs) { this.smokeTimes.clearUpdateRanges(); this.smokeTimes.addUpdateRange(0, puffs); this.smokeTimes.needsUpdate = true; this.upload(this.smokePuffs); }
-    this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs;
+    const abilityEffects = this.abilityRenderer.update(sim, visualTime, this.quality === 'low');
+    this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects;
     this.twist.settings = sim.tuning; this.twist.update();
     this.controls.update();
     if (this.terrain && Math.abs(this.camera.position.x) <= this.worldHalfWidth && Math.abs(this.camera.position.z) <= this.worldHalfDepth) {

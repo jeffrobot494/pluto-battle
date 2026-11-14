@@ -10,6 +10,7 @@ import { Rockets, SmokeEvents } from './rockets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
+import { ABILITY, ABILITY_TUNING, AbilityZones, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import { IntentBuffer, MOVE, type InfantryController, type InfantryObserver } from './ai/intent.ts';
 export { random } from './random.ts';
 export { rayCapsule, rayCircle } from './collision.ts';
@@ -61,6 +62,11 @@ export type Command =
   /** Team mask: bit 0 = Plutonians, bit 1 = Sectoids. Solo is used by the sparse benchmark. */
   /** `limit` caps how many trucks the deployment may place (missions charge for each). */
   | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number }
+  /**
+   * Casts a player ability for the caster `teams` (mask, as above). Rejected while that ability cools down for any caster
+   * team. `drop` lists reinforcement pod passengers, in landing order.
+   */
+  | { type: 'ability'; ability: AbilityId; teams: number; x: number; z: number; radius: number; drop?: readonly DropSoldier[] }
   | ({ type: 'explode' } & Explosion);
 
 /** Bounded cosmetic event buffer: overwriting effects never changes combat. */
@@ -248,6 +254,8 @@ export class BattleSimulation {
   skillTeams = 0;
   readonly controlled: Uint8Array;
   readonly intents: IntentBuffer;
+  /** Ability zones, cooldowns and the per-soldier smoke and slow marks they leave. */
+  readonly abilities: AbilityZones;
   totalDecisions = 0;
   /** Slot of the soldier whose rocket is exploding, for hit attribution (-1 otherwise). */
   private blastOwner = -1;
@@ -299,6 +307,7 @@ export class BattleSimulation {
     this.flankTries = new Uint8Array(capacity); this.flankState = new Uint8Array(capacity); this.engaged = new Uint8Array(capacity);
     this.blockedUntil = new Float64Array(capacity);
     this.controlled = new Uint8Array(capacity); this.intents = new IntentBuffer(capacity);
+    this.abilities = new AbilityZones(capacity);
     this.grid = new SpatialGrid(capacity, this.tuning.halfWidth, this.tuning.halfDepth, this.team); this.rng = random(seed);
     this.vehicles = new VehicleFleet(this);
     // A separate stream preserves deployment/fire randomness. Handedness has no
@@ -422,7 +431,8 @@ export class BattleSimulation {
   queue(command: Command) {
     if (this.commands.length >= 4096) throw new Error('Battle command queue is full.');
     // Own the ID list: callers cannot change a queued command after submission.
-    this.commands.push(command.type === 'equip' || command.type === 'upgrade' ? { ...command, ids: Array.from(command.ids) } : { ...command });
+    this.commands.push(command.type === 'equip' || command.type === 'upgrade' ? { ...command, ids: Array.from(command.ids) }
+      : command.type === 'ability' ? { ...command, drop: command.drop?.map(d => ({ ...d })) } : { ...command });
   }
   /** Applies noncombat commands between steps so upgrades and the first truck batch can show while paused. */
   flushCommands() {
@@ -476,7 +486,7 @@ export class BattleSimulation {
     this.upgrades[slot] = 0; this.upgradeWeapon[slot] = NO_WEAPON;
     this.facing[slot] = team === 0 ? Math.PI : 0;
     this.lastHit[slot] = this.lastFire[slot] = this.diedAt[slot] = -Infinity;
-    this.pendingCorpse[slot] = 0;
+    this.pendingCorpse[slot] = 0; this.abilities.smoked[slot] = 0; this.abilities.slow[slot] = 1;
     this.nextFire[slot] = this.time + this.rng() * this.weaponFor(weapon).interval;
     this.nextSearch[slot] = this.time + this.rng() * this.tuning.initialSearchDelay;
     this.controlled[slot] = (this.controlledTeams >> team) & 1; this.intents.clear(slot);
@@ -564,7 +574,7 @@ export class BattleSimulation {
     for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
       if (!grid.teamCounts[enemy][cz * grid.columns + cx]) continue;
       for (let j = grid.heads[cz * grid.columns + cx]; j >= 0; j = grid.next[j]) {
-        if (this.team[j] !== enemy || this.hp[j] <= 0) continue;
+        if (this.team[j] !== enemy || this.hp[j] <= 0 || this.abilities.smoked[j]) continue;
         const d = Math.hypot(this.x[j] - x, this.z[j] - z, this.y[j] - y);
         if (d <= this.longestRange(j) + SNIPER_THREAT_MARGIN) return -1;
         if (d > range) continue;
@@ -594,7 +604,7 @@ export class BattleSimulation {
     for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
       if (!grid.teamCounts[1 - this.team[i]][cz * grid.columns + cx]) continue;
       for (let j = grid.heads[cz * grid.columns + cx]; j >= 0; j = grid.next[j]) {
-        if (this.team[j] === this.team[i]) continue;
+        if (this.team[j] === this.team[i] || this.abilities.smoked[j]) continue;
         const dx = this.x[j] - x, dz = this.z[j] - z, dy = this.y[j] - this.y[i], d = dx * dx + dz * dz + dy * dy;
         if (d < this.nearestDistance) { this.nearestDistance = d; this.nearestSlot = j; }
         if (this.navigation && d < this.candidateDistances[3]) {
@@ -661,7 +671,7 @@ export class BattleSimulation {
     if (this.flankState[i] === 3) this.flankState[i] = 0;
     if (hit >= 0) { this.queueDamage(hit, gun.damage); this.infantryObserver?.hit?.(this, i, hit, gun.damage, this.weapon[i]); }
     else if (hull >= 0) this.vehicles.pendingDamage[hull] += gun.damage;
-    this.lastFire[i] = this.time; this.nextFire[i] = this.time + gun.interval;
+    this.lastFire[i] = this.time; this.nextFire[i] = this.time + gun.interval / this.abilities.slow[i];
     this.facing[i] = Math.atan2(dx, dz); this.totalShots++;
     this.aimPitch[i] = Math.atan2(dy, Math.hypot(dx, dz));
     this.events.emit('shot', this.team[i] as Team, x, this.time, this.weapon[i]);
@@ -757,7 +767,7 @@ export class BattleSimulation {
     const v = this.vehicles.ride[i];
     this.rockets.add(mx, my, mz, dx, dy, dz, limit, detonate, this.id[i], this.team[i], v >= 0 ? this.vehicles.id[v] : 0);
     this.inventory[i] &= ~ROCKET_BIT; this.totalRockets++;
-    this.lastFire[i] = this.time; this.nextFire[i] = this.time + this.rocket.interval;
+    this.lastFire[i] = this.time; this.nextFire[i] = this.time + this.rocket.interval / this.abilities.slow[i];
     this.facing[i] = Math.atan2(dx, dz); this.totalShots++;
     this.aimPitch[i] = Math.atan2(dy, Math.hypot(dx, dz));
     this.events.emit('shot', this.team[i] as Team, x, this.time, WEAPON_ID.rocket);
@@ -835,12 +845,12 @@ export class BattleSimulation {
     const started = performance.now();
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n], i = f.seat(v, GUNNER);
-      if (i < 0) continue;
+      if (i < 0 || this.abilities.smoked[i]) continue;
       const gun = VEHICLE_TYPES[f.type[v]].turret, interval = this.tuning[gun.interval];
       const x = f.x[v] + f.cos[v] * gun.x + f.sin[v] * gun.z;
       const y = f.y[v] + gun.y, z = f.z[v] - f.sin[v] * gun.x + f.cos[v] * gun.z;
       let j = this.byId.get(this.target[i]) ?? -1;
-      const valid = j >= 0 && this.hp[j] > 0 && this.team[j] !== this.team[i];
+      const valid = j >= 0 && this.hp[j] > 0 && this.team[j] !== this.team[i] && !this.abilities.smoked[j];
       if (this.time >= f.nextTurretSearch[v]) {
         if (!valid || Math.hypot(this.x[j] - x, this.z[j] - z, this.y[j] + 0.7 - y) > range) {
           j = this.nearest(i, range + 3.5, range, y);
@@ -863,7 +873,7 @@ export class BattleSimulation {
       const muzzle = Math.min(gun.barrel, hitAt);
       if (hit >= 0) this.queueDamage(hit, this.tuning[gun.damage]);
       else if (hull >= 0) f.pendingDamage[hull] += this.tuning[gun.damage];
-      this.lastFire[i] = this.time; f.nextTurretShot[v] = this.time + interval;
+      this.lastFire[i] = this.time; f.nextTurretShot[v] = this.time + interval / this.abilities.slow[i];
       this.totalShots++; f.metrics.shots++;
       this.events.emit('shot', this.team[i] as Team, x, this.time, gun.effect);
       this.shots.emit(x + dx * muzzle, z + dz * muzzle, x + dx * hitAt, z + dz * hitAt, this.team[i] as Team, this.time, y + dy * muzzle, y + dy * hitAt, gun.effect);
@@ -1182,6 +1192,7 @@ export class BattleSimulation {
       if (this.hp[i] > 0) { this.centerX[this.team[i]] += this.x[i]; this.centerZ[this.team[i]] += this.z[i]; }
     }
     this.applyCommands();
+    this.updateAbilities();
     fleet.place(true);
     this.updateNavigation();
     fleet.updateNavigation();
@@ -1206,7 +1217,7 @@ export class BattleSimulation {
       let target = this.byId.get(this.target[i]) ?? -1;
       const range = this.longestRange(i);
       const distance = target >= 0 ? Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]) : Infinity;
-      const valid = target >= 0 && this.hp[target] > 0 && this.team[target] !== this.team[i];
+      const valid = target >= 0 && this.hp[target] > 0 && this.team[target] !== this.team[i] && !this.abilities.smoked[target];
       const multipleWeapons = (this.inventory[i] & (this.inventory[i] - 1)) !== 0;
       // A shooter whose target just fell takes a moment to notice and pick another, instead of snapping on the next tick.
       if (!valid && this.target[i] !== 0 && this.engaged[i] && this.tuning.reactionDelay > 0) {
@@ -1250,13 +1261,14 @@ export class BattleSimulation {
       // Blocked with no sidestep committed: hold still rather than shove into the crowd (cheap, and the lane often clears).
       if (this.weaponsEnabled && inRange && this.flankState[i] !== 3) { this.holdFlank(i, 0); continue; }
       if (d < 0.001 || !this.alive[1 - this.team[i]]) { this.holdFlank(i, 0); continue; }
-      let step = Math.min(this.tuning.speed * CONFIG.step, Math.max(0, this.weaponsEnabled && engage ? d - gunRange + 0.08 : d));
+      const stride = this.tuning.speed * this.abilities.slow[i] * CONFIG.step;
+      let step = Math.min(stride, Math.max(0, this.weaponsEnabled && engage ? d - gunRange + 0.08 : d));
       if (step <= 0) { this.holdFlank(i, 0); continue; }
       // Boxed in last attempt: wait it out. The anchor is left alone so stuck detection still sees the stall,
       // and a soldier committed to a flank or sidestep keeps pushing, since that is how piles clear.
       if (this.time < this.moveRetryAt[i] && !this.flankState[i]) { this.engaged[i] = 0; continue; }
       let vx = dx / d, vz = dz / d, separationX = 0, separationZ = 0;
-      if (this.steerFlank(i)) { vx = this.flankDirX; vz = this.flankDirZ; step = Math.min(this.tuning.speed * CONFIG.step, this.flankDistance); }
+      if (this.steerFlank(i)) { vx = this.flankDirX; vz = this.flankDirZ; step = Math.min(stride, this.flankDistance); }
       else if (this.navigation) {
         if (this.navigation.direction(this.team[i], this.x[i], this.z[i])) {
           const length = Math.hypot(this.navigation.directionX, this.navigation.directionZ);
@@ -1300,8 +1312,9 @@ export class BattleSimulation {
       const target = this.byId.get(this.target[i]);
       // Re-evaluate after movement so the gun fired always matches the resolved range.
       this.weapon[i] = this.selectWeapon(i, target === undefined ? Infinity : Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]));
-      if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time) continue;
-      if (target !== undefined && this.hp[target] > 0 && this.team[target] !== this.team[i]
+      // Soldiers inside smoke cannot shoot out.
+      if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time || this.abilities.smoked[i]) continue;
+      if (target !== undefined && this.hp[target] > 0 && this.team[target] !== this.team[i] && !this.abilities.smoked[target]
         && (!this.navigation || this.visible[i])
         && Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]) <= this.weaponFor(this.weapon[i]).range
         && this.fire(i, target)) continue;
@@ -1349,7 +1362,7 @@ export class BattleSimulation {
   private followIntent(i: number) {
     const it = this.intents, observer = this.infantryObserver;
     let target = it.target[i] ? this.byId.get(it.target[i]) ?? -1 : -1;
-    if (it.target[i] && (target < 0 || this.hp[target] <= 0 || this.team[target] === this.team[i])) {
+    if (it.target[i] && (target < 0 || this.hp[target] <= 0 || this.team[target] === this.team[i] || this.abilities.smoked[target])) {
       it.target[i] = 0; it.redecide[i] = 2; target = -1; observer?.event(this, i, 'targetLost');
     }
     this.target[i] = target >= 0 ? this.id[target] : 0;
@@ -1369,7 +1382,7 @@ export class BattleSimulation {
     if (d < 0.05) { it.arrived[i] = 1; observer?.event(this, i, 'arrived'); this.holdFlank(i, aiming); return; }
     if (target < 0) this.facing[i] = Math.atan2(dx, dz);
     this.engaged[i] = 0;
-    const step = Math.min(this.tuning.speed * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
+    const step = Math.min(this.tuning.speed * this.abilities.slow[i] * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
     let moved = this.safeMove(i, ox + sx, oz + sz);
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
@@ -1386,7 +1399,7 @@ export class BattleSimulation {
   /** Pulls the trigger for a controlled soldier when its intent asks and the game's rules allow it. */
   private fireIntent(i: number) {
     const it = this.intents, observer = this.infantryObserver, target = it.target[i] ? this.byId.get(it.target[i]) : undefined;
-    if (target === undefined || this.hp[target] <= 0) return;
+    if (target === undefined || this.hp[target] <= 0 || this.abilities.smoked[target] || this.abilities.smoked[i]) return;
     const distance = Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]);
     this.weapon[i] = this.intentWeapon(i, distance);
     if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time) return;
@@ -1404,13 +1417,114 @@ export class BattleSimulation {
     const distance = Math.hypot(dx, dz);
     this.holdFlank(i, 0);
     if (distance <= 1.1 + this.radius[i]) return;
-    const stride = Math.min(distance, this.tuning.speed * CONFIG.step), sx = dx / distance * stride, sz = dz / distance * stride;
+    const stride = Math.min(distance, this.tuning.speed * this.abilities.slow[i] * CONFIG.step), sx = dx / distance * stride, sz = dz / distance * stride;
     let moved = this.safeMove(i, ox + sx, oz + sz);
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
       moved = this.safeMove(i, ox + sx * c - sz * s, oz + sx * s + sz * c);
     }
     this.moving[i] = +moved;
+  }
+
+  private cast(c: Extract<Command, { type: 'ability' }>) {
+    const a = this.abilities, kind: number | undefined = ABILITY[c.ability], teams = c.teams & 3;
+    if (kind === undefined || !teams || this.result !== 'running' || !Number.isFinite(c.x) || !Number.isFinite(c.z)
+      || !(c.radius > 0) || !Number.isFinite(c.radius) || a.readyTime(teams, kind) > this.time + 1e-9) { a.rejectedCasts++; return; }
+    const t = ABILITY_TUNING[kind];
+    const slot = a.add(kind, teams, c.x, c.z, c.radius, this.time, this.tuning[t.delay], this.tuning[t.duration]);
+    if (slot < 0) { a.rejectedCasts++; return; }
+    for (let team = 0; team < 2; team++) if (teams & (1 << team)) a.readyAt[team * ABILITY_TUNING.length + kind] = this.time + this.tuning[t.cooldown];
+    if (kind === ABILITY.reinforce) a.drops.set(a.zoneId[slot], c.drop ?? []);
+    a.lastCast = a.zoneId[slot]; a.totalCasts++;
+  }
+
+  /** Resolves due zones and marks the soldiers inside active ones. Runs right after commands, before anyone moves. */
+  private updateAbilities() {
+    const a = this.abilities;
+    a.resetMarks(this.used);
+    if (!a.used) return;
+    for (let n = 0; n < a.capacity; n++) {
+      if (a.state[n] === ZONE_FREE) continue;
+      if (a.state[n] === ZONE_PENDING && this.time >= a.resolveAt[n] - 1e-9) {
+        // A battle that ended first cancels the cast; the client refunds failed zones.
+        const before = a.evacuated.length, ok = this.result === 'running' && this.resolveAbility(n);
+        a.state[n] = ok ? ZONE_ACTIVE : ZONE_FAILED;
+        a.results.set(a.zoneId[n], { ok, evacuated: a.evacuated.length - before });
+      }
+      if (a.state[n] === ZONE_ACTIVE) {
+        if (this.time >= a.endAt[n] - 1e-9) a.state[n] = ZONE_DONE;
+        else this.markZone(n);
+      }
+      if (a.state[n] === ZONE_DONE && this.time >= a.endAt[n] + ZONE_LINGER || a.state[n] === ZONE_FAILED && this.time >= a.resolveAt[n] + ZONE_LINGER) a.free(n);
+    }
+  }
+
+  private insideZone(i: number, n: number) {
+    const a = this.abilities, dx = this.x[i] - a.x[n], dz = this.z[i] - a.z[n];
+    return this.hp[i] > 0 && dx * dx + dz * dz <= a.radius[n] * a.radius[n];
+  }
+
+  /** One tick of an active zone's effect on everyone inside, friend or foe. */
+  private markZone(n: number) {
+    const a = this.abilities, kind = a.kind[n];
+    if (kind === ABILITY.plasma) {
+      const damage = this.tuning.plasmaDamage * CONFIG.step / Math.max(CONFIG.step, this.tuning.plasmaDuration), slow = this.tuning.plasmaSlow;
+      for (let i = 0; i < this.used; i++) if (this.insideZone(i, n)) {
+        if (damage > 0) this.queueDamage(i, damage);
+        if (slow < a.slow[i]) a.slow[i] = Math.max(0.05, slow);
+        a.marked = true;
+      }
+    } else if (kind === ABILITY.smoke) {
+      for (let i = 0; i < this.used; i++) if (this.insideZone(i, n)) { a.smoked[i] = 1; a.marked = true; }
+    }
+  }
+
+  /** The moment a zone takes effect. False = the cast fails (a teleport with an enemy inside). */
+  private resolveAbility(n: number) {
+    const a = this.abilities, kind = a.kind[n], teams = a.teams[n];
+    if (kind === ABILITY.teleport) {
+      for (let i = 0; i < this.used; i++) if (this.insideZone(i, n) && !(teams & (1 << this.team[i]))) return false;
+      for (let i = 0; i < this.used; i++) if (this.insideZone(i, n) && this.vehicles.ride[i] < 0) this.evacuate(i);
+    } else if (kind === ABILITY.reinforce) this.landPod(n);
+    return true;
+  }
+
+  /** Takes a living soldier off the battlefield: no corpse, no death; the slot can be reused. */
+  private evacuate(i: number) {
+    this.abilities.evacuated.push({ id: this.id[i], team: this.team[i] as 0 | 1, inventory: this.inventory[i] });
+    this.abilities.evacuatedIds.add(this.id[i]);
+    this.vehicles.soldierDied(i);
+    this.hp[i] = 0; this.pendingDamage[i] = 0; this.diedAt[i] = -Infinity; this.pendingCorpse[i] = 0;
+    this.target[i] = 0; this.moving[i] = 0;
+    this.intents.clear(i);
+    this.grid.remove(i); this.alive[this.team[i]]--;
+  }
+
+  /** The pod's blast (half a rocket's across), then its passengers on open ground in a spiral around the impact. */
+  private landPod(n: number) {
+    const a = this.abilities, cx = a.x[n], cz = a.z[n], zoneId = a.zoneId[n];
+    const drops = a.drops.get(zoneId) ?? [], landed: { tag: number; id: number }[] = [];
+    a.drops.delete(zoneId);
+    this.explode({ x: cx, y: this.terrain.heightAt(cx, cz) + 0.4, z: cz,
+      radius: this.tuning.rocketRadius / 2, damage: this.tuning.podDamage, impulse: this.tuning.podImpulse });
+    const reach = Math.max(3, a.radius[n] + 1);
+    let spot = 0;
+    for (const drop of drops) {
+      let id: number | null = null;
+      for (; spot < 600 && id === null; spot++) {
+        const r = 0.62 * Math.sqrt(spot), angle = spot * 2.399963;
+        if (r > reach) { spot = 600; break; }
+        id = this.spawn(drop.team, cx + Math.cos(angle) * r, cz + Math.sin(angle) * r);
+      }
+      if (id !== null && drop.inventory !== undefined) {
+        const slot = this.byId.get(id)!;
+        this.inventory[slot] = drop.inventory;
+        this.weapon[slot] = this.selectWeapon(slot, Infinity);
+        if (this.weapon[slot] !== NO_WEAPON) this.nextFire[slot] = this.time + (this.nextFire[slot] - this.time) * this.weaponFor(this.weapon[slot]).interval / this.rifle.interval;
+      }
+      landed.push({ tag: drop.tag, id: id ?? 0 });
+    }
+    a.landed.set(zoneId, landed);
   }
 
   private applyCommands(combat = true) {
@@ -1421,6 +1535,7 @@ export class BattleSimulation {
         if (!combat) this.commands[deferred++] = command;
         else if (this.result === 'running') this.explode(command);
       }
+      else if (command.type === 'ability') this.cast(command);
       else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit); }
       else if (!WEAPONS[command.weapon]) continue;
       else if (command.type === 'equip') for (const id of command.ids) {

@@ -213,7 +213,7 @@ export class Battlefield {
         this.cost.cells++;
         if (!enemyCounts[cell]) continue;
         for (let j = grid.heads[cell]; j >= 0; j = grid.next[j]) {
-          if (sim.hp[j] <= 0 || sim.team[j] === team) continue;
+          if (sim.hp[j] <= 0 || sim.team[j] === team || sim.abilities.smoked[j]) continue;
           insert(this.enemyBuf, this.enemyDist, LOCAL_ENEMIES, j, (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2, wide2);
         }
       }

@@ -26,12 +26,31 @@ export const DEFAULT_TUNING = {
   truckDecisionInterval: 1, truckCommitment: 0.8, truckDecisionsPerTick: 20,
   truckRamSpeed: 4.5, truckRamDamage: 19, truckRamImpulse: 2.2, truckImpactLoss: 0.18,
   truckBlastRadius: 3.4, truckBlastDamage: 64, truckBlastImpulse: 10,
+  plasmaCost: 0.6, plasmaCooldown: 25, plasmaDelay: 1.5, plasmaDuration: 4, plasmaDamage: 60, plasmaSlow: 0.5,
+  smokeCost: 0.2, smokeCooldown: 20, smokeDelay: 0.6, smokeDuration: 8,
+  teleportCost: 0.3, teleportCooldown: 30, teleportDelay: 2, teleportDuration: 1,
+  reinforceCost: 1.5, reinforceCooldown: 30, reinforceDelay: 2.5, reinforceDuration: 1.5, reinforceDensity: 0.1,
+  podDamage: 40, podImpulse: 4,
 };
 export type TuningKey = keyof typeof DEFAULT_TUNING;
 export type TuningValues = Record<TuningKey, number>;
 export interface TuningDefinition {
   key: TuningKey; label: string; group: string; min: number; max: number; step: number;
   unit: string; restart: boolean; help: string; checkbox?: boolean;
+}
+
+function ability(key: TuningKey, label: string, min: number, max: number, step: number, unit: string, help: string): TuningDefinition {
+  return { key, label, group: 'Abilities', min, max, step, unit, restart: false, help };
+}
+/** Cost, cooldown, delay and duration rows for one ability. */
+function abilityTiming(id: string, name: string, effect: string): TuningDefinition[] {
+  const key = (suffix: string) => `${id}${suffix}` as TuningKey;
+  return [
+    ability(key('Cost'), `${name} cost`, 0, 10, 0.05, 'cr/u²', `Credits per square unit of the held zone, rounded up. Missions charge it; the sandbox is free.`),
+    ability(key('Cooldown'), `${name} cooldown`, 0, 180, 1, 's', 'Time after a cast before the same side can cast it again.'),
+    ability(key('Delay'), `${name} delay`, 0, 10, 0.1, 's', 'Time between the cast and the moment it takes effect.'),
+    ability(key('Duration'), `${name} duration`, 0.1, 30, 0.1, 's', effect),
+  ];
 }
 
 function vehicle(key: TuningKey, label: string, min: number, max: number, step: number, unit: string, help: string): TuningDefinition {
@@ -117,6 +136,15 @@ export const TUNING: readonly TuningDefinition[] = [
   vehicle('truckBlastRadius', 'Destruction blast radius', 0.5, CONFIG.explosion.maxRadius, 0.1, 'u', 'Radius of the blast when the hull is destroyed.'),
   vehicle('truckBlastDamage', 'Destruction blast damage', 0, 1000, 1, 'HP', 'Damage to each former rider and to nearby soldiers and hulls.'),
   vehicle('truckBlastImpulse', 'Destruction blast impulse', 0, 40, 0.1, 'u/s', 'Peak blast velocity change. Former riders are thrown from their seats.'),
+  ...abilityTiming('plasma', 'Plasma', 'How long the bombardment lasts. Its damage is spread evenly over this time.'),
+  ability('plasmaDamage', 'Plasma damage', 0, 500, 1, 'HP', 'Total damage over the bombardment to every soldier who stays inside, friend or foe.'),
+  ability('plasmaSlow', 'Plasma slow', 0.05, 1, 0.05, '×', 'Movement speed and fire rate of soldiers inside the bombardment. 1 = no slow.'),
+  ...abilityTiming('smoke', 'Smoke', 'How long the smoke hangs. Soldiers inside cannot be targeted and cannot fire; blasts still hit them.'),
+  ...abilityTiming('teleport', 'Teleport', 'How long the beam lingers after it fires (visual only).'),
+  ...abilityTiming('reinforce', 'Reinforcement', 'How long the pod smoke lingers after landing (visual only).'),
+  ability('reinforceDensity', 'Reinforcements per area', 0.01, 1, 0.01, '/u²', 'Soldiers a drop pod carries per square unit of zone, at least one. Missions take them from the reserve in order.'),
+  ability('podDamage', 'Pod blast damage', 0, 500, 1, 'HP', 'Damage from the landing blast (half a rocket blast across) to everyone nearby, friend or foe.'),
+  ability('podImpulse', 'Pod blast impulse', 0, 40, 0.1, 'u/s', 'Peak velocity change from the landing blast.'),
 ];
 
 export function effectiveTurretRange(values: Pick<TuningValues, 'range' | 'rocketRange' | 'turretRangePosition'>): number | null {

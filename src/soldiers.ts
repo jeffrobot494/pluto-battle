@@ -148,7 +148,7 @@ export class BattleRoster {
     for (const [simId, record] of this.bySimId) {
       if (this.fallen.has(simId)) continue;
       const i = this.sim.byId.get(simId);
-      if (i !== undefined && this.sim.hp[i] > 0) continue;
+      if (i !== undefined && this.sim.hp[i] > 0 || this.sim.abilities.evacuatedIds.has(simId)) continue;
       this.fallen.add(simId);
       this.roster.update(record.id, { level: STARTING_SOLDIER_LEVEL });
       record.level = STARTING_SOLDIER_LEVEL; count++;
