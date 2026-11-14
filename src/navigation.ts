@@ -599,7 +599,7 @@ function cheapestCut(navigation: Navigation, source: Uint8Array, tx: number, tz:
   // Thin and smooth the 8-way staircase into a gentle polyline.
   const keep = cells.filter((_, i) => i % 3 === 0 || i === cells.length - 1);
   const raw = keep.map(n => [navigation.x(n), navigation.z(n)]);
-  const smoothed = raw.map((p, i) => i === 0 || i === raw.length - 1 ? p : [(raw[i - 1][0] + 2 * p[0] + raw[i + 1][0]) / 4, (raw[i - 1][1] + 2 * p[1] + raw[i + 1][1]) / 4]);
+  const smoothed = unfold(raw.map((p, i) => i === 0 || i === raw.length - 1 ? p : [(raw[i - 1][0] + 2 * p[0] + raw[i + 1][0]) / 4, (raw[i - 1][1] + 2 * p[1] + raw[i + 1][1]) / 4]), halfWidth);
   if (smoothed.length === 1) smoothed.push([smoothed[0][0] + 0.01, smoothed[0][1]]);
   // A climb steeper than the ramp grade needs a longer run: extend the low and high ends straight out.
   const grade = 0.5, start = smoothed[0], end = smoothed[smoothed.length - 1];
@@ -617,6 +617,23 @@ function cheapestCut(navigation: Navigation, source: Uint8Array, tx: number, tz:
     if (share < 1) smoothed.push(extend(end, smoothed[smoothed.length - 2], need * (1 - share) + 1));
   }
   return Float64Array.from(smoothed.flat());
+}
+
+/** Turns sharper than this (cosine between legs) are cut out of a repair ramp's centreline. */
+const MAX_TURN_COS = 0.3;
+/** Straightens a ramp centreline: drops vertices closer than `spacing` to the last one kept, then any vertex
+ * where the line turns sharper than MAX_TURN_COS. A centreline that doubles back carves its overlapping folds to
+ * conflicting heights and leaves a broken corridor a body wide (a mission jammed 37 soldiers on one). */
+function unfold(points: number[][], spacing: number) {
+  if (points.length < 3) return points;
+  const out = [points[0]], last = points[points.length - 1], far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) >= spacing;
+  for (let i = 1; i < points.length - 1; i++) if (far(points[i], out[out.length - 1]) && far(points[i], last)) out.push(points[i]);
+  out.push(last);
+  for (let i = 1; i < out.length - 1;) {
+    const a = out[i - 1], b = out[i], c = out[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+    if (ux * vx + uz * vz < MAX_TURN_COS * Math.hypot(ux, uz) * Math.hypot(vx, vz)) { out.splice(i, 1); i = Math.max(1, i - 1); } else i++;
+  }
+  return out;
 }
 
 /** Carves `paths` as repair ramps (clearing rocks on them) and rebuilds the terrain. */

@@ -26,6 +26,8 @@ const SNIPER_IDEAL_MARGIN = 2;
 const SNIPER_THREAT_MARGIN = 3;
 /** A due shot that cannot fire (no target, out of reach, lane blocked) is retried this many ticks later. */
 const FIRE_RETRY_TICKS = 3;
+/** Seconds a model soldier stands blocked before it may squeeze past allies walking head-on into it. */
+const SQUEEZE_AFTER = 0.5;
 /** `skills` value for a soldier trained in every weapon. */
 export const ALL_SKILLS = 0xff;
 /** Rocket aim points above the target's feet, lowest first: a low miss still lands at his feet. */
@@ -525,7 +527,15 @@ export class BattleSimulation {
     return true;
   }
 
-  private safeMove(i: number, x: number, z: number): boolean {
+  /** Whether model soldier `i`, stuck and stepping along (ux, uz), may pass through ally `j`: a model soldier
+   * walking the opposite way. Two files meeting head-on in a gap a body or two wide otherwise deadlock for good. */
+  private squeezesPast(i: number, j: number, ux: number, uz: number) {
+    const it = this.intents;
+    if (this.team[j] !== this.team[i] || !this.controlled[j] || it.mode[j] !== MOVE || it.arrived[j]) return false;
+    return (it.x[j] - this.x[j]) * ux + (it.z[j] - this.z[j]) * uz < 0;
+  }
+
+  private safeMove(i: number, x: number, z: number, squeeze = false): boolean {
     const r = this.radius[i];
     if (Math.abs(x) > this.grid.halfWidth - r || Math.abs(z) > this.grid.halfDepth - r) return false;
     const ox = this.x[i], oz = this.z[i], dx = x - ox, dz = z - oz, length = Math.hypot(dx, dz);
@@ -540,6 +550,7 @@ export class BattleSimulation {
         if (j === i || !this.vehicles.onFoot(j)) continue;
         const minimum = r + this.radius[j] + 0.001;
         if (Math.abs(this.x[j] - midX) > minimum + halfX || Math.abs(this.z[j] - midZ) > minimum + halfZ) continue;
+        if (squeeze && this.squeezesPast(i, j, ux, uz)) continue;
         if (!this.grounded[j]) {
           // Airborne bodies block only where their upright capsule overlaps the walker's.
           if (Math.abs(this.y[i] - this.y[j]) >= CONFIG.soldier.height + 0.002) continue;
@@ -548,8 +559,9 @@ export class BattleSimulation {
           continue;
         }
         const jx = this.x[j] - ox, jz = this.z[j] - oz, along = Math.max(0, Math.min(length, jx * ux + jz * uz));
-        const cx = jx - ux * along, cz = jz - uz * along;
-        if (cx * cx + cz * cz < minimum * minimum - 1e-10) return false;
+        const cx = jx - ux * along, cz = jz - uz * along, limit = minimum * minimum - 1e-10;
+        // A model soldier left overlapping a body (after squeezing past it) may step away from it, never closer.
+        if (cx * cx + cz * cz < limit && !(this.controlled[i] && jx * jx + jz * jz < limit && (x - this.x[j]) ** 2 + (z - this.z[j]) ** 2 >= jx * jx + jz * jz)) return false;
       }
     }
     if (this.navigation && !this.terrain.canTraverse(ox, oz, x, z, r)) return false;
@@ -1398,6 +1410,14 @@ export class BattleSimulation {
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
       moved = this.safeMove(i, ox + sx * c - sz * s, oz + sx * s + sz * c);
+    }
+    // Still for half a second: squeeze past allies walking head-on into it, straight on or by the detours.
+    if (!moved && this.time - this.lastProgress[i] >= SQUEEZE_AFTER) {
+      moved = this.safeMove(i, ox + sx, oz + sz, true);
+      for (let n = 0; n < 6 && !moved; n++) {
+        const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
+        moved = this.safeMove(i, ox + sx * c - sz * s, oz + sx * s + sz * c, true);
+      }
     }
     if (moved) this.moving[i] = 1;
     // Blocked = no new best distance to the waypoint for 30 ticks (sliding or jittering against an obstacle counts).

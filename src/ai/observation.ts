@@ -570,7 +570,11 @@ export class Battlefield {
           if (l < 1e-6) break;
           const step = Math.min(l, 2.6 - Math.hypot(px - x, pz - z));
           if (step <= 0.05) break;
-          px += nav.directionX / l * step; pz += nav.directionZ / l * step; ok = true;
+          const nx = px + nav.directionX / l * step, nz = pz + nav.directionZ / l * step;
+          // The soldier walks straight to the waypoint, so stop extending it once that line would cut a bend in the
+          // route over unwalkable ground (a mission replay: 37 soldiers jammed for 70 s on a ramp's S-bend).
+          if (ok && !sim.terrain.canTraverse(x, z, nx, nz, sim.tuning.radius)) break;
+          px = nx; pz = nz; ok = true;
         }
       } else if (target >= 0) {
         const dx = sim.x[target] - x, dz = sim.z[target] - z, l = Math.hypot(dx, dz);
