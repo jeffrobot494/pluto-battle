@@ -113,10 +113,10 @@ const additions: readonly (readonly Part[])[] = [
   crown(),
 ];
 
-/** A blocky wedge foot under each side of the capsule, toes poking out toward the visor. */
+/** A short, blocky boot under each side of the capsule, its squared toe just clearing the visor side. */
 function foot(side: number, color = black): Part {
-  const bottom = -CONFIG.soldier.height / 2 + 0.004, heel = bottom + 0.09, toe = bottom + 0.035;
-  const inner = side * 0.22, outer = side * 0.64, back = -0.15, front = 1.12;
+  const bottom = -CONFIG.soldier.height / 2 + 0.004, heel = bottom + 0.1, toe = bottom + 0.085;
+  const inner = side * 0.16, outer = side * 0.68, back = -0.2, front = 0.82;
   return armorPart([
     [inner, bottom, back], [outer, bottom, back], [inner, heel, back], [outer, heel, back],
     [inner, bottom, front], [outer, bottom, front], [inner, toe, front], [outer, toe, front],
