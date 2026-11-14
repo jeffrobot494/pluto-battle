@@ -15,6 +15,11 @@
  *   fallBack  outgunned (engaged, or gone in but not yet in reach): the line drops back to the standoff, unpaced, so
  *             the stronger side has to come to it
  *
+ * Squads by weapon (`byWeapon`, v6): soldiers squad with others of the same reach, so one line suits every soldier in a
+ * squad (in v5 a squad half snipers took the snipers' line and its rifles stood out of range). Weapons other than the
+ * side's most common one form small support teams (`supportSize`) that stay in one sector of the front, and with
+ * `follow` they take the nearest main squad's press or fall back, each to its own line.
+ *
  * A weight file opts in with a `commander` block (any subset of CommanderConfig; the rest default). Models without one
  * never build a commander, so they play exactly as before. Deterministic: no randomness, fixed iteration order.
  */
@@ -53,11 +58,30 @@ export interface CommanderConfig {
   goDepth: number;
   /** Pressing: the line's depth as a share of own reach. */
   pressDepth: number;
+  /** 1 = squads form by weapon: soldiers with the same reach squad together (snipers with snipers), so every squad's line
+   *  suits all its soldiers. 0 (default) = mixed squads: a squad half snipers took the snipers' line and its rifles stood
+   *  out of range (v5). */
+  byWeapon: number;
+  /** 1 = a squad whose weapon outranges the side's main weapon (support: snipers) follows the nearest main squad: when
+   *  it presses the support presses to its own press line, when it falls back so does the support. 0 (default) = no. */
+  follow: number;
+  /** With byWeapon: soldiers per squad for weapons other than the side's most common one (0 = squadSize). Small support
+   *  teams stay in one sector of the front instead of stretching across it. */
+  supportSize: number;
 }
 export const COMMANDER_DEFAULTS: CommanderConfig = {
   squadSize: 8, minSide: 6, refreshTicks: 30, margin: 2, slack: 2, paceBy: 0.5, tolerance: 1.5, assembled: 0.75, commitAfter: 4,
   pressAbove: 0.6, spearheadAbove: 1, fallBackBelow: 0.3, goDepth: 0.85, pressDepth: 0.55,
+  byWeapon: 0, follow: 0, supportSize: 0,
 };
+/** Settings added after v5 shipped: they join a weight file's hash only when non-zero, so older files keep their hashes. */
+const LATE_SETTINGS = ['byWeapon', 'follow', 'supportSize'] as const;
+/** The settings as hashed: everything, minus late settings that are off. */
+export function commanderHashed(c: CommanderConfig): Partial<CommanderConfig> {
+  const out: Partial<CommanderConfig> = { ...c };
+  for (const k of LATE_SETTINGS) if (!c[k]) delete out[k];
+  return out;
+}
 /** Reads a weight file's `commander` block; throws on a bad value. */
 export function commanderConfig(block: unknown): CommanderConfig {
   if (!block || typeof block !== 'object') throw new Error('commander must be an object');
@@ -81,8 +105,10 @@ export interface Squad {
   /** Depth (distance short of the enemy front, along the axis) the soldiers should not pass. Infinity: no line. */
   line: number;
   posture: Posture; odds: number; engaged: boolean;
-  /** Where the line would be if the squad pressed (for the spearhead). */
-  pressLine: number;
+  /** Where the line would be if the squad pressed (for the spearhead), and where it falls back to. */
+  pressLine: number; standoff: number;
+  /** Weapon class (reach, in tenths of a unit) when squads form by weapon; 0 otherwise. */
+  kind: number;
 }
 
 const LEAD = 2;
@@ -124,6 +150,7 @@ export class Commander {
     this.assign();
     for (const s of this.squads) this.update(s);
     for (const team of [0, 1]) this.coordinate(team);
+    if (this.config.follow) for (const team of [0, 1]) this.follow(team);
   }
 
   private aliveOn(team: number) {
@@ -142,10 +169,19 @@ export class Commander {
       const slots: number[] = [];
       for (let i = 0; i < sim.used; i++) if (sim.hp[i] > 0 && sim.team[i] === team) slots.push(i);
       slots.sort((a, b) => ((sim.x[a] - own.x) * -az + (sim.z[a] - own.z) * ax) / l - ((sim.x[b] - own.x) * -az + (sim.z[b] - own.z) * ax) / l || sim.id[a] - sim.id[b]);
-      const count = Math.max(1, Math.round(slots.length / this.config.squadSize));
-      for (let n = 0; n < count; n++) {
-        const ids = slots.slice(Math.floor(n * slots.length / count), Math.floor((n + 1) * slots.length / count)).map(i => sim.id[i]);
-        this.squads.push({ team, ids, cx: 0, cz: 0, ux: 0, uz: 0, front: 0, line: Infinity, posture: 'none', odds: 0.5, engaged: false, pressLine: Infinity });
+      // By weapon: each weapon class is cut across the line on its own (classes in reach order).
+      const groups = new Map<number, number[]>();
+      for (const i of slots) { const kind = this.kindOf(i), g = groups.get(kind); if (g) g.push(i); else groups.set(kind, [i]); }
+      const sorted = [...groups].sort((a, b) => a[0] - b[0]);
+      let main = -1, most = 0;
+      for (const [kind, group] of sorted) if (group.length > most) { most = group.length; main = kind; }
+      for (const [kind, group] of sorted) {
+        const size = kind !== main && this.config.supportSize ? this.config.supportSize : this.config.squadSize;
+        const count = Math.max(1, Math.round(group.length / size));
+        for (let n = 0; n < count; n++) {
+          const ids = group.slice(Math.floor(n * group.length / count), Math.floor((n + 1) * group.length / count)).map(i => sim.id[i]);
+          this.squads.push({ team, ids, cx: 0, cz: 0, ux: 0, uz: 0, front: 0, line: Infinity, posture: 'none', odds: 0.5, engaged: false, pressLine: Infinity, standoff: Infinity, kind });
+        }
       }
     }
   }
@@ -161,7 +197,7 @@ export class Commander {
     const remnant = Math.max(2, Math.floor(cfg.squadSize / 3));
     for (const s of this.squads) {
       if (!s.ids.length || s.ids.length >= remnant) continue;
-      const other = this.nearestSquad(s.team, s.cx, s.cz, s);
+      const other = this.nearestSquad(s.team, s.cx, s.cz, s, s.kind);
       if (!other) continue;
       other.ids.push(...s.ids); s.ids = [];
       this.centre(other);
@@ -171,7 +207,7 @@ export class Commander {
     this.squads.forEach((s, n) => { for (const id of s.ids) this.squadOf[sim.byId.get(id)!] = n; });
     for (let i = 0; i < sim.used; i++) {
       if (sim.hp[i] <= 0 || this.squadOf[i] >= 0) continue;
-      const s = this.nearestSquad(sim.team[i], sim.x[i], sim.z[i]);
+      const s = this.nearestSquad(sim.team[i], sim.x[i], sim.z[i], undefined, this.kindOf(i));
       if (!s) continue;
       s.ids.push(sim.id[i]); this.squadOf[i] = this.squads.indexOf(s);
     }
@@ -229,7 +265,7 @@ export class Commander {
     const depths = members.map(i => this.depthOf(s, sim.x[i], sim.z[i])).sort((a, b) => a - b);
     const straggler = depths[Math.min(depths.length - 1, Math.floor(depths.length * cfg.paceBy))], paced = (target: number) => Math.max(target, straggler - cfg.slack);
     const standoff = enemyReach + cfg.margin;
-    s.pressLine = paced(ownReach * cfg.pressDepth);
+    s.pressLine = paced(ownReach * cfg.pressDepth); s.standoff = standoff;
     if (engaged) {
       if (s.odds >= cfg.pressAbove) { s.posture = 'press'; s.line = paced(ownReach * cfg.pressDepth); }
       else if (s.odds < cfg.fallBackBelow) { s.posture = 'fallBack'; s.line = standoff; }
@@ -267,6 +303,29 @@ export class Commander {
     if (engaged || (alive && inPlace / alive >= cfg.assembled) || waited >= cfg.commitAfter) this.going[team] = true;
   }
 
+  /** Support squads (outranging the side's main weapon) take their nearest main squad's press or fall back. */
+  private follow(team: number) {
+    const count = new Map<number, number>();
+    for (const s of this.squads) if (s.team === team) count.set(s.kind, (count.get(s.kind) ?? 0) + s.ids.length);
+    let main = -1, most = 0;
+    for (const [kind, n] of [...count].sort((a, b) => a[0] - b[0])) if (n > most) { most = n; main = kind; }
+    for (const s of this.squads) {
+      if (s.team !== team || s.kind <= main) continue;
+      let lead: Squad | null = null, best = Infinity;
+      for (const o of this.squads) {
+        if (o.team !== team || o.kind !== main) continue;
+        const d = Math.hypot(o.cx - s.cx, o.cz - s.cz);
+        if (d < best) { best = d; lead = o; }
+      }
+      if (!lead) continue;
+      if (lead.posture === 'fallBack' && s.posture !== 'fallBack') { s.posture = 'fallBack'; s.line = Math.max(s.line, s.standoff); }
+      else if (lead.posture === 'press' && s.posture !== 'press' && s.posture !== 'fallBack') { s.posture = 'press'; s.line = Math.min(s.line, s.pressLine); }
+    }
+  }
+
+  /** Weapon class for squad forming: reach in tenths of a unit, or 0 when squads are mixed. */
+  private kindOf(i: number) { return this.config.byWeapon ? Math.round(this.reach[i] * 10) : 0; }
+
   // ---- What soldiers read ----
   squadFor(i: number): Squad | null { const n = this.squadOf[i]; return n >= 0 ? this.squads[n] ?? null : null; }
   /** Distance short of the squad's enemy front along its axis. */
@@ -289,12 +348,14 @@ export class Commander {
     for (const id of s.ids) { const i = sim.byId.get(id); if (i === undefined) continue; x += sim.x[i]; z += sim.z[i]; n++; }
     if (n) { s.cx = x / n; s.cz = z / n; }
   }
-  private nearestSquad(team: number, x: number, z: number, not?: Squad) {
-    let best: Squad | null = null, bestD = Infinity;
+  /** The nearest squad on the team, preferring one of weapon class `kind` when there is one. */
+  private nearestSquad(team: number, x: number, z: number, not?: Squad, kind = 0) {
+    let best: Squad | null = null, bestD = Infinity, same = false;
     for (const s of this.squads) {
       if (s === not || s.team !== team || !s.ids.length) continue;
-      const d = Math.hypot(s.cx - x, s.cz - z);
-      if (d < bestD) { bestD = d; best = s; }
+      const match = s.kind === kind, d = Math.hypot(s.cx - x, s.cz - z);
+      if (same && !match) continue;
+      if ((match && !same) || d < bestD) { bestD = d; best = s; same = match; }
     }
     return best;
   }

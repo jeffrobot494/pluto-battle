@@ -43,11 +43,12 @@ The weight file format is `"pluto-soldier-mlp"`, with feature names stored next 
 
 ## Commander layer: squads, odds and a line
 
-`src/ai/commander.ts` adds coordination above the individual soldier. A weight file opts in with a `commander` block: any subset of `CommanderConfig`, with the rest defaulting. Weights without one never build a commander and play exactly as before. The block joins the weights' hash.
+`src/ai/commander.ts` adds coordination above the individual soldier. A weight file opts in with a `commander` block: any subset of `CommanderConfig`, with the rest defaulting. Weights without one never build a commander and play exactly as before. The block joins the weights' hash; settings added after v5 (`byWeapon`, `follow`, `supportSize`) join it only when switched on, so v5 keeps its hash.
 
 Every `refreshTicks` (30, so twice a second) the commander:
 
 - **Forms squads.** Each side's soldiers are sorted across the line of advance and cut into squads of about `squadSize` (8), standing side by side. Remnants merge into the nearest squad, and newcomers join one. A side with fewer than `minSide` (6) soldiers left has no squads: a skirmish is the soldiers' own business.
+- **Squads by weapon** (`byWeapon`, v6). Soldiers squad with others of the same reach, so one line suits every soldier in the squad. Weapons other than the side's most common form support teams of `supportSize` (3), small enough to stay in one sector of the front. With `follow`, a support team presses when its nearest main squad presses and falls back when it falls back, each to its own line.
 - **Measures local odds.** Each squad's odds are the square-law share (DPS × HP) of everyone near it: 0.5 is even.
 - **Sets a line and a posture.** The line is a depth short of the nearest enemy front, along the squad's axis. Lines are paced: never more than `slack` ahead of the squad's median soldier (`paceBy`), so the squad arrives together.
 
@@ -75,6 +76,12 @@ Lessons from tuning v5 (all against v4 on the tune maps unless noted):
 - **Fall back only when clearly outgunned.** At `fallBackBelow` 0.4, squads already engaged at slightly bad odds all turned and walked out of reach under fire, and were cut down. v5 lost 0-2 to v4 on the validation map (60 dead vs 17). At 0.3, holdout went from 7-5 to 11-1.
 - **The spearhead is off by default.** `spearheadAbove` makes the best hold or advance squad press when none is pressing, so that two even lines do not settle into a standoff. At 0.45 it cost v5 13-3 → 11-5.
 - **Keep the line deep enough.** `goDepth` 0.7 with `tolerance` 0.75 went 8-8; 0.85 with 1.5 went 11-5.
+
+Lessons from v6 (against v5, tune maps, 1 in 3 or 1 in 7 soldiers with sniper rifles):
+
+- **One line per weapon.** A mixed squad's line suits only some of its soldiers. In v5 a squad half snipers held 20 u out and its rifles never fired; v5 beat v4 only 9-7 with 1 in 3 snipers, against 13-2-1 with rifles only.
+- **Support teams must be small.** With few snipers, one sniper squad stretched across the whole front and its odds meant nothing: 8-8. Teams of 3 (`supportSize`) won 14-2.
+- **Support follows the main squads.** `follow` took 1 in 3 from 12-4 to 14-2.
 
 `scripts/ai-commander.ts` prints a commander timeline for one battle: each squad's posture, size, odds, line and front, and whether its side has gone in. With `--kinds` it also prints the members' mean distance past the line and their last chosen kinds. It is the first tool to use when a commander-led model stalls or routs:
 
@@ -209,7 +216,7 @@ The enemy AI comes in three tiers. Each new model should belong to one of them:
 
 1. **Dumb animals**: the built-in AI.
 2. **Intelligent but uncoordinated fighters** who retreat when wounded: v4.
-3. **A disciplined army**, which should be the strongest. It falls back when it lacks the advantage, presses when it has it, and works to create it: v5, built on the commander layer (see above). Many future models are expected to use that layer.
+3. **A disciplined army**, which should be the strongest. It falls back when it lacks the advantage, presses when it has it, and works to create it: v6 (squads by weapon), which replaced v5, both built on the commander layer (see above). Many future models are expected to use that layer.
 
 v1–v3 are retired to `ai/weights/retired/`. They aren't bundled or in the results library; tests still use them as fixtures. Their final 30 v 30 records are in commit d4d0bd0's battery run: v2 was a weaker v1, and v4 superseded v3.
 
