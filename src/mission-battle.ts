@@ -5,7 +5,8 @@ import { CONFIG } from './config.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
-import { createMission, missionResult, type MissionArmy, type MissionSoldier, type MissionResult, type PlayerSpawn } from './mission.ts';
+import { deployArmy, missionResult, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type Reserve } from './mission.ts';
+import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
 import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
 import { BattleRenderer } from './renderer.ts';
 import { ReplayPlayer, ReplayRecorder } from './replay.ts';
@@ -19,7 +20,13 @@ const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="tr
 const PLAY_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m6 3 11 7-11 7z"/></svg>';
 
 export interface BattleOptions {
-  level: Level; army: MissionArmy; spawn: PlayerSpawn;
+  level: Level; army: MissionArmy;
+  /** Start the battle at once from this spawn (replays always do). Without it, the battle opens on the deploy phase. */
+  spawn?: PlayerSpawn;
+  /** Deployment choices for the deploy phase; edited in place, so passing the same plan to a retry keeps the zones. */
+  plan?: DeployPlan;
+  /** A line above the deploy panel's title, such as the campaign and level number. */
+  heading?: string;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
@@ -41,16 +48,23 @@ export function replayOptions(replay: MissionReplay, rest: Pick<BattleOptions, '
 }
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
-  const { level, army, spawn, settings, tuning, replay } = options;
+  const { level, army, settings, tuning, replay } = options;
   const dev = import.meta.env.DEV;
-  // Dev builds record every live battle; the header is copied before the mission can touch its inputs.
-  const header: MissionReplayHeader | undefined = dev && !replay ? {
-    version: 1, kind: 'mission', ...structuredClone({ level, army, spawn, settings, tuning: tuning ?? {} }), models: [],
-    recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
-  } : undefined;
-  const model = replay ? replayedModels(replay.header) : header ? recordingModels(aiModel, header.models) : aiModel;
-  const { sim, soldiers, reserve } = createMission(level, army, spawn, { settings, model }, tuning);
-  const recorder = header ? new ReplayRecorder(header, sim) : null;
+  /** Builds the battle from a spawn; replays rebuild it from the same inputs. */
+  function launch(spawn: PlayerSpawn) {
+    // Dev builds record every live battle; the header is copied before the mission can touch its inputs.
+    const header: MissionReplayHeader | undefined = dev && !replay ? {
+      version: 1, kind: 'mission', ...structuredClone({ level, army, spawn, settings, tuning: tuning ?? {} }), models: [],
+      recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
+    } : undefined;
+    const model = replay ? replayedModels(replay.header) : header ? recordingModels(aiModel, header.models) : aiModel;
+    const made = deployArmy(prepareMission(level, tuning), army, spawn, { settings, model });
+    return { ...made, recorder: header ? new ReplayRecorder(header, made.sim) : null };
+  }
+  // The deploy phase shows a prepared mission; deploying builds the battle afresh, with the same enemy layout.
+  const prepared = options.spawn ? undefined : prepareMission(level, tuning);
+  let { sim, soldiers, reserve, recorder } = options.spawn ? launch(options.spawn)
+    : { sim: prepared!.sim, soldiers: new Map<number, MissionSoldier>(), reserve: undefined as Reserve | undefined, recorder: null as ReplayRecorder<MissionReplayHeader> | null };
   const player = replay ? new ReplayPlayer(replay, sim, () => {}) : null;
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <div id="viewport"></div><div class="vignette" aria-hidden="true"></div>
@@ -83,7 +97,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const listeners = new AbortController();
   const pause = find<HTMLButtonElement>('[data-pause]'), creditsLabel = find('[data-credits]');
   const initialEnemies = sim.alive[1];
-  let credits = army.credits, spent = 0, defeated = 0, vehicleCount = sim.vehicles.totalDeployed, buyingTrucks = false;
+  let credits = army.credits, spent = 0, defeated = 0, vehicleCount = 0, buyingTrucks = false;
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
   let paused = false, disposed = false, resultTime = 0, result: MissionResult | undefined;
   let hold: { point: GroundPoint; at: number } | undefined;
@@ -92,14 +106,34 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   find('[data-back]').textContent = options.leaveLabel ?? '← Leave battle';
   // A replay's purchases arrive as recorded commands, so its credit count would be wrong.
   creditsLabel.hidden = !!player;
-  audio.reset(sim);
-  const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
-  showRanks();
-  const card = new SoldierCard(app, () => inspect(0), id => soldiers.get(id));
+  const controls = find('.mission-controls');
+  const card = new SoldierCard(app, () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
   const menu = new UpgradeMenu(app, () => {});
-  menu.setTruckRange(sim.vehicles.range);
   find('.upgrade-target').hidden = true;
-  menu.element.hidden = level.upgrades.length === 0 || !!player;
+  let deploy: DeployPhase | undefined = prepared
+    && new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, start, options.heading);
+  const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
+  /** Leaves the deploy phase (or skips it) and starts the clock. */
+  function begin() {
+    deploy?.dispose(); deploy = undefined;
+    renderer.idle = false; app.classList.remove('deploying');
+    inspect(0);
+    vehicleCount = sim.vehicles.totalDeployed;
+    audio.reset(sim);
+    showRanks();
+    menu.setTruckRange(sim.vehicles.range);
+    menu.element.hidden = level.upgrades.length === 0 || !!player;
+    controls.hidden = false;
+    lastFrame = 0; accumulator = 0;
+    updateHud();
+  }
+  function start(spawn: PlayerSpawn) {
+    if (disposed || !deploy) return;
+    try { ({ sim, soldiers, reserve, recorder } = launch(spawn)); }
+    catch (reason) { deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
+    begin();
+  }
+  if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = controls.hidden = true; }
   for (const upgrade of UPGRADES) {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
     button.hidden = !level.upgrades.includes(upgrade.id);
@@ -166,6 +200,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   /** Reserve soldiers riding each drop pod, by zone id, in landing order (the pod's drop tags). */
   const pods = new Map<number, MissionSoldier[]>();
   function castAbility(upgrade: AbilityUpgrade, point: GroundPoint, size: number) {
+    // The reserve exists once the army has deployed, before any ability can be cast.
+    const pool = reserve; if (!pool) return;
     syncEconomy();
     const left = sim.abilities.readyTime(1, ABILITY[upgrade.ability]) - sim.time;
     if (left > 0) { menu.say(`${upgrade.name} recharging · ${Math.ceil(left)}s`); return; }
@@ -174,21 +210,21 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (cost > available) { menu.say(`${upgrade.name} needs ${cost} cr for this zone.`); return; }
     let passengers: MissionSoldier[] | undefined;
     if (upgrade.ability === 'reinforce') {
-      if (!reserve.soldiers.length) { menu.say('No soldiers in reserve.'); return; }
-      passengers = reserve.soldiers.splice(0, reinforcementCount(sim.tuning, size));
+      if (!pool.soldiers.length) { menu.say('No soldiers in pool.'); return; }
+      passengers = pool.soldiers.splice(0, reinforcementCount(sim.tuning, size));
     }
     const casts = sim.abilities.totalCasts;
     sim.queue({ type: 'ability', ability: upgrade.ability, teams: 1, x: point.x, z: point.z, radius: size,
       drop: passengers?.map((soldier, tag) => ({ team: 0, inventory: soldier.inventory, tag })) });
     sim.flushCommands();
-    if (sim.abilities.totalCasts === casts) { if (passengers) reserve.soldiers.unshift(...passengers); menu.say(`${upgrade.name} could not be cast.`); return; }
+    if (sim.abilities.totalCasts === casts) { if (passengers) pool.soldiers.unshift(...passengers); menu.say(`${upgrade.name} could not be cast.`); return; }
     const zoneId = sim.abilities.lastCast;
     credits -= cost; spent += cost; charges.set(zoneId, { cost, upgrade });
     if (passengers) {
       pods.set(zoneId, passengers);
       // Reserve crews must be made only of reserve soldiers.
       const leaving = new Set(passengers.map(soldier => soldier.id));
-      reserve.crews = reserve.crews.filter(crew => !crew.some(id => leaving.has(id)));
+      pool.crews = pool.crews.filter(crew => !crew.some(id => leaving.has(id)));
     }
     menu.say(passengers ? `Drop pod inbound · ${passengers.length} soldier${passengers.length === 1 ? '' : 's'} · ${cost} cr` : `${upgrade.name} inbound · ${cost} cr`);
     updateHud();
@@ -213,14 +249,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         const id = landed?.find(l => l.tag === tag)?.id ?? 0;
         if (id) { soldiers.set(id, soldier); landedAny = true; } else back.push(soldier);
       });
-      reserve.soldiers.unshift(...back);
+      reserve!.soldiers.unshift(...back);
       if (back.length && landed) menu.say(`${back.length} soldier${back.length === 1 ? '' : 's'} found no room to land and stayed in reserve.`, 5);
     }
     if (landedAny) showRanks();
   }
   /** At the end of the battle, pods still in the air return their soldiers to the reserve. */
   function recallPods() {
-    for (const passengers of pods.values()) reserve.soldiers.unshift(...passengers);
+    for (const passengers of pods.values()) reserve!.soldiers.unshift(...passengers);
     pods.clear();
   }
   function radius(now: number) {
@@ -230,18 +266,23 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     pick: (x, y) => renderer.pickGround(x, y, sim),
     tap(x, y) {
       void audio.unlock();
+      if (deploy?.tap(renderer.pickGround(x, y, sim))) { inspect(0); return; }
       const vehicle = renderer.pickVehicle(x, y, sim);
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
       const slot = renderer.pickSoldier(x, y, sim);
       if (slot < 0) { inspect(0); return; }
-      const upgrade = player ? null : menu.selected;
+      const upgrade = player || deploy ? null : menu.selected;
       if (sim.result === 'running' && upgrade?.kind === 'weapon') buyWeapons(upgrade, [slot]);
       if (sim.result === 'running' && upgrade?.kind === 'vehicle') menu.say('Hold the battlefield to deploy a truck crew.');
       if (sim.result === 'running' && upgrade?.kind === 'ability') menu.say(`Hold the battlefield to paint the ${upgrade.label.toLowerCase()} zone.`);
       inspect(sim.id[slot]);
     },
-    holdStart(point) { if (sim.result === 'running' && !player) hold = { point, at: performance.now() }; },
+    holdStart(point) {
+      if (deploy) deploy.holdStart(point);
+      else if (sim.result === 'running' && !player) hold = { point, at: performance.now() };
+    },
     holdEnd(commit) {
+      if (deploy) { deploy.holdEnd(commit); return; }
       const chosen = menu.selected;
       if (commit && hold && chosen && sim.result === 'running') {
         const { point } = hold, size = radius(performance.now());
@@ -259,7 +300,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     lockPan(locked) { renderer.controls.enablePan = !locked; },
   });
   function setPaused(value: boolean) {
-    if (result && !player) return;
+    if (result && !player || deploy) return;
     paused = value; accumulator = 0; lastFrame = 0; input.reset();
     if (paused) audio.stop();
     // Same look as the sandbox's pause button (src/main.ts).
@@ -343,9 +384,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   document.addEventListener('keydown', event => {
     if (event.repeat || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
     if (event.code === 'Escape') { if (panel && !panel.hidden) togglePanel(false); else options.leave(); }
-    else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
+    else if (deploy) return;
+    else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else if (!player) {
       const upgrade = UPGRADES.find(upgrade => event.code === `Digit${upgrade.key}` && level.upgrades.includes(upgrade.id));
       if (upgrade) menu.toggle(upgrade.id);
@@ -357,6 +399,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const dt = lastFrame ? Math.min(.1, (now - lastFrame) / 1000) : CONFIG.step;
     lastFrame = now;
     if (dt > 0) fps = fps ? fps * .95 + .05 / dt : 1 / dt;
+    if (deploy) {
+      deploy.frame(now);
+      renderer.update(sim, 1, sim.time);
+      card.position(sim, renderer);
+      if (now - lastHud >= 160) { updateHud(); lastHud = now; }
+      frame = requestAnimationFrame(animate);
+      return;
+    }
     if (!paused) {
       const speed = player?.speed ?? 1;
       accumulator = Math.min(accumulator + dt * speed, CONFIG.step * 4 * Math.max(1, speed));
@@ -385,10 +435,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (result && !player && now - resultTime > 900) { options.finish(result, recorder?.finish()); return; }
     frame = requestAnimationFrame(animate);
   }
-  updateHud();
+  if (deploy) updateHud(); else begin();
   frame = requestAnimationFrame(animate);
   return () => {
-    disposed = true; cancelAnimationFrame(frame); listeners.abort();
+    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
     input.dispose(); menu.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
   };

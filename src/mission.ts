@@ -72,7 +72,8 @@ export interface SpawnZone { x: number; z: number; radius: number; count: number
 /** Where the player's army starts: one point (fixed or chosen zone) or the zones the player drew. */
 export type PlayerSpawn = Position | SpawnZone[];
 
-const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
+/** How far a fixed or chosen spawn (or an enemy group) spreads around its marker, in world units. */
+export const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
 const toWorld = (level: Level, point: Position) => ({ x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 });
 function largestRegion(navigation: { regions: Int32Array; regionCount: number }) {
   const size = new Uint32Array(navigation.regionCount);
@@ -94,8 +95,8 @@ export function insideClearance(level: Level, x: number, z: number, circles = en
  * with no way down included, so the player can hold high ground), outside every enemy no-deploy circle. The order
  * matches the battle's own navigation grid.
  */
-export function freeSpawnNodes(level: Level) {
-  const { navigation } = levelTerrain(level), circles = enemyClearance(level);
+export function freeSpawnNodes(level: Level, defaults: TuningDefaults = {}) {
+  const { navigation } = levelTerrain(level, defaults), circles = enemyClearance(level);
   const nodes: number[] = [], x: number[] = [], z: number[] = [];
   for (let node = 0; node < navigation.walkable.length; node++) {
     if (navigation.regions[node] < 0) continue;
@@ -127,7 +128,11 @@ export function claimZones(level: Level, free: ReturnType<typeof freeSpawnNodes>
   return claimed;
 }
 
-function deploy(sim: BattleSimulation, team: Team, point: Position, inventories: ArrayLike<number>, label: string, occupied: Set<number>, region: number) {
+/** Soldiers that could not be placed: `failure` with {n} for how many were. Previews ignore it; battles throw it. */
+interface Placement { ids: number[]; failure?: string }
+const strict = ({ ids, failure }: Placement) => { if (failure) throw new Error(failure); return ids; };
+
+function deploy(sim: BattleSimulation, team: Team, point: Position, inventories: ArrayLike<number>, label: string, occupied: Set<number>, region: number): Placement {
   const nav = sim.navigation!;
   const x = (point.x / 50 - 1) * sim.grid.halfWidth, z = (point.z / 50 - 1) * sim.grid.halfDepth;
   // Keep each formation close to its pin, including on irregular ground.
@@ -147,26 +152,39 @@ export function zoneTotal(zones: SpawnZone[]) { return zones.reduce((sum, zone) 
 
 /**
  * Free deployment: each zone's soldiers fill its nodes nearest the centre, spilling just past the edge only if ground is
- * blocked. The zones may hold fewer soldiers than the army; the first `zoneTotal` soldiers deploy.
+ * blocked. `inventories` are the soldiers the zones take, in zone order.
  */
-function deployZones(sim: BattleSimulation, level: Level, zones: SpawnZone[], inventories: ArrayLike<number>, occupied: Set<number>) {
-  const total = zoneTotal(zones);
-  if (total < 1) throw new Error('Draw a spawn zone for at least one soldier before starting.');
-  if (total > inventories.length) throw new Error(`The spawn zones hold ${total} soldiers, but the army has only ${inventories.length}.`);
-  const free = freeSpawnNodes(level), ids: number[] = [];
+function deployZones(sim: BattleSimulation, level: Level, free: ReturnType<typeof freeSpawnNodes>, zones: SpawnZone[], inventories: ArrayLike<number>, occupied: Set<number>): Placement {
+  const ids: number[] = [];
   for (const [index, zone] of zones.entries()) {
-    const { x, z } = toWorld(level, zone), nearby: { node: number; distance: number }[] = [];
-    for (let i = 0; i < free.nodes.length; i++) if (!occupied.has(free.nodes[i])) nearby.push({ node: free.nodes[i], distance: (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2 });
-    nearby.sort((a, b) => a.distance - b.distance);
+    const { x, z } = toWorld(level, zone);
     const slice = Array.prototype.slice.call(inventories, ids.length, ids.length + zone.count) as number[];
-    ids.push(...placeOn(sim, 0, nearby, slice, occupied, `Spawn zone ${index + 1} has space for only {n} of ${zone.count} soldiers.`));
+    // Sorting only the ground near the zone keeps live previews cheap; the full field is the fallback for blocked ground,
+    // and its order continues the near list's, so the result is the same as sorting everything.
+    const nearest = (within: number) => {
+      const nearby: { node: number; distance: number }[] = [];
+      for (let i = 0; i < free.nodes.length; i++) {
+        const distance = (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2;
+        if (distance <= within * within && !occupied.has(free.nodes[i])) nearby.push({ node: free.nodes[i], distance });
+      }
+      return nearby.sort((a, b) => a.distance - b.distance);
+    };
+    const failure = `Spawn zone ${index + 1} has space for only {n} of ${zone.count} soldiers.`;
+    const placed = placeOn(sim, 0, nearest(zone.radius + 4), slice, occupied, failure);
+    if (placed.failure) {
+      const rest = placeOn(sim, 0, nearest(Infinity), slice.slice(placed.ids.length), occupied, failure);
+      placed.ids.push(...rest.ids);
+      placed.failure = rest.failure && failure.replace('{n}', String(placed.ids.length));
+    }
+    ids.push(...placed.ids);
+    if (placed.failure) return { ids, failure: placed.failure };
   }
-  return ids;
+  return { ids };
 }
 
-function placeOn(sim: BattleSimulation, team: Team, nearby: { node: number }[], inventories: ArrayLike<number>, occupied: Set<number>, failure: string) {
+function placeOn(sim: BattleSimulation, team: Team, nearby: { node: number }[], inventories: ArrayLike<number>, occupied: Set<number>, failure: string): Placement {
   const nav = sim.navigation!, ids: number[] = [];
-  if (!inventories.length) return ids;
+  if (!inventories.length) return { ids };
   for (const { node } of nearby) {
     const id = sim.spawn(team, nav.x(node), nav.z(node));
     if (id === null) continue;
@@ -176,36 +194,110 @@ function placeOn(sim: BattleSimulation, team: Team, nearby: { node: number }[], 
     sim.weapon[slot] = sim.selectWeapon(slot, Infinity);
     if (sim.weapon[slot] !== NO_WEAPON) sim.nextFire[slot] *= sim.weaponFor(sim.weapon[slot]).interval / sim.rifle.interval;
     ids.push(id);
-    if (ids.length === inventories.length) return ids;
+    if (ids.length === inventories.length) return { ids };
   }
-  throw new Error(failure.replace('{n}', String(ids.length)));
+  return { ids, failure: failure.replace('{n}', String(ids.length)) };
+}
+
+/** Places every queued truck crew it can before the clock starts, so the opening layout does not depend on later ticks. */
+function settleTrucks(sim: BattleSimulation) {
+  for (let pending = Infinity; sim.vehicles.pendingCrews && sim.vehicles.pendingCrews < pending;) {
+    pending = sim.vehicles.pendingCrews;
+    sim.vehicles.place(true);
+  }
+}
+
+/**
+ * A mission before the player deploys: terrain and the enemy army in place with their trucks, the clock not started.
+ * The deploy phase shows it; `deployArmy` adds the player's army to start the battle.
+ */
+export interface PreparedMission {
+  level: Level; sim: BattleSimulation; defaults: TuningDefaults;
+  /** The battle's main walkable region, where fixed and chosen spawns place soldiers. */
+  region: number;
+  /** Navigation nodes the enemy stands on. */
+  occupied: ReadonlySet<number>;
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
-export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpawn, ai?: MissionAi, defaults: TuningDefaults = {}) {
+export function prepareMission(level: Level, defaults: TuningDefaults = {}): PreparedMission {
   const issue = missionIssue(level);
   if (issue) throw new Error(issue);
   const tuning = missionTuning(level, defaults), { terrain, navigation } = levelTerrain(level, defaults);
   // Navigation owns mutable search fields, so the battle builds its own.
   const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
-  const region = largestRegion(navigation);
-  const used = new Set<number>(), inventories = army.soldiers.map(soldier => soldier.inventory);
-  const playerIds = Array.isArray(spawn) ? deployZones(sim, level, spawn, inventories, used)
-    : deploy(sim, 0, spawn, inventories, 'Player spawn', used, region);
+  const region = largestRegion(navigation), occupied = new Set<number>(), crews: number[][] = [];
+  // The enemy deploys first, so what the player scouts before the battle is exactly what they fight.
+  level.groups.forEach((group, index) => {
+    const ids = strict(deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, occupied, region));
+    crews.push(...crewsFor(ids, group.trucks));
+  });
+  sim.vehicles.deployCrews(crews);
+  settleTrucks(sim);
+  return { level, sim, defaults, region, occupied };
+}
+
+function placeArmy(mission: PreparedMission, spawn: PlayerSpawn, inventories: ArrayLike<number>, free?: ReturnType<typeof freeSpawnNodes>) {
+  const { sim, level } = mission, occupied = new Set(mission.occupied);
+  return Array.isArray(spawn) ? deployZones(sim, level, free ?? freeSpawnNodes(level, mission.defaults), spawn, inventories, occupied)
+    : deploy(sim, 0, spawn, inventories, 'Player spawn', occupied, mission.region);
+}
+
+/** Adds the player's army to a prepared mission, which starts the battle. A prepared mission takes one army. */
+export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: PlayerSpawn, ai?: MissionAi) {
+  const { sim, level } = mission;
+  let inventories = army.soldiers.map(soldier => soldier.inventory);
+  if (Array.isArray(spawn)) {
+    // The zones may hold fewer soldiers than the army; the first `zoneTotal` deploy.
+    const total = zoneTotal(spawn);
+    if (total < 1) throw new Error('Draw a spawn zone for at least one soldier before starting.');
+    if (total > inventories.length) throw new Error(`The spawn zones hold ${total} soldiers, but the army has only ${inventories.length}.`);
+    inventories = inventories.slice(0, total);
+  }
+  const playerIds = strict(placeArmy(mission, spawn, inventories));
   const soldiers = new Map(playerIds.map((id, index) => [id, army.soldiers[index]]));
   const byRecord = new Map(playerIds.map((id, index) => [army.soldiers[index].id, id]));
   // Soldiers left out of free deployment sit the battle out; crews made only of them stay together for the next one.
   const held = army.soldiers.slice(playerIds.length), heldIds = new Set(held.map(soldier => soldier.id));
   const reserve: Reserve = { soldiers: held, crews: army.crews.filter(crew => crew.length && crew.every(id => heldIds.has(id))) };
-  const crews = army.crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)).filter(crew => crew.length);
-  level.groups.forEach((group, index) => {
-    const ids = deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, used, region);
-    crews.push(...crewsFor(ids, group.trucks));
-  });
-  sim.vehicles.deployCrews(crews);
-  sim.vehicles.place(true);
+  sim.vehicles.deployCrews(army.crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)).filter(crew => crew.length));
+  settleTrucks(sim);
   if (ai) installMissionAi(sim, level, soldiers, ai);
   return { sim, soldiers, reserve };
+}
+
+/** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
+export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpawn, ai?: MissionAi, defaults: TuningDefaults = {}) {
+  return deployArmy(prepareMission(level, defaults), army, spawn, ai);
+}
+
+/**
+ * Shows the player's army standing where a spawn would put it, on a prepared mission's simulation, before the battle.
+ * Each `show` replaces the last one. Soldiers that do not fit are left out. Use a separate prepared mission for the
+ * battle itself: previews use up the simulation's random draws.
+ */
+export class ArmyPreview {
+  private ids: number[] = [];
+  private free?: ReturnType<typeof freeSpawnNodes>;
+  /** Shown soldier ID → their army record. */
+  readonly records = new Map<number, MissionSoldier>();
+  readonly mission: PreparedMission;
+  readonly army: MissionArmy;
+  constructor(mission: PreparedMission, army: MissionArmy) { this.mission = mission; this.army = army; }
+  /** Free deployment ground for this mission, computed once. */
+  get freeNodes() { return this.free ??= freeSpawnNodes(this.mission.level, this.mission.defaults); }
+  show(spawn: PlayerSpawn) {
+    this.clear();
+    const soldiers = Array.isArray(spawn) ? this.army.soldiers.slice(0, zoneTotal(spawn)) : this.army.soldiers;
+    this.ids = placeArmy(this.mission, spawn, soldiers.map(soldier => soldier.inventory), Array.isArray(spawn) ? this.freeNodes : undefined).ids;
+    this.ids.forEach((id, index) => this.records.set(id, soldiers[index]));
+    return this.ids.length;
+  }
+  clear() {
+    const { sim } = this.mission;
+    for (const id of this.ids) { const slot = sim.byId.get(id); if (slot !== undefined) sim.withdraw(slot); }
+    this.ids = []; this.records.clear();
+  }
 }
 
 function installMissionAi(sim: BattleSimulation, level: Level, records: Map<number, MissionSoldier>, { settings, model }: MissionAi) {

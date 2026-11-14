@@ -30,7 +30,11 @@ test('a recorded mission replays in sync, purchases included, from its own heade
   const recorder = new ReplayRecorder(header, live.sim);
   for (let tick = 0; tick < 240; tick++) {
     if (tick === 30) { live.sim.queue({ type: 'upgrade', ids: [...live.soldiers.keys()].slice(0, 3), weapon: WEAPON_ID.sniper }); live.sim.flushCommands(); }
-    if (tick === 60) { live.sim.queue({ type: 'deployTrucks', teams: 1, x: live.sim.x[0], z: live.sim.z[0], radius: 12, limit: 1 }); live.sim.flushCommands(); }
+    if (tick === 60) {
+      // Beside a player soldier (the enemy deploys first, so slot 0 is a Sectoid).
+      const slot = live.sim.byId.get([...live.soldiers.keys()][0])!;
+      live.sim.queue({ type: 'deployTrucks', teams: 1, x: live.sim.x[slot], z: live.sim.z[slot], radius: 12, limit: 1 }); live.sim.flushCommands();
+    }
     live.sim.step();
   }
   const replay = JSON.parse(JSON.stringify(recorder.finish()));

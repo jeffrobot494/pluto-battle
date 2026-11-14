@@ -28,6 +28,31 @@ const PULSE_SECONDS = 0.7;
 // Ability zone mesh resolution: a polar grid draped over the terrain.
 const ZONE_RINGS = 40, ZONE_SEGMENTS = 128;
 
+/** Fill and edge meshes for one zone draped over the terrain, hidden until drawn. */
+function makeZoneMeshes(scene: THREE.Scene) {
+  const fill = new THREE.BufferGeometry(), fillIndex: number[] = [];
+  fill.setAttribute('position', new THREE.BufferAttribute(new Float32Array((1 + ZONE_RINGS * ZONE_SEGMENTS) * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  const at = (ring: number, seg: number) => 1 + (ring - 1) * ZONE_SEGMENTS + seg;
+  for (let s = 0; s < ZONE_SEGMENTS; s++) {
+    const n = (s + 1) % ZONE_SEGMENTS;
+    fillIndex.push(0, at(1, n), at(1, s));
+    for (let r = 1; r < ZONE_RINGS; r++) fillIndex.push(at(r, s), at(r, n), at(r + 1, s), at(r, n), at(r + 1, n), at(r + 1, s));
+  }
+  fill.setIndex(fillIndex);
+  const zoneMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const fillMesh = new THREE.Mesh(fill, zoneMaterial(0.13));
+  const edge = new THREE.BufferGeometry(), edgeIndex: number[] = [], edgePoints = ZONE_SEGMENTS * 2;
+  edge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(edgePoints * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  for (let s = 0; s < edgePoints; s++) { const n = (s + 1) % edgePoints; edgeIndex.push(s * 2, n * 2, s * 2 + 1, n * 2, n * 2 + 1, s * 2 + 1); }
+  edge.setIndex(edgeIndex);
+  const edgeMesh = new THREE.Mesh(edge, zoneMaterial(0.9));
+  for (const mesh of [fillMesh, edgeMesh]) { mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 5; scene.add(mesh); }
+  return { fill: fillMesh, edge: edgeMesh };
+}
+
+/** A zone ring drawn on the ground: centre and radius in world units. `fill` scales the inside's opacity (default 1). */
+export interface GroundRing { x: number; z: number; radius: number; color: string; opacity?: number; fill?: number }
+
 interface RankBatch {
   mesh: THREE.InstancedMesh;
   hitAttribute: THREE.InstancedBufferAttribute;
@@ -66,6 +91,8 @@ export class BattleRenderer {
   readonly turrets: THREE.InstancedMesh;
   readonly zoneFill: THREE.Mesh;
   readonly zoneEdge: THREE.Mesh;
+  /** Standing soldiers breathe and look around (before a battle, while the clock is stopped). */
+  idle = false;
   /** Soldier ID highlighted by the selection ring; 0 for none. */
   selectedId = 0;
   selectedVehicleId = 0;
@@ -212,23 +239,7 @@ export class BattleRenderer {
     const truckMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.trucks = this.instances(truckGeometry(), truckMaterial, CONFIG.capacity);
     this.turrets = this.instances(turretGeometry(), truckMaterial, CONFIG.capacity);
-    const fill = new THREE.BufferGeometry(), fillIndex: number[] = [];
-    fill.setAttribute('position', new THREE.BufferAttribute(new Float32Array((1 + ZONE_RINGS * ZONE_SEGMENTS) * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    const at = (ring: number, seg: number) => 1 + (ring - 1) * ZONE_SEGMENTS + seg;
-    for (let s = 0; s < ZONE_SEGMENTS; s++) {
-      const n = (s + 1) % ZONE_SEGMENTS;
-      fillIndex.push(0, at(1, n), at(1, s));
-      for (let r = 1; r < ZONE_RINGS; r++) fillIndex.push(at(r, s), at(r, n), at(r + 1, s), at(r, n), at(r + 1, n), at(r + 1, s));
-    }
-    fill.setIndex(fillIndex);
-    const zoneMaterial = (opacity: number) => new THREE.MeshBasicMaterial({ transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    this.zoneFill = new THREE.Mesh(fill, zoneMaterial(0.13));
-    const edge = new THREE.BufferGeometry(), edgeIndex: number[] = [], edgePoints = ZONE_SEGMENTS * 2;
-    edge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(edgePoints * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    for (let s = 0; s < edgePoints; s++) { const n = (s + 1) % edgePoints; edgeIndex.push(s * 2, n * 2, s * 2 + 1, n * 2, n * 2 + 1, s * 2 + 1); }
-    edge.setIndex(edgeIndex);
-    this.zoneEdge = new THREE.Mesh(edge, zoneMaterial(0.9));
-    for (const mesh of [this.zoneFill, this.zoneEdge]) { mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 5; this.scene.add(mesh); }
+    ({ fill: this.zoneFill, edge: this.zoneEdge } = makeZoneMeshes(this.scene));
     this.buildWorld();
     this.controls = new OrbitControls(this.camera, this.webgl.domElement);
     this.controls.enableDamping = true; this.controls.dampingFactor = 0.12;
@@ -386,6 +397,12 @@ export class BattleRenderer {
     if (this.projected.z > 1) return null;
     return { x: (this.projected.x + 1) / 2 * this.width, y: (1 - this.projected.y) / 2 * this.height };
   }
+  /** Screen position (CSS pixels relative to the canvas) of a world point, or null when behind the camera. */
+  worldScreen(x: number, y: number, z: number) {
+    this.projected.set(x, y, z).project(this.camera);
+    if (this.projected.z > 1) return null;
+    return { x: (this.projected.x + 1) / 2 * this.width, y: (1 - this.projected.y) / 2 * this.height };
+  }
   pickVehicle(clientX: number, clientY: number, sim: BattleSimulation) {
     if (!sim.vehicles.count) return -1;
     const rect = this.webgl.domElement.getBoundingClientRect();
@@ -428,12 +445,27 @@ export class BattleRenderer {
   }
   /** Draws the ability zone draped over the terrain; pass null to hide it. */
   setZone(point: GroundPoint | null, radius = 0, color = '#ffffff', opacity = 1) {
+    this.drape({ fill: this.zoneFill, edge: this.zoneEdge }, point, radius, color, opacity, 1);
+  }
+  private readonly ringMeshes: { fill: THREE.Mesh; edge: THREE.Mesh }[] = [];
+  private rings: readonly GroundRing[] = [];
+  /** Draws standing zone rings over the terrain (deployment zones, no-go circles), replacing the last set. */
+  setRings(rings: readonly GroundRing[]) {
+    this.rings = rings;
+    while (this.ringMeshes.length < rings.length) this.ringMeshes.push(makeZoneMeshes(this.scene));
+    this.ringMeshes.forEach((meshes, n) => {
+      const ring = rings[n];
+      if (!ring) { meshes.fill.visible = meshes.edge.visible = false; return; }
+      this.drape(meshes, { x: ring.x, y: 0, z: ring.z }, ring.radius, ring.color, ring.opacity ?? 1, ring.fill ?? 1);
+    });
+  }
+  private drape({ fill: fillMesh, edge: edgeMesh }: { fill: THREE.Mesh; edge: THREE.Mesh }, point: GroundPoint | null, radius: number, color: string, opacity: number, fillOpacity: number) {
     const visible = !!point && radius > 0 && opacity > 0;
-    this.zoneFill.visible = this.zoneEdge.visible = visible;
+    fillMesh.visible = edgeMesh.visible = visible;
     if (!visible || !point) return;
     const ground = this.terrain ?? Terrain.flat(this.worldHalfWidth, this.worldHalfDepth);
     const height = (x: number, z: number) => ground.heightAt(x, z) + 0.12;
-    const fill = this.zoneFill.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const fill = fillMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     fill.setXYZ(0, point.x, height(point.x, point.z), point.z);
     for (let r = 1; r <= ZONE_RINGS; r++) for (let s = 0; s < ZONE_SEGMENTS; s++) {
       const angle = s / ZONE_SEGMENTS * Math.PI * 2, d = radius * r / ZONE_RINGS;
@@ -441,7 +473,7 @@ export class BattleRenderer {
       fill.setXYZ(1 + (r - 1) * ZONE_SEGMENTS + s, x, height(x, z), z);
     }
     fill.needsUpdate = true;
-    const edge = this.zoneEdge.geometry.getAttribute('position') as THREE.BufferAttribute, width = 0.14 + radius * 0.006, edgePoints = ZONE_SEGMENTS * 2;
+    const edge = edgeMesh.geometry.getAttribute('position') as THREE.BufferAttribute, width = 0.14 + radius * 0.006, edgePoints = ZONE_SEGMENTS * 2;
     for (let s = 0; s < edgePoints; s++) {
       const angle = s / edgePoints * Math.PI * 2, c = Math.cos(angle), n = Math.sin(angle);
       const inner = radius - width, outer = radius + width * 0.4;
@@ -449,9 +481,9 @@ export class BattleRenderer {
       edge.setXYZ(s * 2 + 1, point.x + c * outer, height(point.x + c * outer, point.z + n * outer), point.z + n * outer);
     }
     edge.needsUpdate = true;
-    for (const mesh of [this.zoneFill, this.zoneEdge]) (mesh.material as THREE.MeshBasicMaterial).color.set(color);
-    (this.zoneFill.material as THREE.MeshBasicMaterial).opacity = 0.13 * opacity;
-    (this.zoneEdge.material as THREE.MeshBasicMaterial).opacity = 0.9 * opacity;
+    for (const mesh of [fillMesh, edgeMesh]) (mesh.material as THREE.MeshBasicMaterial).color.set(color);
+    (fillMesh.material as THREE.MeshBasicMaterial).opacity = 0.13 * opacity * fillOpacity;
+    (edgeMesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * opacity;
   }
   setExplosionPreview(point: GroundPoint | null, radius: number) {
     this.blastPreview.visible = !!point;
@@ -492,6 +524,7 @@ export class BattleRenderer {
     if (this.terrain !== sim.terrain) {
       this.world.traverse(object => { const mesh = object as THREE.InstancedMesh; if (mesh.isInstancedMesh) mesh.dispose(); mesh.geometry?.dispose(); if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose(); });
       this.world.clear(); this.worldHalfWidth = sim.grid.halfWidth; this.worldHalfDepth = sim.grid.halfDepth; this.terrain = sim.terrain; this.buildWorld(); this.resetCamera();
+      this.setRings(this.rings);
     }
     if (this.bodyRadius !== sim.tuning.radius) {
       this.bodies.geometry.dispose(); this.bodyRadius = sim.tuning.radius;
@@ -532,12 +565,14 @@ export class BattleRenderer {
       const fall = dead ? THREE.MathUtils.clamp(age / 0.32, 0, 1) : 0;
       const fade = dead && !(sim.tuning.keepCorpses && sim.pendingCorpse[i]) ? Math.min(1, (CONFIG.corpseLifetime - age) / 0.45) : 1;
       const bob = !dead && sim.grounded[i] && sim.moving[i] ? Math.sin(sim.time * 17 + i * 3.7) * 0.025 : 0;
+      const idle = this.idle && !dead && v < 0 && sim.grounded[i] && !sim.moving[i];
+      const breath = idle ? Math.sin(now * 1.7 + i * 2.3) * 0.012 : 0, glance = idle ? Math.sin(now * 0.45 + i * 1.9) * 0.32 + Math.sin(now * 0.23 + i * 0.7) * 0.18 : 0;
       const radius = sim.radius[i], halfHeight = CONFIG.soldier.height / 2;
       const height = dead ? radius + (halfHeight - radius) * Math.cos(fall * Math.PI / 2) : halfHeight;
       const pose = this.soldierPose;
       const yaw = role === DRIVER ? f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha
         : role === GUNNER ? f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha : sim.facing[i];
-      pose.set(x, groundY + height + bob, z, yaw, fall, sim.deathFallOffset[i], sim.deathRoll[i]);
+      pose.set(x, groundY + height + bob + breath, z, yaw + glance, fall, sim.deathFallOffset[i], sim.deathRoll[i]);
       this.dummy.position.copy(pose.center);
       this.dummy.quaternion.copy(pose.rotation);
       this.dummy.scale.setScalar(fade);

@@ -65,7 +65,6 @@
 .terrain-map.placing canvas { cursor: crosshair; }
 .terrain-map .zone-overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .terrain-map .zone-labels { position: absolute; inset: 0; pointer-events: none; }
-.editor-scroll button.clear-zone[aria-pressed=true] { background: var(--editor-red); color: #2a1712; border-color: var(--editor-red); }
 .terrain-map.placing .terrain-marker { pointer-events: none; }
 .editor-scroll .terrain-marker {
   position: absolute; transform: translate(-50%, -50%); border: 1px solid currentColor; border-radius: 6px;
@@ -87,8 +86,6 @@
 .editor-status { min-height: 18px; }
 .deletion { border-color: #9b674f; }
 .editor-loading { margin: 20px; }
-.editor-kit { display: flex; flex-wrap: wrap; gap: 6px; }
-.editor-kit span { padding: 4px 7px; background: var(--editor-field); border-radius: 5px; color: var(--editor-muted); font-size: 12px; }
 .playtest-body .result-panel { justify-self: center; width: min(100%, 540px); margin: 24px 0; padding: 22px; gap: 16px; }
 .mission-hud { position: absolute; inset: max(10px, env(safe-area-inset-top)) 10px auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; z-index: 3; }
 .mission-hud > button { justify-self: start; }
@@ -108,6 +105,29 @@
 .mission-counts [data-credits] { color: #f6d595; font-weight: 700; }
 .mission-camera { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; display: flex; gap: 5px; z-index: 2; }
 .mission-battle .upgrade-status { bottom: max(62px, calc(env(safe-area-inset-bottom) + 53px)); }
+.deploy-panel { position: absolute; top: max(64px, calc(env(safe-area-inset-top) + 54px)); right: 10px; width: min(300px, calc(100% - 20px)); max-height: calc(100% - 140px); overflow: auto;
+  display: grid; gap: 8px; padding: 14px; background: #211a2df0; border: 1px solid var(--editor-line); border-radius: 10px; backdrop-filter: blur(10px); z-index: 3; font-size: 14px; }
+.deploy-panel h2 { margin: 0; font-size: 18px; }
+.deploy-panel p { margin: 0; }
+.deploy-panel .deploy-muted { color: var(--editor-muted); font-size: 13px; }
+.deploy-panel [data-reserve] { color: var(--editor-green); font-weight: 700; }
+.deploy-panel .deploy-error { color: var(--editor-red); }
+.deploy-kit { display: flex; flex-wrap: wrap; gap: 6px; }
+.deploy-kit span { padding: 4px 7px; background: var(--editor-field); border-radius: 5px; color: var(--editor-muted); font-size: 12px; }
+.deploy-field { display: grid; gap: 4px; font-size: 12px; color: var(--editor-muted); }
+.deploy-panel button, .deploy-panel select { font: inherit; padding: 8px 11px; background: var(--editor-field); color: var(--editor-ink); border: 1px solid var(--editor-line); border-radius: 6px; cursor: pointer; }
+.deploy-panel button:hover:not(:disabled) { border-color: var(--editor-accent); }
+.deploy-panel button:disabled { opacity: .5; cursor: not-allowed; }
+.deploy-panel button.primary { background: var(--editor-accent); color: #251933; border-color: var(--editor-accent); font-weight: 700; }
+.deploy-panel button[aria-pressed=true] { background: var(--editor-red); color: #2a1712; border-color: var(--editor-red); }
+.deploy-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.deploy-label { position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: #1b1524d9; border: 1px solid currentColor; color: var(--editor-ink); }
+.deploy-label.enemy { color: #ff9c80; }
+.deploy-label.zone { color: var(--editor-green); }
+.deploy-label.clearing { color: var(--editor-red); }
+.deploy-label.other { color: var(--editor-muted); }
+.mission-battle.deploying .upgrade-status, .mission-battle.deploying .mission-controls { display: none; }
 @media (max-width: 760px) {
   .editor-grid, .editor-grid.campaign-grid { grid-template-columns: 1fr; }
   .editor-body { padding-inline: 12px; }
@@ -124,9 +144,11 @@
   .mission-battle .upgrade-menu { inset: auto 10px max(62px, calc(env(safe-area-inset-bottom) + 53px)) auto; transform: none; flex-direction: row; width: auto; }
   .mission-battle .upgrade-title, .mission-battle .upgrade-button kbd { display: none; }
   .mission-battle .upgrade-status { bottom: max(128px, calc(env(safe-area-inset-bottom) + 119px)); right: 10px; }
+  .deploy-panel { top: auto; bottom: max(62px, calc(env(safe-area-inset-bottom) + 53px)); max-height: 46%; padding: 12px; }
 }
 @media (pointer: coarse) {
-  .editor-scroll button, .editor-scroll select, .editor-scroll input:not([type=checkbox]), .mission-battle .mission-hud button, .mission-camera button { min-height: 44px; }
+  .editor-scroll button, .editor-scroll select, .editor-scroll input:not([type=checkbox]), .mission-battle .mission-hud button, .mission-camera button, .deploy-panel button, .deploy-panel select { min-height: 44px; }
+  .deploy-panel select { font-size: 16px; }
   .editor-scroll input, .editor-scroll select { font-size: 16px; }
   .editor-scroll button.terrain-marker { min-height: 34px; min-width: 44px; }
 }

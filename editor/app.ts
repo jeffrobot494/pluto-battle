@@ -7,9 +7,9 @@ import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, sa
 import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
-  rankOf, defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
-import { openingArmy, type MissionArmy, type MissionResult, type PlayerSpawn, type SpawnZone } from '../src/mission.ts';
-import { zoneDrawer } from './spawn-zones.ts';
+  defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
+import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
+import type { DeployPlan } from '../src/mission-deploy.ts';
 import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
 import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
@@ -18,9 +18,9 @@ import './editor.css';
 
 type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
 interface Playtest {
-  title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy; zone: number;
-  /** Spawn zones the player drew for the current level (free deployment). */
-  zones: SpawnZone[];
+  title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy;
+  /** Deployment choices for the current level, kept across retries. */
+  plan: DeployPlan;
 }
 const numberValue = (field: HTMLInputElement) => {
   const value = Number.isFinite(field.valueAsNumber) ? Math.round(field.valueAsNumber) : Number(field.defaultValue);
@@ -336,8 +336,8 @@ export async function mountEditors(root: HTMLElement) {
 
   function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean) {
     if (!levels.length || levels.some(missionIssue)) return;
-    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), zone: 0, zones: [] };
-    placing = ''; pendingDelete = false; showBrief();
+    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), plan: { zones: [], zone: 0 } };
+    placing = ''; pendingDelete = false; void showBrief();
   }
   function back() { run = undefined; showEditor(); }
   function playtestScreen(content: string, onClick: (action: string) => void) {
@@ -357,66 +357,22 @@ export async function mountEditors(root: HTMLElement) {
       return () => events.abort();
     });
   }
-  function showBrief(message = '') {
-    const test = run!, mission = test.levels[test.index], free = mission.spawnMode === 'free';
-    const { soldiers, credits, crews } = test.army;
-    playtestScreen(`<div class="editor-heading"><div><p class="editor-muted">${test.campaign ? `${html(test.title)} · Level ${test.index+1} of ${test.levels.length}` : 'Level playtest'}</p>
-      <h2>${html(mission.name)}</h2></div></div>
-      <div class="editor-grid"><section class="editor-panel"><div data-brief-map></div></section>
-        <section class="editor-panel editor-section"><h3>Deploy army</h3>
-          <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(mission)} enemies</p>
-          <p class="editor-muted">${html(rankOf(settings, Math.min(...soldiers.map(soldier => soldier.level))).name)} · ${crews.length} truck crews</p>
-          <div class="editor-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${item.name}</span>`).join('')}</div>
-          ${free ? `<p data-reserve></p><p class="editor-muted" data-zone-hint aria-live="polite">Hold on the map outside the red circles to draw a spawn zone. Hold longer for a bigger zone. Soldiers you don't deploy stay in reserve, safe for the next mission.</p>
-            <div class="editor-row">${button('clear-zone', 'Clear zone', 'class="clear-zone" aria-pressed="false"')}</div>`
-            : mission.spawnMode === 'choice' ? select('Spawn zone', 'play-zone', mission.zones.map((_, index) => [String(index), `Zone ${index+1}`]), String(test.zone)) : '<p class="editor-muted">This level uses a fixed spawn point.</p>'}
-          ${message ? `<p class="editor-error" role="alert">${html(message)}</p>` : ''}
-          ${button('deploy', '▶ Deploy', 'class="primary"')}
-        </section></div>`, action => {
-          if (action === 'deploy') void deploy();
-          if (action === 'clear-zone' && drawer) { drawer.setClearing(!drawer.clearing()); syncZones(drawer.clearing() ? 'Tap a spawn zone to clear it.' : ''); }
-        });
-    const picker = root.querySelector<HTMLSelectElement>('[data-field=play-zone]');
-    const map = root.querySelector<HTMLElement>('[data-brief-map]')!;
-    let drawer: ReturnType<typeof zoneDrawer> | undefined;
-    function syncZones(hint: string) {
-      const reserve = drawer!.reserve(), committed = soldiers.length - reserve, zones = `${test.zones.length} ${test.zones.length === 1 ? 'zone' : 'zones'}`;
-      root.querySelector('[data-reserve]')!.textContent = !committed ? `No soldiers deployed · all ${soldiers.length} in reserve`
-        : reserve ? `${committed} of ${soldiers.length} soldiers deployed in ${zones} · ${reserve} stay in reserve`
-        : `All ${soldiers.length} soldiers deployed in ${zones}`;
-      if (hint) root.querySelector('[data-zone-hint]')!.textContent = hint;
-      root.querySelector('[data-action=clear-zone]')!.setAttribute('aria-pressed', String(drawer!.clearing()));
-      const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
-      launch.disabled = !committed;
-      launch.title = committed ? '' : 'Draw a spawn zone first.';
-    }
-    if (free) {
-      try { drawer = zoneDrawer(map, mission, soldiers.length, test.zones, syncZones); syncZones(''); }
-      catch { map.textContent = 'Terrain preview unavailable.'; }
-      return;
-    }
-    const redraw = () => terrainMap(map, mission, markersFor(mission, undefined, test.zone));
-    try { redraw(); }
-    catch { map.textContent = 'Terrain preview unavailable.'; }
-    picker?.addEventListener('change', () => {
-      test.zone = Number(picker.value);
-      try { redraw(); } catch { map.textContent = 'Terrain preview unavailable.'; }
-    });
-  }
-  async function deploy() {
-    const test = run!;
-    const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
-    launch.disabled = true; launch.textContent = 'Preparing battle…';
+  /** Opens the battle on its deploy phase: the real battlefield, where the player places their army. */
+  async function showBrief() {
+    const test = run!, level = test.levels[test.index];
     try {
-      // Read the tuning defaults on every deploy, so values saved from the sandbox apply without reloading the editor.
+      // Read the tuning defaults every time, so values saved from the sandbox apply without reloading the editor.
       const [{ mountMissionBattle }, tuning] = await Promise.all([import('../src/mission-battle.ts'), loadTuningDefaults().then(parseTuningDefaults)]);
-      if (run !== test || !launch.isConnected) return;
-      const level = test.levels[test.index];
-      const spawn: PlayerSpawn = level.spawnMode === 'free' ? test.zones : level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
-      // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the brief.
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, tuning, leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => showBrief()) }));
+      if (run !== test) return;
+      const heading = test.campaign ? `${test.title} · Level ${test.index + 1} of ${test.levels.length}` : 'Level playtest';
+      // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, plan: test.plan, heading, settings, tuning,
+        leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
-      if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
+      if (run !== test) return;
+      playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(level.name)}</p><h2>The battle could not open</h2></div>
+        <p class="editor-error" role="alert">${html(reason instanceof Error ? reason.message : String(reason))}</p>
+        <div class="editor-row">${button('back', 'Return to editor', 'class="primary"')}</div></section>`, () => {});
     }
   }
   /** Dev builds: plays a mission replay on the battle screen; `leave` is where its back button goes. */
@@ -436,8 +392,9 @@ export async function mountEditors(root: HTMLElement) {
       ${replay ? `<div class="editor-row">${button('save-replay', 'Save replay file')}${button('watch-replay', 'Watch replay')}</div><p class="editor-muted" data-replay-status role="status"></p>` : ''}</section>`, action => {
       if (action === 'save-replay' && replay) void downloadJson(JSON.stringify(replay), missionReplayName(replay)).then(where => { const note = root.querySelector('[data-replay-status]'); if (note) note.textContent = `Replay saved to ${where}`; });
       if (action === 'watch-replay' && replay) watchReplay(replay, () => showResult(result, replay));
-      if (action === 'next') { test.index++; test.army = result.army; test.zone = 0; test.zones = []; showBrief(); }
-      if (action === 'retry') { test.zones = []; showBrief(); }
+      if (action === 'next') { test.index++; test.army = result.army; test.plan = { zones: [], zone: 0 }; void showBrief(); }
+      // A retry keeps the chosen spawn zone but clears drawn zones.
+      if (action === 'retry') { test.plan = { zones: [], zone: test.plan.zone }; void showBrief(); }
     });
   }
   showEditor();
