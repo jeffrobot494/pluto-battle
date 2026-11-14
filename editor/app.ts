@@ -1,5 +1,5 @@
 import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
-  type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
+  DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
@@ -232,7 +232,7 @@ export async function mountEditors(root: HTMLElement) {
       if (key.startsWith('army-') && army) armyChange(army, key, value);
       else if (current) {
         updateLevelNumber(current, item, key, value);
-        if (['width','length','seed','spawn-x','spawn-z','group-x','group-z','group-count'].includes(key)) drawEditorMap();
+        if (['width','length','seed','spawn-margin','spawn-x','spawn-z','group-x','group-z','group-count'].includes(key)) drawEditorMap();
         if (key === 'group-count') {
           root.querySelector('[data-level-summary]')!.textContent = `${enemyCount(current)} enemies · ${current.groups.length} groups`;
           const issue = missionIssue(current), label = root.querySelector<HTMLElement>('[data-mission-issue]')!;
@@ -245,6 +245,7 @@ export async function mountEditors(root: HTMLElement) {
   }
   function updateLevelNumber(level: Level, item: EnemyGroup | undefined, key: string, value: number) {
     if (key === 'width' || key === 'length' || key === 'seed') level[key] = value;
+    if (key === 'spawn-margin') { if (value === DEFAULT_SPAWN_MARGIN) delete level.spawnMargin; else level.spawnMargin = value; }
     if (key === 'spawn-x' || key === 'spawn-z') spawn(level)[key === 'spawn-x' ? 'x' : 'z'] = value;
     if (!item) return;
     if (key === 'group-x' || key === 'group-z') item.position[key === 'group-x' ? 'x' : 'z'] = value;

@@ -2,7 +2,7 @@ import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
 import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
-import { type ArmySetup, type Level, type Position, missionIssue } from './content.ts';
+import { type ArmySetup, type Level, type Position, missionIssue, spawnMargin } from './content.ts';
 import { clampRank, defaultGameSettings, profileById, rankCap, rankOf, type GameSettings } from './game-settings.ts';
 import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';
@@ -69,8 +69,6 @@ export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
 export interface SpawnZone { x: number; z: number; radius: number; count: number }
 /** Where the player's army starts: one point (fixed or chosen zone) or the zones the player drew. */
 export type PlayerSpawn = Position | SpawnZone[];
-/** Free deployment keeps this much ground clear beyond each enemy group's own formation. */
-export const FREE_SPAWN_MARGIN = 8;
 
 const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
 const toWorld = (level: Level, point: Position) => ({ x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 });
@@ -83,7 +81,7 @@ function largestRegion(navigation: { regions: Int32Array; regionCount: number })
 }
 /** No-deploy circles around the enemy groups (centre in percent, radius in world units). */
 export function enemyClearance(level: Level) {
-  return level.groups.map(group => ({ ...group.position, radius: formationReach(group.count) + FREE_SPAWN_MARGIN }));
+  return level.groups.map(group => ({ ...group.position, radius: formationReach(group.count) + spawnMargin(level) }));
 }
 /** True when a world point lies inside any enemy no-deploy circle. */
 export function insideClearance(level: Level, x: number, z: number, circles = enemyClearance(level)) {

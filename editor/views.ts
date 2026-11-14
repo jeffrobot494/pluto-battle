@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -66,7 +66,9 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
           ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
-          ${free ? '<p class="editor-muted">Before battle the player holds on the map to draw spawn zones anywhere outside the red circles around enemy groups. Bigger zones take more soldiers.</p>' : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
+          ${free ? `<p class="editor-muted">Before battle the player holds on the map to draw spawn zones anywhere outside the red circles around enemy groups. Bigger zones take more soldiers.</p>
+            ${number('Exclusion margin (u)', 'spawn-margin', spawnMargin(level), 0, MAX_SPAWN_MARGIN)}
+            <p class="editor-muted">Clear ground beyond each enemy formation (default ${DEFAULT_SPAWN_MARGIN}).</p>` : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
             ${button('new-zone', '+ Zone', level.zones.length < 8 ? '' : 'disabled')}
             ${button('delete-zone', 'Remove', level.zones.length > 1 ? '' : 'disabled')}</div>`}
           ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}`}
