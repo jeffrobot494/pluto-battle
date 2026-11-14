@@ -1,3 +1,4 @@
+import { ABILITY, ABILITY_TUNING, abilityCost, reinforcementCount } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
 import { CONFIG } from './config.ts';
@@ -12,7 +13,7 @@ import { ReplayPlayer, ReplayRecorder } from './replay.ts';
 import { downloadJson } from './save-file.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
-import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
+import { UPGRADES, zoneRadius, type AbilityUpgrade, type Upgrade } from './upgrades.ts';
 import type { TuningDefaults } from './tuning.ts';
 
 const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>';
@@ -117,6 +118,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   find('.upgrade-target').hidden = true;
   let deploy: DeployPhase | undefined = prepared
     && new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, start, options.heading);
+  const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
   function begin() {
     deploy?.dispose(); deploy = undefined;
@@ -124,7 +126,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     inspect(0);
     vehicleCount = sim.vehicles.totalDeployed;
     audio.reset(sim);
-    renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
+    showRanks();
     menu.setTruckRange(sim.vehicles.range);
     menu.element.hidden = level.upgrades.length === 0 || !!player;
     controls.hidden = false;
@@ -141,6 +143,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   for (const upgrade of UPGRADES) {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
     button.hidden = !level.upgrades.includes(upgrade.id);
+    if (upgrade.kind === 'ability') {
+      const factor = sim.tuning[ABILITY_TUNING[ABILITY[upgrade.ability]].cost];
+      button.setAttribute('aria-label', `${upgrade.name}, ${factor} credits per square unit of zone`);
+      button.title = `${upgrade.name} · ${factor} cr per u² of zone (${upgrade.key})`;
+      continue;
+    }
     const price = CAMPAIGN_PRICES[upgrade.id];
     button.querySelector('small')!.textContent = `${price} cr`;
     button.setAttribute('aria-label', `${upgrade.name}, ${price} credits`);
@@ -193,6 +201,70 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     sim.flushCommands();
     syncEconomy(); updateHud();
   }
+  /** Credits charged per ability zone, refunded if the zone fails (a teleport with an enemy inside). */
+  const charges = new Map<number, { cost: number; upgrade: AbilityUpgrade }>();
+  /** Reserve soldiers riding each drop pod, by zone id, in landing order (the pod's drop tags). */
+  const pods = new Map<number, MissionSoldier[]>();
+  function castAbility(upgrade: AbilityUpgrade, point: GroundPoint, size: number) {
+    // The reserve exists once the army has deployed, before any ability can be cast.
+    const pool = reserve; if (!pool) return;
+    syncEconomy();
+    const left = sim.abilities.readyTime(1, ABILITY[upgrade.ability]) - sim.time;
+    if (left > 0) { menu.say(`${upgrade.name} recharging · ${Math.ceil(left)}s`); return; }
+    const cost = abilityCost(sim.tuning, upgrade.ability, size);
+    const available = credits - (buyingTrucks ? sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0);
+    if (cost > available) { menu.say(`${upgrade.name} needs ${cost} cr for this zone.`); return; }
+    let passengers: MissionSoldier[] | undefined;
+    if (upgrade.ability === 'reinforce') {
+      if (!pool.soldiers.length) { menu.say('No soldiers in pool.'); return; }
+      passengers = pool.soldiers.splice(0, reinforcementCount(sim.tuning, size));
+    }
+    const casts = sim.abilities.totalCasts;
+    sim.queue({ type: 'ability', ability: upgrade.ability, teams: 1, x: point.x, z: point.z, radius: size,
+      drop: passengers?.map((soldier, tag) => ({ team: 0, inventory: soldier.inventory, tag })) });
+    sim.flushCommands();
+    if (sim.abilities.totalCasts === casts) { if (passengers) pool.soldiers.unshift(...passengers); menu.say(`${upgrade.name} could not be cast.`); return; }
+    const zoneId = sim.abilities.lastCast;
+    credits -= cost; spent += cost; charges.set(zoneId, { cost, upgrade });
+    if (passengers) {
+      pods.set(zoneId, passengers);
+      // Reserve crews must be made only of reserve soldiers.
+      const leaving = new Set(passengers.map(soldier => soldier.id));
+      pool.crews = pool.crews.filter(crew => !crew.some(id => leaving.has(id)));
+    }
+    menu.say(passengers ? `Drop pod inbound · ${passengers.length} soldier${passengers.length === 1 ? '' : 's'} · ${cost} cr` : `${upgrade.name} inbound · ${cost} cr`);
+    updateHud();
+  }
+  /** Refunds failed zones, reports beams, and moves landed pod soldiers from the reserve onto the battlefield. */
+  function settleAbilities() {
+    const a = sim.abilities;
+    for (const [zoneId, { cost, upgrade }] of charges) {
+      const outcome = a.results.get(zoneId);
+      if (!outcome) continue;
+      charges.delete(zoneId);
+      if (!outcome.ok) { credits += cost; spent -= cost; menu.say(`${upgrade.name} failed${upgrade.ability === 'teleport' ? ' · enemy in the beam' : ''} · ${cost} cr refunded`, 5); }
+      else if (upgrade.ability === 'teleport') menu.say(`Beamed out ${outcome.evacuated} soldier${outcome.evacuated === 1 ? '' : 's'}`, 5);
+    }
+    let landedAny = false;
+    for (const [zoneId, passengers] of pods) {
+      const landed = a.landed.get(zoneId), outcome = a.results.get(zoneId);
+      if (!landed && outcome?.ok !== false) continue;
+      pods.delete(zoneId);
+      const back: MissionSoldier[] = [];
+      passengers.forEach((soldier, tag) => {
+        const id = landed?.find(l => l.tag === tag)?.id ?? 0;
+        if (id) { soldiers.set(id, soldier); landedAny = true; } else back.push(soldier);
+      });
+      reserve!.soldiers.unshift(...back);
+      if (back.length && landed) menu.say(`${back.length} soldier${back.length === 1 ? '' : 's'} found no room to land and stayed in reserve.`, 5);
+    }
+    if (landedAny) showRanks();
+  }
+  /** At the end of the battle, pods still in the air return their soldiers to the reserve. */
+  function recallPods() {
+    for (const passengers of pods.values()) reserve!.soldiers.unshift(...passengers);
+    pods.clear();
+  }
   function radius(now: number) {
     return zoneRadius((now - hold!.at) / 1000, Math.hypot(level.width, level.length), sim.tuning.zoneSpeed);
   }
@@ -208,6 +280,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       const upgrade = player || deploy ? null : menu.selected;
       if (sim.result === 'running' && upgrade?.kind === 'weapon') buyWeapons(upgrade, [slot]);
       if (sim.result === 'running' && upgrade?.kind === 'vehicle') menu.say('Hold the battlefield to deploy a truck crew.');
+      if (sim.result === 'running' && upgrade?.kind === 'ability') menu.say(`Hold the battlefield to paint the ${upgrade.label.toLowerCase()} zone.`);
       inspect(sim.id[slot]);
     },
     holdStart(point) {
@@ -216,13 +289,15 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     },
     holdEnd(commit) {
       if (deploy) { deploy.holdEnd(commit); return; }
-      if (commit && hold && menu.selected && sim.result === 'running') {
+      const chosen = menu.selected;
+      if (commit && hold && chosen && sim.result === 'running') {
         const { point } = hold, size = radius(performance.now());
-        if (menu.selected.kind === 'vehicle') buyTrucks(point, size);
+        if (chosen.kind === 'vehicle') buyTrucks(point, size);
+        else if (chosen.kind === 'ability') castAbility(chosen, point, size);
         else {
           const slots: number[] = [];
           for (let i = 0; i < sim.used; i++) if ((sim.x[i] - point.x) ** 2 + (sim.z[i] - point.z) ** 2 <= size ** 2) slots.push(i);
-          buyWeapons(menu.selected, slots);
+          buyWeapons(chosen, slots);
         }
       }
       hold = undefined; renderer.setZone(null);
@@ -262,6 +337,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const reserved = buyingTrucks ? sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0;
     creditsLabel.textContent = `${credits - reserved} cr`;
     card.update(sim);
+    if (!player) menu.setAbilityCooldowns(u => sim.abilities.readyTime(1, ABILITY[u.ability]) - sim.time);
     updatePanel();
   }
 
@@ -365,7 +441,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
         sim.step(); accumulator -= CONFIG.step;
         syncEconomy();
-        if (!result && sim.result !== 'running') endBattle(now);
+        if (charges.size || pods.size) settleAbilities();
+        if (!result && sim.result !== 'running') { recallPods(); endBattle(now); }
       }
       renderer.adapt(dt * 1000);
     }

@@ -1,9 +1,9 @@
 import { ARMY_ITEMS, defaultEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
-import { UPGRADES, type UpgradeId } from './upgrades.ts';
+import { UPGRADES, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
 
 export const MAX_ARMY = 500;
-export const CAMPAIGN_PRICES: Record<UpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: 80 };
+export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: 80 };
 export const ENEMY_REWARD = 4;
 export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
 export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number }

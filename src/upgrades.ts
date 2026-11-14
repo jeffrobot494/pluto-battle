@@ -15,9 +15,21 @@ export const UPGRADES = [
     icon: '<path d="M3 17l3-3M5 12l3 3M8 15l7.5-7.5c1.5-1.5 2-4 2-5.5-1.5 0-4 .5-5.5 2L4.5 11.5z"/><circle cx="13" cy="7" r="1.2"/>' },
   { id: 'truck', kind: 'vehicle', name: 'Armored truck', label: 'Truck', color: '#f4d985', key: '4', cost: 0,
     icon: '<path d="M2 13V7h9v2h4l3 3v3h-2m-4 0H8m-4 0H2v-2m10-4v3h6M5 7V5h5"/><circle cx="6" cy="15" r="2"/><circle cx="14" cy="15" r="2"/>' },
+  // Active abilities: cast on a painted zone, priced per square unit (Abilities tuning tab), then cool down.
+  { id: 'plasma', kind: 'ability', ability: 'plasma', name: 'Plasma bombardment', label: 'Plasma', color: '#8dff6a', key: '5', cost: 0,
+    icon: '<circle cx="5" cy="5" r="1.6"/><circle cx="14" cy="3.5" r="1.6"/><circle cx="9.5" cy="9" r="1.8"/><path d="M5 7.5v3M14 6v3M9.5 11.5v2M3 17.5h14"/>' },
+  { id: 'smoke', kind: 'ability', ability: 'smoke', name: 'Smokescreen', label: 'Smoke', color: '#b9b4c4', key: '6', cost: 0,
+    icon: '<path d="M4 14.5a3 3 0 0 1 .5-6 4.5 4.5 0 0 1 8.5-1.5 3.5 3.5 0 0 1 2.5 7.5z"/><path d="M3 17.5h14"/>' },
+  { id: 'teleport', kind: 'ability', ability: 'teleport', name: 'Teleportation beam', label: 'Beam', color: '#7af0ff', key: '7', cost: 0,
+    icon: '<path d="M6 2v13M14 2v13M10 3.5v6M7.5 7 10 9.5 12.5 7"/><ellipse cx="10" cy="16" rx="6" ry="2"/>' },
+  { id: 'reinforce', kind: 'ability', ability: 'reinforce', name: 'Reinforcements', label: 'Drop pod', color: '#c9ccd6', key: '8', cost: 0,
+    icon: '<path d="M10 1.5c2.5 1.5 3.5 4 3.5 6.5v4h-7V8c0-2.5 1-5 3.5-6.5zM6.5 12l-2 3M13.5 12l2 3M8 15v2M12 15v2M10 15v3"/>' },
 ] as const;
 export type Upgrade = typeof UPGRADES[number];
 export type UpgradeId = Upgrade['id'];
+export type AbilityUpgrade = Extract<Upgrade, { kind: 'ability' }>;
+/** Upgrades bought at a fixed campaign price (abilities are priced by zone area instead). */
+export type PricedUpgradeId = Exclude<Upgrade, AbilityUpgrade>['id'];
 
 /**
  * Which army a held zone upgrades. The sandbox gives equal control over both sides;

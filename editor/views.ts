@@ -85,7 +85,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         </section>
         <details class="editor-panel" ${detail('upgrades')}><summary>Player upgrades</summary>
           <div class="editor-section">${UPGRADES.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="upgrade-${upgrade.id}" ${level.upgrades.includes(upgrade.id) ? 'checked' : ''}>
-            ${upgrade.name}<small>${CAMPAIGN_PRICES[upgrade.id]} cr</small></label>`).join('')}</div>
+            ${upgrade.name}<small>${upgrade.kind === 'ability' ? 'cr per u² · Abilities tuning' : `${CAMPAIGN_PRICES[upgrade.id]} cr`}</small></label>`).join('')}</div>
         </details>
         <div>${button('delete-level', 'Delete level', 'class="danger"')}</div>
       </aside>

@@ -311,7 +311,10 @@ function installMissionAi(sim: BattleSimulation, level: Level, records: Map<numb
   }, [lowest, enemy]);
 }
 
-/** Survivors are promoted one rank, up to the settings' rank cap. The reserve (soldiers not deployed) returns unchanged. */
+/**
+ * Survivors are promoted one rank, up to the settings' rank cap. Soldiers beamed out by a teleport return unpromoted, as
+ * does the reserve (soldiers not deployed). `records` must include reinforcements that landed mid-battle.
+ */
 export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number, settings = defaultGameSettings(), reserve: Reserve = { soldiers: [], crews: [] }): MissionResult {
   if (sim.result === 'running') throw new Error('This battle has not ended.');
   const outcome = sim.result, soldiers: MissionSoldier[] = [], trucks = new Map<number, number[]>();
@@ -324,6 +327,10 @@ export function missionResult(sim: BattleSimulation, records: Map<number, Missio
     const crew = trucks.get(vehicle) ?? [];
     crew.push(record.id);
     trucks.set(vehicle, crew);
+  }
+  for (const evacuee of sim.abilities.evacuated) {
+    const record = records.get(evacuee.id);
+    if (record) soldiers.push({ ...record, inventory: evacuee.inventory });
   }
   return { outcome, army: { soldiers: [...soldiers, ...reserve.soldiers], crews: [...trucks.values(), ...reserve.crews], credits }, defeated, spent };
 }
