@@ -100,7 +100,16 @@ test('free deployment fills drawn zones in order and keeps clear of the enemy', 
   let n = 0;
   for (const zone of zones) for (let i = 0; i < zone.count; i++, n++)
     assert.ok(Math.hypot(sim.x[slots[n]] - world(zone.x, level.width), sim.z[slots[n]] - world(zone.z, level.length)) <= zone.radius + 1e-6);
-  assert.throws(() => createMission(level, openingArmy({ ...level.testArmy, count: level.testArmy.count + 1 }, level.seed), zones), /Deploy every soldier/);
+  // Zones may hold fewer soldiers than the army: the rest sit out and come back unchanged.
+  const larger = openingArmy({ ...level.testArmy, count: level.testArmy.count + 5 }, level.seed);
+  const partial = createMission(level, larger, zones);
+  assert.equal(partial.sim.alive[0], level.testArmy.count);
+  assert.deepEqual(partial.reserve.soldiers, larger.soldiers.slice(level.testArmy.count));
+  partial.sim.result = 'sectoids';
+  const after = missionResult(partial.sim, partial.soldiers, 0, 0, 0, undefined, partial.reserve).army.soldiers;
+  for (const soldier of partial.reserve.soldiers) assert.deepEqual(after.find(s => s.id === soldier.id), soldier);
+  assert.throws(() => createMission(level, larger, []), /at least one soldier/);
+  assert.throws(() => createMission(level, openingArmy({ ...level.testArmy, count: level.testArmy.count - 1 }, level.seed), zones), /army has only/);
   assert.equal(parseLibrary(JSON.stringify({ version: 1, levels: [level], campaigns: [] })).levels[0].spawnMode, 'free');
 });
 

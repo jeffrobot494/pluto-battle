@@ -20,7 +20,7 @@
 import { FEATURE_INDEX } from './features.ts';
 import { WEAPON_ID } from '../config.ts';
 import { sha256 } from './sha256.ts';
-import { commanderConfig, type CommanderConfig } from './commander.ts';
+import { commanderConfig, commanderHashed, type CommanderConfig } from './commander.ts';
 
 export type Activation = 'relu' | 'tanh' | 'linear' | 'sigmoid';
 interface UnitSpec { name: string; bias: number; weights: number[] | Record<string, number> }
@@ -126,7 +126,7 @@ export function parseModel(data: unknown, path?: string): Model {
     hidden: [f.hidden.activation, rows1, b1], output: [f.output.activation, outputNames, rows2, b2], riskBands: bands,
     ...(rule === 'net' ? { rule, dangerWeight } : {}),
     ...(f.skills?.length ? { skills: f.skills.map(s => [s.name, s.weapon]) } : {}),
-    ...(commander ? { commander } : {}),
+    ...(commander ? { commander: commanderHashed(commander) } : {}),
   });
   return {
     name: f.name, hash: sha256(canonical), path, inputNames, hiddenNames, outputNames, inputs: inputNames.length, hiddenCount: hiddenNames.length,

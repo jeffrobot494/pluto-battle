@@ -2,7 +2,7 @@ import type { GroundPoint } from './battle-input.ts';
 import { enemyCount, type Position } from './content.ts';
 import { ARMY_ITEMS } from './equipment.ts';
 import { clampRank, rankOf, type GameSettings } from './game-settings.ts';
-import { ArmyPreview, claimZones, enemyClearance, formationReach, insideClearance, zoneCapacity,
+import { ArmyPreview, claimZones, enemyClearance, formationReach, insideClearance, zoneCapacity, zoneTotal,
   type MissionArmy, type PlayerSpawn, type PreparedMission, type SpawnZone } from './mission.ts';
 import type { BattleRenderer, GroundRing } from './renderer.ts';
 
@@ -46,7 +46,7 @@ export class DeployPhase {
     const { level } = mission, { soldiers, credits, crews } = army, mode = level.spawnMode;
     this.preview = new ArmyPreview(mission, army);
     this.circles = enemyClearance(level);
-    if (plan.zones.reduce((sum, zone) => sum + zone.count, 0) > soldiers.length) plan.zones.length = 0;
+    if (zoneTotal(plan.zones) > soldiers.length) plan.zones.length = 0;
     plan.zone = Math.min(Math.max(0, plan.zone), level.zones.length - 1);
     this.panel = document.createElement('section');
     this.panel.className = 'deploy-panel';
@@ -56,7 +56,7 @@ export class DeployPhase {
       <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(level)} enemies</p>
       <p class="deploy-muted">${html(rank)} · ${crews.length} truck ${crews.length === 1 ? 'crew' : 'crews'}</p>
       <div class="deploy-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${html(item.name)}</span>`).join('')}</div>
-      ${mode === 'free' ? `<p data-reserve></p><p class="deploy-muted" data-hint aria-live="polite">Hold the ground outside the red rings to draw a spawn zone. Hold longer for a bigger zone. Drag to look around.</p>
+      ${mode === 'free' ? `<p data-reserve></p><p class="deploy-muted" data-hint aria-live="polite">Hold the ground outside the red rings to draw a spawn zone. Hold longer for a bigger zone. Soldiers you don't deploy stay in reserve, safe for the next mission. Drag to look around.</p>
         <button type="button" data-clear aria-pressed="false">Clear zone</button>`
       : mode === 'choice' ? `<label class="deploy-field">Spawn zone<select data-zone>${level.zones.map((_, i) => `<option value="${i}" ${i === plan.zone ? 'selected' : ''}>Zone ${i + 1}</option>`).join('')}</select></label>
         <p class="deploy-muted">Tap a ring on the battlefield to choose where your army starts.</p>`
@@ -80,7 +80,7 @@ export class DeployPhase {
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.panel.querySelector<T>(selector)!; }
   private world(point: Position) { const { level } = this.mission; return { x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 }; }
   private percent(x: number, z: number) { const { level } = this.mission; return { x: (x / (level.width / 2) + 1) * 50, z: (z / (level.length / 2) + 1) * 50 }; }
-  private reserve() { return this.army.soldiers.length - this.plan.zones.reduce((sum, zone) => sum + zone.count, 0); }
+  private reserve() { return this.army.soldiers.length - zoneTotal(this.plan.zones); }
 
   /** Where the army starts with the current choices. */
   spawn(): PlayerSpawn {
@@ -122,16 +122,18 @@ export class DeployPhase {
     this.labelPins = pins.map(pin => this.pin(pin.text, pin.kind, this.world(pin.point)));
     this.holdLabel = undefined;
     if (mode === 'free') {
-      const reserve = this.reserve(), total = this.army.soldiers.length, zones = this.plan.zones.length;
-      this.find('[data-reserve]').textContent = reserve
-        ? `${reserve} of ${total} soldiers in reserve · ${zones} ${zones === 1 ? 'zone' : 'zones'}`
-        : `All ${total} soldiers deployed in ${zones} ${zones === 1 ? 'zone' : 'zones'}`;
+      // Any number of soldiers from one up may deploy; the rest stay in reserve for the next mission.
+      const reserve = this.reserve(), total = this.army.soldiers.length, committed = total - reserve;
+      const zones = `${this.plan.zones.length} ${this.plan.zones.length === 1 ? 'zone' : 'zones'}`;
+      this.find('[data-reserve]').textContent = !committed ? `No soldiers deployed · all ${total} in reserve`
+        : reserve ? `${committed} of ${total} soldiers deployed in ${zones} · ${reserve} stay in reserve`
+        : `All ${total} soldiers deployed in ${zones}`;
       if (hint) this.find('[data-hint]').textContent = hint;
       const clear = this.find<HTMLButtonElement>('[data-clear]');
-      clear.setAttribute('aria-pressed', String(this.clearing)); clear.disabled = !zones && !this.clearing;
+      clear.setAttribute('aria-pressed', String(this.clearing)); clear.disabled = !this.plan.zones.length && !this.clearing;
       const launch = this.find<HTMLButtonElement>('[data-deploy]');
-      launch.disabled = reserve > 0;
-      launch.title = reserve ? 'Draw spawn zones for every soldier first.' : '';
+      launch.disabled = !committed;
+      launch.title = committed ? '' : 'Draw a spawn zone first.';
     }
   }
   private pin(text: string, kind: string, at: { x: number; z: number }): Label {
@@ -214,7 +216,7 @@ export class DeployPhase {
     }
   }
   private grow(now: number) {
-    const hold = this.hold!, target = Math.min(hold.limit, growth((now - hold.at) / 1000)), left = this.reserve(), before = hold.count;
+    const hold = this.hold!, target = Math.min(hold.limit, growth((now - hold.at) / 1000 * this.mission.sim.tuning.zoneSpeed)), left = this.reserve(), before = hold.count;
     // Grow toward the target in small steps, stopping where the zone first holds the whole reserve.
     while (hold.radius < target && hold.count < left) {
       hold.radius = Math.min(target, hold.radius + .1);

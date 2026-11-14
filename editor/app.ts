@@ -1,5 +1,5 @@
 import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
-  type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
+  DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
@@ -10,6 +10,8 @@ import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSetti
   defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import type { DeployPlan } from '../src/mission-deploy.ts';
+import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
+import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
 import { type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
@@ -232,7 +234,7 @@ export async function mountEditors(root: HTMLElement) {
       if (key.startsWith('army-') && army) armyChange(army, key, value);
       else if (current) {
         updateLevelNumber(current, item, key, value);
-        if (['width','length','seed','spawn-x','spawn-z','group-x','group-z','group-count'].includes(key)) drawEditorMap();
+        if (['width','length','seed','spawn-margin','spawn-x','spawn-z','group-x','group-z','group-count'].includes(key)) drawEditorMap();
         if (key === 'group-count') {
           root.querySelector('[data-level-summary]')!.textContent = `${enemyCount(current)} enemies · ${current.groups.length} groups`;
           const issue = missionIssue(current), label = root.querySelector<HTMLElement>('[data-mission-issue]')!;
@@ -245,6 +247,7 @@ export async function mountEditors(root: HTMLElement) {
   }
   function updateLevelNumber(level: Level, item: EnemyGroup | undefined, key: string, value: number) {
     if (key === 'width' || key === 'length' || key === 'seed') level[key] = value;
+    if (key === 'spawn-margin') { if (value === DEFAULT_SPAWN_MARGIN) delete level.spawnMargin; else level.spawnMargin = value; }
     if (key === 'spawn-x' || key === 'spawn-z') spawn(level)[key === 'spawn-x' ? 'x' : 'z'] = value;
     if (!item) return;
     if (key === 'group-x' || key === 'group-z') item.position[key === 'group-x' ? 'x' : 'z'] = value;
@@ -362,8 +365,9 @@ export async function mountEditors(root: HTMLElement) {
       const [{ mountMissionBattle }, tuning] = await Promise.all([import('../src/mission-battle.ts'), loadTuningDefaults().then(parseTuningDefaults)]);
       if (run !== test) return;
       const heading = test.campaign ? `${test.title} · Level ${test.index + 1} of ${test.levels.length}` : 'Level playtest';
+      // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
       scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, plan: test.plan, heading, settings, tuning,
-        leaveLabel: '← Back to editor', leave: back, finish: showResult }));
+        leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
       if (run !== test) return;
       playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(level.name)}</p><h2>The battle could not open</h2></div>
@@ -371,16 +375,26 @@ export async function mountEditors(root: HTMLElement) {
         <div class="editor-row">${button('back', 'Return to editor', 'class="primary"')}</div></section>`, () => {});
     }
   }
-  function showResult(result: MissionResult) {
+  /** Dev builds: plays a mission replay on the battle screen; `leave` is where its back button goes. */
+  function watchReplay(replay: MissionReplay, leave: () => void) {
+    void import('../src/mission-battle.ts').then(({ mountMissionBattle, replayOptions }) => {
+      scenes.open('battle', host => mountMissionBattle(host, replayOptions(replay, { leaveLabel: '← Leave replay', leave, watch: next => watchReplay(next, leave) })));
+    });
+  }
+  function showResult(result: MissionResult, replay?: MissionReplay) {
     const test = run!, won = result.outcome === 'plutonians', more = test.index + 1 < test.levels.length;
     const title = won ? (test.campaign && !more ? 'Planet conquered' : 'Victory') : result.outcome === 'draw' ? 'Draw' : 'Defeat';
     playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(test.levels[test.index].name)}</p><h2>${title}</h2></div>
       <p>${result.army.soldiers.length} survivors · ${test.army.soldiers.length - result.army.soldiers.length} casualties</p>
       <p>${result.defeated} ${result.defeated === 1 ? 'enemy' : 'enemies'} defeated · ${result.defeated * ENEMY_REWARD} credits earned · ${result.spent} spent · ${result.army.credits} remaining</p>
       <div class="editor-row">${won && more ? button('next', 'Next level →', 'class="primary"') : button('back', 'Return to editor', 'class="primary"')}
-        ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div></section>`, action => {
+        ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div>
+      ${replay ? `<div class="editor-row">${button('save-replay', 'Save replay file')}${button('watch-replay', 'Watch replay')}</div><p class="editor-muted" data-replay-status role="status"></p>` : ''}</section>`, action => {
+      if (action === 'save-replay' && replay) void downloadJson(JSON.stringify(replay), missionReplayName(replay)).then(where => { const note = root.querySelector('[data-replay-status]'); if (note) note.textContent = `Replay saved to ${where}`; });
+      if (action === 'watch-replay' && replay) watchReplay(replay, () => showResult(result, replay));
       if (action === 'next') { test.index++; test.army = result.army; test.plan = { zones: [], zone: 0 }; void showBrief(); }
-      if (action === 'retry') void showBrief();
+      // A retry keeps the chosen spawn zone but clears drawn zones.
+      if (action === 'retry') { test.plan = { zones: [], zone: test.plan.zone }; void showBrief(); }
     });
   }
   showEditor();

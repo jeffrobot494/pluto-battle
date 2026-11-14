@@ -18,6 +18,13 @@ export { SpatialGrid } from './spatial-grid.ts';
 /** Cached line-of-sight refresh on a held target. Only guides movement; every shot casts its own ray. */
 const SIGHT_INTERVAL = 0.12;
 const ROCKET_BIT = 1 << WEAPON_ID.rocket;
+const SNIPER_BIT = 1 << WEAPON_ID.sniper;
+/** Snipers aim for enemies this far inside their reach: beyond the rifles' fight, with room before the target walks out. */
+const SNIPER_IDEAL_MARGIN = 2;
+/** ...unless an enemy is within this much of its own reach of the sniper: then the sniper shoots the nearest threat. */
+const SNIPER_THREAT_MARGIN = 3;
+/** A due shot that cannot fire (no target, out of reach, lane blocked) is retried this many ticks later. */
+const FIRE_RETRY_TICKS = 3;
 /** `skills` value for a soldier trained in every weapon. */
 export const ALL_SKILLS = 0xff;
 /** Rocket aim points above the target's feet, lowest first: a low miss still lands at his feet. */
@@ -52,7 +59,8 @@ export type Command =
   /** Adds a weapon to every living soldier of `team` within `radius` (ground distance) of x/z. */
   | { type: 'upgradeArea'; team: Team; x: number; z: number; radius: number; weapon: number }
   /** Team mask: bit 0 = Plutonians, bit 1 = Sectoids. Solo is used by the sparse benchmark. */
-  | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean }
+  /** `limit` caps how many trucks the deployment may place (missions charge for each). */
+  | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number }
   | ({ type: 'explode' } & Explosion);
 
 /** Bounded cosmetic event buffer: overwriting effects never changes combat. */
@@ -552,6 +560,40 @@ export class BattleSimulation {
     this.x[i] = x; this.z[i] = z; this.y[i] = groundY; this.grid.insert(i, x, z); this.lastProgress[i] = this.time;
     return true;
   }
+
+  /**
+   * Target for a soldier carrying a sniper rifle: the visible enemy nearest to SNIPER_IDEAL_MARGIN inside sniper reach,
+   * so snipers pick off enemies the rifles cannot reach instead of sharing (and losing) the rifles' nearest target.
+   * -1 when no enemy in reach is visible, or when an enemy is (nearly) close enough to shoot the sniper: then the usual
+   * nearest-target rule applies. Tests at most four lines of sight. Shared by the built-in AI and the models.
+   */
+  sniperTarget(i: number): number {
+    const range = this.weaponFor(WEAPON_ID.sniper).range, ideal = range - SNIPER_IDEAL_MARGIN, grid = this.grid;
+    const x = this.x[i], z = this.z[i], y = this.y[i], enemy = 1 - this.team[i], best = this.sniperPicks, score = this.sniperScores;
+    best.fill(-1); score.fill(Infinity);
+    const minX = grid.column(x - range), maxX = grid.column(x + range), minZ = grid.row(z - range), maxZ = grid.row(z + range);
+    for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
+      if (!grid.teamCounts[enemy][cz * grid.columns + cx]) continue;
+      for (let j = grid.heads[cz * grid.columns + cx]; j >= 0; j = grid.next[j]) {
+        if (this.team[j] !== enemy || this.hp[j] <= 0) continue;
+        const d = Math.hypot(this.x[j] - x, this.z[j] - z, this.y[j] - y);
+        if (d <= this.longestRange(j) + SNIPER_THREAT_MARGIN) return -1;
+        if (d > range) continue;
+        const s = Math.abs(d - ideal);
+        if (s >= score[3]) continue;
+        let at = 3;
+        while (at > 0 && s < score[at - 1]) { score[at] = score[at - 1]; best[at] = best[at - 1]; at--; }
+        score[at] = s; best[at] = j;
+      }
+    }
+    for (let n = 0; n < 4; n++) {
+      const j = best[n];
+      if (j >= 0 && (!this.navigation || this.terrain.visible(x, y + 0.7, z, this.x[j], this.y[j] + 0.7, this.z[j]))) return j;
+    }
+    return -1;
+  }
+  private readonly sniperPicks = new Int32Array(4);
+  private readonly sniperScores = new Float64Array(4);
 
   private nearest(i: number, radius: number, rangeOverride?: number, muzzleY = this.y[i] + 0.7): number {
     this.nearestSlot = -1; this.nearestDistance = radius * radius;
@@ -1184,7 +1226,10 @@ export class BattleSimulation {
       }
       if (!valid || ((distance > range || multipleWeapons || this.navigation && !this.visible[i] && this.time >= this.nextRetarget[i]) && this.time >= this.nextSearch[i])) {
         if (this.time >= this.nextSearch[i] || this.target[i] !== 0) {
-          target = this.nearest(i, range + this.tuning.searchPadding);
+          // Snipers take a far enemy in reach when they can see one; everyone else (and a sniper with none) the nearest.
+          const far = this.inventory[i] & SNIPER_BIT ? this.sniperTarget(i) : -1;
+          target = far >= 0 ? far : this.nearest(i, range + this.tuning.searchPadding);
+          if (far >= 0) this.nearestVisible = true;
           this.target[i] = target >= 0 ? this.id[target] : 0;
           // Random ±25% spreads searches across ticks and keeps soldiers from deciding in lockstep.
           this.nextSearch[i] = this.time + this.tuning.searchInterval * (0.75 + 0.5 * this.aiRng());
@@ -1271,9 +1316,9 @@ export class BattleSimulation {
         && (!this.navigation || this.visible[i])
         && Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]) <= this.weaponFor(this.weapon[i]).range
         && this.fire(i, target)) continue;
-      // Preserve firing phases while approaching or covered, without firing into walls.
-      const interval = this.weaponFor(this.weapon[i]).interval;
-      this.nextFire[i] += (Math.floor((this.time - this.nextFire[i]) / interval) + 1) * interval;
+      // Stay ready and retry shortly. Skipping a whole interval cost a sniper 1.8 s every time its target fell to rifle
+      // fire just before its shot (a mission replay: one sniper fired 0 shots in 33 s).
+      this.nextFire[i] = Math.max(this.nextFire[i], this.time + FIRE_RETRY_TICKS * CONFIG.step - 1e-9);
     }
     if (this.weaponsEnabled && fleet.count) this.fireTurrets();
     // After firing, so a rocket that lands this tick adds its blast to the same simultaneous damage pass.
@@ -1362,7 +1407,7 @@ export class BattleSimulation {
     if (this.fire(i, target)) { observer?.event(this, i, 'fired', this.weapon[i]); return; }
     observer?.event(this, i, this.totalBlockedShots !== blocked ? 'shotBlockedFriendly' : 'shotBlockedTerrain');
     // Retry a blocked lane every few ticks rather than casting every tick.
-    this.nextFire[i] = Math.max(this.nextFire[i], this.time + 3 * CONFIG.step - 1e-9);
+    this.nextFire[i] = Math.max(this.nextFire[i], this.time + FIRE_RETRY_TICKS * CONFIG.step - 1e-9);
   }
 
   private seekTruck(i: number, v: number) {
@@ -1387,7 +1432,7 @@ export class BattleSimulation {
         if (!combat) this.commands[deferred++] = command;
         else if (this.result === 'running') this.explode(command);
       }
-      else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo); }
+      else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit); }
       else if (!WEAPONS[command.weapon]) continue;
       else if (command.type === 'equip') for (const id of command.ids) {
         const i = this.byId.get(id);

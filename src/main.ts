@@ -22,6 +22,8 @@ import { SoldierCard } from './soldier-card.ts';
 import { BattleRoster, Roster, loadRoster, saveRoster } from './soldiers.ts';
 import { SoldierList, SoldiersTab } from './soldiers-panel.ts';
 import { ReplayPlayer, ReplayRecorder, validReplay, type Replay, type ReplayEvent } from './replay.ts';
+import { isMissionReplay } from './mission-replay.ts';
+import { downloadJson } from './save-file.ts';
 import { isScenarioReplay, type ScenarioReplay } from './ai/replay-v2.ts';
 import { ScenarioAnalysis, ScenarioPlayback, openScenarioReplay, type OpenedReplay } from './ai/playback.ts';
 import { DecisionInspector } from './ai-inspector.ts';
@@ -213,7 +215,7 @@ function zoneColor() { return upgradeMenu?.selected?.color ?? NEUTRAL_ZONE_COLOR
 function maxZoneRadius() { return Math.hypot(sim.grid.halfWidth, sim.grid.halfDepth) * 2; }
 function updateZone(now: number) {
   if (!zone) return;
-  if (!zone.released) { zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius()); zone.color = zoneColor(); }
+  if (!zone.released) { zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor(); }
   const fade = zone.released ? 1 - (now - zone.released) / ZONE_FADE_MS : 1;
   if (fade <= 0) { zone = null; renderer.setZone(null); return; }
   // The release flashes slightly wider so the moment of activation reads clearly.
@@ -286,7 +288,7 @@ const input = new BattleInput(renderer.webgl.domElement, {
   holdEnd(commit) {
     if (!zone) return;
     const now = performance.now(), upgrade = upgradeMenu.selected;
-    zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius()); zone.color = zoneColor();
+    zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor();
     if (commit && upgrade) {
       if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
       else if (upgrade.kind === 'vehicle') deployTrucks(zone.point, zone.radius);
@@ -618,25 +620,6 @@ $('#benchmark-start').addEventListener('click', () => {
   if (capture.active) stopBenchmark();
   else startBenchmark(300, 600, $<HTMLSelectElement>('#benchmark-scenario').value as BenchmarkScenario);
 });
-/**
- * Saves an exported file. Under the dev server it goes to artifacts/replays in the repo (vite.config.ts), where AI tools
- * and Claude can find it; otherwise, or if that fails, the browser downloads it. Resolves to where it went.
- */
-async function downloadJson(json: string, filename: string): Promise<string> {
-  if (import.meta.env.DEV) {
-    try {
-      const response = await fetch(`/api/save-file?name=${encodeURIComponent(filename)}`, { method: 'POST', body: json, headers: { 'Content-Type': 'application/json' } });
-      if (response.ok) return ((await response.json()) as { path: string }).path;
-    } catch { /* fall back to a download */ }
-  }
-  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return `Downloads/${filename}`;
-}
 $('#benchmark-save').addEventListener('click', () => {
   if (capture.report) downloadJson(JSON.stringify(capture.report, null, 2), `pluto-1000-${capture.report.scenario}-${terrainSeed}.json`);
 });
@@ -658,7 +641,9 @@ $<HTMLInputElement>('#replay-load').addEventListener('change', async event => {
   if (!file) return;
   try {
     const data: unknown = JSON.parse(await file.text());
-    if (isScenarioReplay(data)) openScenario(data); else if (validReplay(data)) watchReplay(data); else $('#replay-status').textContent = 'That file is not a Pluto Battle replay.';
+    if (isScenarioReplay(data)) openScenario(data); else if (validReplay(data)) watchReplay(data);
+    else if (isMissionReplay(data)) $('#replay-status').textContent = 'That is a mission replay. Open it from a level editor playtest (press D).';
+    else $('#replay-status').textContent = 'That file is not a Pluto Battle replay.';
   } catch { $('#replay-status').textContent = 'That replay file could not be read.'; }
 });
 /** What a tap hit, in words a viewer can read. */
