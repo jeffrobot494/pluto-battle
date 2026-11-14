@@ -52,7 +52,8 @@ export type Command =
   /** Adds a weapon to every living soldier of `team` within `radius` (ground distance) of x/z. */
   | { type: 'upgradeArea'; team: Team; x: number; z: number; radius: number; weapon: number }
   /** Team mask: bit 0 = Plutonians, bit 1 = Sectoids. Solo is used by the sparse benchmark. */
-  | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean }
+  /** `limit` caps how many trucks the deployment may place (missions charge for each). */
+  | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number }
   | ({ type: 'explode' } & Explosion);
 
 /** Bounded cosmetic event buffer: overwriting effects never changes combat. */
@@ -1376,7 +1377,7 @@ export class BattleSimulation {
         if (!combat) this.commands[deferred++] = command;
         else if (this.result === 'running') this.explode(command);
       }
-      else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo); }
+      else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit); }
       else if (!WEAPONS[command.weapon]) continue;
       else if (command.type === 'equip') for (const id of command.ids) {
         const i = this.byId.get(id);

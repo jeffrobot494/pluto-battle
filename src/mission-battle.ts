@@ -5,7 +5,10 @@ import { CAMPAIGN_PRICES, ENEMY_REWARD, type Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
 import { createMission, missionResult, type MissionArmy, type MissionResult, type PlayerSpawn } from './mission.ts';
+import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
 import { BattleRenderer } from './renderer.ts';
+import { ReplayPlayer, ReplayRecorder } from './replay.ts';
+import { downloadJson } from './save-file.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
 import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
@@ -19,12 +22,32 @@ export interface BattleOptions {
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
   leaveLabel?: string;
-  leave: () => void; finish: (result: MissionResult) => void;
+  /** `replay` is the finished battle's recording, in dev builds only. */
+  leave: () => void; finish: (result: MissionResult, replay?: MissionReplay) => void;
+  /** Plays this recording instead of a live battle (`level`, `army` and the rest should come from its header). */
+  replay?: MissionReplay;
+  /** Dev builds: opens a recording on a fresh battle screen (Watch replay / Load replay file in the D panel). */
+  watch?: (replay: MissionReplay) => void;
+}
+
+/** Battle options that replay `replay`. */
+export function replayOptions(replay: MissionReplay, rest: Pick<BattleOptions, 'leave' | 'leaveLabel' | 'watch'>): BattleOptions {
+  const { level, army, spawn, settings, tuning } = structuredClone(replay.header);
+  return { level, army, spawn, settings, tuning, replay, finish: () => {}, ...rest };
 }
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
-  const { level, army, spawn, settings, tuning } = options;
-  const { sim, soldiers, reserve } = createMission(level, army, spawn, { settings, model: aiModel }, tuning);
+  const { level, army, spawn, settings, tuning, replay } = options;
+  const dev = import.meta.env.DEV;
+  // Dev builds record every live battle; the header is copied before the mission can touch its inputs.
+  const header: MissionReplayHeader | undefined = dev && !replay ? {
+    version: 1, kind: 'mission', ...structuredClone({ level, army, spawn, settings, tuning: tuning ?? {} }), models: [],
+    recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
+  } : undefined;
+  const model = replay ? replayedModels(replay.header) : header ? recordingModels(aiModel, header.models) : aiModel;
+  const { sim, soldiers, reserve } = createMission(level, army, spawn, { settings, model }, tuning);
+  const recorder = header ? new ReplayRecorder(header, sim) : null;
+  const player = replay ? new ReplayPlayer(replay, sim, () => {}) : null;
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <div id="viewport"></div><div class="vignette" aria-hidden="true"></div>
     <header class="mission-hud">
@@ -37,6 +60,15 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     <div class="mission-camera"><button type="button" data-zoom="1.2" aria-label="Zoom in">+</button>
       <button type="button" data-zoom="0.8333333" aria-label="Zoom out">−</button>
       <button type="button" data-center>Center</button></div>
+    ${dev ? `<aside id="diagnostics" hidden aria-label="Developer tools">
+      <div class="panel-heading"><span>FIELD DIAGNOSTICS</span><button type="button" data-dev-close aria-label="Close diagnostics">×</button></div>
+      <dl id="metrics"></dl>
+      ${player ? `<div class="settings"><label>Replay speed <select data-replay-speed>${[0.5, 1, 2, 4, 8].map(s => `<option value="${s}"${s === 1 ? ' selected' : ''}>${s}×</option>`).join('')}</select></label>
+        <button type="button" data-replay-camera aria-pressed="true">Player camera</button></div>` : ''}
+      <div class="settings"><button type="button" data-replay-save>Save replay file</button>
+        ${options.watch ? `<button type="button" data-replay-watch>${player ? 'Restart replay' : 'Watch replay'}</button><button type="button" data-replay-load-button>Load replay file</button><input data-replay-load type="file" accept=".json,application/json" hidden>` : ''}</div>
+      <p data-replay-status role="status">${player ? 'Playing a mission replay. Your inputs do not change it.' : 'Every playtest battle is recorded. Watching a replay ends this battle.'}</p>
+    </aside>` : ''}
   </main>`;
   const app = host.querySelector<HTMLElement>('#battle-app')!;
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
@@ -46,19 +78,21 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const pause = find<HTMLButtonElement>('[data-pause]'), creditsLabel = find('[data-credits]');
   const initialEnemies = sim.alive[1];
   let credits = army.credits, spent = 0, defeated = 0, vehicleCount = sim.vehicles.totalDeployed, buyingTrucks = false;
-  let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity;
+  let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
   let paused = false, disposed = false, resultTime = 0, result: MissionResult | undefined;
   let hold: { point: GroundPoint; at: number } | undefined;
 
-  find('[data-title]').textContent = level.name;
+  find('[data-title]').textContent = player ? `● REPLAY · ${level.name}` : level.name;
   find('[data-back]').textContent = options.leaveLabel ?? '← Leave battle';
+  // A replay's purchases arrive as recorded commands, so its credit count would be wrong.
+  creditsLabel.hidden = !!player;
   audio.reset(sim);
   renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   const card = new SoldierCard(app, () => inspect(0), id => soldiers.get(id));
   const menu = new UpgradeMenu(app, () => {});
   menu.setTruckRange(sim.vehicles.range);
   find('.upgrade-target').hidden = true;
-  menu.element.hidden = level.upgrades.length === 0;
+  menu.element.hidden = level.upgrades.length === 0 || !!player;
   for (const upgrade of UPGRADES) {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
     button.hidden = !level.upgrades.includes(upgrade.id);
@@ -107,10 +141,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const limit = Math.floor(credits / CAMPAIGN_PRICES.truck);
     if (limit < 1) { menu.say('Insufficient credits for a truck.'); return; }
     if (sim.vehicles.range === null) { menu.say('Trucks are unavailable.'); return; }
-    sim.vehicles.paint(point.x, point.z, radius, 1, false, limit);
+    // A command, not a direct call, so replays reproduce the purchase; flushing places the first trucks at once.
+    sim.queue({ type: 'deployTrucks', teams: 1, x: point.x, z: point.z, radius, limit });
     buyingTrucks = true;
     menu.say('Placing trucks…');
-    sim.vehicles.place(true);
+    sim.flushCommands();
     syncEconomy(); updateHud();
   }
   function radius(now: number) {
@@ -124,12 +159,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
       const slot = renderer.pickSoldier(x, y, sim);
       if (slot < 0) { inspect(0); return; }
-      const upgrade = menu.selected;
+      const upgrade = player ? null : menu.selected;
       if (sim.result === 'running' && upgrade?.kind === 'weapon') buyWeapons(upgrade, [slot]);
       if (sim.result === 'running' && upgrade?.kind === 'vehicle') menu.say('Hold the battlefield to deploy a truck crew.');
       inspect(sim.id[slot]);
     },
-    holdStart(point) { if (sim.result === 'running') hold = { point, at: performance.now() }; },
+    holdStart(point) { if (sim.result === 'running' && !player) hold = { point, at: performance.now() }; },
     holdEnd(commit) {
       if (commit && hold && menu.selected && sim.result === 'running') {
         const { point } = hold, size = radius(performance.now());
@@ -146,7 +181,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     lockPan(locked) { renderer.controls.enablePan = !locked; },
   });
   function setPaused(value: boolean) {
-    if (result) return;
+    if (result && !player) return;
     paused = value; accumulator = 0; lastFrame = 0; input.reset();
     if (paused) audio.stop();
     pause.textContent = paused ? 'Resume' : 'Pause'; pause.setAttribute('aria-pressed', String(paused));
@@ -157,20 +192,80 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const reserved = buyingTrucks ? sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0;
     creditsLabel.textContent = `${credits - reserved} cr`;
     card.update(sim);
+    updatePanel();
   }
+
+  // ---- Dev panel (D): replays ----
+  const panel = dev ? find('#diagnostics') : null;
+  const status = (text: string) => { if (panel) find('[data-replay-status]').textContent = text; };
+  /** The recording so far: the battle being played back, or this live battle up to now. */
+  const currentReplay = (): MissionReplay | null => player ? player.replay : recorder && recorder.sim.tick > 0 ? recorder.finish() : null;
+  function togglePanel(force?: boolean) {
+    if (!panel) return;
+    panel.hidden = !(force ?? panel.hidden);
+    if (!panel.hidden) updatePanel();
+  }
+  function updatePanel() {
+    if (!panel || panel.hidden) return;
+    const time = (ticks: number) => { const s = ticks * CONFIG.step; return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+    const entries: [string, string][] = [
+      ['Frame rate', fps ? `${Math.round(fps)} FPS` : '—'],
+      [player ? 'Replay' : 'Battle time', player ? `${time(sim.tick)} / ${time(player.endTick)}${player.finished ? ' · END' : ''}` : time(sim.tick)],
+      ['Live units', `${sim.alive[0]} / ${sim.alive[1]}`],
+      ['Trucks / crews waiting', `${sim.vehicles.count} / ${sim.vehicles.pendingCrews}`],
+    ];
+    if (player) entries.push(['Sync', player.desyncTick !== null ? `DESYNC at ${time(player.desyncTick)}` : player.checkedHashes ? `in sync · ${player.checkedHashes} checks` : '—']);
+    else entries.push(['Recorded inputs', String(recorder?.events.filter(e => e.kind === 'command').length ?? 0)]);
+    find('#metrics').innerHTML = entries.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+  }
+  async function loadReplay(file: File) {
+    try {
+      const data: unknown = JSON.parse(await file.text());
+      if (isMissionReplay(data)) options.watch!(data);
+      else status('That file is not a mission replay. Sandbox replays open in the sandbox (D there).');
+    } catch { status('That replay file could not be read.'); }
+  }
+
   const eventOptions = { signal: listeners.signal };
   find('[data-back]').addEventListener('click', options.leave, eventOptions);
   pause.addEventListener('click', () => setPaused(!paused), eventOptions);
   find('[data-center]').addEventListener('click', () => renderer.resetCamera(), eventOptions);
   for (const button of app.querySelectorAll<HTMLButtonElement>('[data-zoom]')) button.addEventListener('click', () => renderer.zoom(Number(button.dataset.zoom)), eventOptions);
+  if (panel) {
+    find('[data-dev-close]').addEventListener('click', () => togglePanel(false), eventOptions);
+    find('[data-replay-save]').addEventListener('click', () => {
+      // Mid-battle, this saves the battle so far and keeps recording.
+      const saved = currentReplay();
+      if (!saved) { status('Nothing recorded yet. Let the battle run first.'); return; }
+      void downloadJson(JSON.stringify(saved), missionReplayName(saved)).then(where => status(`Replay saved to ${where}`));
+    }, eventOptions);
+    app.querySelector('[data-replay-watch]')?.addEventListener('click', () => {
+      const chosen = currentReplay();
+      if (chosen) options.watch!(chosen); else status('Nothing recorded yet. Let the battle run first.');
+    }, eventOptions);
+    const loader = app.querySelector<HTMLInputElement>('[data-replay-load]');
+    app.querySelector('[data-replay-load-button]')?.addEventListener('click', () => loader?.click(), eventOptions);
+    loader?.addEventListener('change', () => { const file = loader.files?.[0]; loader.value = ''; if (file) void loadReplay(file); }, eventOptions);
+    if (player) {
+      const speed = find<HTMLSelectElement>('[data-replay-speed]'), camera = find<HTMLButtonElement>('[data-replay-camera]');
+      speed.addEventListener('change', () => { player.speed = Number(speed.value); }, eventOptions);
+      camera.addEventListener('click', () => {
+        player.followCamera = !player.followCamera;
+        camera.setAttribute('aria-pressed', String(player.followCamera));
+        camera.textContent = player.followCamera ? 'Player camera' : 'Free camera';
+      }, eventOptions);
+      togglePanel(true);
+    }
+  }
   app.addEventListener('pointerdown', () => void audio.unlock(), eventOptions);
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); }, eventOptions);
   document.addEventListener('keydown', event => {
     if (event.repeat || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
-    if (event.code === 'Escape') options.leave();
+    if (event.code === 'Escape') { if (panel && !panel.hidden) togglePanel(false); else options.leave(); }
     else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else if (event.code === 'KeyC') renderer.resetCamera();
-    else {
+    else if (event.code === 'KeyD') togglePanel();
+    else if (!player) {
       const upgrade = UPGRADES.find(upgrade => event.code === `Digit${upgrade.key}` && level.upgrades.includes(upgrade.id));
       if (upgrade) menu.toggle(upgrade.id);
     }
@@ -180,24 +275,31 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (disposed) return;
     const dt = lastFrame ? Math.min(.1, (now - lastFrame) / 1000) : CONFIG.step;
     lastFrame = now;
+    if (dt > 0) fps = fps ? fps * .95 + .05 / dt : 1 / dt;
     if (!paused) {
-      accumulator = Math.min(accumulator + dt, CONFIG.step * 4);
+      const speed = player?.speed ?? 1;
+      accumulator = Math.min(accumulator + dt * speed, CONFIG.step * 4 * Math.max(1, speed));
       while (accumulator >= CONFIG.step) {
+        // A replay holds on its last recorded frame instead of inventing what happened next.
+        if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
         sim.step(); accumulator -= CONFIG.step;
         syncEconomy();
         if (!result && sim.result !== 'running') {
           result = missionResult(sim, soldiers, credits, defeated, spent, settings, reserve);
-          resultTime = now; input.reset(); pause.disabled = true;
+          resultTime = now; input.reset(); if (!player) pause.disabled = true;
         }
       }
       renderer.adapt(dt * 1000);
     }
+    // Inputs recorded while the battle was paused still play back.
+    if (player) { player.feed(); player.applyCamera(renderer, sim.tick + (paused ? 0 : accumulator / CONFIG.step)); }
+    else recorder?.camera(renderer);
     if (hold) renderer.setZone(hold.point, radius(now), menu.selected?.color ?? '#fff');
     audio.update(sim, !paused);
     renderer.update(sim, paused ? 1 : accumulator / CONFIG.step, sim.time);
     card.position(sim, renderer);
     if (now - lastHud >= 160) { updateHud(); lastHud = now; }
-    if (result && now - resultTime > 900) { options.finish(result); return; }
+    if (result && !player && now - resultTime > 900) { options.finish(result, recorder?.finish()); return; }
     frame = requestAnimationFrame(animate);
   }
   updateHud();

@@ -10,6 +10,8 @@ import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSetti
   rankOf, defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
 import { openingArmy, type MissionArmy, type MissionResult, type PlayerSpawn, type SpawnZone } from '../src/mission.ts';
 import { zoneDrawer } from './spawn-zones.ts';
+import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
+import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
 import { type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
@@ -411,19 +413,29 @@ export async function mountEditors(root: HTMLElement) {
       if (run !== test || !launch.isConnected) return;
       const level = test.levels[test.index];
       const spawn: PlayerSpawn = level.spawnMode === 'free' ? test.zones : level.spawnMode === 'fixed' ? level.spawn : level.zones[test.zone];
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, tuning, leaveLabel: '← Back to editor', leave: back, finish: showResult }));
+      // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the brief.
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn, settings, tuning, leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => showBrief()) }));
     } catch (reason) {
       if (run === test) showBrief(reason instanceof Error ? reason.message : 'The battle could not start.');
     }
   }
-  function showResult(result: MissionResult) {
+  /** Dev builds: plays a mission replay on the battle screen; `leave` is where its back button goes. */
+  function watchReplay(replay: MissionReplay, leave: () => void) {
+    void import('../src/mission-battle.ts').then(({ mountMissionBattle, replayOptions }) => {
+      scenes.open('battle', host => mountMissionBattle(host, replayOptions(replay, { leaveLabel: '← Leave replay', leave, watch: next => watchReplay(next, leave) })));
+    });
+  }
+  function showResult(result: MissionResult, replay?: MissionReplay) {
     const test = run!, won = result.outcome === 'plutonians', more = test.index + 1 < test.levels.length;
     const title = won ? (test.campaign && !more ? 'Planet conquered' : 'Victory') : result.outcome === 'draw' ? 'Draw' : 'Defeat';
     playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(test.levels[test.index].name)}</p><h2>${title}</h2></div>
       <p>${result.army.soldiers.length} survivors · ${test.army.soldiers.length - result.army.soldiers.length} casualties</p>
       <p>${result.defeated} ${result.defeated === 1 ? 'enemy' : 'enemies'} defeated · ${result.defeated * ENEMY_REWARD} credits earned · ${result.spent} spent · ${result.army.credits} remaining</p>
       <div class="editor-row">${won && more ? button('next', 'Next level →', 'class="primary"') : button('back', 'Return to editor', 'class="primary"')}
-        ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div></section>`, action => {
+        ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div>
+      ${replay ? `<div class="editor-row">${button('save-replay', 'Save replay file')}${button('watch-replay', 'Watch replay')}</div><p class="editor-muted" data-replay-status role="status"></p>` : ''}</section>`, action => {
+      if (action === 'save-replay' && replay) void downloadJson(JSON.stringify(replay), missionReplayName(replay)).then(where => { const note = root.querySelector('[data-replay-status]'); if (note) note.textContent = `Replay saved to ${where}`; });
+      if (action === 'watch-replay' && replay) watchReplay(replay, () => showResult(result, replay));
       if (action === 'next') { test.index++; test.army = result.army; test.zone = 0; test.zones = []; showBrief(); }
       if (action === 'retry') { test.zones = []; showBrief(); }
     });

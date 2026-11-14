@@ -32,7 +32,9 @@ export type ReplayEvent =
   | { at: number; kind: 'tap'; x?: number; y?: number; label: string }
   | { at: number; kind: 'camera'; position: Vec; target: Vec; zoom: number }
   | { at: number; kind: 'hash'; hash: number };
-export interface Replay { header: ReplayHeader; events: ReplayEvent[]; endTick: number; outcome: string }
+/** Starting values (`header`) plus every input; sandbox battles use ReplayHeader, missions their own (mission-replay.ts). */
+export interface BattleReplay<H> { header: H; events: ReplayEvent[]; endTick: number; outcome: string }
+export type Replay = BattleReplay<ReplayHeader>;
 
 const HASH_EVERY = 60;
 /** FNV-1a over positions and health, so the viewer can tell when playback drifts. */
@@ -47,14 +49,14 @@ export function stateHash(sim: BattleSimulation) {
 interface CameraLike { camera: { position: { x: number; y: number; z: number; set(x: number, y: number, z: number): unknown }; zoom: number; updateProjectionMatrix(): void }; controls: { target: { x: number; y: number; z: number; set(x: number, y: number, z: number): unknown }; update(): void } }
 const round = (v: number) => Math.round(v * 100) / 100;
 
-export class ReplayRecorder {
+export class ReplayRecorder<H = ReplayHeader> {
   readonly events: ReplayEvent[] = [];
   private lastCamera = '';
   private lastCameraTick = -Infinity;
-  readonly header: ReplayHeader;
+  readonly header: H;
   readonly sim: BattleSimulation;
 
-  constructor(header: ReplayHeader, sim: BattleSimulation) {
+  constructor(header: H, sim: BattleSimulation) {
     this.header = header; this.sim = sim;
     const queue = sim.queue.bind(sim), flush = sim.flushCommands.bind(sim), tune = sim.applyLiveTuning.bind(sim), step = sim.step.bind(sim);
     sim.queue = command => { queue(command); this.events.push({ at: sim.tick, kind: 'command', command: structuredClone(sim.commands[sim.commands.length - 1]) }); };
@@ -75,10 +77,10 @@ export class ReplayRecorder {
     this.lastCamera = key; this.lastCameraTick = this.sim.tick;
     this.events.push({ at: this.sim.tick, kind: 'camera', position, target, zoom });
   }
-  finish(): Replay { return { header: this.header, events: this.events.slice(), endTick: this.sim.tick, outcome: this.sim.result }; }
+  finish(): BattleReplay<H> { return { header: this.header, events: this.events.slice(), endTick: this.sim.tick, outcome: this.sim.result }; }
 }
 
-export class ReplayPlayer {
+export class ReplayPlayer<R extends BattleReplay<unknown> = Replay> {
   speed = 1;
   followCamera = true;
   desyncTick: number | null = null;
@@ -89,11 +91,11 @@ export class ReplayPlayer {
   private readonly queue: (command: Command) => void;
   private readonly flush: () => void;
   private readonly tune: (values: TuningValues) => void;
-  readonly replay: Replay;
+  readonly replay: R;
   readonly sim: BattleSimulation;
   private readonly onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void;
 
-  constructor(replay: Replay, sim: BattleSimulation, onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void) {
+  constructor(replay: R, sim: BattleSimulation, onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void) {
     this.replay = replay; this.sim = sim; this.onTap = onTap;
     this.queue = sim.queue.bind(sim); this.flush = sim.flushCommands.bind(sim); this.tune = sim.applyLiveTuning.bind(sim);
     // The viewer's own clicks must not change the recorded battle.
@@ -137,5 +139,5 @@ export class ReplayPlayer {
 
 export function validReplay(data: unknown): data is Replay {
   const r = data as Replay;
-  return !!r && r.header?.version === 1 && Array.isArray(r.events) && Number.isInteger(r.endTick);
+  return !!r && r.header?.version === 1 && Number.isInteger(r.header.perTeam) && Array.isArray(r.events) && Number.isInteger(r.endTick);
 }
