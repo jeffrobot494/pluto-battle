@@ -24,7 +24,7 @@ export interface BattleOptions {
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const { level, army, spawn, settings, tuning } = options;
-  const { sim, soldiers } = createMission(level, army, spawn, { settings, model: aiModel }, tuning);
+  const { sim, soldiers, reserve } = createMission(level, army, spawn, { settings, model: aiModel }, tuning);
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <div id="viewport"></div><div class="vignette" aria-hidden="true"></div>
     <header class="mission-hud">
@@ -186,7 +186,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         sim.step(); accumulator -= CONFIG.step;
         syncEconomy();
         if (!result && sim.result !== 'running') {
-          result = missionResult(sim, soldiers, credits, defeated, spent, settings);
+          result = missionResult(sim, soldiers, credits, defeated, spent, settings, reserve);
           resultTime = now; input.reset(); pause.disabled = true;
         }
       }

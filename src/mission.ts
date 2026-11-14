@@ -12,6 +12,8 @@ import { DEFAULT_TUNING, type TuningDefaults } from './tuning.ts';
 
 export interface MissionSoldier extends SoldierRecord { inventory: number }
 export interface MissionArmy { soldiers: MissionSoldier[]; crews: number[][]; credits: number }
+/** Soldiers kept out of a free-deployment battle, and the truck crews made only of them. */
+export interface Reserve { soldiers: MissionSoldier[]; crews: number[][] }
 export interface MissionResult { outcome: Exclude<Outcome, 'running'>; army: MissionArmy; defeated: number; spent: number }
 /**
  * Who controls each mission soldier: player soldiers follow their rank's AI profile, enemies the level's. `model` looks up
@@ -140,10 +142,17 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
   return placeOn(sim, team, nearby, inventories, occupied, `${label} has space for only {n} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
 }
 
-/** Free deployment: each zone's soldiers fill its nodes nearest the centre, spilling just past the edge only if ground is blocked. */
+/** Soldiers the zones commit to battle: from one up to the whole army. The rest stay in reserve. */
+export function zoneTotal(zones: SpawnZone[]) { return zones.reduce((sum, zone) => sum + zone.count, 0); }
+
+/**
+ * Free deployment: each zone's soldiers fill its nodes nearest the centre, spilling just past the edge only if ground is
+ * blocked. The zones may hold fewer soldiers than the army; the first `zoneTotal` soldiers deploy.
+ */
 function deployZones(sim: BattleSimulation, level: Level, zones: SpawnZone[], inventories: ArrayLike<number>, occupied: Set<number>) {
-  const total = zones.reduce((sum, zone) => sum + zone.count, 0);
-  if (total !== inventories.length) throw new Error(`The spawn zones hold ${total} of ${inventories.length} soldiers. Deploy every soldier before starting.`);
+  const total = zoneTotal(zones);
+  if (total < 1) throw new Error('Draw a spawn zone for at least one soldier before starting.');
+  if (total > inventories.length) throw new Error(`The spawn zones hold ${total} soldiers, but the army has only ${inventories.length}.`);
   const free = freeSpawnNodes(level), ids: number[] = [];
   for (const [index, zone] of zones.entries()) {
     const { x, z } = toWorld(level, zone), nearby: { node: number; distance: number }[] = [];
@@ -185,7 +194,10 @@ export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpaw
     : deploy(sim, 0, spawn, inventories, 'Player spawn', used, region);
   const soldiers = new Map(playerIds.map((id, index) => [id, army.soldiers[index]]));
   const byRecord = new Map(playerIds.map((id, index) => [army.soldiers[index].id, id]));
-  const crews = army.crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined));
+  // Soldiers left out of free deployment sit the battle out; crews made only of them stay together for the next one.
+  const held = army.soldiers.slice(playerIds.length), heldIds = new Set(held.map(soldier => soldier.id));
+  const reserve: Reserve = { soldiers: held, crews: army.crews.filter(crew => crew.length && crew.every(id => heldIds.has(id))) };
+  const crews = army.crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)).filter(crew => crew.length);
   level.groups.forEach((group, index) => {
     const ids = deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, used, region);
     crews.push(...crewsFor(ids, group.trucks));
@@ -193,7 +205,7 @@ export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpaw
   sim.vehicles.deployCrews(crews);
   sim.vehicles.place(true);
   if (ai) installMissionAi(sim, level, soldiers, ai);
-  return { sim, soldiers };
+  return { sim, soldiers, reserve };
 }
 
 function installMissionAi(sim: BattleSimulation, level: Level, records: Map<number, MissionSoldier>, { settings, model }: MissionAi) {
@@ -207,8 +219,8 @@ function installMissionAi(sim: BattleSimulation, level: Level, records: Map<numb
   }, [lowest, enemy]);
 }
 
-/** Survivors are promoted one rank, up to the settings' rank cap. */
-export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number, settings = defaultGameSettings()): MissionResult {
+/** Survivors are promoted one rank, up to the settings' rank cap. The reserve (soldiers not deployed) returns unchanged. */
+export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number, settings = defaultGameSettings(), reserve: Reserve = { soldiers: [], crews: [] }): MissionResult {
   if (sim.result === 'running') throw new Error('This battle has not ended.');
   const outcome = sim.result, soldiers: MissionSoldier[] = [], trucks = new Map<number, number[]>();
   for (const [id, record] of records) {
@@ -221,5 +233,5 @@ export function missionResult(sim: BattleSimulation, records: Map<number, Missio
     crew.push(record.id);
     trucks.set(vehicle, crew);
   }
-  return { outcome, army: { soldiers, crews: [...trucks.values()], credits }, defeated, spent };
+  return { outcome, army: { soldiers: [...soldiers, ...reserve.soldiers], crews: [...trucks.values(), ...reserve.crews], credits }, defeated, spent };
 }

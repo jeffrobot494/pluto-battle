@@ -365,7 +365,7 @@ export async function mountEditors(root: HTMLElement) {
           <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(mission)} enemies</p>
           <p class="editor-muted">${html(rankOf(settings, Math.min(...soldiers.map(soldier => soldier.level))).name)} · ${crews.length} truck crews</p>
           <div class="editor-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${item.name}</span>`).join('')}</div>
-          ${free ? `<p data-reserve></p><p class="editor-muted" data-zone-hint aria-live="polite">Hold on the map outside the red circles to draw a spawn zone. Hold longer for a bigger zone.</p>
+          ${free ? `<p data-reserve></p><p class="editor-muted" data-zone-hint aria-live="polite">Hold on the map outside the red circles to draw a spawn zone. Hold longer for a bigger zone. Soldiers you don't deploy stay in reserve, safe for the next mission.</p>
             <div class="editor-row">${button('clear-zone', 'Clear zone', 'class="clear-zone" aria-pressed="false"')}</div>`
             : mission.spawnMode === 'choice' ? select('Spawn zone', 'play-zone', mission.zones.map((_, index) => [String(index), `Zone ${index+1}`]), String(test.zone)) : '<p class="editor-muted">This level uses a fixed spawn point.</p>'}
           ${message ? `<p class="editor-error" role="alert">${html(message)}</p>` : ''}
@@ -378,15 +378,15 @@ export async function mountEditors(root: HTMLElement) {
     const map = root.querySelector<HTMLElement>('[data-brief-map]')!;
     let drawer: ReturnType<typeof zoneDrawer> | undefined;
     function syncZones(hint: string) {
-      const reserve = drawer!.reserve();
-      root.querySelector('[data-reserve]')!.textContent = reserve
-        ? `${reserve} of ${soldiers.length} soldiers in reserve · ${test.zones.length} ${test.zones.length === 1 ? 'zone' : 'zones'}`
-        : `All ${soldiers.length} soldiers deployed in ${test.zones.length} ${test.zones.length === 1 ? 'zone' : 'zones'}`;
+      const reserve = drawer!.reserve(), committed = soldiers.length - reserve, zones = `${test.zones.length} ${test.zones.length === 1 ? 'zone' : 'zones'}`;
+      root.querySelector('[data-reserve]')!.textContent = !committed ? `No soldiers deployed · all ${soldiers.length} in reserve`
+        : reserve ? `${committed} of ${soldiers.length} soldiers deployed in ${zones} · ${reserve} stay in reserve`
+        : `All ${soldiers.length} soldiers deployed in ${zones}`;
       if (hint) root.querySelector('[data-zone-hint]')!.textContent = hint;
       root.querySelector('[data-action=clear-zone]')!.setAttribute('aria-pressed', String(drawer!.clearing()));
       const launch = root.querySelector<HTMLButtonElement>('[data-action=deploy]')!;
-      launch.disabled = reserve > 0;
-      launch.title = reserve ? 'Draw spawn zones for every soldier first.' : '';
+      launch.disabled = !committed;
+      launch.title = committed ? '' : 'Draw a spawn zone first.';
     }
     if (free) {
       try { drawer = zoneDrawer(map, mission, soldiers.length, test.zones, syncZones); syncZones(''); }
