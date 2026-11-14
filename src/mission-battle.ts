@@ -16,7 +16,9 @@ import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
 import type { TuningDefaults } from './tuning.ts';
 
 const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>';
-const PLAY_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m6 3 11 7-11 7z"/></svg>';
+/** Milliseconds the survivors celebrate before the results open over them. */
+const RESULTS_DELAY = 1500;
+const PLAY_ICON ='<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m6 3 11 7-11 7z"/></svg>';
 
 export interface BattleOptions {
   level: Level; army: MissionArmy;
@@ -32,8 +34,11 @@ export interface BattleOptions {
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
   leaveLabel?: string;
-  /** `replay` is the finished battle's recording, in dev builds only. */
-  leave: () => void; finish: (result: MissionResult, replay?: MissionReplay) => void;
+  /**
+   * Called once the winners have celebrated for a moment. `overlay` is an empty panel over the still-running
+   * 3D scene, for the results; `replay` is the finished battle's recording, in dev builds only.
+   */
+  leave: () => void; finish: (result: MissionResult, replay: MissionReplay | undefined, overlay: HTMLElement) => void;
   /** Plays this recording instead of a live battle (`level`, `army` and the rest should come from its header). */
   replay?: MissionReplay;
   /** Dev builds: opens a recording on a fresh battle screen (Watch replay / Load replay file in the D panel). */
@@ -79,6 +84,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     <div class="mission-camera"><button type="button" data-zoom="1.2" aria-label="Zoom in">+</button>
       <button type="button" data-zoom="0.8333333" aria-label="Zoom out">−</button>
       <button type="button" data-center>Center</button></div>
+    <div class="mission-result" data-result hidden></div>
     ${dev ? `<aside id="diagnostics" hidden aria-label="Developer tools">
       <div class="panel-heading"><span>FIELD DIAGNOSTICS</span><button type="button" data-dev-close aria-label="Close diagnostics">×</button></div>
       <dl id="metrics"></dl>
@@ -98,7 +104,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const initialEnemies = sim.alive[1];
   let credits = army.credits, spent = 0, defeated = 0, vehicleCount = 0, buyingTrucks = false;
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
-  let paused = false, disposed = false, resultTime = 0, result: MissionResult | undefined;
+  let paused = false, disposed = false, resultTime = 0, result: MissionResult | undefined, shown = false;
   let hold: { point: GroundPoint; at: number } | undefined;
 
   find('[data-title]').textContent = player ? `● REPLAY · ${level.name}` : level.name;
@@ -224,6 +230,24 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     hover() {}, hoverEnd() {},
     lockPan(locked) { renderer.controls.enablePan = !locked; },
   });
+  /** The battle is decided: the survivors celebrate (a draw just goes quiet) and the battle controls go away. */
+  function endBattle(now: number) {
+    result = missionResult(sim, soldiers, credits, defeated, spent, settings, reserve);
+    resultTime = now; input.reset(); hold = undefined; renderer.setZone(null);
+    if (!player) { pause.disabled = true; controls.hidden = true; menu.element.hidden = true; inspect(0); }
+    if (result.outcome === 'draw') return;
+    const winner = result.outcome === 'plutonians' ? 0 : 1;
+    renderer.celebrate(sim, winner, (id, x) => audio.cue(id, x / sim.grid.halfWidth, id === 'firework' ? 0.85 + Math.random() * 0.3 : 1));
+    audio.playMusic(winner === 0 ? 'victory' : 'defeat');
+  }
+  /** After the celebration's first moments, the results open over the battlefield, which keeps celebrating behind them. */
+  function showResults() {
+    shown = true;
+    const overlay = find('[data-result]');
+    overlay.hidden = false;
+    requestAnimationFrame(() => overlay.classList.add('shown'));
+    options.finish(result!, recorder?.finish(), overlay);
+  }
   function setPaused(value: boolean) {
     if (result && !player || deploy) return;
     paused = value; accumulator = 0; lastFrame = 0; input.reset();
@@ -312,7 +336,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     else if (event.code === 'KeyD') togglePanel();
     else if (deploy) return;
     else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
-    else if (!player) {
+    else if (!player && !result) {
       const upgrade = UPGRADES.find(upgrade => event.code === `Digit${upgrade.key}` && level.upgrades.includes(upgrade.id));
       if (upgrade) menu.toggle(upgrade.id);
     }
@@ -331,7 +355,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       frame = requestAnimationFrame(animate);
       return;
     }
-    if (!paused) {
+    // Once the results are up the battle itself stops; only the celebration keeps moving.
+    const running = !paused && !shown;
+    if (running) {
       const speed = player?.speed ?? 1;
       accumulator = Math.min(accumulator + dt * speed, CONFIG.step * 4 * Math.max(1, speed));
       while (accumulator >= CONFIG.step) {
@@ -339,10 +365,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
         sim.step(); accumulator -= CONFIG.step;
         syncEconomy();
-        if (!result && sim.result !== 'running') {
-          result = missionResult(sim, soldiers, credits, defeated, spent, settings, reserve);
-          resultTime = now; input.reset(); if (!player) pause.disabled = true;
-        }
+        if (!result && sim.result !== 'running') endBattle(now);
       }
       renderer.adapt(dt * 1000);
     }
@@ -351,15 +374,18 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     else recorder?.camera(renderer);
     if (hold) renderer.setZone(hold.point, radius(now), menu.selected?.color ?? '#fff');
     audio.update(sim, !paused);
-    renderer.update(sim, paused ? 1 : accumulator / CONFIG.step, sim.time);
+    renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);
     card.position(sim, renderer);
     if (now - lastHud >= 160) { updateHud(); lastHud = now; }
-    if (result && !player && now - resultTime > 900) { options.finish(result, recorder?.finish()); return; }
+    if (result && !player && !shown && now - resultTime > RESULTS_DELAY) showResults();
     frame = requestAnimationFrame(animate);
   }
   if (deploy) updateHud(); else begin();
   frame = requestAnimationFrame(animate);
+  // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
+  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get result() { return result; }, get shown() { return shown; }, audio, renderer };
   return () => {
+    if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
     input.dispose(); menu.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();

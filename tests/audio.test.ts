@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SOUND_EFFECTS, synthesizeEffect } from '../src/audio.ts';
+import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic } from '../src/audio.ts';
 import { BattleSimulation } from '../src/simulation.ts';
 
-test('all five effects produce distinct, finite audio with headroom and click-free ends', () => {
+test('every effect and the music produce distinct, finite audio with headroom and click-free ends', () => {
   const signatures = new Set<string>();
   for (const rate of [22050, 44100, 48000]) for (const effect of SOUND_EFFECTS) {
     const samples = synthesizeEffect(effect.id, rate);
@@ -17,7 +17,18 @@ test('all five effects produce distinct, finite audio with headroom and click-fr
     assert.equal(Math.abs(samples[0]), 0); assert.ok(Math.abs(samples.at(-1)!) < 0.001);
     if (rate === 44100) signatures.add(Array.from(samples.slice(100, 108)).join(','));
   }
-  assert.equal(signatures.size, 5);
+  assert.equal(signatures.size, SOUND_EFFECTS.length);
+});
+
+test('both end-of-battle themes are finite, clean at the ends and distinct', () => {
+  const victory = synthesizeMusic('victory', 44100), defeat = synthesizeMusic('defeat', 44100);
+  for (const samples of [victory, defeat]) {
+    let peak = 0;
+    for (const value of samples) { assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value)); }
+    assert.ok(peak > 0.69 && peak < 0.71);
+    assert.equal(samples[0], 0); assert.ok(Math.abs(samples.at(-1)!) < 0.001);
+  }
+  assert.ok(defeat.length > victory.length);
 });
 
 test('combat emits firing and the victim team for hits and deaths without duplicate death cries', () => {

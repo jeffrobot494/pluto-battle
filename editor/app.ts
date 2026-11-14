@@ -381,21 +381,37 @@ export async function mountEditors(root: HTMLElement) {
       scenes.open('battle', host => mountMissionBattle(host, replayOptions(replay, { leaveLabel: '← Leave replay', leave, watch: next => watchReplay(next, leave) })));
     });
   }
-  function showResult(result: MissionResult, replay?: MissionReplay) {
+  /**
+   * The battle's results: over the battlefield when `overlay` is given (the battle screen's results panel),
+   * otherwise on a screen of their own (coming back from watching the replay).
+   */
+  function showResult(result: MissionResult, replay?: MissionReplay, overlay?: HTMLElement) {
     const test = run!, won = result.outcome === 'plutonians', more = test.index + 1 < test.levels.length;
     const title = won ? (test.campaign && !more ? 'Planet conquered' : 'Victory') : result.outcome === 'draw' ? 'Draw' : 'Defeat';
-    playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(test.levels[test.index].name)}</p><h2>${title}</h2></div>
+    const tone = won ? 'won' : result.outcome === 'draw' ? 'draw' : 'lost';
+    const content = `<section class="editor-panel editor-section result-panel ${tone}"><div><p class="editor-muted">${html(test.levels[test.index].name)}</p><h2>${title}</h2></div>
       <p>${result.army.soldiers.length} survivors · ${test.army.soldiers.length - result.army.soldiers.length} casualties</p>
       <p>${result.defeated} ${result.defeated === 1 ? 'enemy' : 'enemies'} defeated · ${result.defeated * ENEMY_REWARD} credits earned · ${result.spent} spent · ${result.army.credits} remaining</p>
       <div class="editor-row">${won && more ? button('next', 'Next level →', 'class="primary"') : button('back', 'Return to editor', 'class="primary"')}
         ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div>
-      ${replay ? `<div class="editor-row">${button('save-replay', 'Save replay file')}${button('watch-replay', 'Watch replay')}</div><p class="editor-muted" data-replay-status role="status"></p>` : ''}</section>`, action => {
+      ${replay ? `<div class="editor-row">${button('save-replay', 'Save replay file')}${button('watch-replay', 'Watch replay')}</div><p class="editor-muted" data-replay-status role="status"></p>` : ''}</section>`;
+    const act = (action: string) => {
+      if (action === 'back') back();
       if (action === 'save-replay' && replay) void downloadJson(JSON.stringify(replay), missionReplayName(replay)).then(where => { const note = root.querySelector('[data-replay-status]'); if (note) note.textContent = `Replay saved to ${where}`; });
       if (action === 'watch-replay' && replay) watchReplay(replay, () => showResult(result, replay));
       if (action === 'next') { test.index++; test.army = result.army; test.plan = { zones: [], zone: 0 }; void showBrief(); }
       // A retry keeps the chosen spawn zone but clears drawn zones.
       if (action === 'retry') { test.plan = { zones: [], zone: test.plan.zone }; void showBrief(); }
+    };
+    if (!overlay) { playtestScreen(content, act); return; }
+    // The overlay lives inside the battle screen, so its listener goes when the screen closes.
+    overlay.innerHTML = content;
+    overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-label', title);
+    overlay.addEventListener('click', event => {
+      const target = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
+      if (target) act(target.dataset.action!);
     });
+    overlay.querySelector<HTMLButtonElement>('button.primary')?.focus({ preventScroll: true });
   }
   showEditor();
   window.addEventListener('pagehide', event => { if (!event.persisted) scenes.close(); });

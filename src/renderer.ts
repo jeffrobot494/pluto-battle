@@ -13,6 +13,7 @@ import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
+import { Celebration, type CelebrationSound } from './celebration.ts';
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
 const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
@@ -95,6 +96,8 @@ export class BattleRenderer {
   /** Soldier ID highlighted by the selection ring; 0 for none. */
   selectedId = 0;
   selectedVehicleId = 0;
+  /** The winners' end-of-battle celebration, once one has started. */
+  private celebration: Celebration | null = null;
   private upgradeSeen = new Uint16Array(CONFIG.capacity);
   private pulseAt = new Float64Array(CONFIG.capacity).fill(-Infinity);
   private pulseSim: BattleSimulation | null = null;
@@ -254,6 +257,12 @@ export class BattleRenderer {
     this.twist = new CameraTwist(this.webgl.domElement, this.camera, this.controls);
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
     this.resetCamera();
+  }
+
+  /** Starts the winners' celebration (hops and fireworks, or shots into the sky); `null` ends it. Visual only. */
+  celebrate(sim: BattleSimulation, winner: 0 | 1 | null, sound: CelebrationSound = () => {}) {
+    this.celebration?.dispose();
+    this.celebration = winner === null ? null : new Celebration(this.scene, sim, winner, performance.now() / 1000, sound);
   }
 
   private instances(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number) {
@@ -418,19 +427,20 @@ export class BattleRenderer {
     return { x: (this.projected.x + 1) / 2 * this.width, y: (1 - this.projected.y) / 2 * this.height };
   }
 
-  private updateVehicles(sim: BattleSimulation, alpha: number) {
-    const f = sim.vehicles, dummy = this.dummy, gun = TRUCK.turret;
+  private updateVehicles(sim: BattleSimulation, alpha: number, now: number) {
+    const f = sim.vehicles, dummy = this.dummy, gun = TRUCK.turret, party = this.celebration;
     this.trucks.count = this.turrets.count = f.count;
     for (let n = 0; n < f.count; n++) {
-      const v = f.active[n], x = THREE.MathUtils.lerp(f.previousX[v], f.x[v], alpha), y = THREE.MathUtils.lerp(f.previousY[v], f.y[v], alpha);
+      const v = f.active[n], x = THREE.MathUtils.lerp(f.previousX[v], f.x[v], alpha), y = THREE.MathUtils.lerp(f.previousY[v], f.y[v], alpha) + (party?.vehicleLift(v, now) ?? 0);
       const z = THREE.MathUtils.lerp(f.previousZ[v], f.z[v], alpha), yaw = f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha;
       const sn = Math.sin(yaw), cs = Math.cos(yaw);
       const color = this.fxColor.copy(truckColors[f.team[v]]).multiplyScalar(0.60 + 0.40 * Math.min(1, f.hp[v] / sim.tuning.truckHealth));
       dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       this.trucks.setMatrixAt(n, dummy.matrix); this.trucks.setColorAt(n, color);
-      const turretYaw = f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha;
+      const aim = party?.turretAim(v, now);
+      const turretYaw = aim ? aim.yaw : f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha;
       dummy.position.set(x + gun.x * cs + gun.z * sn, y + gun.y, z - gun.x * sn + gun.z * cs);
-      dummy.rotation.set(-f.turretPitch[v], turretYaw, 0, 'YXZ'); dummy.updateMatrix();
+      dummy.rotation.set(-(aim ? aim.pitch : f.turretPitch[v]), turretYaw, 0, 'YXZ'); dummy.updateMatrix();
       this.turrets.setMatrixAt(n, dummy.matrix); this.turrets.setColorAt(n, color);
       dummy.rotation.order = 'XYZ';
       if (this.selectedVehicleId === f.id[v]) {
@@ -547,7 +557,8 @@ export class BattleRenderer {
     const now = performance.now() / 1000;
     if (this.pulseSim !== sim) { this.pulseSim = sim; this.upgradeSeen.set(sim.upgrades.subarray(0, CONFIG.capacity)); this.pulseAt.fill(-Infinity); }
     this.selectionRing.visible = false;
-    this.updateVehicles(sim, alpha);
+    const party = this.celebration?.sim === sim ? this.celebration : null;
+    this.updateVehicles(sim, alpha, now);
     for (let i = 0; i < sim.used; i++) {
       const upgraded = sim.upgrades[i];
       // Real time, not battle time, so feedback still plays when an upgrade lands while paused.
@@ -558,7 +569,9 @@ export class BattleRenderer {
       const v = f.ride[i], role = f.role[i], selected = this.selectedId !== 0 && sim.id[i] === this.selectedId;
       const surface = v < 0 || selected ? sim.terrain.heightAt(x, z) : 0;
       // Grounded soldiers follow the interpolated terrain; airborne bodies and corpses use simulated height.
-      const groundY = sim.hp[i] > 0 && sim.grounded[i] ? surface : THREE.MathUtils.lerp(sim.previousY[i], sim.y[i], alpha);
+      const lift = party && !dead ? v < 0 ? party.soldierLift(i, now) : party.vehicleLift(v, now) : 0;
+      const groundY = (sim.hp[i] > 0 && sim.grounded[i] ? surface : THREE.MathUtils.lerp(sim.previousY[i], sim.y[i], alpha)) + lift;
+      const aim = party && !dead && v < 0 ? party.soldierAim(i, now) : null;
       const fall = dead ? THREE.MathUtils.clamp(age / 0.32, 0, 1) : 0;
       const fade = dead && !(sim.tuning.keepCorpses && sim.pendingCorpse[i]) ? Math.min(1, (CONFIG.corpseLifetime - age) / 0.45) : 1;
       const bob = !dead && sim.grounded[i] && sim.moving[i] ? Math.sin(sim.time * 17 + i * 3.7) * 0.025 : 0;
@@ -568,7 +581,7 @@ export class BattleRenderer {
       const height = dead ? radius + (halfHeight - radius) * Math.cos(fall * Math.PI / 2) : halfHeight;
       const pose = this.soldierPose;
       const yaw = role === DRIVER ? f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha
-        : role === GUNNER ? f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha : sim.facing[i];
+        : role === GUNNER ? party?.turretAim(v, now)?.yaw ?? f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha : aim ? aim.yaw : sim.facing[i];
       pose.set(x, groundY + height + bob + breath, z, yaw + glance, fall, sim.deathFallOffset[i], sim.deathRoll[i]);
       this.dummy.position.copy(pose.center);
       this.dummy.quaternion.copy(pose.rotation);
@@ -592,7 +605,7 @@ export class BattleRenderer {
 
       const size = radius / CONFIG.soldier.radius;
       if (v < 0 || role === PASSENGER) {
-        pose.gun(this.dummy, radius, sim.aimPitch[i]);
+        pose.gun(this.dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
         setGunScale(this.dummy.scale, sim.weapon[i], fade);
         this.dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, this.dummy.matrix); this.guns.setColorAt(gunCount++, gunColors[sim.weapon[i]] ?? defaultGunColor);
       }
@@ -718,6 +731,7 @@ export class BattleRenderer {
     }
     this.smokePuffs.count = puffs;
     if (puffs) { this.smokeTimes.clearUpdateRanges(); this.smokeTimes.addUpdateRange(0, puffs); this.smokeTimes.needsUpdate = true; this.upload(this.smokePuffs); }
+    party?.update(now);
     this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs;
     this.twist.settings = sim.tuning; this.twist.update();
     this.controls.update();
@@ -729,7 +743,7 @@ export class BattleRenderer {
   }
 
   dispose() {
-    this.corpseRenderer?.dispose();
+    this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null;
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();
     this.bedrockDetail.texture.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();

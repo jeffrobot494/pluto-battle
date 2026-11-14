@@ -8,8 +8,8 @@ const candidate = `${process.env.USERPROFILE}/AppData/Local/ms-playwright/chromi
 const executablePath = process.env.BATTLE_CHROMIUM ?? (existsSync(candidate) ? candidate : undefined);
 const browser = await chromium.launch({ executablePath, args: ['--use-angle=d3d11'] });
 const errors = [], report = {};
-const ids = ['laser', 'plutonianHit', 'sectoidHit', 'plutonianDeath', 'sectoidDeath'];
-const levels = [17, 42, 63, 76, 91];
+const ids = ['laser', 'plutonianHit', 'sectoidHit', 'plutonianDeath', 'sectoidDeath', 'firework', 'music'];
+const levels = [17, 42, 63, 76, 91, 34, 58];
 try {
   await mkdir('artifacts', { recursive: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -18,7 +18,7 @@ try {
   await page.goto(url); await page.waitForFunction(() => window.__battle?.ready);
   await page.evaluate(() => window.__battle.setPaused(true));
   assert.equal(await page.locator('#sound-panel').getAttribute('open'), null);
-  assert.equal(await page.locator('#sound-panel input[type=range]').count(), 5);
+  assert.equal(await page.locator('#sound-panel input[type=range]').count(), 7);
   assert.equal(await page.evaluate(() => window.__battle.audio.state), 'locked');
   await page.click('#sound-panel summary');
   await page.waitForFunction(() => window.__battle.audio.state === 'running');
