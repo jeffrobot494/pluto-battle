@@ -215,7 +215,7 @@ function zoneColor() { return upgradeMenu?.selected?.color ?? NEUTRAL_ZONE_COLOR
 function maxZoneRadius() { return Math.hypot(sim.grid.halfWidth, sim.grid.halfDepth) * 2; }
 function updateZone(now: number) {
   if (!zone) return;
-  if (!zone.released) { zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius()); zone.color = zoneColor(); }
+  if (!zone.released) { zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor(); }
   const fade = zone.released ? 1 - (now - zone.released) / ZONE_FADE_MS : 1;
   if (fade <= 0) { zone = null; renderer.setZone(null); return; }
   // The release flashes slightly wider so the moment of activation reads clearly.
@@ -288,7 +288,7 @@ const input = new BattleInput(renderer.webgl.domElement, {
   holdEnd(commit) {
     if (!zone) return;
     const now = performance.now(), upgrade = upgradeMenu.selected;
-    zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius()); zone.color = zoneColor();
+    zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor();
     if (commit && upgrade) {
       if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
       else if (upgrade.kind === 'vehicle') deployTrucks(zone.point, zone.radius);

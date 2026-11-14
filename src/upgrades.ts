@@ -38,7 +38,8 @@ export const NEUTRAL_ZONE_COLOR = '#ece6f0';
 /** Milliseconds a still press must last before it becomes a hold. */
 export const HOLD_DELAY_MS = 220;
 /** Accelerating growth: small zones are easy to aim, and a long hold can cover the whole map. */
-export function zoneRadius(seconds: number, maxRadius = Infinity) {
-  const t = Math.max(0, seconds);
+/** `speed` scales how fast the hold's time runs (the Controls tab's zone growth speed). */
+export function zoneRadius(seconds: number, maxRadius = Infinity, speed = 1) {
+  const t = Math.max(0, seconds) * speed;
   return Math.min(maxRadius, 0.6 + 4 * t + 3 * t * t);
 }

@@ -154,7 +154,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     syncEconomy(); updateHud();
   }
   function radius(now: number) {
-    return zoneRadius((now - hold!.at) / 1000, Math.hypot(level.width, level.length));
+    return zoneRadius((now - hold!.at) / 1000, Math.hypot(level.width, level.length), sim.tuning.zoneSpeed);
   }
   const input = new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
