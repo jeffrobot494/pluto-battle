@@ -90,7 +90,17 @@
 .editor-kit { display: flex; flex-wrap: wrap; gap: 6px; }
 .editor-kit span { padding: 4px 7px; background: var(--editor-field); border-radius: 5px; color: var(--editor-muted); font-size: 12px; }
 .playtest-body .result-panel { justify-self: center; width: min(100%, 540px); margin: 24px 0; padding: 22px; gap: 16px; }
-.mission-hud { position: absolute; inset: max(10px, env(safe-area-inset-top)) 10px auto; display: flex; align-items: start; justify-content: space-between; gap: 8px; z-index: 3; }
+.mission-hud { position: absolute; inset: max(10px, env(safe-area-inset-top)) 10px auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; z-index: 3; }
+.mission-hud > button { justify-self: start; }
+/* Pause: the sandbox's bottom toolbar (src/style.css .bottom-bar / .battle-controls); on phones it sits top right, as the sandbox's toolbar moves up. */
+.mission-controls { grid-template-columns: auto; justify-content: center; pointer-events: none; z-index: 2; }
+.mission-controls .battle-controls { pointer-events: auto; }
+.mission-controls button:disabled { opacity: .42; cursor: default; }
+@media (max-width: 600px), (max-width: 960px) and (max-height: 600px) and (pointer: coarse) {
+  .mission-controls { inset: max(10px, env(safe-area-inset-top)) 10px auto auto; z-index: 4; }
+  .mission-controls .battle-controls { padding: 3px; }
+  .mission-controls .battle-controls button { height: 37px; padding: 0 12px; min-width: 0; }
+}
 .mission-hud-center { text-align: center; border: 1px solid var(--editor-line); border-radius: 8px; padding: 6px 10px; background: #211a2de8; min-width: 0; overflow-wrap: anywhere; }
 .mission-counts { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; }
 .mission-counts [data-allies] { color: var(--editor-green); }

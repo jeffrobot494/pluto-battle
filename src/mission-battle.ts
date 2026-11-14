@@ -14,6 +14,9 @@ import { UpgradeMenu } from './upgrade-menu.ts';
 import { UPGRADES, zoneRadius, type Upgrade } from './upgrades.ts';
 import type { TuningDefaults } from './tuning.ts';
 
+const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m6 3 11 7-11 7z"/></svg>';
+
 export interface BattleOptions {
   level: Level; army: MissionArmy; spawn: PlayerSpawn;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
@@ -55,8 +58,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       <div class="mission-hud-center"><strong data-title></strong><div class="mission-counts">
         <span data-allies></span><span data-enemies></span><span data-credits></span>
       </div></div>
-      <button type="button" data-pause aria-pressed="false">Pause</button>
     </header>
+    <footer class="bottom-bar mission-controls"><nav class="battle-controls" aria-label="Battle controls">
+      <button type="button" data-pause class="primary" aria-label="Pause battle" aria-pressed="false">${PAUSE_ICON}<span>Pause</span></button>
+    </nav></footer>
     <div class="mission-camera"><button type="button" data-zoom="1.2" aria-label="Zoom in">+</button>
       <button type="button" data-zoom="0.8333333" aria-label="Zoom out">−</button>
       <button type="button" data-center>Center</button></div>
@@ -184,7 +189,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (result && !player) return;
     paused = value; accumulator = 0; lastFrame = 0; input.reset();
     if (paused) audio.stop();
-    pause.textContent = paused ? 'Resume' : 'Pause'; pause.setAttribute('aria-pressed', String(paused));
+    // Same look as the sandbox's pause button (src/main.ts).
+    pause.innerHTML = `${paused ? PLAY_ICON : PAUSE_ICON}<span>${paused ? 'Resume' : 'Pause'}</span>`;
+    pause.setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle'); pause.setAttribute('aria-pressed', String(paused));
   }
   function updateHud() {
     find('[data-allies]').textContent = `${sim.alive[0]} Plutonians`;
