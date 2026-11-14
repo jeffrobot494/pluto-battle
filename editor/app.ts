@@ -425,7 +425,7 @@ export async function mountEditors(root: HTMLElement) {
       <div class="editor-row">${won && more ? button('next', 'Next level →', 'class="primary"') : button('back', 'Return to editor', 'class="primary"')}
         ${!won || !test.campaign ? button('retry', 'Retry level') : ''}</div></section>`, action => {
       if (action === 'next') { test.index++; test.army = result.army; test.zone = 0; test.zones = []; showBrief(); }
-      if (action === 'retry') showBrief();
+      if (action === 'retry') { test.zones = []; showBrief(); }
     });
   }
   showEditor();
