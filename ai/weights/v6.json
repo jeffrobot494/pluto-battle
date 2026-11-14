@@ -8,7 +8,8 @@
     "Lessons: one sniper squad per side stretched across the whole front when snipers were few (1 in 7): v5 8-8, 375 dead vs 330. Teams of 3 fixed it (14-2). Teams of 5 did not (8-8). Follow helped at 1 in 3 (v4 13-3 -> 14-2; v5 12-4 -> 14-2).",
     "With rifles only v6 plays exactly as v5 (one weapon class). 30 v 30 on the tune maps, both sides, 1 in 3 with sniper rifles: vs v5 14-2, 238 dead vs 457; vs v4 14-2, 227 vs 461 (v5 vs v4 here: 9-7, 341 vs 379). 1 in 7 snipers: vs v5 14-2, 266 vs 430; vs v4 14-2, 252 vs 457; vs built-in 16-0, 116 vs 480. Mirror 8-8 at both shares, no stalls (mean 29 s and 38 s).",
     "Holdout: vs v5 11-1 (1 in 3), 12-0 (1 in 7); vs v4 11-1 (both shares); vs built-in 12-0. Validation maps vs v5: 1-0-1 with snipers, 1-1 rifles only, all 90 s with almost no deaths: two disciplined armies at even odds stand off (as v5 mirror).",
-    "Validation suite 14/15, practice 32/35, both as v5 (mirror-army fails \"a third fall within 60 s\" both ways). ai-bench 500 v 500, model team 0: 15.8 ms/step (v5 15.5)."
+    "Validation suite 14/15, practice 32/35, both as v5 (mirror-army fails \"a third fall within 60 s\" both ways). ai-bench 500 v 500, model team 0: 15.8 ms/step (v5 15.5).",
+    "2026-11-13, code change (no weight edit): snipers (all AIs) aim at the visible enemy nearest 22 u unless an enemy is within its own reach + 3 u; a blocked built-in shot retries in 3 ticks instead of skipping an interval. Rifle-only model mirrors: all 16 digests identical to before. vs built-in (ai/results, before -> after): 30v30 rifles 16-0 both (dead/battle 6.4 -> 8.9); 30v30 snipers 16-0 -> 13-3; 100v100 snipers 16-0 -> 7-9. vs v4/v5 30v30 snipers 14-2 -> 15-1. Practice 32/35, validation 14/15, unchanged. ai-bench 500 v 500 model team 0: 28.9 -> 28.5 ms/step (noise)."
   ],
   "features": [
     {

@@ -120,6 +120,10 @@ Rockets can still hit friends because the check happens at decision time, and th
 - Denser sniper squads (8 v 8 half snipers, 16 v 16 one in three) come out about even: no gain, no harm.
 - The penalty lowers `kill` rather than raising `danger`. When a sniper is caught inside rifle range, the base's danger is already near 1 on every option. Extra danger saturates all of them, erases the base's own escape signal, and the sniper stands and trades. That version died faster than an untrained sniper.
 
+**Sniper targets (all AIs, built-in and models, skills on or off).** A soldier carrying a sniper rifle aims at the visible enemy nearest 22 u away (2 u inside its reach), beyond the rifles' fight, rather than at the nearest one: `Battlefield.sniperTarget` in `src/simulation.ts`. It checks line of sight on at most 4 candidates. If any enemy is within its own reach + 3 u of the sniper, the usual nearest-target rule applies, so a sniper still shoots whoever threatens it. Models get this target as the aim of every firing candidate (`observe`). Before this, a sniper's nearest target was usually also its rifles' target and often died just before the shot.
+
+A due shot that cannot fire (no target, out of reach, lane blocked) retries 3 ticks later, for both the built-in AI and models. The built-in AI used to skip a whole interval, which cost a sniper 1.8 s every time its target died first.
+
 No skill for the other weapons:
 - **Shotgun:** fights almost never come within its 4 u reach (0% of the time in 30 v 30 armies), and charging across rifle range to get there is suicidal. Every shotgun skill tried, including one that offered a close-in move, played exactly like no skill. Making shotguns useful is a balance question (range, or close terrain), not an AI one.
 - **Laser rifle:** v4 is already the rifle model, and a rifle-only soldier has no weapon choice to make.

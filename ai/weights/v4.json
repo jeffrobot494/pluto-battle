@@ -7,7 +7,8 @@
     "woundedFallBack fires when the soldier is low (hp) and more hurt than its neighbours (hpVsAllies), and less when the fall-back point is already screened; it adds to kill, because exposure is HP-relative and already saturates for a wounded soldier, so danger alone cannot tell a retreat from a stand.",
     "healthyFallBack (-1 on kill) keeps soldiers at full health from taking the candidate.",
     "Trigger tuned on non-validation maps (craters 5/13, badlands 7/17, mesas 11/19, canyon 23, fortress 29; 30 v 30, both sides): vs the built-in AI, 171 dead vs v3's 221, 90 wounded saved vs 59, still 16-0. Head-to-head with v3: 8-8, 372 dead vs 371.",
-    "Validation 14/15 (v3 13/15): army-craters swapped now passes. Practice 34/35; wounded-shotgunner still fails 'protected while outranged', as v3 does."
+    "Validation 14/15 (v3 13/15): army-craters swapped now passes. Practice 34/35; wounded-shotgunner still fails 'protected while outranged', as v3 does.",
+    "2026-11-13, code change (no weight edit): snipers (all AIs) aim at the visible enemy nearest 22 u unless an enemy is within its own reach + 3 u; a blocked built-in shot retries in 3 ticks instead of skipping an interval. Rifle-only model mirrors: all 16 digests identical to before. vs built-in (ai/results, before -> after): 30v30 rifles 16-0 -> 14-2 (dead/battle 10.7 -> 13.8); 30v30 snipers 16-0 -> 8-8; 100v100 rifles 16-0 -> 10-6; 100v100 snipers 15-1 -> 3-13. vs v6 30v30 snipers 2-14 -> 1-15. Practice 34/35, validation 14/15, unchanged."
   ],
   "features": [
     {

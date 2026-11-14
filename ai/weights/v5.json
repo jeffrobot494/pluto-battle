@@ -9,7 +9,8 @@
     "Tuned on the tune maps (30 v 30, both sides). vs v4: 13-2 (1 drawn), 217 dead vs 437, 217 wounded saved vs 31. vs the built-in AI: 16-0, 103 dead vs 480 (v4: 171 vs 480). Mirror: 8-8, 323 dead in all (40 a battle; v4 mirror 47), 2 of 16 battles reach 90 s.",
     "Holdout: vs v4 11-1, 113 dead vs 306; vs the built-in AI 12-0, 66 dead vs 360. Validation maps vs v4 1-1, 33 dead vs 49 (not a clean check: the fall-back rout was found on that map); vs the built-in AI 2-0, 17 vs 59 (earlier setting).",
     "Validation suite 14/15 (v4 14/15; same failing check). Practice 32/35 (v4 34/35): mirror-army fails \"a third fall within 60 s\" both ways (3 dead): two disciplined armies at even odds hold their lines; wounded-shotgunner fails protected while outranged, as v4 does.",
-    "Cost (ai-bench, 500 v 500): model team 0 mean 15.5 ms/step vs v4 9.2 ms; observe 142 us/decision vs 104 us; p99 53 ms vs 20 ms (commander refresh runs for every squad on one tick)."
+    "Cost (ai-bench, 500 v 500): model team 0 mean 15.5 ms/step vs v4 9.2 ms; observe 142 us/decision vs 104 us; p99 53 ms vs 20 ms (commander refresh runs for every squad on one tick).",
+    "2026-11-13, code change (no weight edit): snipers (all AIs) aim at the visible enemy nearest 22 u unless an enemy is within its own reach + 3 u; a blocked built-in shot retries in 3 ticks instead of skipping an interval. Rifle-only model mirrors: all 16 digests identical to before. vs built-in (ai/results, before -> after): 30v30 rifles 16-0 both (dead/battle 6.4 -> 8.9, wounded saved 52% -> 46%); 30v30 snipers 16-0 -> 8-8; 100v100 snipers 16-0 -> 7-9. vs v6 30v30 snipers 2-14 -> 1-15. Practice 32/35, validation 14/15, unchanged."
   ],
   "features": [
     {

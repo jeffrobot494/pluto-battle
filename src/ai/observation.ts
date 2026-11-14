@@ -247,14 +247,18 @@ export class Battlefield {
     this.gather(i);
     const x = sim.x[i], z = sim.z[i], y = sim.y[i], team = sim.team[i], hp = Math.max(1, sim.hp[i]);
     const enemies = Array.from(this.enemyBuf.subarray(0, this.enemyCount)), allies = Array.from(this.allyBuf.subarray(0, this.allyCount));
+    // Snipers take a far enemy in reach (sim.sniperTarget) rather than the riflemen's nearest one. It may lie beyond the
+    // local five; it then replaces the farthest of them, so it has a reach entry and counts toward exposure.
+    const far = sim.inventory[i] & (1 << WEAPON_ID.sniper) ? sim.sniperTarget(i) : -1;
+    if (far >= 0 && !enemies.includes(far)) { if (enemies.length < LOCAL_ENEMIES) enemies.push(far); else enemies[LOCAL_ENEMIES - 1] = far; }
     for (let n = 0; n < enemies.length; n++) this.reach[n] = sim.longestRange(enemies[n]);
     const it = sim.intents, cooldown = Math.max(0, sim.nextFire[i] - sim.time), speed = sim.tuning.speed;
     const myReach = sim.longestRange(i), canShoot = sim.inventory[i] !== 0;
 
     // ---- Target: the current target is kept unless another enemy offers a shot it does not. ----
-    let target = -1, best = Infinity;
+    let target = far, best = Infinity;
     const current = it.target[i] ? sim.byId.get(it.target[i]) ?? -1 : -1;
-    for (let n = 0; n < enemies.length; n++) {
+    if (far < 0) for (let n = 0; n < enemies.length; n++) {
       const j = enemies[n], d = Math.hypot(sim.x[j] - x, sim.z[j] - z), w = sim.selectWeapon(i, Math.hypot(d, sim.y[j] - y));
       const shot = w !== NO_WEAPON && d <= sim.weaponFor(w).range && this.visible(x, y, z, sim.x[j], sim.y[j], sim.z[j]);
       const score = (shot ? 0 : 100) + d - (j === current ? 1.5 : 0);
