@@ -10,7 +10,7 @@ import type { GroundPoint } from './battle-input.ts';
 import { UPGRADES } from './upgrades.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
-import { makeRankBody } from './rank-armor.ts';
+import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
 
@@ -149,7 +149,7 @@ export class BattleRenderer {
     this.sun = new THREE.DirectionalLight('#ffd8b9', 3.0); this.sun.position.set(-25, 50, 10); this.scene.add(this.sun);
     const rim = new THREE.DirectionalLight('#b7a0ff', 1.9); rim.position.set(25, 20, -35); this.scene.add(rim);
 
-    const capsule = new THREE.CapsuleGeometry(initial.radius, CONFIG.soldier.height - initial.radius * 2, 2, 6);
+    const capsule = makeSoldierBody(initial.radius);
     this.hitAttribute = new THREE.InstancedBufferAttribute(new Float32Array(CONFIG.capacity), 1);
     this.hitAttribute.setUsage(THREE.DynamicDrawUsage); capsule.setAttribute('aHitAt', this.hitAttribute);
     const skin = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.18 });
@@ -525,7 +525,7 @@ export class BattleRenderer {
     }
     if (this.bodyRadius !== sim.tuning.radius) {
       this.bodies.geometry.dispose(); this.bodyRadius = sim.tuning.radius;
-      this.bodies.geometry = new THREE.CapsuleGeometry(this.bodyRadius, CONFIG.soldier.height - this.bodyRadius * 2, 2, 6);
+      this.bodies.geometry = makeSoldierBody(this.bodyRadius);
       this.bodies.geometry.setAttribute('aHitAt', this.hitAttribute);
       if (this.rankBatch) {
         const { mesh, hitAttribute, rankAttribute } = this.rankBatch;

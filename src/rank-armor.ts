@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG, TEAM_COLORS } from './config.ts';
 
 type Point = [x: number, y: number, z: number];
@@ -112,6 +113,39 @@ const additions: readonly (readonly Part[])[] = [
   crown(),
 ];
 
+/** A blocky wedge foot under each side of the capsule, toes poking out toward the visor. */
+function foot(side: number, color = black): Part {
+  const bottom = -CONFIG.soldier.height / 2 + 0.004, heel = bottom + 0.09, toe = bottom + 0.035;
+  const inner = side * 0.22, outer = side * 0.64, back = -0.15, front = 1.12;
+  return armorPart([
+    [inner, bottom, back], [outer, bottom, back], [inner, heel, back], [outer, heel, back],
+    [inner, bottom, front], [outer, bottom, front], [inner, toe, front], [outer, toe, front],
+  ], [[0, 1, 5, 4], [0, 1, 3, 2], [2, 3, 7, 6], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], color);
+}
+
+/** The plain soldier body: a capsule with two flat-shaded feet, one draw call. */
+export function makeSoldierBody(radius: number) {
+  const capsule = new THREE.CapsuleGeometry(radius, CONFIG.soldier.height - radius * 2, 2, 6).toNonIndexed();
+  capsule.deleteAttribute('uv');
+  const positions: number[] = [];
+  for (const { points, faces } of [foot(1), foot(-1)]) {
+    for (const face of faces) {
+      for (let i = 1; i < face.length - 1; i++) {
+        for (const k of [face[0], face[i], face[i + 1]]) {
+          const [x, y, z] = points[k];
+          positions.push(x * radius, y, z * radius);
+        }
+      }
+    }
+  }
+  const feet = new THREE.BufferGeometry();
+  feet.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  feet.computeVertexNormals();
+  const body = mergeGeometries([capsule, feet])!;
+  capsule.dispose(); feet.dispose();
+  return body;
+}
+
 /** Three rings and two poles leave room for the armor within the capsule's triangle budget. */
 function rankedCapsule(radius: number): Part {
   const half = CONFIG.soldier.height / 2;
@@ -138,7 +172,7 @@ function rankedCapsule(radius: number): Part {
 export function makeRankBody(radius: number) {
   const positions: number[] = [], colors: number[] = [], unlocks: number[] = [], indices: number[] = [];
   const indexCountByLevel = [0];
-  const partsByLevel = [[rankedCapsule(radius)], ...additions];
+  const partsByLevel = [[rankedCapsule(radius), foot(1), foot(-1)], ...additions];
   for (const [index, parts] of partsByLevel.entries()) {
     for (const { points, faces, color } of parts) {
       const start = positions.length / 3;
