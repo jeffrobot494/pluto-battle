@@ -17,6 +17,7 @@ const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x
 const content = { library: CONTENT, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS };
 
 export async function mountShip(root: HTMLElement) {
+  root.toggleAttribute('data-native-host', isNativeRundotHost());
   root.innerHTML = '<main class="campaign-page campaign-loading"><h1>Pluto Battle</h1><p role="status">Loading campaign…</p></main>';
   let store: CampaignStore;
   try { store = await CampaignStore.open(await campaignStorage(), content); }
@@ -28,7 +29,6 @@ export async function mountShip(root: HTMLElement) {
   const planets = CONTENT.campaigns.filter(campaign => campaign.levels.length && campaign.published !== false);
   const ship = document.createElement('main');
   ship.className = 'ship-app';
-  ship.toggleAttribute('data-native-host', isNativeRundotHost());
   ship.innerHTML = `<header class="campaign-heading" data-heading></header><div class="ship-scene" data-scene></div>
     <div class="ship-panel" data-panel></div><p class="campaign-error ship-error" data-error role="alert" hidden></p>
     <nav class="ship-nav" aria-label="Ship stations">${stations.map(item => `<button type="button" data-station="${item.id}"><span aria-hidden="true">${item.icon}</span>${item.label}</button>`).join('')}</nav>

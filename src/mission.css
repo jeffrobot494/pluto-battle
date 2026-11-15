@@ -7,13 +7,17 @@
   --accent: #a1ddd7;
   --money: #f1cf91;
   --threat: #ffab9a;
-  --safe-top: max(var(--rundot-safe-area-top, 0px), env(safe-area-inset-top));
+  --safe-top: max(var(--layout-top-inset, var(--rundot-safe-area-top, 0px)), env(safe-area-inset-top));
   --safe-bottom: max(var(--rundot-safe-area-bottom, 0px), env(safe-area-inset-bottom));
   --safe-left: max(var(--rundot-safe-area-left, 0px), env(safe-area-inset-left));
   --safe-right: max(var(--rundot-safe-area-right, 0px), env(safe-area-inset-right));
   font-family: 'Inter', system-ui, sans-serif;
   color: var(--ink);
   background: var(--surface);
+}
+@media (orientation: portrait) {
+  /* The native player already places the game below its portrait toolbar. */
+  [data-native-host] { --layout-top-inset: 0px; }
 }
 .mission-battle button:not(.upgrade-button), .ship-app button, .campaign-page button, .simulator-shell > header button {
   min-height: 42px;

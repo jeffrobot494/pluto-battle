@@ -287,6 +287,22 @@ try {
     await campaign.waitFor();
     assert.equal(writes, 1);
     assert.equal(await page.evaluate(() => window.browserLocksAccessed), undefined);
+
+    const paddingTop = selector => page.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
+    await page.getByRole('button', { name: 'Simulator', exact: true }).tap();
+    await page.getByRole('button', { name: 'Start simulation', exact: true }).waitFor();
+    assert.equal(await paddingTop('.simulator-shell'), '0px');
+    await page.getByRole('button', { name: 'Back to Ship', exact: true }).tap();
+
+    const site = page.getByRole('button', { name: `${first.name}, Ready`, exact: true });
+    await site.tap();
+    await site.tap();
+    const mission = page.locator('.mission-battle');
+    await mission.waitFor();
+    assert.equal(await paddingTop('.mission-battle'), '0px');
+    assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
+    await page.setViewportSize({ width: 915, height: 412 });
+    assert.equal(await paddingTop('.mission-battle'), '72px');
     await ctx.close();
   }
   console.log('Campaign browser smoke passed at 412×915, 320×568 and 915×412.');
