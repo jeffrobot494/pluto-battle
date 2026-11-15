@@ -7,7 +7,7 @@ import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
 import { deployArmy, prepareMission, type ArmyPreview, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type PreparedMission } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
-import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
+import { DeployPhase, SCALE_ZONE_HINT, type DeployPlan } from './mission-deploy.ts';
 import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
 import { BattleRenderer } from './renderer.ts';
 import { ReplayPlayer, ReplayRecorder } from './replay.ts';
@@ -28,6 +28,9 @@ interface DeploymentPhase {
   tap?(point: GroundPoint | null): boolean;
   holdStart(point: GroundPoint): void;
   holdEnd(commit: boolean): void;
+  scaleStart(point: GroundPoint): number | undefined;
+  scaleRadius(radius: number): void;
+  scaleCommit(): boolean;
   frame(now: number): void;
   fail(message: string): void;
   dispose(): void;
@@ -69,6 +72,8 @@ export function replayOptions(replay: MissionReplay, rest: Pick<BattleOptions, '
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const { level, army, settings, tuning, replay } = options;
+  const tapToScale = settings.touchControlStyle === 'tap-to-scale';
+  const maxRadius = Math.hypot(level.width, level.length);
   const dev = import.meta.env.DEV || import.meta.env.MODE === 'browser-test';
   const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: level.upgrades };
   const unlocked = new Set(rules.unlocks);
@@ -96,7 +101,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       <button type="button" data-pause aria-label="Pause battle" aria-pressed="false">Pause</button>
       <div class="mission-counts"><span data-allies></span><span data-enemies></span><span data-credits></span></div>
     </header>
-    <div id="viewport" aria-label="Battlefield" tabindex="0"><p class="mission-aim" data-aim hidden></p></div>
+    <div id="viewport" aria-label="Battlefield" tabindex="0"><p class="mission-aim" data-aim hidden></p>
+      <button type="button" class="mission-cancel-zone" data-cancel-zone hidden>Cancel zone</button></div>
     <dialog class="mission-dialog" aria-label="Battle menu" data-menu></dialog>
     <div class="mission-result" data-result hidden></div>
     ${dev ? `<aside id="diagnostics" hidden aria-label="Developer tools">
@@ -118,6 +124,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
   let paused = false, disposed = false, showResultsAt = 0, result: MissionResult | undefined, shown = false;
   let hold: { point: GroundPoint; at: number } | undefined;
+  let scale: { point: GroundPoint; radius: number; limit: number } | undefined;
 
   const title = find('[data-title]'), heading = find('[data-heading]'), dialog = find<HTMLDialogElement>('[data-menu]');
   title.textContent = player ? `Replay · ${level.name}` : prepared ? 'Deploy' : level.name;
@@ -125,7 +132,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   find('[data-back]').textContent = 'Menu';
   creditsLabel.hidden = !!player && !attempt;
   const card = new SoldierCard(find('#viewport'), () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
-  const menu = new UpgradeMenu(app, () => { input?.cancel(); updateTiles(); }, id => unlocked.has(id), true);
+  const menu = new UpgradeMenu(app, upgrade => {
+    input?.cancel();
+    finishScale(false);
+    if (upgrade && tapToScale) menu.say(SCALE_ZONE_HINT);
+    updateTiles();
+  }, id => unlocked.has(id), true);
   let deploy: DeploymentPhase | undefined;
   if (prepared) {
     deploy = options.createDeployment
@@ -135,6 +147,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
   function begin() {
+    finishScale(false);
     deploy?.dispose(); deploy = undefined;
     renderer.idle = false; app.classList.remove('deploying');
     inspect(0);
@@ -171,10 +184,16 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     card.show(id, vehicleId); card.update(sim); card.position(sim, renderer);
   }
   function radius(now: number) {
-    return zoneRadius((now - hold!.at) / 1000, Math.hypot(level.width, level.length), sim.tuning.zoneSpeed);
+    return zoneRadius((now - hold!.at) / 1000, maxRadius, sim.tuning.zoneSpeed);
   }
-  const aim = find('[data-aim]');
-  function clearAim() { hold = undefined; aim.hidden = true; renderer.setZone(null); }
+  const aim = find('[data-aim]'), cancelZone = find<HTMLButtonElement>('[data-cancel-zone]');
+  function clearHold() {
+    if (!hold) return;
+    hold = undefined;
+    aim.hidden = true;
+    renderer.setZone(null);
+  }
+  function clearAim() { finishScale(false); clearHold(); }
   function applyAim(point: GroundPoint, size: number) {
     const upgrade = menu.selected;
     if (!upgrade || !attempt || paused || dialog.open) return;
@@ -183,12 +202,60 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     menu.say(message);
     updateHud();
   }
+  function canScale() {
+    return tapToScale && (deploy ? level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
+  }
+  function finishScale(commit: boolean) {
+    if (!scale || (commit && deploy && !deploy.scaleCommit())) return;
+    const { point, radius } = scale;
+    scale = undefined;
+    cancelZone.hidden = true;
+    if (deploy) {
+      if (!commit) deploy.holdEnd(false);
+    } else {
+      aim.hidden = true;
+      renderer.setZone(null);
+      if (commit) applyAim(point, radius);
+    }
+  }
+  function tapScale(x: number, y: number, point: GroundPoint | null) {
+    if (scale) {
+      const { point: center, radius } = scale;
+      const screen = renderer.worldScreen(center.x, center.y, center.z);
+      const bounds = renderer.webgl.domElement.getBoundingClientRect();
+      // A small draft needs a touch target even when its initial radius covers only a few pixels.
+      const nearCenter = screen && Math.hypot(x - bounds.left - screen.x, y - bounds.top - screen.y) <= 12;
+      if (nearCenter || (point && Math.hypot(point.x - center.x, point.z - center.z) <= radius)) finishScale(true);
+    } else if (point) {
+      const limit = deploy ? deploy.scaleStart(point) : maxRadius;
+      if (limit === undefined) return;
+      clearHold();
+      scale = { point, radius: Math.min(.8, limit), limit };
+      deploy?.scaleRadius(scale.radius);
+      cancelZone.hidden = false;
+      inspect(0);
+    }
+  }
   const input = new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
+    canHold: () => !canScale(),
+    scale: tapToScale ? {
+      active: () => !!scale,
+      resize(factor) {
+        if (!scale) return;
+        scale.radius = Math.min(scale.limit, Math.max(.2, scale.radius * factor));
+        deploy?.scaleRadius(scale.radius);
+      },
+    } : undefined,
     tap(x, y) {
       void audio.unlock();
       if (paused || dialog.open) return;
-      if (deploy?.tap?.(renderer.pickGround(x, y, sim))) { inspect(0); return; }
+      const scaling = canScale();
+      if (deploy?.tap || scaling) {
+        const point = renderer.pickGround(x, y, sim);
+        if (!scale && deploy?.tap?.(point)) { inspect(0); return; }
+        if (scaling) { tapScale(x, y, point); return; }
+      }
       const vehicle = renderer.pickVehicle(x, y, sim);
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
       const slot = renderer.pickSoldier(x, y, sim);
@@ -204,7 +271,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     holdEnd(commit) {
       if (deploy) { deploy.holdEnd(commit); return; }
       if (commit && hold) applyAim(hold.point, radius(performance.now()));
-      clearAim();
+      clearHold();
     },
     hover() {}, hoverEnd() {},
     lockPan(locked) { renderer.controls.enablePan = !locked; },
@@ -297,10 +364,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }, eventOptions);
   dialog.addEventListener('close', () => setPaused(false), eventOptions);
   find('[data-back]').addEventListener('click', () => openMenu(), eventOptions);
+  cancelZone.addEventListener('click', () => finishScale(false), eventOptions);
   pause.addEventListener('click', () => paused ? setPaused(false) : openMenu(true), eventOptions);
   app.addEventListener('pointerdown', event => {
     if (event.target !== renderer.webgl.domElement) input.reset();
-    if (hold && !input.holding) clearAim();
+    if (hold && !input.holding) clearHold();
   }, { ...eventOptions, capture: true });
   if (panel) {
     find('[data-dev-close]').addEventListener('click', () => togglePanel(false), eventOptions);
@@ -333,12 +401,13 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   window.addEventListener('blur', clearAim, eventOptions);
   document.addEventListener('keydown', event => {
     if (event.repeat || dialog.open || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
-    if (event.code === 'Escape') { if (hold) { input.reset(); clearAim(); } else if (panel && !panel.hidden) togglePanel(false); else openMenu(); }
+    if (event.code === 'Escape') { if (hold || scale) { input.reset(); clearAim(); } else if (panel && !panel.hidden) togglePanel(false); else openMenu(); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
     else if (deploy) return;
     else if (event.code === 'Space' && event.target === find('#viewport') && menu.selected && !paused) {
       event.preventDefault();
+      if (scale) return;
       const bounds = renderer.webgl.domElement.getBoundingClientRect();
       const point = renderer.pickGround(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, sim);
       if (point) hold = { point, at: performance.now() + HOLD_DELAY_MS };
@@ -354,7 +423,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       clearAim();
     }
   }, eventOptions);
-  find('#viewport').addEventListener('blur', () => { if (!input.holding) clearAim(); }, eventOptions);
+  find('#viewport').addEventListener('blur', () => { if (!input.holding) clearHold(); }, eventOptions);
 
   function animate(now: number) {
     if (disposed) return;
@@ -389,16 +458,20 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     else recorder?.camera(renderer);
     audio.update(sim, !paused);
     renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);
-    if (hold && now >= hold.at && attempt && menu.selected) {
-      const size = radius(now), { point } = hold, upgrade = menu.selected;
+    const aiming = scale ?? (hold && now >= hold.at ? { point: hold.point, radius: radius(now) } : undefined);
+    if (aiming && attempt && menu.selected) {
+      const { radius: size, point } = aiming, upgrade = menu.selected;
       renderer.setZone(point, size, upgrade.color);
       const projected = renderer.worldScreen(point.x, point.y, point.z), price = attempt.quote(upgrade, size);
       aim.hidden = !projected;
       if (projected) {
-        aim.style.left = `${Math.max(78, Math.min(projected.x, find('#viewport').clientWidth - 78))}px`;
-        aim.style.top = `${Math.max(28, projected.y - 22)}px`;
-        const label = `${size.toFixed(1)} u · ${price} cr${upgrade.kind === 'ability' ? '' : ' each'}${price > attempt.available ? ' · Need credits' : ''}`;
+        const troops = scale && upgrade.id === 'reinforce' ? attempt.dropSize(size) : undefined;
+        const drop = troops === undefined ? '' : `${troops} ${troops === 1 ? 'soldier' : 'soldiers'} · `;
+        const label = `${drop}${size.toFixed(1)} u · ${price} cr${upgrade.kind === 'ability' ? '' : ' each'}${price > attempt.available ? ' · Need credits' : ''}`;
         if (aim.textContent !== label) aim.textContent = label;
+        const margin = aim.offsetWidth / 2 + 4, width = find('#viewport').clientWidth;
+        aim.style.left = `${Math.max(margin, Math.min(projected.x, width - margin))}px`;
+        aim.style.top = `${Math.max(28, projected.y - 22)}px`;
       }
     }
     card.position(sim, renderer);

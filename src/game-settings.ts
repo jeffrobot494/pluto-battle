@@ -1,6 +1,6 @@
 /**
  * Global game settings, edited on the editor's Game Settings screen and saved to content/game-settings.json: AI
- * profiles, and the player's ranks (each rank picks a profile; the number of ranks is the level cap). They apply to
+ * profiles, the player's ranks (each rank picks a profile; the number of ranks is the level cap), and touch controls. They apply to
  * every campaign. The sandbox keeps its own 10-level roster and per-side AI choice.
  */
 import { makeId, type Library } from './content.ts';
@@ -9,7 +9,8 @@ import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
 /** An AI a soldier can follow: the built-in behaviour (model null) or a model from ai/weights, with or without weapon skills. */
 export interface AiProfile { id: string; name: string; model: string | null; skills: boolean }
 export interface Rank { name: string; profile: string }
-export interface GameSettings { version: 1; profiles: AiProfile[]; ranks: Rank[] }
+export type TouchControlStyle = 'tap-to-hold' | 'tap-to-scale';
+export interface GameSettings { version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyle: TouchControlStyle }
 
 /** The permanent profile for the game's built-in soldier behaviour. */
 export const BUILT_IN_PROFILE = 'built-in';
@@ -18,7 +19,8 @@ export const MAX_RANKS = MAX_SOLDIER_LEVEL;
 const builtIn = (): AiProfile => ({ id: BUILT_IN_PROFILE, name: 'Built-in', model: null, skills: false });
 /** One built-in profile and ten built-in ranks: missions play exactly as they did before settings existed. */
 export function defaultGameSettings(): GameSettings {
-  return { version: 1, profiles: [builtIn()], ranks: Array.from({ length: MAX_RANKS }, (_, i) => ({ name: `Rank ${i + 1}`, profile: BUILT_IN_PROFILE })) };
+  return { version: 1, profiles: [builtIn()], ranks: Array.from({ length: MAX_RANKS }, (_, i) => ({ name: `Rank ${i + 1}`, profile: BUILT_IN_PROFILE })),
+    touchControlStyle: 'tap-to-hold' };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -37,7 +39,9 @@ export function parseGameSettings(raw: string | null): GameSettings {
   const fixed = profiles.find(p => p.id === BUILT_IN_PROFILE);
   if (ids.size !== profiles.length || !fixed || fixed.model !== null) throw new Error('The game settings could not be read.');
   if (!data.ranks.every(rank => isRecord(rank) && name(rank.name) && ids.has(rank.profile as string))) throw new Error('A rank uses a missing AI profile.');
-  return { version: 1, profiles, ranks: data.ranks as Rank[] };
+  const touchControlStyle = data.touchControlStyle === undefined ? 'tap-to-hold' : data.touchControlStyle;
+  if (touchControlStyle !== 'tap-to-hold' && touchControlStyle !== 'tap-to-scale') throw new Error('The touch control style could not be read.');
+  return { version: 1, profiles, ranks: data.ranks as Rank[], touchControlStyle };
 }
 
 /** The highest rank a soldier can reach. */

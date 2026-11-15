@@ -39,6 +39,12 @@ test('game settings: missing settings give the defaults, saved ones round-trip, 
   assert.ok(defaults.ranks.every(rank => rank.profile === BUILT_IN_PROFILE));
   const settings = settingsWith();
   assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
+  const { touchControlStyle, ...olderSettings } = settings;
+  assert.equal(touchControlStyle, 'tap-to-hold');
+  assert.deepEqual(parseGameSettings(JSON.stringify(olderSettings)), settings);
+  settings.touchControlStyle = 'tap-to-scale';
+  assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
+  assert.throws(() => parseGameSettings(JSON.stringify({ ...settings, touchControlStyle: 'unknown' })));
   const broken = (change: (s: GameSettings) => void) => { const s = settingsWith(); change(s); return JSON.stringify(s); };
   assert.throws(() => parseGameSettings(broken(s => { s.ranks[0].profile = 'gone'; })));
   assert.throws(() => parseGameSettings(broken(s => { s.ranks = []; })));

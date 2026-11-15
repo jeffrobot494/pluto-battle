@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { build } from 'vite';
+import { launchBattleBrowser } from './battle-browser.mjs';
+
+const outDir = resolve('artifacts/touch-controls-editor');
+await build({ configFile: 'vite.editor.config.ts', mode: 'browser-test', build: { outDir, emptyOutDir: true, target: 'es2022' } });
+const [library, settings] = await Promise.all(['library', 'game-settings'].map(name => readFile(`content/${name}.json`, 'utf8').then(JSON.parse)));
+delete settings.touchControlStyle; // Start with a settings file saved before the dropdown existed.
+const level = library.levels[0];
+level.spawnMode = 'free';
+level.groups = [{ ...level.groups[0], count: 8, position: { x: 10, z: 10 } }];
+level.spawnMargin = 0;
+level.upgrades = ['reinforce'];
+level.testArmy.count = 100;
+level.testArmy.credits = 500;
+const files = { library, 'game-settings': settings, 'tuning-defaults': {} };
+
+const browser = await launchBattleBrowser();
+try {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const origin = 'http://touch-controls.test';
+  await page.route(`${origin}/**`, async route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    if (!path.startsWith('/api/')) return route.fulfill({ path: resolve(outDir, `.${path === '/' ? '/index.html' : path}`) });
+    const key = path.slice(5);
+    if (request.method() !== 'PUT') return route.fulfill({ json: files[key] });
+    files[key] = request.postDataJSON();
+    return route.fulfill({ status: 204 });
+  });
+
+  const settingsButton = page.getByRole('button', { name: 'Game settings', exact: true });
+  const style = page.getByLabel('Touch Control Style');
+  const place = page.locator('[data-deploy]');
+  const cancel = page.getByRole('button', { name: 'Cancel zone' });
+  const reserve = page.locator('[data-reserve]');
+  const count = page.locator('[data-zone-count]');
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const camera = () => page.evaluate(() => window.__mission.renderer.camera.position.toArray());
+  const pinch = async (point, from, to) => {
+    const fingers = distance => [-1, 1].map((side, id) => ({ id, x: point.x + side * distance / 2, y: point.y }));
+    await touch('touchStart', fingers(from));
+    await touch('touchMove', fingers(to));
+    await touch('touchEnd', []);
+  };
+  async function openMission() {
+    await page.locator('[data-action=show-levels]').tap();
+    await page.locator('[data-action=test-level]').tap();
+    await place.waitFor();
+    // Find an open spot with enough nearby walkable ground to exercise changes in capacity.
+    return page.evaluate(() => {
+      const { renderer, sim } = window.__mission;
+      const field = renderer.webgl.domElement.getBoundingClientRect();
+      const nav = sim.navigation;
+      for (let y = field.top + field.height * .35; y < field.bottom - 40; y += 14) {
+        for (let x = field.left + 138; x < field.right - 138; x += 14) {
+          const at = renderer.pickGround(x, y, sim);
+          if (!at || Math.abs(at.x) > sim.grid.halfWidth - 5 || Math.abs(at.z) > sim.grid.halfDepth - 5
+            || Math.hypot(at.x + sim.grid.halfWidth * .8, at.z + sim.grid.halfDepth * .8) < 14) continue;
+          let small = 0, large = 0;
+          for (let i = 0; i < nav.regions.length; i++) {
+            if (nav.regions[i] < 0) continue;
+            const distance = Math.hypot(at.x - nav.x(i), at.z - nav.z(i));
+            if (distance <= .8) small++;
+            if (distance <= 3.2) large++;
+          }
+          if (small > 0 && small <= 5 && large >= 12) return { x, y };
+        }
+      }
+      throw new Error('No open test ground in the camera view.');
+    });
+  }
+
+  await page.goto(origin);
+  await settingsButton.tap();
+  assert.equal(await style.inputValue(), 'tap-to-hold');
+  let point = await openMission();
+  let original = await reserve.textContent();
+  await page.touchscreen.tap(point.x, point.y);
+  assert.equal(await reserve.textContent(), original);
+  assert.equal(await cancel.isVisible(), false);
+  await touch('touchStart', [{ ...point, id: 0 }]);
+  await page.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
+  await touch('touchEnd', []);
+  await page.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, original);
+  await page.locator('[data-back]').tap();
+  await page.locator('[data-leave]').tap();
+
+  await settingsButton.tap();
+  await style.selectOption('tap-to-scale');
+  await page.locator('[data-action=save]').tap();
+  await page.waitForFunction(() => document.querySelector('[data-editor-status]').textContent === 'Saved.');
+  assert.equal(files['game-settings'].touchControlStyle, 'tap-to-scale');
+  await page.reload();
+  await settingsButton.tap();
+  assert.equal(await style.inputValue(), 'tap-to-scale');
+  point = await openMission();
+  original = await reserve.textContent();
+  const view = await camera();
+  await page.touchscreen.tap(point.x, point.y);
+  await count.waitFor();
+  const initial = parseInt(await count.textContent());
+  await pinch(point, 36, 144);
+  const larger = parseInt(await count.textContent());
+  assert.ok(larger > initial, 'spreading fingers increases the troop count');
+  await pinch(point, 144, 36);
+  assert.equal(parseInt(await count.textContent()), initial);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, -350);
+  await page.waitForFunction(small => parseInt(document.querySelector('[data-zone-count]').textContent) > small, initial);
+  assert.deepEqual(await camera(), view, 'resizing does not zoom or pan the camera');
+  assert.equal(await reserve.textContent(), original, 'the draft stays uncommitted through both pinches');
+  await cancel.tap();
+  await count.waitFor({ state: 'detached' });
+  assert.equal(await reserve.textContent(), original);
+
+  await page.touchscreen.tap(point.x, point.y);
+  await cancel.waitFor();
+  await page.touchscreen.tap(point.x - 100, point.y);
+  assert.equal(await cancel.isVisible(), true, 'a tap outside the circle leaves it open');
+  await page.touchscreen.tap(point.x, point.y);
+  await cancel.waitFor({ state: 'hidden' });
+  await page.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, original);
+  await place.tap();
+  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  await page.locator('[data-upgrade=reinforce]').tap();
+  await page.touchscreen.tap(point.x, point.y);
+  const aim = page.locator('[data-aim]');
+  await aim.waitFor();
+  const smallDrop = parseInt(await aim.textContent());
+  await pinch(point, 30, 150);
+  await page.waitForFunction(small => parseInt(document.querySelector('[data-aim]').textContent) > small, smallDrop);
+  assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
+  await page.touchscreen.tap(point.x, point.y);
+  await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
+  assert.deepEqual(errors, []);
+  console.log('Tap To Hold and Tap to Scale passed on the mobile Editor playtest.');
+} finally {
+  await browser.close();
+}

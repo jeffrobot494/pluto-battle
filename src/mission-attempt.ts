@@ -83,6 +83,9 @@ export class MissionAttempt {
   quote(upgrade: Upgrade, radius: number) {
     return upgrade.kind === 'ability' ? abilityCost(this.sim.tuning, upgrade.ability, radius) : CAMPAIGN_PRICES[upgrade.id];
   }
+  dropSize(radius: number) {
+    return Math.min(this.battle.reserve.soldiers.length, reinforcementCount(this.sim.tuning, radius));
+  }
 
   issue(upgrade: Upgrade, point: GroundPoint, radius: number) {
     this.settle();
@@ -114,7 +117,7 @@ export class MissionAttempt {
       return this.reservedTrucks ? 'Placing trucks…' : sim.vehicles.totalDeployed > before ? 'Trucks deployed' : 'No trucks could deploy here.';
     }
     const drop = upgrade.ability === 'reinforce'
-      ? this.battle.reserve.soldiers.slice(0, reinforcementCount(sim.tuning, radius))
+      ? this.battle.reserve.soldiers.slice(0, this.dropSize(radius))
         .map(soldier => ({ team: 0 as const, inventory: soldier.inventory, rank: soldier.level, tag: soldier.id }))
       : undefined;
     const before = sim.abilities.totalCasts;

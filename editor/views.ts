@@ -66,7 +66,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
           ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
-          ${free ? `<p class="editor-muted">Before battle the player holds on the map to draw spawn zones anywhere outside the red circles around enemy groups. Bigger zones take more soldiers.</p>
+          ${free ? `<p class="editor-muted">Before battle the player draws spawn zones outside the red circles around enemy groups. Bigger zones take more soldiers.</p>
             ${number('Exclusion margin (u)', 'spawn-margin', spawnMargin(level), 0, MAX_SPAWN_MARGIN)}
             <p class="editor-muted">Clear ground beyond each enemy formation (default ${DEFAULT_SPAWN_MARGIN}).</p>` : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
             ${button('new-zone', '+ Zone', level.zones.length < 8 ? '' : 'disabled')}
@@ -135,7 +135,10 @@ export function gameSettingsEditor(settings: GameSettings, library: Library, mod
   const tabs = `<nav class="editor-row" aria-label="Game settings tabs">
     ${button('settings-tab', 'AI profiles', `data-id="profiles" aria-pressed="${tab === 'profiles'}"`)}
     ${button('settings-tab', 'Player ranks', `data-id="ranks" aria-pressed="${tab === 'ranks'}"`)}</nav>`;
-  const heading = `<div class="editor-heading"><div><h2>Game settings</h2><p class="editor-muted">These apply to every campaign.</p></div>${tabs}</div>`;
+  const heading = `<div class="editor-heading"><div><h2>Game settings</h2><p class="editor-muted">These apply to every campaign.</p></div>${tabs}</div>
+    <section class="editor-panel editor-section">
+      ${select('Touch Control Style', 'touch-control-style', [['tap-to-hold', 'Tap To Hold'], ['tap-to-scale', 'Tap to Scale']], settings.touchControlStyle)}
+    </section>`;
   if (tab === 'ranks') {
     const cap = rankCap(settings);
     return `${heading}<section class="editor-panel editor-section"><div class="editor-row spread"><h3>Player ranks</h3>

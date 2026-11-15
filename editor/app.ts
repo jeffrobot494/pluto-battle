@@ -171,7 +171,10 @@ export async function mountEditors(root: HTMLElement) {
     const profile = settings.profiles.find(p => p.id === profileId);
     const rank = /^rank-(name|profile)-(\d+)$/.exec(key);
     if (key === 'active-profile') { profileId = field.value; pendingDelete = false; renderEditor(`[data-field="${key}"]`); return; }
-    if (rank) {
+    if (key === 'touch-control-style') {
+      if (field.value !== 'tap-to-hold' && field.value !== 'tap-to-scale') return;
+      settings.touchControlStyle = field.value;
+    } else if (rank) {
       const item = settings.ranks[Number(rank[2])];
       if (rank[1] === 'profile') item.profile = field.value;
       else updateText(field as HTMLInputElement, item.name = field.value.trim() || (field as HTMLInputElement).defaultValue);

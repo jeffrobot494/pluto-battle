@@ -54,7 +54,9 @@ npm run editor   # http://localhost:5182/ (localhost only)
 
 Generate terrain, place spawn points and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** sets the mission order and opening army. Campaign playtests carry their army and credits between missions for the current session.
 
-**Save** writes `content/library.json` and `content/game-settings.json` (AI profiles and player ranks, from the Game settings screen). Commit both files: they are the game's level, campaign and progression content. The game bundles it through `src/content-library.ts`, and `npm test` checks that it is valid. Code shared by the game and the editor (the content model in `src/content.ts`, missions, terrain) lives in `src/`; editor-only code lives in `editor/`.
+**Game settings** includes **Touch Control Style** for deployment and area targeting in campaign missions and Editor playtests. **Tap To Hold** grows the circle while you press. With **Tap to Scale**, tap to position the circle, pinch or scroll to resize it, and tap inside it to confirm.
+
+**Save** writes `content/library.json` and `content/game-settings.json` (AI profiles, player ranks, and touch controls). Commit both files: the game bundles them through `src/content-library.ts`, and `npm test` checks that they are valid. Code shared by the game and the editor lives in `src/`; editor-only code lives in `editor/`.
 
 **Mission tuning defaults.** Missions (editor playtests and the game) start from the factory tuning in `src/tuning.ts` with `content/tuning-defaults.json` on top. To change them, open a tab of the sandbox's Tuning panel under `npm run dev` and press **Save to defaults**: every value on that tab is merged into the file. The editor picks it up on the next deploy. Commit the file. Levels still set their own battlefield size, seed and deployment, so most Deploy and Formation values have no effect in missions. The sandbox, tests and AI harness keep using the factory values.
 

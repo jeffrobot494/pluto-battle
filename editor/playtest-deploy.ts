@@ -2,6 +2,7 @@ import type { GroundPoint } from '../src/battle-input.ts';
 import { enemyCount, type Position } from '../src/content.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { clampRank, rankOf, type GameSettings } from '../src/game-settings.ts';
+import { SCALE_ZONE_HINT } from '../src/mission-deploy.ts';
 import { ArmyPreview, claimZones, enemyClearance, formationReach, insideClearance, zoneCapacity, zoneTotal,
   type MissionArmy, type PlayerSpawn, type PreparedMission, type SpawnZone } from '../src/mission.ts';
 import type { BattleRenderer, GroundRing } from '../src/renderer.ts';
@@ -16,11 +17,11 @@ const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&
 const GREEN = '#c9ef97', RED = '#ff8a6a', CLEAR = '#ffc1a3', MUTED = '#f4edf9';
 
 interface Label { element: HTMLElement; x: number; z: number }
-interface Hold { x: number; z: number; at: number; radius: number; count: number; limit: number; claimed: Set<number> }
+interface Hold { x: number; z: number; at?: number; radius: number; count: number; limit: number; claimed: Set<number> }
 
 /**
  * Before a mission battle: the real battlefield with the enemy in place, where the player deploys their army.
- * Free levels: hold the ground outside the red rings to grow a spawn zone; the army appears in it as it grows.
+ * Free levels: draw a spawn zone outside the red rings; the army preview updates as the zone changes size.
  * Choice levels: tap a zone (or pick it from the list). Fixed levels: the army stands at the level's spawn.
  * The caller owns input, the camera and the render loop, and forwards taps, holds and frames here.
  */
@@ -57,7 +58,7 @@ export class PlaytestDeployPhase {
       <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(level)} enemies</p>
       <p class="deploy-muted">${html(rank)} · ${crews.length} truck ${crews.length === 1 ? 'crew' : 'crews'}</p>
       <div class="deploy-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${html(item.name)}</span>`).join('')}</div>
-      ${mode === 'free' ? `<p data-reserve></p><p class="deploy-muted" data-hint aria-live="polite">Hold the ground outside the red rings to draw a spawn zone. Hold longer for a bigger zone. Soldiers you don't deploy stay in reserve, safe for the next mission. Drag to look around.</p>
+      ${mode === 'free' ? `<p data-reserve></p><p class="deploy-muted" data-hint aria-live="polite">${this.freeHint()}</p>
         <button type="button" data-clear aria-pressed="false">Clear zone</button>`
       : mode === 'choice' ? `<label class="deploy-field">Spawn zone<select data-zone>${level.zones.map((_, i) => `<option value="${i}" ${i === plan.zone ? 'selected' : ''}>Zone ${i + 1}</option>`).join('')}</select></label>
         <p class="deploy-muted">Tap a ring on the battlefield to choose where your army starts.</p>`
@@ -82,6 +83,11 @@ export class PlaytestDeployPhase {
   private world(point: Position) { const { level } = this.mission; return { x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 }; }
   private percent(x: number, z: number) { const { level } = this.mission; return { x: (x / (level.width / 2) + 1) * 50, z: (z / (level.length / 2) + 1) * 50 }; }
   private reserve() { return this.army.soldiers.length - zoneTotal(this.plan.zones); }
+  private freeHint() {
+    const controls = this.settings.touchControlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT
+      : 'Hold the ground outside the red rings to draw a spawn zone. Hold longer for a bigger zone.';
+    return `${controls} Soldiers you don't deploy stay in reserve, safe for the next mission. Drag to look around.`;
+  }
 
   /** Where the army starts with the current choices. */
   spawn(): PlayerSpawn {
@@ -130,11 +136,12 @@ export class PlaytestDeployPhase {
         : reserve ? `${committed} of ${total} soldiers deployed in ${zones} · ${reserve} stay in reserve`
         : `All ${total} soldiers deployed in ${zones}`;
       if (hint) this.find('[data-hint]').textContent = hint;
+      const scaling = !!this.hold && this.hold.at === undefined;
       const clear = this.find<HTMLButtonElement>('[data-clear]');
-      clear.setAttribute('aria-pressed', String(this.clearing)); clear.disabled = !this.plan.zones.length && !this.clearing;
+      clear.setAttribute('aria-pressed', String(this.clearing)); clear.disabled = scaling || (!this.plan.zones.length && !this.clearing);
       const launch = this.find<HTMLButtonElement>('[data-deploy]');
-      launch.disabled = !committed;
-      launch.title = committed ? '' : 'Draw a spawn zone first.';
+      launch.disabled = scaling || !committed;
+      launch.title = scaling ? 'Place or cancel the draft zone first.' : committed ? '' : 'Draw a spawn zone first.';
     }
   }
   private pin(text: string, kind: string, at: { x: number; z: number }): Label {
@@ -189,22 +196,48 @@ export class PlaytestDeployPhase {
     return true;
   }
 
-  /** A still press became a hold on the ground. True when deployment took it (free levels draw a zone). */
+  /** A still press became a hold on the ground. */
   holdStart(point: GroundPoint) {
-    if (this.mission.level.spawnMode !== 'free') return false;
-    if (this.clearing) { this.refresh('Tap a spawn zone to clear it, or press Clear zone again to stop.'); return true; }
-    if (insideClearance(this.mission.level, point.x, point.z, this.circles)) { this.refresh('Too close to the enemy. Draw zones outside the red rings.'); return true; }
-    if (!this.reserve()) { this.refresh('Every soldier is deployed. Clear a zone to free some.'); return true; }
+    this.startDraft(point, performance.now());
+  }
+  scaleStart(point: GroundPoint) {
+    const hold = this.startDraft(point);
+    if (!hold) return;
+    this.refresh(this.freeHint());
+    return hold.limit;
+  }
+  private startDraft(point: GroundPoint, at?: number) {
+    const { level } = this.mission;
+    if (level.spawnMode !== 'free') return;
+    if (this.clearing) { this.refresh('Tap a spawn zone to clear it, or press Clear zone again to stop.'); return; }
+    if (!this.reserve()) { this.refresh('Every soldier is deployed. Clear a zone to free some.'); return; }
     // The zone may not grow into an enemy ring.
-    const limit = Math.min(...this.circles.map(c => { const w = this.world(c); return Math.hypot(w.x - point.x, w.z - point.z) - c.radius; }), Infinity);
-    this.hold = { x: point.x, z: point.z, at: performance.now(), radius: 0, count: 0, limit, claimed: claimZones(this.mission.level, this.preview.freeNodes, this.plan.zones) };
+    const limit = Math.min(...this.circles.map(c => { const w = this.world(c); return Math.hypot(w.x - point.x, w.z - point.z) - c.radius; }), Math.hypot(level.width, level.length));
+    if (limit <= 0) { this.refresh('Too close to the enemy. Draw zones outside the red rings.'); return; }
+    this.hold = { x: point.x, z: point.z, at, radius: 0, count: 0, limit, claimed: claimZones(level, this.preview.freeNodes, this.plan.zones) };
     this.holdLabel = this.pin('0', 'zone', point);
+    return this.hold;
+  }
+  scaleRadius(radius: number) {
+    const hold = this.hold;
+    if (!hold) return;
+    const before = hold.count;
+    hold.radius = radius;
+    hold.count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, hold.x, hold.z, radius, hold.claimed));
+    if (hold.count !== before) this.show();
+    if (!this.holdLabel) this.holdLabel = this.pin(String(hold.count), 'zone', hold);
+    this.holdLabel.element.dataset.zoneCount = '';
+    if (hold.count && !before) this.find('[data-hint]').textContent = this.freeHint();
+  }
+  scaleCommit() {
+    if (!this.hold?.count) { this.find('[data-hint]').textContent = 'Resize the zone to fit at least one soldier.'; return false; }
+    this.holdEnd(true);
     return true;
   }
   holdEnd(commit: boolean) {
     const hold = this.hold;
     if (!hold) return;
-    if (commit) this.grow(performance.now());
+    if (commit && hold.at !== undefined) this.grow(hold, hold.at, performance.now());
     this.hold = undefined;
     this.renderer.setZone(null);
     if (commit && hold.count > 0) {
@@ -214,10 +247,11 @@ export class PlaytestDeployPhase {
     } else {
       this.show();
       if (commit) this.refresh('No open ground there. Try another spot.');
+      else if (hold.at === undefined) this.refresh(this.freeHint());
     }
   }
-  private grow(now: number) {
-    const hold = this.hold!, target = Math.min(hold.limit, growth((now - hold.at) / 1000 * this.mission.sim.tuning.zoneSpeed)), left = this.reserve(), before = hold.count;
+  private grow(hold: Hold, at: number, now: number) {
+    const target = Math.min(hold.limit, growth((now - at) / 1000 * this.mission.sim.tuning.zoneSpeed)), left = this.reserve(), before = hold.count;
     // Grow toward the target in small steps, stopping where the zone first holds the whole reserve.
     while (hold.radius < target && hold.count < left) {
       hold.radius = Math.min(target, hold.radius + .1);
@@ -232,7 +266,7 @@ export class PlaytestDeployPhase {
   /** Per animation frame: grows a zone being drawn and keeps labels over the battlefield. */
   frame(now: number) {
     if (this.hold) {
-      this.grow(now);
+      if (this.hold.at !== undefined) this.grow(this.hold, this.hold.at, now);
       this.renderer.setZone({ x: this.hold.x, y: 0, z: this.hold.z }, Math.max(.3, this.hold.radius), '#f4ffe6');
     }
     const terrain = this.mission.sim.terrain;

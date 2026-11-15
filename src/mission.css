@@ -63,6 +63,7 @@
 .mission-abilities .upgrade-button { min-width: 65px; }
 .mission-battle .upgrade-status { bottom: calc(var(--safe-bottom) + 90px); left: calc(var(--safe-left) + 10px); right: auto; max-width: calc(100% - 100px); z-index: 2; }
 .mission-aim { position: absolute; z-index: 2; pointer-events: none; margin: 0; transform: translate(-50%, -100%); background: var(--panel); color: var(--money); padding: 6px 8px; border-radius: 6px; white-space: nowrap; font-size: .8rem; }
+.mission-cancel-zone { position: absolute; top: 8px; right: 8px; z-index: 2; }
 .mission-battle.deploying .upgrade-status { display: none; }
 .deploy-panel { grid-row: 3; padding: 10px 12px; display: grid; gap: 9px; max-height: min(48dvh, 360px); overflow: auto; font-size: .9rem; }
 .deploy-panel p, .deploy-panel h2 { margin: 0; }

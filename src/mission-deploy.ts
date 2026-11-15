@@ -7,6 +7,8 @@ import type { BattleRenderer, GroundRing } from './renderer.ts';
 
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
+export const SCALE_ZONE_HINT = 'Tap open ground to start a zone. Pinch or scroll to resize, then tap inside it to place.';
+
 export class DeployPhase {
   readonly preview: ArmyPreview;
   private readonly panel: HTMLElement;
@@ -14,7 +16,7 @@ export class DeployPhase {
   private readonly starts: Position[];
   private readonly circles: ReturnType<typeof enemyClearance>;
   private pins: { element: HTMLElement; point: GroundPoint }[] = [];
-  private hold?: { point: GroundPoint; at: number; limit: number; claimed: Set<number>; zone?: SpawnZone };
+  private draft?: { point: GroundPoint; at?: number; limit: number; claimed: Set<number>; zone?: SpawnZone; label?: HTMLElement };
   private saving = false;
   private disposed = false;
 
@@ -56,9 +58,11 @@ export class DeployPhase {
     this.panel = document.createElement('section');
     this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
+    const hint = level.spawnMode !== 'free' ? 'The army assigns soldiers to each zone.'
+      : settings.touchControlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';
     this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
       <div class="deploy-rows" data-zones></div>
-      <p class="mission-muted">${level.spawnMode === 'free' ? 'Hold open ground to draw a deployment zone.' : 'The army assigns soldiers to each zone.'}</p>
+      <p class="mission-muted">${hint}</p>
       <p class="deploy-error" role="alert" data-error hidden></p><button type="button" class="primary" data-deploy></button>`;
     host.append(this.panel);
     this.panel.addEventListener('click', event => {
@@ -95,16 +99,17 @@ export class DeployPhase {
   }
   private refresh() {
     const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
+    const locked = this.saving || !!this.draft?.label;
     this.find('[data-reserve]').textContent = `${reserve} in reserve`;
     this.find('[data-zones]').innerHTML = this.plan.counts!.map((count, index) => {
       const label = String.fromCharCode(65 + index);
       return `<div class="deploy-row"><strong>Zone ${label}</strong><div class="deploy-stepper">
-        <button type="button" data-zone="${index}" data-delta="-5" aria-label="Remove soldiers from zone ${label}" ${!count || this.saving ? 'disabled' : ''}>−</button>
-        <output>${count}</output><button type="button" data-zone="${index}" data-delta="5" aria-label="Add soldiers to zone ${label}" ${reserve <= 0 || this.saving ? 'disabled' : ''}>+</button></div></div>`;
+        <button type="button" data-zone="${index}" data-delta="-5" aria-label="Remove soldiers from zone ${label}" ${!count || locked ? 'disabled' : ''}>−</button>
+        <output>${count}</output><button type="button" data-zone="${index}" data-delta="5" aria-label="Add soldiers to zone ${label}" ${reserve <= 0 || locked ? 'disabled' : ''}>+</button></div></div>`;
     }).join('') + this.plan.zones.map((zone, index) => `<div class="deploy-row"><strong>Field zone ${index + 1}</strong><span>${zone.count}</span>
-      <button type="button" data-remove="${index}" ${this.saving ? 'disabled' : ''}>Remove</button></div>`).join('');
+      <button type="button" data-remove="${index}" ${locked ? 'disabled' : ''}>Remove</button></div>`).join('');
     const launch = this.find<HTMLButtonElement>('[data-deploy]');
-    launch.disabled = this.saving || count < 1 || !!this.preview.failure;
+    launch.disabled = locked || count < 1 || !!this.preview.failure;
     launch.textContent = this.saving ? 'Saving deployment…' : `Deploy ${count} ${count === 1 ? 'soldier' : 'soldiers'}`;
     this.fail(this.preview.failure ?? '');
   }
@@ -157,7 +162,7 @@ export class DeployPhase {
     this.start(this.spawn());
   }
 
-  holdStart(point: GroundPoint) {
+  private draftZone(point: GroundPoint, at?: number) {
     const { level } = this.mission;
     if (this.saving || level.spawnMode !== 'free' || !this.reserve() || this.preview.failure) return;
     if (insideClearance(level, point.x, point.z, this.circles)) { this.fail('Choose ground outside the enemy formations.'); return; }
@@ -166,24 +171,56 @@ export class DeployPhase {
       return Math.hypot(point.x - center.x, point.z - center.z) - circle.radius;
     }), Math.hypot(level.width, level.length));
     const occupiedZones = this.starts.map((start, index) => ({ ...start, count: this.plan.counts![index], radius: formationReach(this.plan.counts![index]) }));
-    this.hold = { point, at: performance.now(), limit, claimed: claimZones(level, this.preview.freeNodes, [...occupiedZones, ...this.plan.zones]) };
+    return { point, at, limit, claimed: claimZones(level, this.preview.freeNodes, [...occupiedZones, ...this.plan.zones]) };
+  }
+  holdStart(point: GroundPoint) {
+    this.draft = this.draftZone(point, performance.now());
+  }
+  scaleStart(point: GroundPoint) {
+    const draft = this.draftZone(point);
+    if (!draft) return;
+    if (draft.limit <= 0) { this.fail('Choose ground outside the enemy formations.'); return; }
+    const label = document.createElement('span');
+    label.className = 'deploy-label';
+    label.dataset.zoneCount = '';
+    this.labels.append(label);
+    this.draft = { ...draft, label };
+    this.refresh();
+    return draft.limit;
+  }
+  scaleRadius(radius: number) {
+    const draft = this.draft;
+    if (!draft) return;
+    const { level } = this.mission, { point, claimed, label } = draft;
+    const count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, point.x, point.z, radius, claimed));
+    draft.zone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50, radius, count };
+    this.renderer.setZone(point, radius, '#c9ef97');
+    if (label) {
+      label.textContent = `${count} ${count === 1 ? 'soldier' : 'soldiers'}`;
+      if (count) this.fail('');
+    }
+  }
+  scaleCommit() {
+    if (!this.draft?.zone?.count) { this.fail('Resize the zone to fit at least one soldier.'); return false; }
+    this.holdEnd(true);
+    return true;
   }
   holdEnd(commit: boolean) {
-    const zone = this.hold?.zone;
-    this.hold = undefined;
+    const draft = this.draft, zone = draft?.zone;
+    this.draft = undefined;
+    draft?.label?.remove();
     this.renderer.setZone(null);
     if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(); }
+    else if (draft?.label) this.refresh();
   }
   frame(now: number) {
-    if (this.hold) {
-      const { level, sim } = this.mission, { point, at, limit, claimed } = this.hold;
-      const seconds = (now - at) / 1000 * sim.tuning.zoneSpeed;
-      const radius = Math.min(limit, .8 + 2.5 * seconds + seconds * seconds);
-      const count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, point.x, point.z, radius, claimed));
-      this.hold.zone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50, radius, count };
-      this.renderer.setZone(point, radius, '#c9ef97');
+    const draft = this.draft;
+    if (draft?.at !== undefined) {
+      const seconds = (now - draft.at) / 1000 * this.mission.sim.tuning.zoneSpeed;
+      this.scaleRadius(Math.min(draft.limit, .8 + 2.5 * seconds + seconds * seconds));
     }
-    for (const { element, point } of this.pins) {
+    const pins = draft?.label ? [...this.pins, { element: draft.label, point: draft.point }] : this.pins;
+    for (const { element, point } of pins) {
       const screen = this.renderer.worldScreen(point.x, point.y + 1.8, point.z);
       element.hidden = !screen;
       if (screen) element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
