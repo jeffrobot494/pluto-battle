@@ -10,7 +10,7 @@
 .ship-scene { position: relative; overflow: hidden; border-block: 1px solid var(--edge); background: radial-gradient(ellipse at center, #254753, #13232e 54%, #0a151c); }
 .ship-scene canvas { position: absolute; inset: 0; display: block; }
 .ship-scene button.ship-target { position: absolute; background: #0e2027e8; transform: translate(-50%, -50%); }
-.ship-scene button.planet-target { transform: translate(-50%, 43%); min-height: 37px; max-width: min(24vw, 150px); padding: 5px 7px; font-size: clamp(.72rem, 2.8vw, .91rem); line-height: 1.05; }
+.ship-scene button.planet-target { transform: translate(-50%, 0); min-height: 37px; max-width: min(24vw, 150px); padding: 5px 7px; font-size: clamp(.72rem, 2.8vw, .91rem); line-height: 1.05; }
 .ship-scene button.site-target { min-width: 44px; min-height: 44px; border-radius: 50%; }
 .ship-scene button[aria-pressed=true], .ship-scene button[data-status=Ready] { border-color: var(--accent); }
 .ship-scene button[aria-pressed=true] { box-shadow: 0 0 15px #a1ddd75c; }
