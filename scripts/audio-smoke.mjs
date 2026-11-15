@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { launchBattleBrowser, serveBattleBuild } from './battle-browser.mjs';
 
 const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1';
-const candidate = `${process.env.USERPROFILE}/AppData/Local/ms-playwright/chromium-1169/chrome-win/chrome.exe`;
-const executablePath = process.env.BATTLE_CHROMIUM ?? (existsSync(candidate) ? candidate : undefined);
-const browser = await chromium.launch({ executablePath, args: ['--use-angle=d3d11'] });
+const browser = await launchBattleBrowser();
 const errors = [], report = {};
 const ids = ['laser', 'plutonianHit', 'sectoidHit', 'plutonianDeath', 'sectoidDeath', 'firework', 'music'];
 const levels = [17, 42, 63, 76, 91, 34, 58];
+const musicWorkerUrl = /\/music-worker(?:-[\w-]+)?\.(?:js|ts)(?:\?|$)/;
+let releaseMusicWorkers;
+const musicWorkerGate = new Promise(resolve => { releaseMusicWorkers = resolve; });
 try {
   await mkdir('artifacts', { recursive: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await serveBattleBuild(context, url);
+  await context.route(musicWorkerUrl, async route => {
+    await musicWorkerGate;
+    await route.fallback();
+  });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(url); await page.waitForFunction(() => window.__battle?.ready);
@@ -22,6 +27,20 @@ try {
   assert.equal(await page.evaluate(() => window.__battle.audio.state), 'locked');
   await page.click('#sound-panel summary');
   await page.waitForFunction(() => window.__battle.audio.state === 'running');
+  // A playback request can wait for synthesis while the game renders, and stop cancels it.
+  const pendingMusic = await page.evaluateHandle(async () => {
+    const audio = window.__battle.audio;
+    const pending = audio.playMusic('victory');
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const started = audio.snapshot().played.music;
+    audio.stop();
+    return { pending, started };
+  });
+  assert.equal(await pendingMusic.evaluate(({ started }) => started), 0);
+  releaseMusicWorkers();
+  await pendingMusic.evaluate(async ({ pending }) => { await pending; });
+  await pendingMusic.dispose();
+  assert.equal(await page.evaluate(() => window.__battle.audio.snapshot().played.music), 0);
   // Keyboard slider input must not fire the game's Space/Pause shortcut.
   await page.locator('#volume-laser').focus(); await page.keyboard.press('Home');
   assert.equal(await page.locator('#level-laser').textContent(), '0%');
@@ -87,6 +106,12 @@ try {
   assert.equal(await page.locator('#sound-panel').getAttribute('open'), null);
   assert.equal(await page.evaluate(() => window.__battle.paused), true);
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await serveBattleBuild(mobile, url);
+  let blockedMusicWorkers = 0;
+  await mobile.route(musicWorkerUrl, route => {
+    blockedMusicWorkers++;
+    return route.abort();
+  });
   const phone = await mobile.newPage(); phone.on('pageerror', error => errors.push(error.message));
   await phone.goto(url); await phone.waitForFunction(() => window.__battle?.ready);
   await phone.evaluate(() => window.__battle.setPaused(true));
@@ -108,6 +133,29 @@ try {
     await audio.preview('sectoidDeath');
     return audio.snapshot().played.sectoidDeath;
   }), 1);
+  // Both level-end themes must produce audio even when the worker script fails to load.
+  report.mobileMusic = await phone.evaluate(async () => {
+    const { audio } = window.__battle;
+    const music = audio.channels.get('music');
+    const analyser = audio.context.createAnalyser();
+    const samples = new Float32Array(analyser.fftSize);
+    music.connect(analyser);
+    const tracks = {};
+    for (const track of ['victory', 'defeat']) {
+      await audio.playMusic(track);
+      await new Promise(resolve => setTimeout(resolve, 180));
+      analyser.getFloatTimeDomainData(samples);
+      tracks[track] = { duration: audio.music?.buffer.duration, audible: samples.some(sample => Math.abs(sample) > 0.0001) };
+    }
+    audio.stop();
+    music.disconnect(analyser);
+    return tracks;
+  });
+  assert.equal(blockedMusicWorkers, 2);
+  assert.deepEqual(report.mobileMusic, {
+    victory: { duration: 4.6, audible: true },
+    defeat: { duration: 6.4, audible: true },
+  });
   await phone.screenshot({ path: 'artifacts/sound-toggle-mobile.png' });
   await phone.setViewportSize({ width: 320, height: 568 });
   await mute.tap();
@@ -117,4 +165,4 @@ try {
   assert.deepEqual(errors, []);
   await writeFile('artifacts/audio-report.json', JSON.stringify({ passed: true, report, errors }, null, 2));
   console.log(JSON.stringify({ passed: true, report, errors }, null, 2));
-} finally { await browser.close(); }
+} finally { releaseMusicWorkers(); await browser.close(); }
