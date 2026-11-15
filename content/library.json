@@ -75,7 +75,6 @@
       ],
       "upgrades": [
         "sniper",
-        "shotgun",
         "plasma"
       ],
       "testArmy": {
@@ -139,7 +138,7 @@
       ],
       "upgrades": [
         "sniper",
-        "shotgun"
+        "plasma"
       ],
       "testArmy": {
         "count": 100,
@@ -186,10 +185,42 @@
         {
           "id": "1743108949-4098817753-2170047056-2782428442",
           "name": "Enemy group 1",
-          "count": 25,
+          "count": 18,
+          "position": {
+            "x": 37,
+            "z": 27
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "255459530-3902600394-1757501329-3982925514",
+          "name": "Enemy group 2",
+          "count": 18,
+          "position": {
+            "x": 57,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "789767293-1116786001-1107311805-420781323",
+          "name": "Enemy group 3",
+          "count": 8,
           "position": {
             "x": 55,
-            "z": 10
+            "z": 89
           },
           "equipment": {
             "rifle": 100,
@@ -202,7 +233,7 @@
       ],
       "upgrades": [
         "sniper",
-        "shotgun"
+        "plasma"
       ],
       "testArmy": {
         "count": 100,
@@ -313,9 +344,7 @@
       ],
       "upgrades": [
         "sniper",
-        "shotgun",
-        "plasma",
-        "reinforce"
+        "plasma"
       ],
       "testArmy": {
         "count": 100,
@@ -343,7 +372,7 @@
       "seed": 189423,
       "width": 56,
       "length": 68,
-      "spawnMode": "choice",
+      "spawnMode": "free",
       "spawn": {
         "x": 50,
         "z": 72
@@ -365,7 +394,55 @@
           "count": 16,
           "position": {
             "x": 49,
-            "z": 28
+            "z": 50
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "3321741153-2374049962-3680512496-1754526169",
+          "name": "Enemy group 2",
+          "count": 25,
+          "position": {
+            "x": 16,
+            "z": 43
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "3637103555-1121872292-2616242069-538563847",
+          "name": "Enemy group 3",
+          "count": 25,
+          "position": {
+            "x": 90,
+            "z": 50
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "279579742-3064800445-939945003-1123950644",
+          "name": "Enemy group 4",
+          "count": 20,
+          "position": {
+            "x": 42,
+            "z": 35
           },
           "equipment": {
             "rifle": 100,
@@ -402,7 +479,8 @@
         "x": 28,
         "z": 41
       },
-      "victoryPayout": 120
+      "victoryPayout": 120,
+      "spawnMargin": 4
     },
     {
       "id": "vesper-broken-ridge",
@@ -611,44 +689,13 @@
   ],
   "campaigns": [
     {
-      "id": "vesper-prime",
-      "name": "Vesper Prime",
-      "planet": "Vesper Prime",
-      "levels": [
-        "vesper-crater-field",
-        "vesper-broken-ridge"
-      ],
-      "army": {
-        "count": 64,
-        "credits": 100,
-        "level": 1,
-        "equipment": {
-          "rifle": 100,
-          "sniper": 0,
-          "shotgun": 0,
-          "rocket": 0
-        },
-        "trucks": 0
-      },
-      "published": true,
-      "rewards": [
-        "sniper",
-        "rocket"
-      ],
-      "appearance": {
-        "ground": "#75ada0",
-        "rock": "#405b62",
-        "sky": "#1c3342"
-      }
-    },
-    {
       "id": "4123333119-474400363-3153281688-1255250403",
       "name": "Last Stand At Zenovia IV",
       "levels": [
         "3108361068-487241329-1908014164-1547061481",
         "2737476619-4249550674-1239685841-1308190872",
-        "3310739367-537510091-1427952054-1613781390",
-        "424218804-2315258865-837262644-2494022593"
+        "424218804-2315258865-837262644-2494022593",
+        "3310739367-537510091-1427952054-1613781390"
       ],
       "army": {
         "count": 100,
@@ -671,35 +718,6 @@
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
-      }
-    },
-    {
-      "id": "929612585-625157324-3124125670-1637743937",
-      "name": "Balboo",
-      "levels": [
-        "balboo-first-landing",
-        "balboo-high-ground"
-      ],
-      "army": {
-        "count": 100,
-        "level": 1,
-        "credits": 120,
-        "equipment": {
-          "rifle": 100,
-          "sniper": 0,
-          "shotgun": 0,
-          "rocket": 0
-        },
-        "trucks": 0
-      },
-      "published": true,
-      "rewards": [
-        "truck"
-      ],
-      "appearance": {
-        "ground": "#8586bd",
-        "rock": "#47485f",
-        "sky": "#24243c"
       }
     }
   ]

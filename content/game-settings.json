@@ -6,48 +6,46 @@
       "name": "Built-in",
       "model": null,
       "skills": false
+    },
+    {
+      "id": "2820622860-1716690885-1328722827-2808946167",
+      "name": "Survival",
+      "model": "v4",
+      "skills": true
+    },
+    {
+      "id": "2732173635-827279852-3628722484-3639761276",
+      "name": "Group",
+      "model": "v5",
+      "skills": true
+    },
+    {
+      "id": "2730907623-1925120596-342648371-3802928318",
+      "name": "Squads",
+      "model": "v6",
+      "skills": true
     }
   ],
   "ranks": [
     {
       "name": "Rank 1",
-      "profile": "built-in"
+      "profile": "2820622860-1716690885-1328722827-2808946167"
     },
     {
       "name": "Rank 2",
-      "profile": "built-in"
+      "profile": "2820622860-1716690885-1328722827-2808946167"
     },
     {
       "name": "Rank 3",
-      "profile": "built-in"
+      "profile": "2732173635-827279852-3628722484-3639761276"
     },
     {
       "name": "Rank 4",
-      "profile": "built-in"
+      "profile": "2730907623-1925120596-342648371-3802928318"
     },
     {
       "name": "Rank 5",
-      "profile": "built-in"
-    },
-    {
-      "name": "Rank 6",
-      "profile": "built-in"
-    },
-    {
-      "name": "Rank 7",
-      "profile": "built-in"
-    },
-    {
-      "name": "Rank 8",
-      "profile": "built-in"
-    },
-    {
-      "name": "Rank 9",
-      "profile": "built-in"
-    },
-    {
-      "name": "Rank 10",
-      "profile": "built-in"
+      "profile": "2730907623-1925120596-342648371-3802928318"
     }
   ]
 }

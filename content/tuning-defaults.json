@@ -1,4 +1,11 @@
 {
   "version": 1,
-  "values": {}
+  "values": {
+    "health": 25,
+    "damage": 9,
+    "range": 10.5,
+    "fireInterval": 0.46,
+    "speed": 3,
+    "radius": 0.29
+  }
 }
