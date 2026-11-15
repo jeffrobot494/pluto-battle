@@ -83,7 +83,10 @@ export interface SpawnZone { x: number; z: number; radius: number; count: number
 /** Where the player's army starts: one point (fixed or chosen zone) or the zones the player drew. */
 export interface CountedSpawn { counts: number[]; zones: SpawnZone[] }
 export type PlayerSpawn = Position | SpawnZone[] | CountedSpawn;
-export const startPositions = (level: Level) => level.spawnMode === 'fixed' ? [level.spawn] : level.zones;
+export function startPositions(level: Level) {
+  if (level.spawnMode === 'fixed') return [level.spawn];
+  return level.spawnMode === 'choice' ? level.zones : [];
+}
 
 /** How far a fixed or chosen spawn (or an enemy group) spreads around its marker, in world units. */
 export const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
@@ -253,7 +256,9 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}): Pre
 function placeArmy(mission: PreparedMission, spawn: PlayerSpawn, inventories: ArrayLike<number>, free?: ReturnType<typeof freeSpawnNodes>) {
   const { sim, level } = mission, occupied = new Set(mission.occupied);
   if (!Array.isArray(spawn) && 'counts' in spawn) {
-    const starts = startPositions(level), ids: number[] = [];
+    // Older replays supply counts for the preset zones stored in their free-deployment level.
+    const starts = level.spawnMode === 'free' && spawn.counts.length ? level.zones : startPositions(level);
+    const ids: number[] = [];
     if (spawn.counts.length !== starts.length || spawn.counts.some(count => !Number.isInteger(count) || count < 0)
       || spawn.zones.length && level.spawnMode !== 'free') return { ids, failure: 'Invalid starting positions.' };
     for (const [index, point] of starts.entries()) {

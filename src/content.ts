@@ -12,7 +12,7 @@ export const SPAWN_MODES = ['fixed', 'choice', 'free'] as const;
 export type SpawnMode = typeof SPAWN_MODES[number];
 export interface Level {
   id: string; name: string; terrain: string; seed: number; width: number; length: number;
-  /** Fixed and choice use authored positions. Free deployment also allows drawing zones away from the enemy. */
+  /** Fixed uses spawn, choice uses zones, and free lets the player draw zones. */
   spawnMode: SpawnMode; spawn: Position; zones: Position[];
   groups: EnemyGroup[]; upgrades: UpgradeId[]; testArmy: ArmySetup;
   /** Game Settings AI profile for the enemies; absent (or deleted) = the built-in behaviour. */
@@ -76,7 +76,8 @@ function level(value: unknown): value is Level {
   return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
     && integer(value.seed, 0, 0xffffffff) && integer(value.width, 12, 100) && integer(value.length, 16, 130)
     && SPAWN_MODES.includes(value.spawnMode as SpawnMode) && point(value.spawn)
-    && Array.isArray(value.zones) && value.zones.length >= 1 && value.zones.length <= 8 && value.zones.every(point)
+    && Array.isArray(value.zones) && value.zones.length <= 8 && value.zones.every(point)
+    && (value.spawnMode !== 'choice' || value.zones.length > 0)
     && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
     && Array.isArray(value.upgrades) && unique(value.upgrades) && value.upgrades.every(id => UPGRADES.some(upgrade => upgrade.id === id))
     && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile))

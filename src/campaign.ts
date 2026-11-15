@@ -55,6 +55,9 @@ export function publicationIssue(content: CampaignContent, campaign: Campaign) {
       const prepared = prepareMission(level, content.tuning);
       const army = openingArmy({ ...campaign.army, count: 1 }, level.seed, content.settings);
       const preview = new ArmyPreview(prepared, army), starts = startPositions(level);
+      if (level.spawnMode === 'free' && !preview.freeNodes.nodes.length) {
+        return `${level.name} has no legal ground for player-drawn deployment.`;
+      }
       if (starts.some((_, index) => !preview.show({ counts: starts.map((_, i) => Number(i === index)), zones: [] }))) {
         return `${level.name} has a starting position with no legal deployment ground.`;
       }

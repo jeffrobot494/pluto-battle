@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { WEAPON_ID } from '../src/config.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
-import { ArmyPreview, createMission, deployArmy, missionResult, openingArmy, prepareMission } from '../src/mission.ts';
+import { ArmyPreview, createMission, deployArmy, missionResult, openingArmy, prepareMission, startPositions } from '../src/mission.ts';
 import { DEFAULT_TUNING, parseTuningDefaults, validValue, type TuningKey } from '../src/tuning.ts';
 
 test('missions start from the saved tuning defaults, and the shipped defaults file is valid', () => {
@@ -80,6 +80,18 @@ test('the content library shipped with the game is valid', () => {
   assert.doesNotThrow(() => parseLibrary(raw));
 });
 
+test('only choice deployment needs a saved zone, and free deployment ignores older preset zones', () => {
+  const library = sampleLibrary(), [level, choice] = library.levels;
+  assert.deepEqual(startPositions(level), [level.spawn]);
+  assert.deepEqual(startPositions(choice), choice.zones);
+  level.spawnMode = 'free';
+  assert.deepEqual(startPositions(level), []);
+  level.zones = [];
+  assert.deepEqual(parseLibrary(JSON.stringify(library)).levels[0].zones, []);
+  choice.zones = [];
+  assert.throws(() => parseLibrary(JSON.stringify(library)), /library could not be read/);
+});
+
 test('free deployment fills drawn zones in order and keeps clear of the enemy', async () => {
   const { claimZones, enemyClearance, freeSpawnNodes, insideClearance, zoneCapacity } = await import('../src/mission.ts');
   const { levels: [level] } = sampleLibrary();
@@ -110,7 +122,15 @@ test('free deployment fills drawn zones in order and keeps clear of the enemy', 
   for (const soldier of partial.reserve.soldiers) assert.deepEqual(after.find(s => s.id === soldier.id), soldier);
   assert.throws(() => createMission(level, larger, []), /at least one soldier/);
   assert.throws(() => createMission(level, openingArmy({ ...level.testArmy, count: level.testArmy.count - 1 }, level.seed), zones), /army has only/);
-  assert.equal(parseLibrary(JSON.stringify({ version: 1, levels: [level], campaigns: [] })).levels[0].spawnMode, 'free');
+
+  const drawnPlan = { counts: [], zones };
+  const preview = new ArmyPreview(prepareMission(level), army);
+  assert.equal(preview.show({ counts: [], zones: [] }), 0);
+  assert.equal(preview.failure, undefined);
+  assert.equal(preview.show(drawnPlan), army.soldiers.length);
+  assert.equal(createMission(level, army, { counts: [1, 0], zones: [] }).sim.alive[0], 1);
+  level.zones = [];
+  assert.equal(createMission(level, army, drawnPlan).sim.alive[0], army.soldiers.length);
 });
 
 test('the deploy phase shows the enemy the battle fights, and previews the army where the battle places it', () => {

@@ -27,7 +27,7 @@ export class DeployPhase {
     this.circles = enemyClearance(level);
     if (plan.counts?.length !== this.starts.length) {
       plan.counts = this.starts.map(() => 0);
-      if (!plan.zones.length) {
+      if (this.starts.length && !plan.zones.length) {
         const first = Math.min(this.starts.length - 1, Math.max(0, plan.zone));
         const total = army.soldiers.length;
         plan.counts[first] = this.starts.length === 1 ? total : Math.ceil(total * .60);
@@ -58,7 +58,7 @@ export class DeployPhase {
     this.panel.setAttribute('aria-label', 'Deploy army');
     this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
       <div class="deploy-rows" data-zones></div>
-      <p class="mission-muted">The army assigns soldiers to each zone.${level.spawnMode === 'free' ? ' Hold open ground to add a zone.' : ''}</p>
+      <p class="mission-muted">${level.spawnMode === 'free' ? 'Hold open ground to draw a deployment zone.' : 'The army assigns soldiers to each zone.'}</p>
       <p class="deploy-error" role="alert" data-error hidden></p><button type="button" class="primary" data-deploy></button>`;
     host.append(this.panel);
     this.panel.addEventListener('click', event => {
