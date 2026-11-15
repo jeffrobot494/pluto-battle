@@ -40,12 +40,18 @@ try {
   const cancel = page.getByRole('button', { name: 'Cancel zone' });
   const reserve = page.locator('[data-reserve]');
   const count = page.locator('[data-zone-count]');
+  const cue = page.locator('.scale-zone-cue');
+  const arrows = cue.locator('.scale-zone-arrow i').first();
+  const grips = cue.locator('.scale-zone-grip').first();
+  const confirm = page.getByRole('button', { name: /Tap to place/ });
+  const state = name => cue.and(page.locator(`[data-scale-state="${name}"]`));
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
   const camera = () => page.evaluate(() => window.__mission.renderer.camera.position.toArray());
-  const pinch = async (point, from, to) => {
+  const pinch = async (point, from, to, during) => {
     const fingers = distance => [-1, 1].map((side, id) => ({ id, x: point.x + side * distance / 2, y: point.y }));
     await touch('touchStart', fingers(from));
     await touch('touchMove', fingers(to));
+    await during?.();
     await touch('touchEnd', []);
   };
   async function openMission() {
@@ -104,11 +110,23 @@ try {
   const view = await camera();
   await page.touchscreen.tap(point.x, point.y);
   await count.waitFor();
+  await state('initial').waitFor({ state: 'attached' });
+  assert.equal(await arrows.isVisible(), true);
+  assert.equal(await confirm.isVisible(), false);
   const initial = parseInt(await count.textContent());
-  await pinch(point, 36, 144);
+  await pinch(point, 36, 144, async () => {
+    await state('scaling').waitFor({ state: 'attached' });
+    assert.equal(await grips.isVisible(), true);
+    assert.equal(await arrows.isVisible(), false);
+    assert.equal(await confirm.isVisible(), false);
+  });
+  await state('ready').waitFor({ state: 'attached' });
+  assert.equal(await confirm.isVisible(), true);
+  assert.equal(await grips.isVisible(), false);
   const larger = parseInt(await count.textContent());
   assert.ok(larger > initial, 'spreading fingers increases the troop count');
   await pinch(point, 144, 36);
+  await page.waitForFunction(value => parseInt(document.querySelector('[data-zone-count]').textContent) === value, initial);
   assert.equal(parseInt(await count.textContent()), initial);
   await page.mouse.move(point.x, point.y);
   await page.mouse.wheel(0, -350);
@@ -116,27 +134,30 @@ try {
   assert.deepEqual(await camera(), view, 'resizing does not zoom or pan the camera');
   assert.equal(await reserve.textContent(), original, 'the draft stays uncommitted through both pinches');
   await cancel.tap();
-  await count.waitFor({ state: 'detached' });
+  await count.waitFor({ state: 'hidden' });
   assert.equal(await reserve.textContent(), original);
 
   await page.touchscreen.tap(point.x, point.y);
   await cancel.waitFor();
   await page.touchscreen.tap(point.x - 100, point.y);
   assert.equal(await cancel.isVisible(), true, 'a tap outside the circle leaves it open');
-  await page.touchscreen.tap(point.x, point.y);
+  await pinch(point, 36, 72);
+  await confirm.waitFor();
+  const button = await confirm.boundingBox();
+  await page.touchscreen.tap(button.x + button.width * .8, button.y + button.height / 2);
   await cancel.waitFor({ state: 'hidden' });
   await page.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, original);
   await place.tap();
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.locator('[data-upgrade=reinforce]').tap();
   await page.touchscreen.tap(point.x, point.y);
-  const aim = page.locator('[data-aim]');
-  await aim.waitFor();
-  const smallDrop = parseInt(await aim.textContent());
+  await count.waitFor();
+  assert.match(await page.locator('[data-scale-quote]').textContent(), /\d+ cr/);
+  const smallDrop = parseInt(await count.textContent());
   await pinch(point, 30, 150);
-  await page.waitForFunction(small => parseInt(document.querySelector('[data-aim]').textContent) > small, smallDrop);
+  await page.waitForFunction(small => parseInt(document.querySelector('[data-zone-count]').textContent) > small, smallDrop);
   assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
-  await page.touchscreen.tap(point.x, point.y);
+  await confirm.press('Enter');
   await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
   assert.deepEqual(errors, []);
   console.log('Tap To Hold and Tap to Scale passed on the mobile Editor playtest.');

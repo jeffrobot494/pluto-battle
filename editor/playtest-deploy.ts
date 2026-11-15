@@ -215,19 +215,18 @@ export class PlaytestDeployPhase {
     const limit = Math.min(...this.circles.map(c => { const w = this.world(c); return Math.hypot(w.x - point.x, w.z - point.z) - c.radius; }), Math.hypot(level.width, level.length));
     if (limit <= 0) { this.refresh('Too close to the enemy. Draw zones outside the red rings.'); return; }
     this.hold = { x: point.x, z: point.z, at, radius: 0, count: 0, limit, claimed: claimZones(level, this.preview.freeNodes, this.plan.zones) };
-    this.holdLabel = this.pin('0', 'zone', point);
+    if (at !== undefined) this.holdLabel = this.pin('0', 'zone', point);
     return this.hold;
   }
   scaleRadius(radius: number) {
     const hold = this.hold;
-    if (!hold) return;
+    if (!hold) return 0;
     const before = hold.count;
     hold.radius = radius;
     hold.count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, hold.x, hold.z, radius, hold.claimed));
     if (hold.count !== before) this.show();
-    if (!this.holdLabel) this.holdLabel = this.pin(String(hold.count), 'zone', hold);
-    this.holdLabel.element.dataset.zoneCount = '';
     if (hold.count && !before) this.find('[data-hint]').textContent = this.freeHint();
+    return hold.count;
   }
   scaleCommit() {
     if (!this.hold?.count) { this.find('[data-hint]').textContent = 'Resize the zone to fit at least one soldier.'; return false; }

@@ -104,6 +104,7 @@ export class BattleInput {
   }
 
   get holding() { return !!this.gesture?.holding; }
+  get pinchingScale() { return this.pinching && this.touches.size === 2; }
 
   private distance() {
     if (this.touches.size !== 2) return;

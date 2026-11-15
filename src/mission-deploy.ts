@@ -16,7 +16,7 @@ export class DeployPhase {
   private readonly starts: Position[];
   private readonly circles: ReturnType<typeof enemyClearance>;
   private pins: { element: HTMLElement; point: GroundPoint }[] = [];
-  private draft?: { point: GroundPoint; at?: number; limit: number; claimed: Set<number>; zone?: SpawnZone; label?: HTMLElement };
+  private draft?: { point: GroundPoint; at?: number; limit: number; claimed: Set<number>; zone?: SpawnZone };
   private saving = false;
   private disposed = false;
 
@@ -99,7 +99,7 @@ export class DeployPhase {
   }
   private refresh() {
     const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
-    const locked = this.saving || !!this.draft?.label;
+    const locked = this.saving || (!!this.draft && this.draft.at === undefined);
     this.find('[data-reserve]').textContent = `${reserve} in reserve`;
     this.find('[data-zones]').innerHTML = this.plan.counts!.map((count, index) => {
       const label = String.fromCharCode(65 + index);
@@ -180,25 +180,19 @@ export class DeployPhase {
     const draft = this.draftZone(point);
     if (!draft) return;
     if (draft.limit <= 0) { this.fail('Choose ground outside the enemy formations.'); return; }
-    const label = document.createElement('span');
-    label.className = 'deploy-label';
-    label.dataset.zoneCount = '';
-    this.labels.append(label);
-    this.draft = { ...draft, label };
+    this.draft = draft;
     this.refresh();
     return draft.limit;
   }
   scaleRadius(radius: number) {
     const draft = this.draft;
-    if (!draft) return;
-    const { level } = this.mission, { point, claimed, label } = draft;
+    if (!draft) return 0;
+    const { level } = this.mission, { point, claimed } = draft;
     const count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, point.x, point.z, radius, claimed));
     draft.zone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50, radius, count };
     this.renderer.setZone(point, radius, '#c9ef97');
-    if (label) {
-      label.textContent = `${count} ${count === 1 ? 'soldier' : 'soldiers'}`;
-      if (count) this.fail('');
-    }
+    if (draft.at === undefined && count) this.fail('');
+    return count;
   }
   scaleCommit() {
     if (!this.draft?.zone?.count) { this.fail('Resize the zone to fit at least one soldier.'); return false; }
@@ -208,10 +202,9 @@ export class DeployPhase {
   holdEnd(commit: boolean) {
     const draft = this.draft, zone = draft?.zone;
     this.draft = undefined;
-    draft?.label?.remove();
     this.renderer.setZone(null);
     if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(); }
-    else if (draft?.label) this.refresh();
+    else if (draft && draft.at === undefined) this.refresh();
   }
   frame(now: number) {
     const draft = this.draft;
@@ -219,8 +212,7 @@ export class DeployPhase {
       const seconds = (now - draft.at) / 1000 * this.mission.sim.tuning.zoneSpeed;
       this.scaleRadius(Math.min(draft.limit, .8 + 2.5 * seconds + seconds * seconds));
     }
-    const pins = draft?.label ? [...this.pins, { element: draft.label, point: draft.point }] : this.pins;
-    for (const { element, point } of pins) {
+    for (const { element, point } of this.pins) {
       const screen = this.renderer.worldScreen(point.x, point.y + 1.8, point.z);
       element.hidden = !screen;
       if (screen) element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;

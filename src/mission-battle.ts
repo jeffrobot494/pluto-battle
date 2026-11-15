@@ -12,6 +12,7 @@ import { isMissionReplay, missionReplayName, recordingModels, replayedModels, ty
 import { BattleRenderer } from './renderer.ts';
 import { ReplayPlayer, ReplayRecorder } from './replay.ts';
 import { downloadJson } from './save-file.ts';
+import { ScaleZoneCue } from './scale-zone-cue.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
 import { HOLD_DELAY_MS, UPGRADES, zoneRadius } from './upgrades.ts';
@@ -29,7 +30,7 @@ interface DeploymentPhase {
   holdStart(point: GroundPoint): void;
   holdEnd(commit: boolean): void;
   scaleStart(point: GroundPoint): number | undefined;
-  scaleRadius(radius: number): void;
+  scaleRadius(radius: number): number;
   scaleCommit(): boolean;
   frame(now: number): void;
   fail(message: string): void;
@@ -124,7 +125,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
   let paused = false, disposed = false, showResultsAt = 0, result: MissionResult | undefined, shown = false;
   let hold: { point: GroundPoint; at: number } | undefined;
-  let scale: { point: GroundPoint; radius: number; limit: number } | undefined;
+  let scale: { point: GroundPoint; radius: number; limit: number; count?: number; resized: boolean; wheelUntil: number } | undefined;
 
   const title = find('[data-title]'), heading = find('[data-heading]'), dialog = find<HTMLDialogElement>('[data-menu]');
   title.textContent = player ? `Replay · ${level.name}` : prepared ? 'Deploy' : level.name;
@@ -187,6 +188,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     return zoneRadius((now - hold!.at) / 1000, maxRadius, sim.tuning.zoneSpeed);
   }
   const aim = find('[data-aim]'), cancelZone = find<HTMLButtonElement>('[data-cancel-zone]');
+  const scaleCue = tapToScale ? new ScaleZoneCue(find('#viewport'), () => finishScale(true)) : undefined;
   function clearHold() {
     if (!hold) return;
     hold = undefined;
@@ -209,6 +211,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (!scale || (commit && deploy && !deploy.scaleCommit())) return;
     const { point, radius } = scale;
     scale = undefined;
+    scaleCue?.hide();
     cancelZone.hidden = true;
     if (deploy) {
       if (!commit) deploy.holdEnd(false);
@@ -225,13 +228,13 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       const bounds = renderer.webgl.domElement.getBoundingClientRect();
       // A small draft needs a touch target even when its initial radius covers only a few pixels.
       const nearCenter = screen && Math.hypot(x - bounds.left - screen.x, y - bounds.top - screen.y) <= 12;
-      if (nearCenter || (point && Math.hypot(point.x - center.x, point.z - center.z) <= radius)) finishScale(true);
+      if (nearCenter || scaleCue?.hitsButton(x, y) || (point && Math.hypot(point.x - center.x, point.z - center.z) <= radius)) finishScale(true);
     } else if (point) {
       const limit = deploy ? deploy.scaleStart(point) : maxRadius;
       if (limit === undefined) return;
       clearHold();
-      scale = { point, radius: Math.min(.8, limit), limit };
-      deploy?.scaleRadius(scale.radius);
+      const radius = Math.min(.8, limit);
+      scale = { point, radius, limit, count: deploy?.scaleRadius(radius), resized: false, wheelUntil: 0 };
       cancelZone.hidden = false;
       inspect(0);
     }
@@ -243,8 +246,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       active: () => !!scale,
       resize(factor) {
         if (!scale) return;
+        if (factor !== 1) scale.resized = true;
+        if (!input.pinchingScale) scale.wheelUntil = performance.now() + 160;
         scale.radius = Math.min(scale.limit, Math.max(.2, scale.radius * factor));
-        deploy?.scaleRadius(scale.radius);
+        scale.count = deploy?.scaleRadius(scale.radius);
       },
     } : undefined,
     tap(x, y) {
@@ -425,6 +430,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }, eventOptions);
   find('#viewport').addEventListener('blur', () => { if (!input.holding) clearHold(); }, eventOptions);
 
+  function drawScaleCue(now: number, count = scale?.count, quote = '') {
+    if (!scale) return;
+    const state = input.pinchingScale || now < scale.wheelUntil ? 'scaling' : scale.resized ? 'ready' : 'initial';
+    scaleCue?.update(renderer, sim.terrain, scale.point, scale.radius, state, count, quote);
+  }
+
   function animate(now: number) {
     if (disposed) return;
     const dt = lastFrame ? Math.min(.1, (now - lastFrame) / 1000) : CONFIG.step;
@@ -433,6 +444,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (deploy) {
       deploy.frame(now);
       renderer.update(sim, 1, sim.time);
+      drawScaleCue(now);
       card.position(sim, renderer);
       if (now - lastHud >= 160) { updateHud(); lastHud = now; }
       frame = requestAnimationFrame(animate);
@@ -462,16 +474,19 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (aiming && attempt && menu.selected) {
       const { radius: size, point } = aiming, upgrade = menu.selected;
       renderer.setZone(point, size, upgrade.color);
-      const projected = renderer.worldScreen(point.x, point.y, point.z), price = attempt.quote(upgrade, size);
-      aim.hidden = !projected;
-      if (projected) {
-        const troops = scale && upgrade.id === 'reinforce' ? attempt.dropSize(size) : undefined;
-        const drop = troops === undefined ? '' : `${troops} ${troops === 1 ? 'soldier' : 'soldiers'} · `;
-        const label = `${drop}${size.toFixed(1)} u · ${price} cr${upgrade.kind === 'ability' ? '' : ' each'}${price > attempt.available ? ' · Need credits' : ''}`;
-        if (aim.textContent !== label) aim.textContent = label;
-        const margin = aim.offsetWidth / 2 + 4, width = find('#viewport').clientWidth;
-        aim.style.left = `${Math.max(margin, Math.min(projected.x, width - margin))}px`;
-        aim.style.top = `${Math.max(28, projected.y - 22)}px`;
+      const price = attempt.quote(upgrade, size);
+      const label = `${size.toFixed(1)} u · ${price} cr${upgrade.kind === 'ability' ? '' : ' each'}${price > attempt.available ? ' · Need credits' : ''}`;
+      if (scale) {
+        drawScaleCue(now, upgrade.id === 'reinforce' ? attempt.dropSize(size) : undefined, label);
+      } else {
+        const projected = renderer.worldScreen(point.x, point.y, point.z);
+        aim.hidden = !projected;
+        if (projected) {
+          if (aim.textContent !== label) aim.textContent = label;
+          const margin = aim.offsetWidth / 2 + 4, width = find('#viewport').clientWidth;
+          aim.style.left = `${Math.max(margin, Math.min(projected.x, width - margin))}px`;
+          aim.style.top = `${Math.max(28, projected.y - 22)}px`;
+        }
       }
     }
     card.position(sim, renderer);
