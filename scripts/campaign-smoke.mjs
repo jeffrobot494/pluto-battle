@@ -228,8 +228,12 @@ try {
     assert.ok(navigation.y + navigation.height <= viewport.height);
     await ctx.close();
   }
-  if (!process.env.BATTLE_URL) {
+  for (const host of process.env.BATTLE_URL ? [] : ['native', 'web']) {
     const hostedPrefix = '/releases/test-game/v1/';
+    const gameUrl = origin + hostedPrefix;
+    const hostUrl = 'http://run-host.test/';
+    const mount = new URLSearchParams({ _pid: 'test', _parent: new URL(hostUrl).origin });
+    const toolbarHeight = host === 'web' ? 72 : 0;
     const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, hostedPrefix);
     const page = await ctx.newPage();
     let cloudSave = null;
@@ -256,48 +260,65 @@ try {
       }
       return { type: 'H5_RESPONSE', data: reply };
     });
-    await page.addInitScript(() => {
+    await page.addInitScript(native => {
       Object.defineProperty(navigator, 'locks', {
         get() {
           window.browserLocksAccessed = true;
           throw new DOMException('Access to the Locks API is denied in this context.', 'SecurityError');
         },
       });
-      window.ReactNativeWebView = {
+      if (native) window.ReactNativeWebView = {
         async postMessage(raw) {
           const reply = await window.rundotTestHost(raw);
           if (reply) window.dispatchEvent(new MessageEvent('message', { data: reply }));
         },
       };
-    });
-    await page.goto(origin + hostedPrefix);
-    const heading = page.getByRole('heading', { name: 'Choose a planet', exact: true });
+    }, host === 'native');
+    if (host === 'web') {
+      await page.route(hostUrl, route => route.fulfill({ contentType: 'text/html', body: `
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <script>
+          window.addEventListener('message', async event => {
+            const reply = await window.rundotTestHost(event.data);
+            if (reply) event.source.postMessage(reply, event.origin);
+          });
+        </script>
+        <body style="margin: 0">
+          <header style="height: ${toolbarHeight}px">RUN toolbar</header>
+          <iframe src="${gameUrl}?${mount}" style="display: block; border: 0; width: 100%; height: calc(100dvh - ${toolbarHeight}px)"></iframe>
+        </body>` }));
+    }
+    await page.goto(host === 'web' ? hostUrl : gameUrl);
+    const game = host === 'web' ? page.frameLocator('iframe') : page;
+    const heading = game.getByRole('heading', { name: 'Choose a planet', exact: true });
     await heading.waitFor();
-    assert.ok((await heading.boundingBox()).y < 35, 'The ship heading should start just below the native toolbar.');
-    assert.equal(await page.locator('.ship-app').evaluate(node => getComputedStyle(node).paddingBottom), '20px');
-    const planet = page.getByRole('button', { name: `${primary.name}, Available`, exact: true });
+    const ship = game.locator('.ship-app');
+    assert.ok((await heading.boundingBox()).y - toolbarHeight < 35, `The ship heading should start just below the ${host} toolbar.`);
+    assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingTop), '0px');
+    assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
+    const planet = game.getByRole('button', { name: `${primary.name}, Available`, exact: true });
     await planet.tap();
     await planet.tap();
-    const campaign = page.getByRole('heading', { name: primary.name, exact: true, level: 1 });
+    const campaign = game.getByRole('heading', { name: primary.name, exact: true, level: 1 });
     await campaign.waitFor();
     assert.equal(writes, 1);
     assert.equal(JSON.parse(cloudSave).run.campaignId, primary.id);
-    assert.equal(await page.evaluate(() => window.browserLocksAccessed), undefined);
+    assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
     await page.reload();
     await campaign.waitFor();
     assert.equal(writes, 1);
-    assert.equal(await page.evaluate(() => window.browserLocksAccessed), undefined);
+    assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
 
-    const paddingTop = selector => page.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
-    await page.getByRole('button', { name: 'Simulator', exact: true }).tap();
-    await page.getByRole('button', { name: 'Start simulation', exact: true }).waitFor();
+    const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
+    await game.getByRole('button', { name: 'Simulator', exact: true }).tap();
+    await game.getByRole('button', { name: 'Start simulation', exact: true }).waitFor();
     assert.equal(await paddingTop('.simulator-shell'), '0px');
-    await page.getByRole('button', { name: 'Back to Ship', exact: true }).tap();
+    await game.getByRole('button', { name: 'Back to Ship', exact: true }).tap();
 
-    const site = page.getByRole('button', { name: `${first.name}, Ready`, exact: true });
+    const site = game.getByRole('button', { name: `${first.name}, Ready`, exact: true });
     await site.tap();
     await site.tap();
-    const mission = page.locator('.mission-battle');
+    const mission = game.locator('.mission-battle');
     await mission.waitFor();
     assert.equal(await paddingTop('.mission-battle'), '0px');
     assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '20px');

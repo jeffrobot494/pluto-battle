@@ -6,8 +6,8 @@ export interface CampaignStorage {
   swap(expected: string | null, value: string): Promise<{ swapped: true } | { swapped: false; currentValue: string | null }>;
 }
 
-export function isNativeRundotHost() {
-  return 'ReactNativeWebView' in window;
+export function isHostedRundotGame() {
+  return window.parent !== window || 'ReactNativeWebView' in window;
 }
 
 export function memoryCampaignStorage(): CampaignStorage {
@@ -50,7 +50,7 @@ async function indexedCampaignStorage(): Promise<CampaignStorage> {
 
 export async function campaignStorage(): Promise<CampaignStorage> {
   if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test')
-      && window.parent === window && !isNativeRundotHost()) {
+      && !isHostedRundotGame()) {
     return standaloneCampaignStorage();
   }
   const { default: api } = await import('@series-inc/rundot-game-sdk/api');

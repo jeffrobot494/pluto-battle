@@ -1,6 +1,6 @@
 import { ARMORY, acceptMission, abandonCampaign, armoryPrice, battleUnlocks, beginCampaign, campaignLevels,
   campaignStatus, currentMission, playerMission, setPlacement, unlockAbility, type CampaignSave } from './campaign.ts';
-import { CampaignStore, campaignStorage, isNativeRundotHost } from './campaign-storage.ts';
+import { CampaignStore, campaignStorage, isHostedRundotGame } from './campaign-storage.ts';
 import { credits, facts, reportView, safe, upgradeName, victoryView } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount, makeId } from './content.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
@@ -17,7 +17,7 @@ const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x
 const content = { library: CONTENT, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS };
 
 export async function mountShip(root: HTMLElement) {
-  root.toggleAttribute('data-native-host', isNativeRundotHost());
+  root.toggleAttribute('data-rundot-hosted', isHostedRundotGame());
   root.innerHTML = '<main class="campaign-page campaign-loading"><h1>Pluto Battle</h1><p role="status">Loading campaign…</p></main>';
   let store: CampaignStore;
   try { store = await CampaignStore.open(await campaignStorage(), content); }
