@@ -1,6 +1,6 @@
 import { ARMORY, acceptMission, abandonCampaign, armoryPrice, battleUnlocks, beginCampaign, campaignLevels,
   campaignStatus, currentMission, playerMission, setPlacement, unlockAbility, type CampaignSave } from './campaign.ts';
-import { CampaignStore, campaignStorage } from './campaign-storage.ts';
+import { CampaignStore, campaignStorage, isNativeRundotHost } from './campaign-storage.ts';
 import { credits, facts, reportView, safe, upgradeName, victoryView } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount, makeId } from './content.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
@@ -28,6 +28,7 @@ export async function mountShip(root: HTMLElement) {
   const planets = CONTENT.campaigns.filter(campaign => campaign.levels.length && campaign.published !== false);
   const ship = document.createElement('main');
   ship.className = 'ship-app';
+  ship.toggleAttribute('data-native-host', isNativeRundotHost());
   ship.innerHTML = `<header class="campaign-heading" data-heading></header><div class="ship-scene" data-scene></div>
     <div class="ship-panel" data-panel></div><p class="campaign-error ship-error" data-error role="alert" hidden></p>
     <nav class="ship-nav" aria-label="Ship stations">${stations.map(item => `<button type="button" data-station="${item.id}"><span aria-hidden="true">${item.icon}</span>${item.label}</button>`).join('')}</nav>
@@ -234,14 +235,6 @@ export async function mountShip(root: HTMLElement) {
   });
   window.addEventListener('pagehide', event => { if (!event.persisted) { dispose?.(); scene.dispose(); } }, { once: true });
   show();
-  if (window.top !== window) void import('@series-inc/rundot-game-sdk/api').then(({ default: api }) => {
-    const apply = (area: { top: number; right: number; bottom: number; left: number }) => {
-      for (const edge of ['top', 'right', 'bottom', 'left'] as const) root.style.setProperty(`--run-${edge}`, `${area[edge]}px`);
-    };
-    apply(api.system.getSafeArea());
-    const subscription = api.lifecycles.onSafeAreaChanged(apply);
-    window.addEventListener('pagehide', () => subscription.unsubscribe(), { once: true });
-  }).catch(console.warn);
 }
 
 function errorText(reason: unknown) { return reason instanceof Error ? reason.message : String(reason); }

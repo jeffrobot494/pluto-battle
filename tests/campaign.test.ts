@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { abandonCampaign, acceptMission, beginCampaign, campaignStatus, currentMission, playerMission, publicationIssue,
-  setPlacement, unlockAbility } from '../src/campaign.ts';
+import { acceptMission, beginCampaign, currentMission, abandonCampaign, campaignStatus, playerMission, publicationIssue, setPlacement, unlockAbility } from '../src/campaign.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
@@ -14,23 +13,27 @@ import { parseTuningDefaults } from '../src/tuning.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 
 const json = (name: string) => readFileSync(`content/${name}.json`, 'utf8');
-const content = { library: parseLibrary(json('library')), settings: parseGameSettings(json('game-settings')), tuning: parseTuningDefaults(json('tuning-defaults')) };
-const vesper = content.library.campaigns.find(campaign => campaign.id === 'vesper-prime')!;
+const content = {
+  library: parseLibrary(readFileSync(new URL('./fixtures/campaign-library.json', import.meta.url), 'utf8')),
+  settings: defaultGameSettings(),
+};
+const [primary, secondary] = content.library.campaigns;
 
-test('published campaigns have valid starting positions and their rewards can be used on another planet', () => {
-  const published = content.library.campaigns.filter(campaign => campaign.published);
-  assert.ok(published.length > 1);
-  for (const campaign of published) {
-    assert.equal(publicationIssue(content, campaign), '', campaign.name);
-    for (const reward of campaign.rewards ?? []) assert.ok(published.some(other => other !== campaign
-      && other.levels.some(id => playerMission(content.library.levels.find(level => level.id === id)!, other).upgrades.includes(reward))));
+test('each published campaign in the game library is valid', () => {
+  const shipped = {
+    library: parseLibrary(json('library')),
+    settings: parseGameSettings(json('game-settings')),
+    tuning: parseTuningDefaults(json('tuning-defaults')),
+  };
+  for (const campaign of shipped.library.campaigns.filter(campaign => campaign.published)) {
+    assert.equal(publicationIssue(shipped, campaign), '', campaign.name);
   }
 });
 
 test('retry keeps the checkpoint, acceptance reconciles writes, and completed campaigns stay locked after reload', async () => {
   const memory = memoryCampaignStorage();
   const store = await CampaignStore.open(memory, content);
-  await store.commit(save => beginCampaign(save, content, vesper, 'first-run'));
+  await store.commit(save => beginCampaign(save, content, primary, 'first-run'));
   const duplicate = await CampaignStore.open(memory, content);
   const first = currentMission(store.save, content);
   const placement = { zone: 0, zones: [], counts: [40, 10] };
@@ -52,18 +55,20 @@ test('retry keeps the checkpoint, acceptance reconciles writes, and completed ca
   await ambiguous.commit(save => acceptMission(save, content, 'first-run', 1, { ...mockResult, army: { ...save.army, credits: 240 } }).next);
   const completed = await CampaignStore.open(memory, content);
   assert.equal(completed.save.run, null);
-  assert.ok(completed.save.completed.includes(vesper.id));
-  assert.equal(completed.save.victories?.[vesper.id].levels.length, 2);
+  assert.ok(completed.save.completed.includes(primary.id));
+  assert.equal(completed.save.victories?.[primary.id].levels.length, 2);
   assert.deepEqual(completed.save.equipment, ['sniper', 'rocket']);
   assert.deepEqual(completed.save.abilities, ['smoke']);
   assert.deepEqual(completed.save.army.soldiers.map(soldier => soldier.id), store.save.army.soldiers.map(soldier => soldier.id));
   assert.ok(completed.save.army.soldiers.every(soldier => soldier.level === Math.min(2, content.settings.ranks.length)));
-  await assert.rejects(completed.commit(save => beginCampaign(save, content, vesper, 'replay-completed')), /unavailable/);
-  const zenovia = content.library.campaigns.find(campaign => campaign.planet === 'Zenovia IV')!;
-  await completed.commit(save => beginCampaign(save, content, zenovia, 'second-run'));
-  assert.equal(completed.save.army.soldiers.length, zenovia.army.count);
+  await assert.rejects(completed.commit(save => beginCampaign(save, content, primary, 'replay-completed')), /unavailable/);
+  await completed.commit(save => beginCampaign(save, content, secondary, 'second-run'));
+  assert.equal(completed.save.army.soldiers.length, secondary.army.count);
   assert.equal(completed.save.army.credits, 240);
-  assert.equal(completed.save.army.soldiers[vesper.army.count].id, vesper.army.count + 1);
+  assert.equal(completed.save.army.soldiers[primary.army.count].id, primary.army.count + 1);
+  const { level } = currentMission(completed.save, content);
+  const upgrades = playerMission(level, secondary).upgrades;
+  assert.ok(completed.save.equipment.every(reward => upgrades.includes(reward)));
 });
 
 function legacyCreditFixture() {
@@ -132,10 +137,10 @@ test('a returning player with no credits can restart from mission one without an
 
 test('version 2 playback rebuilds deployment, refunded casts, casualties and the final ledger', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, vesper, 'run'));
+  await store.commit(save => beginCampaign(save, content, primary, 'run'));
   const { level } = currentMission(store.save, content), army = store.save.army;
   const spawn = { counts: [46, 10], zones: [] }, settings = defaultGameSettings();
-  const tuning = { ...content.tuning, reinforceDelay: 100 };
+  const tuning = { reinforceDelay: 100 };
   const rules: AttemptRules = { finale: false, payout: 120, nextTruck: 1, unlocks: ['sniper', 'reinforce'] };
   const header: MissionReplayHeader = { version: 2, kind: 'mission', rules, level, army, spawn, tuning, settings, models: [],
     recordedAt: '2026-11-14T00:00:00.000Z', screen: { width: 412, height: 915 } };
@@ -165,10 +170,10 @@ test('version 2 playback rebuilds deployment, refunded casts, casualties and the
 
 test('mutual wipe yields a finale win and preserves the troops held in reserve', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, vesper, 'run'));
+  await store.commit(save => beginCampaign(save, content, primary, 'run'));
   const { level } = currentMission(store.save, content), { army } = store.save;
   for (const finale of [false, true]) {
-    const battle = deployArmy(prepareMission(level, content.tuning), army, { counts: [1, 0], zones: [] });
+    const battle = deployArmy(prepareMission(level), army, { counts: [1, 0], zones: [] });
     const attempt = new MissionAttempt(battle, army, { finale, payout: 100, nextTruck: 1, unlocks: [] });
     const { sim } = battle;
     for (const id of sim.byId.keys()) sim.damage(id, 10000);

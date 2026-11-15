@@ -4,6 +4,10 @@
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 .ship-app { display: grid; grid-template-rows: auto minmax(140px, 1fr) auto auto; }
+@media (orientation: portrait) {
+  /* The native portrait player places the ship below its toolbar. */
+  .ship-app[data-native-host] { padding-top: env(safe-area-inset-top, 0px); }
+}
 .campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px 10px; }
 .campaign-heading h1, .campaign-loading h1 { margin: 0; font: 750 clamp(1.35rem, 5vw, 2rem)/1.13 'Inter', system-ui, sans-serif; letter-spacing: -.035em; }
 .campaign-heading p { margin: 0 0 4px; color: var(--dim); font-size: .8rem; }

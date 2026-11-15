@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
+import { build as buildVite } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
+import fixture from '../tests/fixtures/campaign-library.json' with { type: 'json' };
 
+const build = resolve('artifacts/campaign-browser-build');
+if (!process.env.BATTLE_URL) {
+  await buildVite({
+    mode: 'browser-test',
+    resolve: { alias: { '../content/library.json': resolve('tests/fixtures/campaign-library.json') } },
+    build: { outDir: build },
+  });
+}
 const browser = await launchBattleBrowser();
-const build = resolve('artifacts/browser-build');
+const [primary, secondary] = fixture.campaigns;
+const [first, finale] = primary.levels.map(id => fixture.levels.find(level => level.id === id));
 const prefix = '/releases/v1/';
 const origin = 'http://localhost:5181';
 const saveKey = 'pluto-battle-campaign-v1';
 
-async function context(options) {
+async function context(options, fixturePrefix = prefix) {
   const ctx = await browser.newContext(options);
   if (process.env.BATTLE_URL) return ctx;
-  await ctx.route(`${origin}${prefix}**`, route => {
+  await ctx.route(`${origin}${fixturePrefix}**`, route => {
     const request = new URL(route.request().url());
-    const file = resolve(build, request.pathname.slice(prefix.length) || 'index.html');
+    const file = resolve(build, request.pathname.slice(fixturePrefix.length) || 'index.html');
     return file.startsWith(build + sep) && existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });
   });
   return ctx;
@@ -65,12 +76,12 @@ try {
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
   await button('Campaign').tap();
   assert.equal(await canvas.evaluate(node => node === document.querySelector('.ship-scene canvas')), true);
-  const planet = button('Vesper Prime, Available');
+  const planet = button(`${primary.name}, Available`);
   await planet.tap();
   await page.getByText('Select this planet again to begin the campaign.').waitFor();
   assert.equal((await saved()), null);
   await planet.tap();
-  await heading('Vesper Prime').waitFor();
+  await heading(primary.name).waitFor();
   await button('Armory').tap();
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
   // Simulator restores the station and cannot apply locked loadouts, commands or hotkeys.
@@ -91,21 +102,37 @@ try {
   await heading('Activated abilities').waitFor();
   assert.deepEqual(await saved(), initialSave);
   await button('Campaign').tap();
-  await ready('Crater Field').tap();
+  await ready(first.name).tap();
   await page.getByText('Select this site again to open deployment.').waitFor();
-  await ready('Crater Field').tap();
+  await ready(first.name).tap();
   await page.getByText('Starting positions', { exact: true }).waitFor();
-  await button('Remove soldiers from zone A').tap();
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).run.plan.counts?.[0] === 34, saveKey);
+  assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
+  assert.equal(await page.locator('[data-deploy]').isDisabled(), true);
+  const point = await page.evaluate(position => {
+    const { sim, renderer } = window.__mission;
+    const x = sim.grid.halfWidth * (position.x / 50 - 1), z = sim.grid.halfDepth * (position.z / 50 - 1);
+    const screen = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
+    const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
+    return { x: rect.left + screen.x, y: rect.top + screen.y, id: 1 };
+  }, first.zones[0]);
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await page.waitForTimeout(1500);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).run.plan.zones.length === 1, saveKey);
+  const placement = (await saved()).run.plan;
+  assert.deepEqual(placement.counts, []);
+  const deployLabel = `Deploy ${placement.zones[0].count} soldiers`;
   await page.reload();
-  assert.equal(await ready('Crater Field').getAttribute('aria-pressed'), 'true');
-  await confirm(ready('Crater Field'));
-  await page.getByRole('button', { name: 'Deploy 50 soldiers' }).waitFor();
+  assert.equal(await ready(first.name).getAttribute('aria-pressed'), 'true');
+  await confirm(ready(first.name));
+  await page.getByRole('button', { name: deployLabel }).waitFor();
   const checkpoint = await saved();
   await win();
   assert.equal(await button('Continue').isEnabled(), true);
   await button('Retry level').tap();
-  await page.getByRole('button', { name: 'Deploy 50 soldiers' }).waitFor();
+  await page.getByRole('button', { name: deployLabel }).waitFor();
   assert.deepEqual(await saved(), checkpoint);
   await win();
   await button('Continue').tap();
@@ -113,15 +140,15 @@ try {
   await button(/Unlock Smokescreen/, false).tap();
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).abilities.includes('smoke'), saveKey);
   await button('Campaign').tap();
-  await confirm(ready('Broken Ridge'));
+  await confirm(ready(finale.name));
   await win(true);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
   assert.deepEqual((await saved()).equipment, ['sniper', 'rocket']);
   await button('Return to ship').tap();
-  await button('Vesper Prime, Completed').waitFor();
+  await button(`${primary.name}, Completed`).waitFor();
   await page.reload();
-  await button('Vesper Prime, Completed').waitFor();
+  await button(`${primary.name}, Completed`).waitFor();
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
   assert.equal(await page.locator('[data-upgrade="sniper"]').isEnabled(), true);
@@ -135,21 +162,21 @@ try {
   }), [[60, 0], [60, 0]]);
   await button('Back to Ship').tap();
   const balance = (await saved()).army.credits;
-  const balboo = button('Balboo, Available');
-  await confirm(balboo);
+  const secondPlanet = button(`${secondary.name}, Available`);
+  await confirm(secondPlanet);
   await button('Abandon campaign').waitFor();
-  const firstBalbooRun = (await saved()).run;
+  const firstRun = (await saved()).run;
   assert.equal((await saved()).army.credits, balance);
   await button('Abandon campaign').tap();
   await page.getByRole('dialog').getByRole('button', { name: 'Abandon campaign' }).tap();
-  await balboo.waitFor();
+  await secondPlanet.waitFor();
   assert.equal((await saved()).run, null);
   assert.equal((await saved()).army.credits, balance);
-  await confirm(balboo);
+  await confirm(secondPlanet);
   await button('Abandon campaign').waitFor();
   const restarted = (await saved()).run;
-  assert.notEqual(restarted.id, firstBalbooRun.id);
-  assert.equal(restarted.campaignId, firstBalbooRun.campaignId);
+  assert.notEqual(restarted.id, firstRun.id);
+  assert.equal(restarted.campaignId, firstRun.campaignId);
   assert.equal(restarted.index, 0);
   assert.equal((await saved()).army.credits, balance);
   await page.reload();
@@ -166,11 +193,72 @@ try {
     await page.getByRole('button', { name: 'Armory', exact: true }).click();
     await page.getByRole('heading', { name: 'Activated abilities' }).waitFor();
     await page.getByRole('button', { name: 'Campaign', exact: true }).click();
-    const planet = page.getByRole('button', { name: 'Vesper Prime, Available' });
+    const planet = page.getByRole('button', { name: `${primary.name}, Available` });
     await planet.focus(); await page.keyboard.press('Enter');
     await page.getByText('Select this planet again to begin the campaign.').waitFor();
     const navigation = await page.getByRole('navigation', { name: 'Ship stations' }).boundingBox();
     assert.ok(navigation.y + navigation.height <= viewport.height);
+    await ctx.close();
+  }
+  if (!process.env.BATTLE_URL) {
+    const hostedPrefix = '/releases/test-game/v1/';
+    const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, hostedPrefix);
+    const page = await ctx.newPage();
+    let cloudSave = null;
+    let writes = 0;
+    await page.exposeFunction('rundotTestHost', raw => {
+      const { type, data } = JSON.parse(raw);
+      if (!data?.requestId) return null;
+      const reply = { requestId: data.requestId, success: true, value: {} };
+      if (type === 'INITIALIZE_SDK') {
+        reply.value = {
+          instanceId: 'test',
+          profile: { id: 'test-player', username: 'Test Player' },
+          safeArea: { top: 72, right: 0, bottom: 20, left: 0 },
+        };
+      } else if (type === 'H5_APP_STORAGE_GET_ITEM') {
+        assert.equal(data.key, saveKey);
+        reply.value = cloudSave;
+      } else if (type === 'H5_APP_STORAGE_COMPARE_AND_SWAP') {
+        assert.equal(data.key, saveKey);
+        assert.equal(data.expectedValue, cloudSave);
+        cloudSave = data.nextValue;
+        reply.value = { swapped: true };
+        writes++;
+      }
+      return { type: 'H5_RESPONSE', data: reply };
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'locks', {
+        get() {
+          window.browserLocksAccessed = true;
+          throw new DOMException('Access to the Locks API is denied in this context.', 'SecurityError');
+        },
+      });
+      window.ReactNativeWebView = {
+        async postMessage(raw) {
+          const reply = await window.rundotTestHost(raw);
+          if (reply) window.dispatchEvent(new MessageEvent('message', { data: reply }));
+        },
+      };
+    });
+    await page.goto(origin + hostedPrefix);
+    const heading = page.getByRole('heading', { name: 'Choose a planet', exact: true });
+    await heading.waitFor();
+    assert.ok((await heading.boundingBox()).y < 35, 'The ship heading should start just below the native toolbar.');
+    assert.equal(await page.locator('.ship-app').evaluate(node => getComputedStyle(node).paddingBottom), '20px');
+    const planet = page.getByRole('button', { name: `${primary.name}, Available`, exact: true });
+    await planet.tap();
+    await planet.tap();
+    const campaign = page.getByRole('heading', { name: primary.name, exact: true, level: 1 });
+    await campaign.waitFor();
+    assert.equal(writes, 1);
+    assert.equal(JSON.parse(cloudSave).run.campaignId, primary.id);
+    assert.equal(await page.evaluate(() => window.browserLocksAccessed), undefined);
+    await page.reload();
+    await campaign.waitFor();
+    assert.equal(writes, 1);
+    assert.equal(await page.evaluate(() => window.browserLocksAccessed), undefined);
     await ctx.close();
   }
   console.log('Campaign browser smoke passed at 412×915, 320×568 and 915×412.');

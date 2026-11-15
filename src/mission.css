@@ -7,10 +7,10 @@
   --accent: #a1ddd7;
   --money: #f1cf91;
   --threat: #ffab9a;
-  --safe-top: max(var(--run-top, 0px), env(safe-area-inset-top));
-  --safe-bottom: max(var(--run-bottom, 0px), env(safe-area-inset-bottom));
-  --safe-left: max(var(--run-left, 0px), env(safe-area-inset-left));
-  --safe-right: max(var(--run-right, 0px), env(safe-area-inset-right));
+  --safe-top: max(var(--rundot-safe-area-top, 0px), env(safe-area-inset-top));
+  --safe-bottom: max(var(--rundot-safe-area-bottom, 0px), env(safe-area-inset-bottom));
+  --safe-left: max(var(--rundot-safe-area-left, 0px), env(safe-area-inset-left));
+  --safe-right: max(var(--rundot-safe-area-right, 0px), env(safe-area-inset-right));
   font-family: 'Inter', system-ui, sans-serif;
   color: var(--ink);
   background: var(--surface);

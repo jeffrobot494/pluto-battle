@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "levels": [
+    {
+      "id": "test-crater",
+      "name": "Test Crater",
+      "terrain": "craters",
+      "seed": 189423,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": { "x": 50, "z": 72 },
+      "zones": [{ "x": 37, "z": 74 }, { "x": 68, "z": 69 }],
+      "spawnMargin": 4,
+      "groups": [
+        {
+          "id": "crater-garrison",
+          "name": "Sectoid garrison",
+          "count": 16,
+          "position": { "x": 49, "z": 50 },
+          "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+          "trucks": 0
+        }
+      ],
+      "upgrades": ["sniper", "reinforce"],
+      "testArmy": {
+        "count": 64,
+        "level": 1,
+        "credits": 100,
+        "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+        "trucks": 0
+      },
+      "site": { "x": 28, "z": 41 },
+      "victoryPayout": 120
+    },
+    {
+      "id": "test-ridge",
+      "name": "Test Ridge",
+      "terrain": "terraces",
+      "seed": 74538,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "fixed",
+      "spawn": { "x": 50, "z": 72 },
+      "zones": [],
+      "groups": [
+        {
+          "id": "ridge-garrison",
+          "name": "Sectoid garrison",
+          "count": 8,
+          "position": { "x": 49, "z": 28 },
+          "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+          "trucks": 0
+        }
+      ],
+      "upgrades": ["smoke"],
+      "testArmy": {
+        "count": 64,
+        "level": 1,
+        "credits": 100,
+        "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+        "trucks": 0
+      },
+      "site": { "x": 62, "z": 35 },
+      "victoryPayout": 160
+    },
+    {
+      "id": "test-landing",
+      "name": "Test Landing",
+      "terrain": "canyon",
+      "seed": 74319,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": { "x": 50, "z": 72 },
+      "zones": [],
+      "groups": [
+        {
+          "id": "landing-garrison",
+          "name": "Sectoid garrison",
+          "count": 20,
+          "position": { "x": 49, "z": 28 },
+          "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+          "trucks": 0
+        }
+      ],
+      "upgrades": ["sniper", "rocket"],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+        "trucks": 0
+      }
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "test-campaign",
+      "name": "Test Planet A",
+      "levels": ["test-crater", "test-ridge"],
+      "army": {
+        "count": 64,
+        "level": 1,
+        "credits": 100,
+        "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+        "trucks": 0
+      },
+      "published": true,
+      "rewards": ["sniper", "rocket"]
+    },
+    {
+      "id": "test-second-campaign",
+      "name": "Test Planet B",
+      "levels": ["test-landing"],
+      "army": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": { "rifle": 100, "sniper": 0, "shotgun": 0, "rocket": 0 },
+        "trucks": 0
+      },
+      "published": true,
+      "rewards": ["truck"]
+    }
+  ]
+}

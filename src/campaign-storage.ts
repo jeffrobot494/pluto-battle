@@ -6,6 +6,10 @@ export interface CampaignStorage {
   swap(expected: string | null, value: string): Promise<{ swapped: true } | { swapped: false; currentValue: string | null }>;
 }
 
+export function isNativeRundotHost() {
+  return 'ReactNativeWebView' in window;
+}
+
 export function memoryCampaignStorage(): CampaignStorage {
   let data: string | null = null;
   return {
@@ -45,10 +49,18 @@ async function indexedCampaignStorage(): Promise<CampaignStorage> {
 }
 
 export async function campaignStorage(): Promise<CampaignStorage> {
-  if (window.parent !== window) {
-    const { default: api } = await import('@series-inc/rundot-game-sdk/api');
-    return { read: () => api.appStorage.getItem(KEY), swap: (expected, value) => api.appStorage.compareAndSwap(KEY, expected, value) };
+  if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test')
+      && window.parent === window && !isNativeRundotHost()) {
+    return standaloneCampaignStorage();
   }
+  const { default: api } = await import('@series-inc/rundot-game-sdk/api');
+  return {
+    read: () => api.appStorage.getItem(KEY),
+    swap: (expected, value) => api.appStorage.compareAndSwap(KEY, expected, value),
+  };
+}
+
+function standaloneCampaignStorage(): CampaignStorage | Promise<CampaignStorage> {
   if (!navigator.locks) return indexedCampaignStorage();
   const storage = window.localStorage; // @rundot-ignore-storage Standalone adapter only.
   return {
