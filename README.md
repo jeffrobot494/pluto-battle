@@ -19,7 +19,7 @@ npm run build    # TypeScript and production build
 npm run preview  # production preview on port 4180
 npm run test:browser
 npm run build:browser-fixture
-npm run test:campaign:browser
+npm run test:campaign:browser # builds with a test-only campaign library
 npm run test:tuning # all 29 controls, persistence, validation and responsive layout
 npm run test:equipment # army loadouts, exact counts, persistence and desktop/touch controls
 npm run test:balance # 100 deterministic seeds; report under artifacts/
@@ -52,7 +52,7 @@ The level editor is a separate development app and is never part of the game bui
 npm run editor   # http://localhost:5182/ (localhost only)
 ```
 
-Generate terrain, place starting positions and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** sets the mission order, opening grants, planet appearance, and equipment rewards. Set each mission’s site and victory payout in the level editor. Campaign playtests use the player progression rules and keep their own session save.
+Generate terrain, place spawn points and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** sets the mission order and opening army. Campaign playtests carry their army and credits between missions for the current session.
 
 **Save** writes `content/library.json` and `content/game-settings.json` (AI profiles and player ranks, from the Game settings screen). Commit both files: they are the game's level, campaign and progression content. The game bundles it through `src/content-library.ts`, and `npm test` checks that it is valid. Code shared by the game and the editor (the content model in `src/content.ts`, missions, terrain) lives in `src/`; editor-only code lives in `editor/`.
 
