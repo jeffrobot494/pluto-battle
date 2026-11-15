@@ -5,7 +5,7 @@ import { CONFIG } from './config.ts';
 import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, type GameSettings } from './game-settings.ts';
-import { deployArmy, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
+import { deployArmy, prepareMission, type ArmyPreview, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type PreparedMission } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
 import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
@@ -23,6 +23,16 @@ const RESULTS_DELAY = 1500;
 const VICTORY_RESULTS_DELAY = 2000;
 const PLAY_ICON ='<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m6 3 11 7-11 7z"/></svg>';
 
+interface DeploymentPhase {
+  readonly preview: ArmyPreview;
+  tap?(point: GroundPoint | null): boolean;
+  holdStart(point: GroundPoint): void;
+  holdEnd(commit: boolean): void;
+  frame(now: number): void;
+  fail(message: string): void;
+  dispose(): void;
+}
+
 export interface BattleOptions {
   level: Level; army: MissionArmy;
   /** Start the battle at once from this spawn (replays always do). Without it, the battle opens on the deploy phase. */
@@ -30,6 +40,7 @@ export interface BattleOptions {
   /** Deployment choices for the deploy phase; edited in place, so passing the same plan to a retry keeps the zones. */
   plan?: DeployPlan;
   savePlan?: (plan: DeployPlan) => Promise<void>;
+  createDeployment?: (host: HTMLElement, renderer: BattleRenderer, mission: PreparedMission, start: (spawn: PlayerSpawn) => void) => DeploymentPhase;
   rules?: AttemptRules;
   /** A line above the deploy panel's title, such as the campaign and level number. */
   heading?: string;
@@ -115,8 +126,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   creditsLabel.hidden = !!player && !attempt;
   const card = new SoldierCard(find('#viewport'), () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
   const menu = new UpgradeMenu(app, () => { input?.cancel(); updateTiles(); }, id => unlocked.has(id), true);
-  let deploy: DeployPhase | undefined = prepared
-    && new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, start, options.savePlan);
+  let deploy: DeploymentPhase | undefined;
+  if (prepared) {
+    deploy = options.createDeployment
+      ? options.createDeployment(app, renderer, prepared, start)
+      : new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, start, options.savePlan);
+  }
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
   function begin() {
@@ -173,6 +188,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     tap(x, y) {
       void audio.unlock();
       if (paused || dialog.open) return;
+      if (deploy?.tap?.(renderer.pickGround(x, y, sim))) { inspect(0); return; }
       const vehicle = renderer.pickVehicle(x, y, sim);
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
       const slot = renderer.pickSoldier(x, y, sim);

@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, DEFAULT_PLANET, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -18,14 +18,14 @@ function equipmentFields(equipment: ArmyEquipment, trucks: number, prefix: strin
   return `<div class="editor-fields">${ARMY_ITEMS.map(item => number(`${item.name} (%)`, `${prefix}-kit-${item.id}`, equipment[item.id], 0, 100)).join('')}
     ${number('Soldiers in trucks (%)', `${prefix}-trucks`, trucks, 0, 100)}</div>`;
 }
-function armyFields(army: ArmySetup, settings: GameSettings) {
+function armyFields(army: ArmySetup, settings: GameSettings, showCredits = true) {
   const cap = rankCap(settings);
   return `<div class="editor-fields">${number('Soldiers', 'army-count', army.count, 1, MAX_ARMY)}
-    ${number(`Starting rank (1–${cap})`, 'army-level', Math.min(army.level, cap), 1, cap)}${number('Starting credits', 'army-credits', army.credits, 0, 99999)}</div>
+    ${number(`Starting rank (1–${cap})`, 'army-level', Math.min(army.level, cap), 1, cap)}${showCredits ? number('Starting credits', 'army-credits', army.credits, 0, 99999) : ''}</div>
     ${equipmentFields(army.equipment, army.trucks, 'army')}`;
 }
 export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
-  const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.zones;
+  const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.spawnMode === 'choice' ? level.zones : [];
   return [
     ...starts.map((position, i) => ({ position, label: level.spawnMode === 'fixed' ? 'Spawn' : `Zone ${i+1}`,
       id: String(i), action: interactive ? 'select-zone' : undefined, selected: zone === i })),
@@ -65,15 +65,13 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
       <aside class="editor-stack" aria-label="Level settings">
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
-          ${number('Victory payout (credits)', 'victory-payout', level.victoryPayout ?? 0, 0, 99999)}
-          <h3>Mission site on planet</h3>${positionFields(level.site ?? { x: 50, z: 50 }, 'site')}
-          ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Authored zones'], ['free','Authored and drawn zones']], level.spawnMode)}
-          ${free ? `${number('Exclusion margin (u)', 'spawn-margin', spawnMargin(level), 0, MAX_SPAWN_MARGIN)}
-            <p class="editor-muted">Clear ground beyond each enemy formation (default ${DEFAULT_SPAWN_MARGIN}).</p>` : ''}
-          ${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
+          ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
+          ${free ? `<p class="editor-muted">Before battle the player holds on the map to draw spawn zones anywhere outside the red circles around enemy groups. Bigger zones take more soldiers.</p>
+            ${number('Exclusion margin (u)', 'spawn-margin', spawnMargin(level), 0, MAX_SPAWN_MARGIN)}
+            <p class="editor-muted">Clear ground beyond each enemy formation (default ${DEFAULT_SPAWN_MARGIN}).</p>` : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
             ${button('new-zone', '+ Zone', level.zones.length < 8 ? '' : 'disabled')}
             ${button('delete-zone', 'Remove', level.zones.length > 1 ? '' : 'disabled')}</div>`}
-          ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}
+          ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}`}
         </section>
         <section class="editor-panel editor-section">
           <div class="editor-row spread"><h3>Enemy groups</h3>${button('new-group', '+ Group')}</div>
@@ -94,7 +92,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
     </div>`;
 }
 
-export function campaignEditor(library: Library, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean) {
+export function campaignEditor(library: Library, settings: GameSettings, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean) {
   if (!campaign) return `<div class="editor-heading"><h2>Saved campaigns</h2>${button('new-campaign', '+ New campaign', 'class="primary"')}</div>`;
   const ordered = campaign.levels.map(id => library.levels.find(level => level.id === id)!);
   const available = library.levels.filter(level => !campaign.levels.includes(level.id));
@@ -105,15 +103,12 @@ export function campaignEditor(library: Library, campaign: Campaign | undefined,
       ${button('new-campaign', '+ New campaign')}${button('test-campaign', '▶ Playtest campaign', `class="primary" ${issue ? 'disabled' : ''}`)}</div>
     </div><div class="editor-grid campaign-grid">
       <div class="editor-stack">
-        <section class="editor-panel editor-section">${nameField('Campaign name', 'campaign-name', campaign.name)}${nameField('Planet name', 'planet-name', campaign.planet ?? campaign.name)}
-          <label class="editor-upgrade"><input type="checkbox" data-field="publish" ${campaign.published ?? Boolean(ordered.length) ? 'checked' : ''}> Publish planet</label>
-          <h3>Planet appearance</h3><div class="editor-fields">${(['ground', 'rock', 'sky'] as const).map(part => `<label class="editor-field">${part[0].toUpperCase() + part.slice(1)}<input type="color" data-field="planet-${part}" value="${(campaign.appearance ?? DEFAULT_PLANET)[part]}"></label>`).join('')}</div>
-          <h3>Victory rewards</h3>${UPGRADES.filter(upgrade => upgrade.kind !== 'ability').map(item => `<label class="editor-upgrade"><input type="checkbox" data-field="reward-${item.id}" ${(campaign.rewards ?? []).includes(item.id) ? 'checked' : ''}> ${item.name}</label>`).join('')}</section>
+        <section class="editor-panel editor-section">${nameField('Planet name', 'campaign-name', campaign.name)}</section>
         ${preview ? `<section class="editor-panel"><div class="editor-section"><div class="editor-row spread">
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
           <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${{ fixed: 'Fixed spawn', choice: 'Player chooses spawn', free: 'Player draws spawn zones' }[preview.spawnMode]}</p></div><div data-map></div></section>` : ''}
         <details class="editor-panel" data-detail="opening-army" ${opening ? 'open' : ''}><summary>Opening army <small data-army-count>${campaign.army.count} soldiers</small></summary>
-          <div class="editor-section"><div class="editor-fields">${number('Minimum troops', 'army-count', campaign.army.count, 1, MAX_ARMY)}</div></div>
+          <div class="editor-section">${armyFields(campaign.army, settings, false)}<p class="editor-muted">After victory, the survivors advance with their equipment, rank increases, and remaining credits.</p></div>
         </details>
         <div>${button('delete-campaign', 'Delete campaign', 'class="danger"')}</div>
       </div><section class="editor-panel">

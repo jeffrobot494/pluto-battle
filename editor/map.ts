@@ -15,9 +15,7 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
   canvas.setAttribute('aria-label', `${terrain.name} battlefield, viewed from above`);
   const context = canvas.getContext('2d')!;
   const image = context.createImageData(canvas.width, canvas.height);
-  const rgb = (hex: string) => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
-  const low = level.appearance ? rgb(level.appearance.sky) : [34, 27, 59];
-  const high = level.appearance ? rgb(level.appearance.ground) : terrain.archetype === 'ice' ? [169, 193, 213] : [197, 137, 155];
+  const low = [34, 27, 59], high = terrain.archetype === 'ice' ? [169, 193, 213] : [197, 137, 155];
   const heightRange = Math.max(1, terrain.maxHeight - terrain.minHeight);
   for (let row = 0; row < canvas.height; row++) for (let col = 0; col < canvas.width; col++) {
     const x = (col / canvas.width * 2 - 1) * terrain.halfWidth;
@@ -35,7 +33,7 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
     image.data[pixel+3] = 255;
   }
   context.putImageData(image, 0, 0);
-  context.fillStyle = level.appearance ? `${level.appearance.rock}b5` : '#322637b5';
+  context.fillStyle = '#322637b5';
   for (const rock of terrain.rocks) {
     context.beginPath();
     context.ellipse((rock.x / terrain.halfWidth + 1) * canvas.width / 2, (rock.z / terrain.halfDepth + 1) * canvas.height / 2,
