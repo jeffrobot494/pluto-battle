@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Local Claude worktrees
+/.claude/worktrees/
+
 # Build output and caches
 dist/
 .vite/
