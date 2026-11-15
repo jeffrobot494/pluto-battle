@@ -14,6 +14,70 @@ const surfaceVertex = /* glsl */ `
   }
 `;
 
+function bridgeMetal(color = 0xffffff) {
+  const material = new THREE.MeshStandardMaterial({ color, roughness: .75, metalness: .23 });
+  material.onBeforeCompile = shader => {
+    const varyings = /* glsl */ `
+      varying vec3 bridgePosition;
+      varying vec3 bridgeFace;
+      varying vec2 bridgeUV;
+    `;
+    shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+      #include <begin_vertex>
+      vec4 bridgeVertex = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        bridgeVertex = instanceMatrix * bridgeVertex;
+      #endif
+      bridgePosition = (modelMatrix * bridgeVertex).xyz;
+      bridgeFace = abs(normal);
+      bridgeUV = uv;
+    `);
+    shader.fragmentShader = varyings + /* glsl */ `
+      float metalHash(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+      float metalNoise(vec2 p) {
+        vec2 cell = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(metalHash(cell), metalHash(cell + vec2(1, 0)), f.x),
+                   mix(metalHash(cell + vec2(0, 1)), metalHash(cell + vec2(1, 1)), f.x), f.y);
+      }
+    ` + shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
+      #include <color_fragment>
+      // Sample along each box face at the same scale, including long beams and thin trim.
+      vec2 surface = bridgePosition.xy * bridgeFace.z +
+                     bridgePosition.xz * bridgeFace.y +
+                     bridgePosition.zy * bridgeFace.x;
+      float footprint = max(length(dFdx(surface)), length(dFdy(surface)));
+      float mottling = metalNoise(surface * 2.6);
+      float abrasion = metalNoise(surface * vec2(4.0, 52.0));
+      abrasion = mix(abrasion, 0.5, smoothstep(0.009, 0.057, footprint));
+      vec2 scratchUV = mat2(0.999, -0.045, 0.045, 0.999) * surface * vec2(3.3, 20.0);
+      vec2 scratchCell = floor(scratchUV);
+      float scratchSeed = metalHash(scratchCell);
+      vec2 scratch = fract(scratchUV) - vec2(0.5, 0.31 + 0.38 * metalHash(scratchCell + 82.0));
+      scratch.y += scratch.x * (scratchSeed - 0.94) * 2.2;
+      float scratchWidth = max(0.03, fwidth(scratchUV.y));
+      float scratchLine = (1.0 - smoothstep(0.012, scratchWidth + 0.012, abs(scratch.y)))
+                          * (1.0 - smoothstep(0.08, 0.37, abs(scratch.x)));
+      scratchLine *= smoothstep(0.88, 0.99, scratchSeed) * (1.0 - smoothstep(0.008, 0.065, footprint));
+
+      vec2 toEdge = min(bridgeUV, 1.0 - bridgeUV) / max(fwidth(bridgeUV), vec2(0.00001));
+      float edgeWear = (1.0 - smoothstep(0.45, 1.8, min(toEdge.x, toEdge.y)))
+                       * smoothstep(0.28, 0.82, metalNoise(surface * 21.0));
+      diffuseColor.rgb *= 0.65 + mottling * 0.53 + abrasion * 0.22;
+      diffuseColor.rgb += vec3(0.024, 0.036, 0.046) * (scratchLine * 0.55 + edgeWear * 0.7);
+    `).replace('#include <roughnessmap_fragment>', /* glsl */ `
+      #include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor + mottling * 0.21 - 0.105 - edgeWear * 0.18, 0.4, 1.0);
+    `);
+  };
+  return material;
+}
+
 export function buildBridge(scene: THREE.Scene) {
   const plates: { matrix: THREE.Matrix4; color: number }[] = [];
   const lights: typeof plates = [];
@@ -76,6 +140,8 @@ export function buildBridge(scene: THREE.Scene) {
   }
 
   const screenGeometry = new THREE.PlaneGeometry(1, 1);
+  const housingGeometry = new THREE.BoxGeometry(1.25, .69, .16);
+  const housingMaterial = bridgeMetal(seam);
   const screen = new THREE.ShaderMaterial({
     uniforms: { trace: { value: new THREE.Color(0xff9150) } },
     vertexShader: surfaceVertex,
@@ -128,7 +194,7 @@ export function buildBridge(scene: THREE.Scene) {
       const mount = new THREE.Group();
       mount.position.set(station + offset, .92, 1.4 - (Math.abs(offset) - 2.6) * .18);
       mount.rotation.set(-.49, -offset * .09, 0);
-      const housing = new THREE.Mesh(new THREE.BoxGeometry(1.25, .69, .16), new THREE.MeshStandardMaterial({ color: seam }));
+      const housing = new THREE.Mesh(housingGeometry, housingMaterial);
       const panel = new THREE.Mesh(screenGeometry, screen);
       panel.scale.set(1.1, .55, 1);
       panel.position.z = .085;
@@ -139,7 +205,7 @@ export function buildBridge(scene: THREE.Scene) {
 
   const cube = new THREE.BoxGeometry();
   for (const [parts, material] of [
-    [plates, new THREE.MeshStandardMaterial({ roughness: .78, metalness: .25 })],
+    [plates, bridgeMetal()],
     [lights, new THREE.MeshBasicMaterial()],
   ] as const) {
     const batch = new THREE.InstancedMesh(cube, material, parts.length);
