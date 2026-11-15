@@ -130,13 +130,20 @@ try {
   await page.getByRole('button', { name: deployLabel }).waitFor();
   const checkpoint = await saved();
   await win();
-  const report = page.locator('.report-page');
+  const overlay = page.locator('.mission-result');
+  const report = overlay.locator('.report-page');
   const creditSummary = report.locator('summary').filter({ hasText: /^Credits \d[\d,]* cr remaining$/ });
   const soldierSummary = report.locator('summary').filter({ hasText: /^Soldiers \d[\d,]* remaining$/ });
   const startingBalance = report.getByText('Starting balance', { exact: true });
   const equipment = report.getByRole('heading', { name: 'Equipment', exact: true });
-  assert.equal(await report.getByRole('button', { name: 'Menu', exact: true }).count(), 0);
-  assert.equal(await report.locator('xpath=..').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+  assert.equal(await button('Menu').count(), 0);
+  const assertTransparent = async () => {
+    const layers = await overlay.evaluate(node => {
+      return [node, ...node.querySelectorAll('.report-page, .report-section, .report-details')].map(layer => getComputedStyle(layer).backgroundColor);
+    });
+    assert.ok(layers.every(color => color === 'rgba(0, 0, 0, 0)'), `Results backgrounds should be transparent: ${layers.join(', ')}`);
+  };
+  await assertTransparent();
   assert.equal(await startingBalance.isVisible(), false);
   assert.equal(await equipment.isVisible(), false);
   await creditSummary.tap();
@@ -146,6 +153,7 @@ try {
   assert.equal(await startingBalance.isVisible(), false);
   await soldierSummary.tap();
   await equipment.waitFor();
+  await assertTransparent();
   assert.equal(await report.getByText('Casualties', { exact: true }).isVisible(), true);
   assert.equal(await report.getByText('Enemies killed', { exact: true }).isVisible(), true);
   await soldierSummary.tap();

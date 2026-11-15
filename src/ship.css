@@ -58,9 +58,11 @@
 .campaign-actions { display: flex; gap: 8px; }
 .campaign-actions button { flex: 1; }
 .mission-result:has(> .report-page) { background: transparent; }
-.report-page .campaign-heading, .report-page .campaign-error { text-shadow: 0 1px 4px #000, 0 0 8px #000; }
-.report-page .campaign-heading p { color: var(--ink); }
-.report-section { border: 1px solid var(--edge); border-radius: 9px; background: #13232edb; }
+.mission-battle:has(> .mission-result > .report-page) .mission-hud [data-back] { visibility: hidden; }
+.mission-result > .report-page { background: transparent; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
+.report-page :is(.campaign-heading p, .campaign-muted, .campaign-facts dt) { color: var(--ink); }
+.report-page button { text-shadow: none; }
+.report-section { border: 1px solid var(--edge); border-radius: 9px; }
 .report-section > summary { padding: 11px 12px; }
 .report-section > summary span { float: right; }
 .report-section:first-of-type > summary span { color: var(--money); }
