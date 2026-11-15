@@ -61,6 +61,7 @@ try {
   const canvas = await page.locator('.ship-scene canvas').elementHandle();
   await button('Armory').tap();
   await heading('Activated abilities').waitFor();
+  assert.equal(await page.locator('.campaign-money').textContent(), '100 cr');
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
   await button('Campaign').tap();
   assert.equal(await canvas.evaluate(node => node === document.querySelector('.ship-scene canvas')), true);
@@ -80,6 +81,7 @@ try {
   await page.locator('#tuning-panel').waitFor();
   await page.getByRole('button', { name: 'Battle tuning' }).tap();
   const initialSave = await saved();
+  assert.equal(initialSave.army.credits, 100);
   await page.keyboard.press('1');
   assert.equal(await page.evaluate(() => window.__battle.upgrade), null);
   assert.deepEqual(await page.evaluate(() => window.__battle.sim.equipment.map(side => side.sniper)), [0, 0]);
@@ -132,12 +134,28 @@ try {
     return window.__battle.sim.equipment.map(army => [army.sniper, army.shotgun]);
   }), [[60, 0], [60, 0]]);
   await button('Back to Ship').tap();
-  await confirm(button('Balboo, Available'));
+  const balance = (await saved()).army.credits;
+  const balboo = button('Balboo, Available');
+  await confirm(balboo);
+  await button('Abandon campaign').waitFor();
+  const firstBalbooRun = (await saved()).run;
+  assert.equal((await saved()).army.credits, balance);
   await button('Abandon campaign').tap();
   await page.getByRole('dialog').getByRole('button', { name: 'Abandon campaign' }).tap();
-  await button('Balboo, Abandoned').waitFor();
+  await balboo.waitFor();
+  assert.equal((await saved()).run, null);
+  assert.equal((await saved()).army.credits, balance);
+  await confirm(balboo);
+  await button('Abandon campaign').waitFor();
+  const restarted = (await saved()).run;
+  assert.notEqual(restarted.id, firstBalbooRun.id);
+  assert.equal(restarted.campaignId, firstBalbooRun.campaignId);
+  assert.equal(restarted.index, 0);
+  assert.equal((await saved()).army.credits, balance);
   await page.reload();
-  await button('Balboo, Abandoned').waitFor();
+  await button('Abandon campaign').waitFor();
+  assert.deepEqual((await saved()).run, restarted);
+  assert.equal((await saved()).army.credits, balance);
   assert.deepEqual(errors, []);
   await ctx.close();
 

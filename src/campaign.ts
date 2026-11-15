@@ -13,6 +13,7 @@ export const ARMORY = [
   { id: 'reinforce', price: 120, description: 'Bring reserves onto the field.' },
 ] as const;
 type AbilityId = AbilityUpgrade['id'];
+export const NEW_PLAYER_CREDITS = 100;
 
 export interface AcceptedLevel {
   id: string; defeated: number; casualties: number; earned: number; spent: number;
@@ -25,7 +26,9 @@ interface CompletedCampaign { levels: AcceptedLevel[]; armorySpent: number; prom
 export interface CampaignSave {
   version: 1; revision: number; operation: string; nextSoldier: number; nextTruck: number;
   army: MissionArmy; equipment: PricedUpgradeId[]; abilities: AbilityId[];
-  completed: string[]; abandoned: string[]; run: CampaignRun | null;
+  completed: string[]; run: CampaignRun | null;
+  /** Kept empty for compatibility with older version 1 readers. */
+  abandoned: string[];
   victories?: Record<string, CompletedCampaign>;
 }
 export interface CampaignContent {
@@ -33,7 +36,7 @@ export interface CampaignContent {
 }
 export const initialCampaign = (): CampaignSave => ({
   version: 1, revision: 0, operation: '', nextSoldier: 1, nextTruck: 1,
-  army: { soldiers: [], crews: [], trucks: [], credits: 0 }, equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
+  army: { soldiers: [], crews: [], trucks: [], credits: NEW_PLAYER_CREDITS }, equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
 });
 export const newDeployPlan = (): DeployPlan => ({ zone: 0, zones: [] });
 
@@ -67,7 +70,6 @@ export function campaignRevision(content: CampaignContent, campaign: Campaign) {
 }
 export function campaignStatus(save: CampaignSave, campaign: Campaign) {
   if (save.completed.includes(campaign.id)) return 'Completed';
-  if (save.abandoned.includes(campaign.id)) return 'Abandoned';
   if (save.run?.campaignId === campaign.id) return 'In progress';
   return campaign.levels.length && campaign.published !== false ? 'Available' : 'Unavailable';
 }
@@ -83,7 +85,6 @@ export function beginCampaign(save: CampaignSave, content: CampaignContent, camp
       equipment: { rifle: 100, sniper: 0, shotgun: 0, rocket: 0 } }, levels[0].seed ^ save.nextSoldier, content.settings);
     for (const soldier of recruits.soldiers) next.army.soldiers.push({ ...soldier, id: next.nextSoldier++, inventory: 1 << WEAPON_ID.rifle });
   }
-  next.army.credits += campaign.army.credits;
   next.run = { id, campaignId: campaign.id, revision: campaignRevision(content, campaign),
     levelIds: [...campaign.levels], index: 0, plan: newDeployPlan(), accepted: [], armorySpent: 0 };
   return next;
@@ -107,7 +108,7 @@ export function setPlacement(save: CampaignSave, runId: string, index: number, p
 
 export function abandonCampaign(save: CampaignSave): CampaignSave {
   if (!save.run) throw new Error('There is no active campaign.');
-  return { ...save, run: null, abandoned: [...save.abandoned, save.run.campaignId] };
+  return { ...save, run: null };
 }
 
 export function armoryPrice(save: CampaignSave, id: AbilityId) {
@@ -177,5 +178,5 @@ export function decodeCampaign(raw: string | null): CampaignSave {
         || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))) {
     throw new Error('This campaign save could not be read.');
   }
-  return value;
+  return { ...value, abandoned: [] };
 }

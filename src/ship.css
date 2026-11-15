@@ -14,7 +14,7 @@
 .ship-scene button.site-target { min-width: 44px; min-height: 44px; border-radius: 50%; }
 .ship-scene button[aria-pressed=true], .ship-scene button[data-status=Ready] { border-color: var(--accent); }
 .ship-scene button[aria-pressed=true] { box-shadow: 0 0 15px #a1ddd75c; }
-.ship-scene button[data-status=Locked], .ship-scene button[data-status=Abandoned] { color: var(--dim); }
+.ship-scene button[data-status=Locked] { color: var(--dim); }
 .ship-panel { display: grid; align-content: start; gap: 8px; width: min(100%, 680px); justify-self: center; padding: 10px 12px; max-height: 49dvh; overflow: auto; }
 .campaign-block { display: grid; gap: 7px; padding: 10px 12px; margin: 0; border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
 .campaign-block :is(h2,p,dl) { margin: 0; }

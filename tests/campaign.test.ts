@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { acceptMission, beginCampaign, currentMission, abandonCampaign, playerMission, publicationIssue, setPlacement, unlockAbility } from '../src/campaign.ts';
+import { abandonCampaign, acceptMission, beginCampaign, campaignStatus, currentMission, playerMission, publicationIssue,
+  setPlacement, unlockAbility } from '../src/campaign.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
-import { parseLibrary } from '../src/content.ts';
+import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
 import { deployArmy, prepareMission, ArmyPreview } from '../src/mission.ts';
 import { MissionAttempt, type AttemptRules } from '../src/mission-attempt.ts';
@@ -26,7 +27,7 @@ test('published campaigns have valid starting positions and their rewards can be
   }
 });
 
-test('retry keeps the checkpoint, acceptance reconciles writes, and campaign locks survive reload', async () => {
+test('retry keeps the checkpoint, acceptance reconciles writes, and completed campaigns stay locked after reload', async () => {
   const memory = memoryCampaignStorage();
   const store = await CampaignStore.open(memory, content);
   await store.commit(save => beginCampaign(save, content, vesper, 'first-run'));
@@ -57,15 +58,76 @@ test('retry keeps the checkpoint, acceptance reconciles writes, and campaign loc
   assert.deepEqual(completed.save.abilities, ['smoke']);
   assert.deepEqual(completed.save.army.soldiers.map(soldier => soldier.id), store.save.army.soldiers.map(soldier => soldier.id));
   assert.ok(completed.save.army.soldiers.every(soldier => soldier.level === Math.min(2, content.settings.ranks.length)));
+  await assert.rejects(completed.commit(save => beginCampaign(save, content, vesper, 'replay-completed')), /unavailable/);
   const zenovia = content.library.campaigns.find(campaign => campaign.planet === 'Zenovia IV')!;
   await completed.commit(save => beginCampaign(save, content, zenovia, 'second-run'));
   assert.equal(completed.save.army.soldiers.length, zenovia.army.count);
-  assert.equal(completed.save.army.credits, 240 + zenovia.army.credits);
+  assert.equal(completed.save.army.credits, 240);
   assert.equal(completed.save.army.soldiers[vesper.army.count].id, vesper.army.count + 1);
-  await completed.commit(abandonCampaign);
-  const abandoned = await CampaignStore.open(memory, content);
-  assert.ok(abandoned.save.abandoned.includes(zenovia.id));
-  await assert.rejects(abandoned.commit(save => beginCampaign(save, content, zenovia, 'third-run')), /unavailable/);
+});
+
+function legacyCreditFixture() {
+  const library = sampleLibrary(), [campaign] = library.campaigns;
+  campaign.published = true;
+  campaign.army.credits = 75;
+  return { fixture: { library, settings: defaultGameSettings() }, campaign };
+}
+
+test('new saves get 100 credits once despite competing first starts and repeated abandonment', async () => {
+  const { fixture, campaign } = legacyCreditFixture();
+  const memory = memoryCampaignStorage();
+  const [first, second] = await Promise.all([CampaignStore.open(memory, fixture), CampaignStore.open(memory, fixture)]);
+  assert.equal(first.save.army.credits, 100);
+  assert.equal(second.save.army.credits, 100);
+  const starts = await Promise.allSettled([
+    first.commit(save => beginCampaign(save, fixture, campaign, 'first-run')),
+    second.commit(save => beginCampaign(save, fixture, campaign, 'second-run')),
+  ]);
+  assert.equal(starts.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(starts.filter(result => result.status === 'rejected').length, 1);
+
+  const reopened = await CampaignStore.open(memory, fixture);
+  assert.equal(currentMission(reopened.save, fixture).level.id, campaign.levels[0]);
+  for (const id of ['third-run', 'fourth-run']) {
+    assert.equal(reopened.save.army.credits, 100);
+    await reopened.commit(abandonCampaign);
+    assert.equal(reopened.save.army.credits, 100);
+    await reopened.commit(save => beginCampaign(save, fixture, campaign, id));
+  }
+  assert.equal((await CampaignStore.open(memory, fixture)).save.army.credits, 100);
+});
+
+test('a returning player with no credits can restart from mission one without another gift', async () => {
+  const { fixture, campaign } = legacyCreditFixture();
+  const memory = memoryCampaignStorage();
+  const store = await CampaignStore.open(memory, fixture);
+  await store.commit(save => beginCampaign(save, fixture, campaign, 'first-run'));
+  await store.commit(save => acceptMission(save, fixture, 'first-run', 0, {
+    outcome: 'plutonians', army: { ...save.army, credits: 0 }, defeated: 1, spent: 104,
+  }).next);
+  await store.commit(save => setPlacement(save, 'first-run', 1, { zone: 0, zones: [], counts: [20, 10] }));
+
+  const resumed = await CampaignStore.open(memory, fixture);
+  assert.equal(currentMission(resumed.save, fixture).level.id, campaign.levels[1]);
+  assert.equal(resumed.save.army.credits, 0);
+  const carried = structuredClone(resumed.save.army);
+  await resumed.commit(abandonCampaign);
+  assert.equal(resumed.save.run, null);
+  assert.deepEqual(resumed.save.army, carried);
+  assert.equal(campaignStatus(resumed.save, campaign), 'Available');
+
+  const legacy = { ...resumed.save, abandoned: [campaign.id] };
+  assert.ok((await memory.swap(await memory.read(), JSON.stringify(legacy))).swapped);
+  const loaded = await CampaignStore.open(memory, fixture);
+  assert.equal(campaignStatus(loaded.save, campaign), 'Available');
+  await loaded.commit(save => beginCampaign(save, fixture, campaign, 'second-run'));
+  const { level, run } = currentMission(loaded.save, fixture);
+  assert.equal(level.id, campaign.levels[0]);
+  assert.equal(run.id, 'second-run');
+  assert.deepEqual(run.accepted, []);
+  assert.deepEqual(run.plan, { zone: 0, zones: [] });
+  assert.deepEqual(loaded.save.army, carried);
+  assert.deepEqual(JSON.parse((await memory.read())!).abandoned, []);
 });
 
 test('version 2 playback rebuilds deployment, refunded casts, casualties and the final ledger', async () => {

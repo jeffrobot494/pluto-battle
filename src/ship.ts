@@ -67,7 +67,7 @@ export async function mountShip(root: HTMLElement) {
       const status = campaignStatus(data, planet), reward = planet.rewards?.map(upgradeName).join(', ');
       panel.innerHTML = `<section class="campaign-block"><div class="campaign-between"><h2>${safe(planet.planet ?? planet.name)}</h2><span class="campaign-status">${status}</span></div>
         ${reward ? `<p>Equipment reward <strong>${safe(reward)}</strong></p>` : ''}
-        <p class="campaign-muted">${planet.levels.length} missions · ${planet.army.count} minimum troops · ${credits(planet.army.credits)} starting grant</p>
+        <p class="campaign-muted">${planet.levels.length} missions · ${planet.army.count} minimum troops</p>
         <p class="campaign-hint" aria-live="polite">${status === 'Available' ? tapped === focused ? 'Select this planet again to begin the campaign.' : 'Select a planet to focus its campaign.' : 'This campaign is closed.'}</p></section>`;
       return;
     }
@@ -216,7 +216,7 @@ export async function mountShip(root: HTMLElement) {
     });
     if (button.dataset.action === 'abandon') {
       const { campaign, run } = currentMission(save(), content);
-      dialog.innerHTML = `<h2>Abandon ${safe(campaign.planet ?? campaign.name)}?</h2><p>Abandoning permanently closes this campaign.</p>
+      dialog.innerHTML = `<h2>Abandon ${safe(campaign.planet ?? campaign.name)}?</h2><p>This ends the current run. You can start again from the first mission.</p>
         <button type="button" class="primary" data-keep autofocus>Keep campaign</button><button type="button" class="danger" data-confirm>Abandon campaign</button>`;
       dialog.querySelector<HTMLButtonElement>('[data-keep]')!.onclick = () => dialog.close();
       dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = () => {

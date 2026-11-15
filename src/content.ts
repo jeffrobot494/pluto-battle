@@ -46,7 +46,7 @@ export function makeLevel(): Level {
     groups: [makeGroup(0)], upgrades: ['sniper', 'shotgun'], testArmy: makeArmy() };
 }
 export function makeCampaign(): Campaign {
-  return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: makeArmy() };
+  return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: { ...makeArmy(), credits: 0 } };
 }
 export function sampleLibrary(): Library {
   const first = { ...makeLevel(), name: 'First Landing' };

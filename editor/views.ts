@@ -113,7 +113,7 @@ export function campaignEditor(library: Library, campaign: Campaign | undefined,
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
           <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${{ fixed: 'Fixed spawn', choice: 'Player chooses spawn', free: 'Player draws spawn zones' }[preview.spawnMode]}</p></div><div data-map></div></section>` : ''}
         <details class="editor-panel" data-detail="opening-army" ${opening ? 'open' : ''}><summary>Opening army <small data-army-count>${campaign.army.count} soldiers</small></summary>
-          <div class="editor-section"><div class="editor-fields">${number('Minimum troops', 'army-count', campaign.army.count, 1, MAX_ARMY)}${number('Starting credit grant', 'army-credits', campaign.army.credits, 0, 99999)}</div></div>
+          <div class="editor-section"><div class="editor-fields">${number('Minimum troops', 'army-count', campaign.army.count, 1, MAX_ARMY)}</div></div>
         </details>
         <div>${button('delete-campaign', 'Delete campaign', 'class="danger"')}</div>
       </div><section class="editor-panel">
