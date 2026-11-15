@@ -1,5 +1,8 @@
 import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
-  DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
+  DEFAULT_PLANET, DEFAULT_SPAWN_MARGIN, type PlanetAppearance, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
+import { ARMORY, acceptMission, armoryPrice, battleUnlocks, beginCampaign, currentMission, playerMission, publicationIssue, setPlacement, unlockAbility, type CampaignContent } from '../src/campaign.ts';
+import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
+import { credits, reportView, upgradeName, victoryView } from '../src/campaign-views.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
@@ -13,12 +16,14 @@ import type { DeployPlan } from '../src/mission-deploy.ts';
 import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
 import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
-import { type UpgradeId } from '../src/upgrades.ts';
+import { type PricedUpgradeId, type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
+import '../src/ship.css';
 
 type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
 interface Playtest {
   title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy;
+  progression?: { content: CampaignContent; store: CampaignStore };
   /** Deployment choices for the current level, kept across retries. */
   plan: DeployPlan;
 }
@@ -88,6 +93,12 @@ export async function mountEditors(root: HTMLElement) {
     saving = true; updateSave();
     const savedRevision = revision;
     try {
+      const tuning = parseTuningDefaults(await loadTuningDefaults());
+      for (const campaign of library.campaigns) {
+        if (!campaign.published) continue;
+        const issue = publicationIssue({ library, settings, tuning }, campaign);
+        if (issue) { setStatus(`${campaign.name} · ${issue}`, true); return; }
+      }
       await saveLibrary(`${JSON.stringify(library, null, 2)}\n`);
       if (!settingsError) await saveGameSettings(`${JSON.stringify(settings, null, 2)}\n`);
       if (revision === savedRevision) dirty = false;
@@ -100,7 +111,7 @@ export async function mountEditors(root: HTMLElement) {
     const target = editor === 'level-editor' ? level() : preview();
     if (!target || !mapHost) return;
     try {
-      if (editor === 'campaign-editor') terrainMap(mapHost, target, markersFor(target));
+      if (editor === 'campaign-editor') terrainMap(mapHost, { ...target, appearance: campaign()?.appearance ?? target.appearance }, markersFor(target));
       else terrainMap(mapHost, target, markersFor(target, groupId, zone, true), placing ? point => {
         if (placing === 'group') group()!.position = point;
         else Object.assign(spawn(target), point);
@@ -150,7 +161,7 @@ export async function mountEditors(root: HTMLElement) {
         <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
       </section>` : ''}
       ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details)
-        : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'))
+        : editor === 'campaign-editor' ? campaignEditor(library, selectedCampaign, preview(), details.has('opening-army'))
         : gameSettingsEditor(settings, library, models, settingsTab, profileId)}
       <p class="editor-status" data-editor-status aria-live="polite"></p>
     </main>`;
@@ -219,11 +230,20 @@ export async function mountEditors(root: HTMLElement) {
       const value = field.value.trim() || field.defaultValue;
       if (current && key === 'level-name') updateText(field, current.name = value, '[data-level-name]', '[data-field=active-level]');
       if (planet && key === 'campaign-name') updateText(field, planet.name = value, '[data-campaign-name]', '[data-field=active-campaign]');
+      if (planet && key === 'planet-name') updateText(field, planet.planet = value);
       if (current && item && key === 'group-name') {
         updateText(field, item.name = value);
         root.querySelector('[data-field=active-group] option:checked')!.textContent = `G${current.groups.indexOf(item)+1} · ${value}`;
       }
-    } else if (current && field.type === 'checkbox') {
+    } else if (planet && field.type === 'color' && key.startsWith('planet-')) {
+      (planet.appearance ??= { ...DEFAULT_PLANET })[key.slice(7) as keyof PlanetAppearance] = field.value;
+      drawEditorMap();
+    } else if (planet && field.type === 'checkbox' && key === 'publish') {
+      planet.published = field.checked;
+    } else if (planet && field.type === 'checkbox' && key.startsWith('reward-')) {
+      const reward = key.slice(7) as PricedUpgradeId;
+      planet.rewards = field.checked ? [...new Set([...(planet.rewards ?? []), reward])] : planet.rewards?.filter(item => item !== reward);
+    } else if (current && field.type === 'checkbox' && key.startsWith('upgrade-')) {
       const id = key.slice('upgrade-'.length) as UpgradeId;
       if (field.checked) current.upgrades.push(id);
       else current.upgrades = current.upgrades.filter(item => item !== id);
@@ -247,6 +267,8 @@ export async function mountEditors(root: HTMLElement) {
   }
   function updateLevelNumber(level: Level, item: EnemyGroup | undefined, key: string, value: number) {
     if (key === 'width' || key === 'length' || key === 'seed') level[key] = value;
+    if (key === 'victory-payout') level.victoryPayout = value;
+    if (key === 'site-x' || key === 'site-z') (level.site ??= { x: 50, z: 50 })[key === 'site-x' ? 'x' : 'z'] = value;
     if (key === 'spawn-margin') { if (value === DEFAULT_SPAWN_MARGIN) delete level.spawnMargin; else level.spawnMargin = value; }
     if (key === 'spawn-x' || key === 'spawn-z') spawn(level)[key === 'spawn-x' ? 'x' : 'z'] = value;
     if (!item) return;
@@ -328,7 +350,7 @@ export async function mountEditors(root: HTMLElement) {
         previewId = id; changed(); focus = `[data-action=preview-level][data-id="${id}"]`; break;
       }
       case 'test-level': begin([current!], current!.testArmy, current!.name, false); return;
-      case 'test-campaign': begin(planet!.levels.map(id => library.levels.find(item => item.id === id)!), planet!.army, planet!.name, true); return;
+      case 'test-campaign': void beginPlaytestCampaign(planet!); return;
       default: return;
     }
     renderEditor(focus);
@@ -338,6 +360,20 @@ export async function mountEditors(root: HTMLElement) {
     if (!levels.length || levels.some(missionIssue)) return;
     run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), plan: { zones: [], zone: 0 } };
     placing = ''; pendingDelete = false; void showBrief();
+  }
+  async function beginPlaytestCampaign(campaign: Campaign) {
+    try {
+      const content = { library: structuredClone(library), settings: structuredClone(settings), tuning: parseTuningDefaults(await loadTuningDefaults()) };
+      const picked = content.library.campaigns.find(item => item.id === campaign.id)!;
+      picked.published = true;
+      const levels = picked.levels.map(id => content.library.levels.find(level => level.id === id)!);
+      const store = await CampaignStore.open(memoryCampaignStorage(), content);
+      await store.commit(save => beginCampaign(save, content, picked, makeCampaign().id));
+      run = { title: picked.planet ?? picked.name, campaign: true, levels, index: 0, army: store.save.army, plan: store.save.run!.plan,
+        progression: { content, store } };
+      placing = ''; pendingDelete = false;
+      void showBrief();
+    } catch (reason) { setStatus(reason instanceof Error ? reason.message : String(reason), true); }
   }
   function back() { run = undefined; showEditor(); }
   function playtestScreen(content: string, onClick: (action: string) => void) {
@@ -365,9 +401,14 @@ export async function mountEditors(root: HTMLElement) {
       const [{ mountMissionBattle }, tuning] = await Promise.all([import('../src/mission-battle.ts'), loadTuningDefaults().then(parseTuningDefaults)]);
       if (run !== test) return;
       const heading = test.campaign ? `${test.title} · Level ${test.index + 1} of ${test.levels.length}` : 'Level playtest';
+      const progression = test.progression, data = progression?.store.save;
+      const active = progression && currentMission(progression.store.save, progression.content);
+      const rules = active && data ? { finale: active.finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] } : undefined;
       // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, plan: test.plan, heading, settings, tuning,
-        leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
+      scenes.open('battle', host => mountMissionBattle(host, { level: active ? playerMission(level, active.campaign) : level, army: test.army,
+        plan: test.plan, heading, settings: progression?.content.settings ?? settings, tuning: progression?.content.tuning ?? tuning, rules,
+        savePlan: active && progression ? async plan => { await progression.store.commit(save => setPlacement(save, active.run.id, active.run.index, plan)); } : undefined,
+        leaveLabel: 'Back to editor', leave: back, finish: test.campaign ? showCampaignReport : showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
       if (run !== test) return;
       playtestScreen(`<section class="editor-panel editor-section result-panel"><div><p class="editor-muted">${html(level.name)}</p><h2>The battle could not open</h2></div>
@@ -379,6 +420,42 @@ export async function mountEditors(root: HTMLElement) {
   function watchReplay(replay: MissionReplay, leave: () => void) {
     void import('../src/mission-battle.ts').then(({ mountMissionBattle, replayOptions }) => {
       scenes.open('battle', host => mountMissionBattle(host, replayOptions(replay, { leaveLabel: '← Leave replay', leave, watch: next => watchReplay(next, leave) })));
+    });
+  }
+  function showCampaignReport(result: MissionResult, _replay: MissionReplay | undefined, overlay: HTMLElement) {
+    const test = run!, { content, store } = test.progression!, { run: active, finale } = currentMission(store.save, content);
+    overlay.innerHTML = reportView(result, `${test.title} · Level ${test.index + 1} of ${test.levels.length}`, finale);
+    overlay.onclick = async event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('[data-report-action]');
+      if (!button || button.disabled) return;
+      if (button.dataset.reportAction === 'retry') { void showBrief(); return; }
+      if (button.dataset.reportAction === 'menu') { root.querySelector<HTMLButtonElement>('[data-back]')?.click(); return; }
+      button.disabled = true;
+      try {
+        const { next, victory } = acceptMission(store.save, content, active.id, active.index, result);
+        await store.commit(() => next);
+        if (victory) { playtestScreen(victoryView(victory, next.army.soldiers.length, next.army.credits).replace('data-return', 'data-action="back"'), () => {}); return; }
+        test.index = next.run!.index;
+        test.army = next.army;
+        test.plan = structuredClone(next.run!.plan);
+        showPlaytestArmory(test);
+      } catch (reason) {
+        const note = overlay.querySelector<HTMLElement>('[data-report-error]')!;
+        note.textContent = reason instanceof Error ? reason.message : String(reason); note.hidden = false;
+        button.disabled = false;
+      }
+    };
+    overlay.querySelector<HTMLButtonElement>('.primary')?.focus();
+  }
+  function showPlaytestArmory(test: Playtest) {
+    const { store } = test.progression!, save = store.save;
+    playtestScreen(`<section class="editor-panel editor-section"><h2>Armory</h2><p>${credits(save.army.credits)}</p>
+      ${ARMORY.map(offer => `<div class="editor-row spread"><span>${upgradeName(offer.id)}</span>${button(offer.id,
+        save.abilities.includes(offer.id) ? 'Unlocked' : credits(offer.price), armoryPrice(save, offer.id) ? '' : 'disabled')}</div>`).join('')}
+      ${button('next', 'Next mission', 'class="primary"')}</section>`, action => {
+      if (action === 'next') { void showBrief(); return; }
+      const offer = ARMORY.find(item => item.id === action);
+      if (offer) void store.commit(previous => unlockAbility(previous, offer.id)).then(next => { test.army = next.army; showPlaytestArmory(test); });
     });
   }
   /**
@@ -400,8 +477,7 @@ export async function mountEditors(root: HTMLElement) {
       if (action === 'save-replay' && replay) void downloadJson(JSON.stringify(replay), missionReplayName(replay)).then(where => { const note = root.querySelector('[data-replay-status]'); if (note) note.textContent = `Replay saved to ${where}`; });
       if (action === 'watch-replay' && replay) watchReplay(replay, () => showResult(result, replay));
       if (action === 'next') { test.index++; test.army = result.army; test.plan = { zones: [], zone: 0 }; void showBrief(); }
-      // A retry keeps the chosen spawn zone but clears drawn zones.
-      if (action === 'retry') { test.plan = { zones: [], zone: test.plan.zone }; void showBrief(); }
+      if (action === 'retry') void showBrief();
     };
     if (!overlay) { playtestScreen(content, act); return; }
     // The overlay lives inside the battle screen, so its listener goes when the screen closes.

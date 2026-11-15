@@ -234,6 +234,7 @@ test('ejected riders wait to use their personal weapons until they land', () => 
 
 test('chain blasts cross a tick budget before the final outcome settles', () => {
   const sim = battle({ truckHealth: 40, truckBlastDamage: 110, truckBlastRadius: 1.8, truckBlastImpulse: 0 }), f = sim.vehicles;
+  sim.enableCasualtyTracking();
   for (let n = 0; n < 11; n++) {
     const x = n * 2.1 - 11, team = n === 0 ? 1 : 0;
     spawn(sim, team, x, 0); paint(sim, x, 0, 0.2, 1 << team);
@@ -246,6 +247,9 @@ test('chain blasts cross a tick budget before the final outcome settles', () => 
   assert.equal(sim.totalExplosions, 8); assert.equal(sim.result, 'running'); assert.equal(f.pendingDestructions, 1);
   tick(sim);
   assert.equal(sim.totalExplosions, 11); assert.equal(f.count, 0); assert.equal(sim.result, 'draw');
+  assert.equal(sim.mutualWipe, true);
+  assert.equal(sim.casualties.length, 11);
+  assert.equal(new Set(sim.casualties.map(death => death.resolution)).size, 1);
 });
 
 test('blocked driver requests get priority within the shared budget and older requests are still served', () => {

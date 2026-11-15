@@ -15,7 +15,8 @@ export class EquipmentTab implements TuningPage {
   private active: EquipmentSettings;
   private count: number;
 
-  constructor(values: EquipmentSettings, count: number, readonly change: (values: EquipmentSettings) => void) {
+  constructor(values: EquipmentSettings, count: number, readonly change: (values: EquipmentSettings) => void,
+    canChange: (id: ItemId) => boolean = () => true) {
     this.values = copyEquipment(values); this.active = copyEquipment(values); this.count = count;
     this.content = document.createElement('div');
     this.content.className = 'equipment-page';
@@ -33,10 +34,15 @@ export class EquipmentTab implements TuningPage {
       }).join('')}
       <p class="equipment-help tuning-page-note">Each item is assigned independently. At 100% for all three, every soldier carries all three. Soldiers assigned no weapons are unarmed. Equipment applies when a new battle starts. <button type="button" id="reset-equipment">Reset equipment</button></p>`;
     this.content.querySelector('#reset-equipment')!.addEventListener('click', () => this.reset());
+    for (const input of this.content.querySelectorAll<HTMLInputElement>('[data-equipment-item], [data-equipment-range]')) {
+      const item = (input.dataset.equipmentItem ?? input.dataset.equipmentRange) as ItemId;
+      input.disabled = !canChange(item);
+      if (input.disabled && item !== 'rifle') input.title = 'Locked in the campaign';
+    }
     this.content.addEventListener('input', event => {
       const input = event.target as HTMLInputElement;
       const item = (input.dataset.equipmentItem ?? input.dataset.equipmentRange) as ItemId | undefined;
-      if (!item) return;
+      if (!item || !canChange(item)) return;
       const team = Number(input.dataset.equipmentTeam ?? input.dataset.team) as 0 | 1;
       const value = input.value === '' ? NaN : Number(input.value);
       if (!validPercentage(value)) { input.setAttribute('aria-invalid', 'true'); this.onChange(); return; }

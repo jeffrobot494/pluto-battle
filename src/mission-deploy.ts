@@ -1,248 +1,196 @@
 import type { GroundPoint } from './battle-input.ts';
-import { enemyCount, type Position } from './content.ts';
-import { ARMY_ITEMS } from './equipment.ts';
-import { clampRank, rankOf, type GameSettings } from './game-settings.ts';
-import { ArmyPreview, claimZones, enemyClearance, formationReach, insideClearance, zoneCapacity, zoneTotal,
-  type MissionArmy, type PlayerSpawn, type PreparedMission, type SpawnZone } from './mission.ts';
+import type { Position } from './content.ts';
+import { clampRank, type GameSettings } from './game-settings.ts';
+import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
+  type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
 import type { BattleRenderer, GroundRing } from './renderer.ts';
 
-/** The player's deployment choices for one level, kept across retries: drawn zones (free) and the chosen zone (choice). */
-export interface DeployPlan { zones: SpawnZone[]; zone: number }
+export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
-/** Drawn zones grow with hold time (world units): about 4u, ~120 soldiers, after one second. */
-const growth = (seconds: number) => 0.8 + 2.5 * seconds + seconds * seconds;
-const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
-const GREEN = '#c9ef97', RED = '#ff8a6a', CLEAR = '#ffc1a3', MUTED = '#f4edf9';
-
-interface Label { element: HTMLElement; x: number; z: number }
-interface Hold { x: number; z: number; at: number; radius: number; count: number; limit: number; claimed: Set<number> }
-
-/**
- * Before a mission battle: the real battlefield with the enemy in place, where the player deploys their army.
- * Free levels: hold the ground outside the red rings to grow a spawn zone; the army appears in it as it grows.
- * Choice levels: tap a zone (or pick it from the list). Fixed levels: the army stands at the level's spawn.
- * The caller owns input, the camera and the render loop, and forwards taps, holds and frames here.
- */
 export class DeployPhase {
   readonly preview: ArmyPreview;
-  readonly panel: HTMLElement;
+  private readonly panel: HTMLElement;
   private readonly labels: HTMLElement;
+  private readonly starts: Position[];
   private readonly circles: ReturnType<typeof enemyClearance>;
-  private labelPins: Label[] = [];
-  private holdLabel?: Label;
-  private clearing = false;
-  private hold?: Hold;
+  private pins: { element: HTMLElement; point: GroundPoint }[] = [];
+  private hold?: { point: GroundPoint; at: number; limit: number; claimed: Set<number>; zone?: SpawnZone };
+  private saving = false;
+  private disposed = false;
 
-  private readonly renderer: BattleRenderer;
-  readonly mission: PreparedMission;
-  private readonly army: MissionArmy;
-  readonly plan: DeployPlan;
-  private readonly settings: GameSettings;
-  private readonly start: (spawn: PlayerSpawn) => void;
-
-  constructor(host: HTMLElement, renderer: BattleRenderer, mission: PreparedMission, army: MissionArmy,
-    plan: DeployPlan, settings: GameSettings, start: (spawn: PlayerSpawn) => void, heading = '') {
-    this.renderer = renderer; this.mission = mission; this.army = army; this.plan = plan; this.settings = settings; this.start = start;
-    const { level } = mission, { soldiers, credits, crews } = army, mode = level.spawnMode;
+  constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
+    private plan: DeployPlan, private settings: GameSettings, private start: (spawn: CountedSpawn) => void,
+    private onPlan?: (plan: DeployPlan) => Promise<void>) {
+    const { level } = mission;
     this.preview = new ArmyPreview(mission, army);
+    this.starts = startPositions(level);
     this.circles = enemyClearance(level);
-    if (zoneTotal(plan.zones) > soldiers.length) plan.zones.length = 0;
-    plan.zone = Math.min(Math.max(0, plan.zone), level.zones.length - 1);
-    this.panel = document.createElement('section');
-    this.panel.className = 'deploy-panel';
-    this.panel.setAttribute('aria-label', 'Deploy army');
-    const rank = soldiers.length ? rankOf(settings, Math.min(...soldiers.map(soldier => soldier.level))).name : '';
-    this.panel.innerHTML = `${heading ? `<p class="deploy-muted">${html(heading)}</p>` : ''}<h2>Deploy army</h2>
-      <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(level)} enemies</p>
-      <p class="deploy-muted">${html(rank)} · ${crews.length} truck ${crews.length === 1 ? 'crew' : 'crews'}</p>
-      <div class="deploy-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${html(item.name)}</span>`).join('')}</div>
-      ${mode === 'free' ? `<p data-reserve></p><p class="deploy-muted" data-hint aria-live="polite">Hold the ground outside the red rings to draw a spawn zone. Hold longer for a bigger zone. Soldiers you don't deploy stay in reserve, safe for the next mission. Drag to look around.</p>
-        <button type="button" data-clear aria-pressed="false">Clear zone</button>`
-      : mode === 'choice' ? `<label class="deploy-field">Spawn zone<select data-zone>${level.zones.map((_, i) => `<option value="${i}" ${i === plan.zone ? 'selected' : ''}>Zone ${i + 1}</option>`).join('')}</select></label>
-        <p class="deploy-muted">Tap a ring on the battlefield to choose where your army starts.</p>`
-      : '<p class="deploy-muted">This level uses a fixed spawn point.</p>'}
-      <p class="deploy-error" role="alert" data-error hidden></p>
-      <button type="button" class="primary" data-deploy>▶ Deploy</button>`;
+    if (plan.counts?.length !== this.starts.length) {
+      plan.counts = this.starts.map(() => 0);
+      if (!plan.zones.length) {
+        const first = Math.min(this.starts.length - 1, Math.max(0, plan.zone));
+        const total = army.soldiers.length;
+        plan.counts[first] = this.starts.length === 1 ? total : Math.ceil(total * .60);
+        const second = this.starts.findIndex((_, index) => index !== first);
+        if (second >= 0) plan.counts[second] = Math.min(total - plan.counts[first], Math.floor(total * .26));
+        if (this.preview.show(this.spawn()) < deployedCount(this.spawn(), total)) {
+          plan.counts.fill(0);
+          for (const index of [first, ...this.starts.keys()].filter((value, i) => i === 0 || value !== first)) {
+            let count = total;
+            while (count > 0) {
+              plan.counts[index] = count;
+              const placed = this.preview.show(this.spawn());
+              if (placed === count) break;
+              count = placed;
+            }
+            plan.counts[index] = count;
+            if (count) break;
+          }
+        }
+      }
+    }
     this.labels = document.createElement('div');
     this.labels.className = 'deploy-labels';
     this.labels.setAttribute('aria-hidden', 'true');
-    host.append(this.labels, this.panel);
-    this.find<HTMLButtonElement>('[data-deploy]').addEventListener('click', () => this.deploy());
-    this.panel.querySelector('[data-clear]')?.addEventListener('click', () => {
-      this.clearing = !this.clearing;
-      this.refresh(this.clearing ? 'Tap a spawn zone to clear it.' : '');
+    host.querySelector('#viewport')!.append(this.labels);
+    this.panel = document.createElement('section');
+    this.panel.className = 'deploy-panel';
+    this.panel.setAttribute('aria-label', 'Deploy army');
+    this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
+      <div class="deploy-rows" data-zones></div>
+      <p class="mission-muted">The army assigns soldiers to each zone.${level.spawnMode === 'free' ? ' Hold open ground to add a zone.' : ''}</p>
+      <p class="deploy-error" role="alert" data-error hidden></p><button type="button" class="primary" data-deploy></button>`;
+    host.append(this.panel);
+    this.panel.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button');
+      if (!button || this.saving) return;
+      if (button.hasAttribute('data-deploy')) { void this.launch(); return; }
+      if (button.dataset.remove !== undefined) {
+        this.plan.zones.splice(Number(button.dataset.remove), 1);
+        void this.changed();
+      } else if (button.dataset.zone !== undefined) {
+        const index = Number(button.dataset.zone), delta = Number(button.dataset.delta);
+        this.plan.counts![index] = Math.max(0, this.plan.counts![index] + (delta > 0 ? Math.min(delta, this.reserve()) : delta));
+        void this.changed().then(() => this.panel.querySelector<HTMLButtonElement>(`[data-zone="${index}"][data-delta="${delta}"]:enabled`)?.focus());
+      }
     });
-    const picker = this.panel.querySelector<HTMLSelectElement>('[data-zone]');
-    picker?.addEventListener('change', () => this.choose(Number(picker.value)));
     this.show();
   }
 
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.panel.querySelector<T>(selector)!; }
-  private world(point: Position) { const { level } = this.mission; return { x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 }; }
-  private percent(x: number, z: number) { const { level } = this.mission; return { x: (x / (level.width / 2) + 1) * 50, z: (z / (level.length / 2) + 1) * 50 }; }
-  private reserve() { return this.army.soldiers.length - zoneTotal(this.plan.zones); }
-
-  /** Where the army starts with the current choices. */
-  spawn(): PlayerSpawn {
-    const { level } = this.mission;
-    return level.spawnMode === 'free' ? this.plan.zones.map(zone => ({ ...zone }))
-      : level.spawnMode === 'fixed' ? level.spawn : level.zones[this.plan.zone];
+  private spawn(): CountedSpawn { return { counts: [...this.plan.counts!], zones: this.plan.zones.map(zone => ({ ...zone })) }; }
+  private reserve() { return this.army.soldiers.length - deployedCount(this.spawn(), this.army.soldiers.length); }
+  private world(point: Position): GroundPoint {
+    const { level, sim } = this.mission, x = (point.x / 50 - 1) * level.width / 2, z = (point.z / 50 - 1) * level.length / 2;
+    return { x, z, y: sim.terrain.heightAt(x, z) };
   }
-
-  /** Shows the army where the current choices (and a zone being drawn) put it, then redraws rings and labels. */
   private show() {
-    const growing = this.hold && this.hold.count > 0 ? [this.zoneOf(this.hold)] : [];
-    const spawn = this.mission.level.spawnMode === 'free' ? [...this.plan.zones, ...growing] : this.spawn();
-    this.preview.show(spawn);
-    this.renderer.setSoldierRanks(this.mission.sim, id => { const record = this.preview.records.get(id); return record ? clampRank(this.settings, record.level) : 0; });
-    this.refresh('');
+    this.preview.show(this.spawn());
+    this.renderer.setSoldierRanks(this.mission.sim, id => {
+      const soldier = this.preview.records.get(id);
+      return soldier ? clampRank(this.settings, soldier.level) : 0;
+    });
+    this.drawPins();
+    this.refresh();
   }
-  private zoneOf(hold: Hold): SpawnZone { return { ...this.percent(hold.x, hold.z), radius: hold.radius, count: hold.count }; }
-
-  private refresh(hint: string) {
-    const { level } = this.mission, mode = level.spawnMode, rings: GroundRing[] = [];
-    const pins: { text: string; point: Position; kind: string }[] = level.groups.map(group => ({ text: `${group.name} · ${group.count}`, point: group.position, kind: 'enemy' }));
-    if (mode === 'free') {
-      for (const circle of this.circles) rings.push({ ...this.world(circle), radius: circle.radius, color: RED, fill: .8 });
-      for (const zone of this.plan.zones) {
-        rings.push({ ...this.world(zone), radius: zone.radius, color: this.clearing ? CLEAR : GREEN, fill: 1.5 });
-        pins.push({ text: String(zone.count), point: zone, kind: this.clearing ? 'clearing' : 'zone' });
-      }
-    } else {
-      const reach = formationReach(this.army.soldiers.length) + .5;
-      const starts = mode === 'fixed' ? [level.spawn] : level.zones;
-      starts.forEach((point, i) => {
-        const chosen = mode === 'fixed' || i === this.plan.zone;
-        rings.push({ ...this.world(point), radius: reach, color: chosen ? GREEN : MUTED, opacity: chosen ? 1 : .55, fill: chosen ? 1.5 : .6 });
-        if (mode === 'choice') pins.push({ text: `Zone ${i + 1}`, point, kind: chosen ? 'zone' : 'other' });
-      });
-    }
-    this.renderer.setRings(rings);
+  private refresh() {
+    const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
+    this.find('[data-reserve]').textContent = `${reserve} in reserve`;
+    this.find('[data-zones]').innerHTML = this.plan.counts!.map((count, index) => {
+      const label = String.fromCharCode(65 + index);
+      return `<div class="deploy-row"><strong>Zone ${label}</strong><div class="deploy-stepper">
+        <button type="button" data-zone="${index}" data-delta="-5" aria-label="Remove soldiers from zone ${label}" ${!count || this.saving ? 'disabled' : ''}>−</button>
+        <output>${count}</output><button type="button" data-zone="${index}" data-delta="5" aria-label="Add soldiers to zone ${label}" ${reserve <= 0 || this.saving ? 'disabled' : ''}>+</button></div></div>`;
+    }).join('') + this.plan.zones.map((zone, index) => `<div class="deploy-row"><strong>Field zone ${index + 1}</strong><span>${zone.count}</span>
+      <button type="button" data-remove="${index}" ${this.saving ? 'disabled' : ''}>Remove</button></div>`).join('');
+    const launch = this.find<HTMLButtonElement>('[data-deploy]');
+    launch.disabled = this.saving || count < 1 || !!this.preview.failure;
+    launch.textContent = this.saving ? 'Saving deployment…' : `Deploy ${count} ${count === 1 ? 'soldier' : 'soldiers'}`;
+    this.fail(this.preview.failure ?? '');
+  }
+  private drawPins() {
+    const { level } = this.mission, rings: GroundRing[] = [];
     this.labels.replaceChildren();
-    this.labelPins = pins.map(pin => this.pin(pin.text, pin.kind, this.world(pin.point)));
-    this.holdLabel = undefined;
-    if (mode === 'free') {
-      // Any number of soldiers from one up may deploy; the rest stay in reserve for the next mission.
-      const reserve = this.reserve(), total = this.army.soldiers.length, committed = total - reserve;
-      const zones = `${this.plan.zones.length} ${this.plan.zones.length === 1 ? 'zone' : 'zones'}`;
-      this.find('[data-reserve]').textContent = !committed ? `No soldiers deployed · all ${total} in reserve`
-        : reserve ? `${committed} of ${total} soldiers deployed in ${zones} · ${reserve} stay in reserve`
-        : `All ${total} soldiers deployed in ${zones}`;
-      if (hint) this.find('[data-hint]').textContent = hint;
-      const clear = this.find<HTMLButtonElement>('[data-clear]');
-      clear.setAttribute('aria-pressed', String(this.clearing)); clear.disabled = !this.plan.zones.length && !this.clearing;
-      const launch = this.find<HTMLButtonElement>('[data-deploy]');
-      launch.disabled = !committed;
-      launch.title = committed ? '' : 'Draw a spawn zone first.';
-    }
-  }
-  private pin(text: string, kind: string, at: { x: number; z: number }): Label {
-    const element = document.createElement('span');
-    element.className = `deploy-label ${kind}`; element.textContent = text;
-    this.labels.append(element);
-    return { element, ...at };
+    this.pins = [];
+    const pin = (text: string, point: Position, kind: string) => {
+      const element = document.createElement('span');
+      element.className = `deploy-label ${kind}`;
+      element.textContent = text;
+      this.labels.append(element);
+      this.pins.push({ element, point: this.world(point) });
+    };
+    for (const group of level.groups) pin(`${group.name} · ${group.count}`, group.position, 'enemy');
+    if (level.spawnMode === 'free') for (const circle of this.circles) rings.push({ ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7 });
+    this.starts.forEach((point, index) => {
+      const count = this.plan.counts![index];
+      rings.push({ ...this.world(point), radius: formationReach(count), color: '#c9ef97', fill: count ? 1.2 : .35 });
+      pin(`${String.fromCharCode(65 + index)} · ${count}`, point, 'zone');
+    });
+    this.plan.zones.forEach((zone, index) => {
+      rings.push({ ...this.world(zone), radius: zone.radius, color: '#c9ef97', fill: 1.2 });
+      pin(`Field ${index + 1} · ${zone.count}`, zone, 'zone');
+    });
+    this.renderer.setRings(rings);
   }
 
-  /** Shows a deployment error, such as a spawn without room for the whole army. */
   fail(message: string) {
     const error = this.find('[data-error]');
-    error.textContent = message; error.hidden = !message;
-    const launch = this.find<HTMLButtonElement>('[data-deploy]');
-    launch.textContent = '▶ Deploy';
-    if (this.mission.level.spawnMode !== 'free') launch.disabled = false;
-    else this.refresh('');
+    error.textContent = message;
+    error.hidden = !message;
   }
-  private deploy() {
-    const launch = this.find<HTMLButtonElement>('[data-deploy]');
-    if (launch.disabled) return;
-    launch.disabled = true; launch.textContent = 'Preparing battle…';
-    this.find('[data-error]').hidden = true;
-    // Let the button repaint before the battle is built.
-    requestAnimationFrame(() => requestAnimationFrame(() => this.start(this.spawn())));
-  }
-  private choose(zone: number) {
-    this.plan.zone = zone;
-    const picker = this.panel.querySelector<HTMLSelectElement>('[data-zone]');
-    if (picker) picker.value = String(zone);
+  private async changed() {
     this.show();
+    if (!this.preview.failure) await this.save();
+  }
+  private async save() {
+    this.saving = true;
+    this.refresh();
+    let error = '';
+    try { await this.onPlan?.(structuredClone(this.plan)); }
+    catch (reason) { error = reason instanceof Error ? reason.message : String(reason); }
+    this.saving = false;
+    if (!this.disposed) { this.refresh(); if (error) this.fail(error); }
+    return !error;
+  }
+  private async launch() {
+    if (this.find<HTMLButtonElement>('[data-deploy]').disabled || !await this.save() || this.disposed) return;
+    this.start(this.spawn());
   }
 
-  /** A tap on the battlefield. True when deployment used it (a zone chosen or cleared); otherwise the caller may inspect a soldier. */
-  tap(point: GroundPoint | null) {
-    const { level } = this.mission;
-    if (!point) return false;
-    if (level.spawnMode === 'choice') {
-      const reach = formationReach(this.army.soldiers.length) + .5;
-      const zone = level.zones.findIndex(start => { const c = this.world(start); return Math.hypot(c.x - point.x, c.z - point.z) <= reach; });
-      if (zone >= 0 && zone !== this.plan.zone) { this.choose(zone); return true; }
-      return false;
-    }
-    if (level.spawnMode !== 'free' || !this.clearing) return false;
-    let index = this.plan.zones.length - 1;
-    for (; index >= 0; index--) { const zone = this.plan.zones[index], c = this.world(zone); if (Math.hypot(c.x - point.x, c.z - point.z) <= zone.radius) break; }
-    if (index < 0) { this.refresh('Tap inside a spawn zone to clear it.'); return true; }
-    const [removed] = this.plan.zones.splice(index, 1);
-    this.clearing = false;
-    this.show();
-    this.refresh(`${removed.count} soldiers returned to the reserve.`);
-    return true;
-  }
-
-  /** A still press became a hold on the ground. True when deployment took it (free levels draw a zone). */
   holdStart(point: GroundPoint) {
-    if (this.mission.level.spawnMode !== 'free') return false;
-    if (this.clearing) { this.refresh('Tap a spawn zone to clear it, or press Clear zone again to stop.'); return true; }
-    if (insideClearance(this.mission.level, point.x, point.z, this.circles)) { this.refresh('Too close to the enemy. Draw zones outside the red rings.'); return true; }
-    if (!this.reserve()) { this.refresh('Every soldier is deployed. Clear a zone to free some.'); return true; }
-    // The zone may not grow into an enemy ring.
-    const limit = Math.min(...this.circles.map(c => { const w = this.world(c); return Math.hypot(w.x - point.x, w.z - point.z) - c.radius; }), Infinity);
-    this.hold = { x: point.x, z: point.z, at: performance.now(), radius: 0, count: 0, limit, claimed: claimZones(this.mission.level, this.preview.freeNodes, this.plan.zones) };
-    this.holdLabel = this.pin('0', 'zone', point);
-    return true;
+    const { level } = this.mission;
+    if (this.saving || level.spawnMode !== 'free' || !this.reserve() || this.preview.failure) return;
+    if (insideClearance(level, point.x, point.z, this.circles)) { this.fail('Choose ground outside the enemy formations.'); return; }
+    const limit = Math.min(...this.circles.map(circle => {
+      const center = this.world(circle);
+      return Math.hypot(point.x - center.x, point.z - center.z) - circle.radius;
+    }), Math.hypot(level.width, level.length));
+    const occupiedZones = this.starts.map((start, index) => ({ ...start, count: this.plan.counts![index], radius: formationReach(this.plan.counts![index]) }));
+    this.hold = { point, at: performance.now(), limit, claimed: claimZones(level, this.preview.freeNodes, [...occupiedZones, ...this.plan.zones]) };
   }
   holdEnd(commit: boolean) {
-    const hold = this.hold;
-    if (!hold) return;
-    if (commit) this.grow(performance.now());
+    const zone = this.hold?.zone;
     this.hold = undefined;
     this.renderer.setZone(null);
-    if (commit && hold.count > 0) {
-      this.plan.zones.push(this.zoneOf(hold));
-      this.show();
-      this.refresh(`Zone of ${hold.count} soldiers placed.`);
-    } else {
-      this.show();
-      if (commit) this.refresh('No open ground there. Try another spot.');
-    }
+    if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(); }
   }
-  private grow(now: number) {
-    const hold = this.hold!, target = Math.min(hold.limit, growth((now - hold.at) / 1000 * this.mission.sim.tuning.zoneSpeed)), left = this.reserve(), before = hold.count;
-    // Grow toward the target in small steps, stopping where the zone first holds the whole reserve.
-    while (hold.radius < target && hold.count < left) {
-      hold.radius = Math.min(target, hold.radius + .1);
-      hold.count = Math.min(left, zoneCapacity(this.preview.freeNodes, hold.x, hold.z, hold.radius, hold.claimed));
-    }
-    if (hold.count !== before) {
-      this.show();
-      this.holdLabel = this.pin(String(hold.count), 'zone', hold);
-    }
-  }
-
-  /** Per animation frame: grows a zone being drawn and keeps labels over the battlefield. */
   frame(now: number) {
     if (this.hold) {
-      this.grow(now);
-      this.renderer.setZone({ x: this.hold.x, y: 0, z: this.hold.z }, Math.max(.3, this.hold.radius), '#f4ffe6');
+      const { level, sim } = this.mission, { point, at, limit, claimed } = this.hold;
+      const seconds = (now - at) / 1000 * sim.tuning.zoneSpeed;
+      const radius = Math.min(limit, .8 + 2.5 * seconds + seconds * seconds);
+      const count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, point.x, point.z, radius, claimed));
+      this.hold.zone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50, radius, count };
+      this.renderer.setZone(point, radius, '#c9ef97');
     }
-    const terrain = this.mission.sim.terrain;
-    for (const label of this.holdLabel ? [...this.labelPins, this.holdLabel] : this.labelPins) {
-      const screen = this.renderer.worldScreen(label.x, terrain.heightAt(label.x, label.z) + 2.6, label.z);
-      label.element.hidden = !screen;
-      if (screen) label.element.style.transform = `translate(${Math.round(screen.x)}px, ${Math.round(screen.y)}px) translate(-50%, -100%)`;
+    for (const { element, point } of this.pins) {
+      const screen = this.renderer.worldScreen(point.x, point.y + 1.8, point.z);
+      element.hidden = !screen;
+      if (screen) element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
     }
   }
-
   dispose() {
+    this.disposed = true;
     this.panel.remove(); this.labels.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }

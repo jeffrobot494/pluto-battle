@@ -17,6 +17,7 @@
     "ai:results": "node --experimental-strip-types --no-warnings scripts/ai-results.ts",
     "ai:watch": "node --experimental-strip-types --no-warnings scripts/ai-watch.ts",
     "test:browser": "node scripts/browser-smoke.mjs",
+    "test:campaign:browser": "node scripts/campaign-smoke.mjs",
     "test:audio:browser": "node scripts/audio-smoke.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "test:balance": "node --experimental-strip-types --no-warnings scripts/balance-check.mjs",

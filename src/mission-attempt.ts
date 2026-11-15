@@ -1,0 +1,220 @@
+import { ABILITY, abilityCost, reinforcementCount } from './abilities.ts';
+import type { GroundPoint } from './battle-input.ts';
+import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
+import { ARMY_ITEMS } from './equipment.ts';
+import type { deployArmy, MissionArmy, MissionResult, MissionSoldier } from './mission.ts';
+import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
+
+export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
+export interface SoldierReport { id: number; name: string; status: 'Survived' | 'Fallen' | 'Evacuated' | 'In reserve'; kills: number }
+type Gear = { item: string; bought: number; retained: number; consumed: number; lost: number };
+export interface AttemptReport {
+  opening: number; enemyCredits: number; payout: number; charges: number; refunds: number; closing: number;
+  field: number; living: number; evacuated: number; reserve: number; casualties: number;
+  abilityKills: number; selfInflicted: number; unattributed: number;
+  soldiers: SoldierReport[]; gear: Gear[];
+}
+type Receipt = { item: UpgradeId; cost: number; state: 'pending' | 'charged' | 'refunded' };
+
+export class MissionAttempt {
+  private receipts: Receipt[] = [];
+  private casts = new Map<number, { receipt: Receipt; passengers: MissionSoldier[] }>();
+  private consumedRockets = 0;
+  private defeated = 0;
+  private casualtyCursor = 0;
+  private balance: number;
+  private reservedTrucks = false;
+  private completed?: MissionResult;
+  private readonly battle: ReturnType<typeof deployArmy>;
+  private readonly opening: MissionArmy;
+  private readonly rules: AttemptRules;
+  readonly allowed: ReadonlySet<UpgradeId>;
+  get sim() { return this.battle.sim; }
+  get available() { return this.balance - (this.reservedTrucks ? this.sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0); }
+
+  constructor(battle: ReturnType<typeof deployArmy>, opening: MissionArmy, rules: AttemptRules) {
+    this.battle = battle;
+    this.opening = opening;
+    this.rules = rules;
+    this.balance = opening.credits;
+    this.allowed = new Set(rules.unlocks);
+    const { sim, soldiers } = battle;
+    sim.enableCasualtyTracking();
+    sim.rocketSpent = id => { if (soldiers.has(id)) this.consumedRockets++; };
+    sim.upgraded = (id, weapon) => {
+      const item = UPGRADES.find(item => item.kind === 'weapon' && item.weapon === weapon);
+      if (item?.kind === 'weapon' && soldiers.has(id)) this.charge(item.id, CAMPAIGN_PRICES[item.id]);
+    };
+    const mapTruck = sim.vehicles.onDeploy;
+    sim.vehicles.onDeploy = (id, team, carriedId) => {
+      mapTruck?.(id, team, carriedId);
+      if (team === 0 && carriedId === undefined) this.charge('truck', CAMPAIGN_PRICES.truck);
+    };
+    sim.abilityAccepted = (id, command) => {
+      if (!(command.teams & 1)) return;
+      const { reserve } = this.battle;
+      const tags = new Set(command.drop?.map(drop => drop.tag));
+      const passengers = reserve.soldiers.filter(soldier => tags.has(soldier.id));
+      reserve.soldiers = reserve.soldiers.filter(soldier => !tags.has(soldier.id));
+      this.casts.set(id, { receipt: this.charge(command.ability, abilityCost(sim.tuning, command.ability, command.radius), 'pending'), passengers });
+    };
+  }
+
+  private charge(item: UpgradeId, cost: number, state: Receipt['state'] = 'charged') {
+    const receipt = { item, cost, state };
+    this.receipts.push(receipt);
+    this.balance -= cost;
+    return receipt;
+  }
+
+  status(upgrade: Upgrade) {
+    if (!this.allowed.has(upgrade.id)) return 'Locked';
+    if (upgrade.kind === 'ability') {
+      const left = this.cooldown(upgrade);
+      if (left > 0) return `${Math.ceil(left)}s`;
+      if (upgrade.ability === 'reinforce' && !this.battle.reserve.soldiers.length) return 'No reserves';
+    }
+    if (upgrade.kind === 'vehicle' && (this.sim.vehicles.range === null || this.sim.vehicles.pendingCrews)) return 'Unavailable';
+    if (this.quote(upgrade, .6) > this.available) return 'Need credits';
+    return '';
+  }
+
+  private cooldown(upgrade: AbilityUpgrade) { return this.sim.abilities.readyTime(1, ABILITY[upgrade.ability]) - this.sim.time; }
+  quote(upgrade: Upgrade, radius: number) {
+    return upgrade.kind === 'ability' ? abilityCost(this.sim.tuning, upgrade.ability, radius) : CAMPAIGN_PRICES[upgrade.id];
+  }
+
+  issue(upgrade: Upgrade, point: GroundPoint, radius: number) {
+    this.settle();
+    const { sim } = this;
+    if (sim.result !== 'running' || !Number.isFinite(radius) || radius <= 0) return '';
+    const status = this.status(upgrade);
+    if (status) return `${upgrade.label} · ${status}`;
+    const price = this.quote(upgrade, radius);
+    if (price > this.available) return `${upgrade.label} needs ${price} cr for this area.`;
+    if (upgrade.kind === 'weapon') {
+      const ids: number[] = [];
+      const limit = Math.floor(this.available / price);
+      for (let slot = 0; slot < sim.used && ids.length < limit; slot++) {
+        if (sim.hp[slot] > 0 && sim.team[slot] === 0 && !(sim.inventory[slot] & (1 << upgrade.weapon))
+          && (sim.x[slot] - point.x) ** 2 + (sim.z[slot] - point.z) ** 2 <= radius ** 2) ids.push(sim.id[slot]);
+      }
+      if (!ids.length) return 'No eligible Plutonians in this area.';
+      const before = this.balance;
+      sim.queue({ type: 'upgrade', ids, weapon: upgrade.weapon });
+      sim.flushCommands();
+      return `${(before - this.balance) / price} upgraded · ${before - this.balance} cr`;
+    }
+    if (upgrade.kind === 'vehicle') {
+      const before = sim.vehicles.totalDeployed;
+      this.reservedTrucks = true;
+      sim.queue({ type: 'deployTrucks', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.available / price) });
+      sim.flushCommands();
+      this.settle();
+      return this.reservedTrucks ? 'Placing trucks…' : sim.vehicles.totalDeployed > before ? 'Trucks deployed' : 'No trucks could deploy here.';
+    }
+    const drop = upgrade.ability === 'reinforce'
+      ? this.battle.reserve.soldiers.slice(0, reinforcementCount(sim.tuning, radius))
+        .map(soldier => ({ team: 0 as const, inventory: soldier.inventory, rank: soldier.level, tag: soldier.id }))
+      : undefined;
+    const before = sim.abilities.totalCasts;
+    sim.queue({ type: 'ability', ability: upgrade.ability, teams: 1, x: point.x, z: point.z, radius, drop });
+    sim.flushCommands();
+    return sim.abilities.totalCasts > before ? `${upgrade.label} inbound · ${price} cr` : `${upgrade.label} could not be cast.`;
+  }
+
+  settle(): string {
+    const { sim, soldiers, reserve } = this.battle;
+    while (this.casualtyCursor < sim.casualties.length) if (sim.casualties[this.casualtyCursor++].team === 1) {
+      this.defeated++;
+      this.balance += ENEMY_REWARD;
+    }
+    let message = '';
+    if (this.reservedTrucks && !sim.vehicles.pendingCrews) {
+      this.reservedTrucks = false;
+      const count = sim.vehicles.lastDeployment?.trucks ?? 0;
+      message = count ? `${count} trucks deployed · ${count * CAMPAIGN_PRICES.truck} cr` : 'No trucks could deploy here.';
+    }
+    for (const [id, { receipt, passengers }] of this.casts) {
+      const outcome = sim.abilities.results.get(id);
+      if (!outcome) continue;
+      this.casts.delete(id);
+      receipt.state = outcome.ok ? 'charged' : 'refunded';
+      if (!outcome.ok) { this.balance += receipt.cost; message = `Cast canceled · ${receipt.cost} cr refunded`; }
+      if (outcome.evacuated) message = `${outcome.evacuated} soldiers evacuated`;
+      const landed = sim.abilities.landed.get(id);
+      for (const soldier of passengers) {
+        const arrival = landed?.find(drop => drop.tag === soldier.id)?.id;
+        if (arrival) soldiers.set(arrival, soldier);
+        else reserve.soldiers.push(soldier);
+      }
+      if (outcome.ok && landed) message = `${landed.filter(drop => drop.id).length} soldiers landed`;
+    }
+    return message;
+  }
+
+  finish(): MissionResult {
+    if (this.completed) return this.completed;
+    const { sim, soldiers: records, reserve, carried, trucks, truckIds } = this.battle;
+    if (sim.result === 'running') throw new Error('The battle is still running.');
+    sim.abilities.cancelPending();
+    sim.vehicles.place();
+    this.settle();
+    const outcome = sim.result === 'draw' ? this.rules.finale && sim.mutualWipe ? 'plutonians' : 'sectoids' : sim.result;
+    const payout = outcome === 'plutonians' ? this.rules.payout : 0;
+    const charges = this.receipts.reduce((sum, receipt) => sum + receipt.cost, 0);
+    const refunds = this.receipts.reduce((sum, receipt) => sum + (receipt.state === 'refunded' ? receipt.cost : 0), 0);
+    const friendlyDead = new Map(sim.casualties.filter(death => death.team === 0).map(death => [death.id, death.inventory]));
+    const evacuees = new Map(sim.abilities.evacuated.map(soldier => [soldier.id, soldier.inventory]));
+    const kills = new Map<number, number>();
+    let abilityKills = 0, selfInflicted = 0, unattributed = 0;
+    for (const death of sim.casualties) {
+      if (death.team !== 1) continue;
+      if (records.has(death.source)) kills.set(death.source, (kills.get(death.source) ?? 0) + 1);
+      else if (death.source === -1) abilityKills++;
+      else if (death.source > 0) selfInflicted++;
+      else unattributed++;
+    }
+    const soldiers: MissionSoldier[] = [], soldierReport: SoldierReport[] = [];
+    const gear = ARMY_ITEMS.map(({ id, name, weapon }) => ({ item: name,
+      bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << weapon }));
+    for (const [id, record] of records) {
+      const slot = sim.byId.get(id), field = slot !== undefined && sim.hp[slot] > 0;
+      const evacuated = evacuees.has(id), alive = field || evacuated;
+      const inventory = field ? sim.inventory[slot] : evacuees.get(id) ?? friendlyDead.get(id) ?? record.inventory;
+      if (alive) soldiers.push({ ...record, inventory });
+      for (const item of gear) if (inventory & item.bit) item[alive ? 'retained' : 'lost']++;
+      soldierReport.push({ id: record.id, name: record.name, status: field ? 'Survived' : evacuated ? 'Evacuated' : 'Fallen', kills: kills.get(id) ?? 0 });
+    }
+    for (const soldier of reserve.soldiers) {
+      soldiers.push({ ...soldier });
+      for (const item of gear) if (soldier.inventory & item.bit) item.retained++;
+      soldierReport.push({ id: soldier.id, name: soldier.name, status: 'In reserve', kills: 0 });
+    }
+    const deployed = new Set(trucks.values()), surviving = new Set(soldiers.map(soldier => soldier.id));
+    const inventory: MissionArmy['trucks'] = [];
+    const riding = new Set<number>();
+    for (const [battleId, id] of trucks) {
+      const slot = sim.vehicles.byId.get(battleId);
+      if (slot === undefined) continue;
+      const crew: number[] = [];
+      for (let seat = 0; seat < 3; seat++) {
+        const rider = sim.vehicles.seat(slot, seat), record = records.get(sim.id[rider]);
+        if (record) { crew.push(record.id); riding.add(record.id); }
+      }
+      inventory.push({ id, crew });
+    }
+    for (const truck of carried) if (!deployed.has(truck.id)) {
+      inventory.push({ ...truck, crew: truck.crew.filter(id => surviving.has(id) && !riding.has(id)) });
+    }
+    const bought = this.receipts.filter(r => r.item === 'truck').length;
+    const army = { soldiers: soldiers.sort((a, b) => a.id - b.id), trucks: inventory.sort((a, b) => a.id - b.id),
+      crews: inventory.map(truck => truck.crew).filter(crew => crew.length), credits: this.balance + payout };
+    const report: AttemptReport = { opening: this.opening.credits, enemyCredits: this.defeated * ENEMY_REWARD, payout,
+      charges, refunds, closing: army.credits, field: sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
+      reserve: reserve.soldiers.length, casualties: friendlyDead.size, abilityKills, selfInflicted, unattributed,
+      soldiers: soldierReport.sort((a, b) => a.id - b.id), gear: [...gear.map(({ bit, ...row }) => row),
+        { item: 'Armored truck', bought, retained: inventory.length, consumed: 0, lost: carried.length + bought - inventory.length }] };
+    return this.completed = { outcome, army, defeated: this.defeated, spent: charges - refunds, nextTruck: truckIds.next, report };
+  }
+}

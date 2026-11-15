@@ -1,0 +1,181 @@
+import { WEAPON_ID } from './config.ts';
+import { CAMPAIGN_PRICES, missionIssue, type Campaign, type Level, type Library } from './content.ts';
+import { rankCap, type GameSettings } from './game-settings.ts';
+import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
+import type { DeployPlan } from './mission-deploy.ts';
+import type { TuningDefaults } from './tuning.ts';
+import { UPGRADES, type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
+
+export const ARMORY = [
+  { id: 'plasma', price: 160, description: 'Damage enemies in the target area.' },
+  { id: 'smoke', price: 100, description: 'Screen units inside the area.' },
+  { id: 'teleport', price: 140, description: 'Evacuate friendly soldiers.' },
+  { id: 'reinforce', price: 120, description: 'Bring reserves onto the field.' },
+] as const;
+type AbilityId = AbilityUpgrade['id'];
+
+export interface AcceptedLevel {
+  id: string; defeated: number; casualties: number; earned: number; spent: number;
+}
+export interface CampaignRun {
+  id: string; campaignId: string; revision: string; levelIds: string[]; index: number;
+  plan: DeployPlan; accepted: AcceptedLevel[]; armorySpent: number;
+}
+interface CompletedCampaign { levels: AcceptedLevel[]; armorySpent: number; promoted: number }
+export interface CampaignSave {
+  version: 1; revision: number; operation: string; nextSoldier: number; nextTruck: number;
+  army: MissionArmy; equipment: PricedUpgradeId[]; abilities: AbilityId[];
+  completed: string[]; abandoned: string[]; run: CampaignRun | null;
+  victories?: Record<string, CompletedCampaign>;
+}
+export interface CampaignContent {
+  library: Library; settings: GameSettings; tuning?: TuningDefaults;
+}
+export const initialCampaign = (): CampaignSave => ({
+  version: 1, revision: 0, operation: '', nextSoldier: 1, nextTruck: 1,
+  army: { soldiers: [], crews: [], trucks: [], credits: 0 }, equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
+});
+export const newDeployPlan = (): DeployPlan => ({ zone: 0, zones: [] });
+
+export function campaignLevels(content: CampaignContent, campaign: Campaign) {
+  return campaign.levels.map(id => content.library.levels.find(level => level.id === id)!);
+}
+
+export function publicationIssue(content: CampaignContent, campaign: Campaign) {
+  if (!campaign.levels.length) return 'Add at least one level before publishing.';
+  const levels = campaignLevels(content, campaign);
+  if (!campaign.rewards?.length) return 'Choose at least one equipment reward before publishing.';
+  for (const level of levels) {
+    if (!level) return 'This campaign references a missing mission.';
+    if (level.enemyProfile && !content.settings.profiles.some(profile => profile.id === level.enemyProfile)) return `${level.name} references a missing enemy AI profile.`;
+    try {
+      const prepared = prepareMission(level, content.tuning);
+      const army = openingArmy({ ...campaign.army, count: 1 }, level.seed, content.settings);
+      const preview = new ArmyPreview(prepared, army), starts = startPositions(level);
+      if (starts.some((_, index) => !preview.show({ counts: starts.map((_, i) => Number(i === index)), zones: [] }))) {
+        return `${level.name} has a starting position with no legal deployment ground.`;
+      }
+    } catch (reason) { return `${level.name} · ${reason instanceof Error ? reason.message : String(reason)}`; }
+  }
+  return '';
+}
+export function campaignRevision(content: CampaignContent, campaign: Campaign) {
+  const source = JSON.stringify([campaign, campaignLevels(content, campaign), content.settings, content.tuning]);
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16);
+}
+export function campaignStatus(save: CampaignSave, campaign: Campaign) {
+  if (save.completed.includes(campaign.id)) return 'Completed';
+  if (save.abandoned.includes(campaign.id)) return 'Abandoned';
+  if (save.run?.campaignId === campaign.id) return 'In progress';
+  return campaign.levels.length && campaign.published !== false ? 'Available' : 'Unavailable';
+}
+
+export function beginCampaign(save: CampaignSave, content: CampaignContent, campaign: Campaign, id: string): CampaignSave {
+  if (save.run || campaignStatus(save, campaign) !== 'Available') throw new Error('This campaign is unavailable.');
+  const levels = campaignLevels(content, campaign);
+  if (levels.some(level => !level || missionIssue(level))) throw new Error('This campaign contains an invalid mission.');
+  const next = structuredClone(save);
+  const count = Math.max(0, campaign.army.count - save.army.soldiers.length);
+  if (count) {
+    const recruits = openingArmy({ ...campaign.army, count, level: 1, trucks: 0,
+      equipment: { rifle: 100, sniper: 0, shotgun: 0, rocket: 0 } }, levels[0].seed ^ save.nextSoldier, content.settings);
+    for (const soldier of recruits.soldiers) next.army.soldiers.push({ ...soldier, id: next.nextSoldier++, inventory: 1 << WEAPON_ID.rifle });
+  }
+  next.army.credits += campaign.army.credits;
+  next.run = { id, campaignId: campaign.id, revision: campaignRevision(content, campaign),
+    levelIds: [...campaign.levels], index: 0, plan: newDeployPlan(), accepted: [], armorySpent: 0 };
+  return next;
+}
+
+export function currentMission(save: CampaignSave, content: CampaignContent) {
+  const run = save.run;
+  if (!run) throw new Error('There is no active campaign.');
+  const campaign = content.library.campaigns.find(item => item.id === run.campaignId);
+  const level = content.library.levels.find(item => item.id === run.levelIds[run.index]);
+  if (!campaign || !level || campaignRevision(content, campaign) !== run.revision) {
+    throw new Error('This saved campaign was made with a different content revision. Restore that version to resume it.');
+  }
+  return { run, campaign, level, finale: run.index === run.levelIds.length - 1 };
+}
+
+export function setPlacement(save: CampaignSave, runId: string, index: number, plan: DeployPlan): CampaignSave {
+  if (save.run?.id !== runId || save.run.index !== index) throw new Error('This mission checkpoint has changed.');
+  return { ...save, run: { ...save.run, plan: structuredClone(plan) } };
+}
+
+export function abandonCampaign(save: CampaignSave): CampaignSave {
+  if (!save.run) throw new Error('There is no active campaign.');
+  return { ...save, run: null, abandoned: [...save.abandoned, save.run.campaignId] };
+}
+
+export function armoryPrice(save: CampaignSave, id: AbilityId) {
+  const offer = ARMORY.find(item => item.id === id)!;
+  return save.run?.index && !save.abilities.includes(id) && save.army.credits >= offer.price ? offer.price : 0;
+}
+
+export function unlockAbility(save: CampaignSave, id: AbilityId): CampaignSave {
+  const price = armoryPrice(save, id);
+  if (!price) throw new Error('This ability cannot be purchased now.');
+  return { ...save, army: { ...save.army, credits: save.army.credits - price },
+    run: { ...save.run!, armorySpent: save.run!.armorySpent + price }, abilities: [...save.abilities, id] };
+}
+
+export function battleUnlocks(save: CampaignSave) {
+  return new Set<UpgradeId>([...save.equipment, ...save.abilities]);
+}
+
+export function playerMission(level: Level, campaign: Campaign): Level {
+  return { ...level, appearance: campaign.appearance ?? level.appearance, upgrades: UPGRADES.map(item => item.id) };
+}
+
+export function acceptMission(save: CampaignSave, content: CampaignContent, runId: string, index: number, result: MissionResult) {
+  const { run, campaign, level, finale } = currentMission(save, content);
+  if (run.id !== runId || run.index !== index || result.outcome !== 'plutonians') throw new Error('This result cannot be accepted.');
+  const next = structuredClone(save);
+  next.army = structuredClone(result.army);
+  // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
+  next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...((next.army.trucks ?? []).map(truck => truck.id + 1)));
+  const summary: AcceptedLevel = { id: level.id, defeated: result.defeated,
+    casualties: result.report?.casualties ?? save.army.soldiers.length - result.army.soldiers.length,
+    earned: result.army.credits - save.army.credits + result.spent, spent: result.spent };
+  const accepted = [...run.accepted, summary];
+  let promoted = 0;
+  if (finale) {
+    next.completed.push(campaign.id);
+    next.equipment = [...new Set([...next.equipment, ...(campaign.rewards ?? [])])];
+    for (const soldier of next.army.soldiers) if (soldier.level < rankCap(content.settings)) { soldier.level++; promoted++; }
+    next.victories = { ...next.victories, [campaign.id]: { levels: accepted, armorySpent: run.armorySpent, promoted } };
+    next.run = null;
+  } else {
+    next.run = { ...run, index: index + 1, plan: newDeployPlan(), accepted };
+  }
+  return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted } : undefined };
+}
+
+export function decodeCampaign(raw: string | null): CampaignSave {
+  if (raw === null) return initialCampaign();
+  const value = JSON.parse(raw) as CampaignSave | null;
+  if (!value || value.version !== 1) throw new Error('This campaign save uses an unsupported version.');
+  const { run } = value;
+  if (!Number.isInteger(value.revision) || value.revision < 1 || typeof value.operation !== 'string'
+    || !Array.isArray(value.army?.soldiers) || !Array.isArray(value.army?.trucks) || !Number.isSafeInteger(value.army?.credits)
+    || !Array.isArray(value.army.crews) || value.army.credits < 0
+    || !Number.isSafeInteger(value.nextSoldier) || !Number.isSafeInteger(value.nextTruck)
+    || value.nextSoldier < 1 || value.nextTruck < 1
+    || value.army.soldiers.some(soldier => !soldier || !Number.isSafeInteger(soldier.id) || soldier.id < 1 || soldier.id >= value.nextSoldier
+      || typeof soldier.name !== 'string' || !Number.isInteger(soldier.level) || !Number.isInteger(soldier.inventory))
+    || value.army.trucks.some(truck => !truck || !Number.isSafeInteger(truck.id) || truck.id < 1 || truck.id >= value.nextTruck || !Array.isArray(truck.crew))
+    || !Array.isArray(value.equipment) || value.equipment.some(id => !Object.hasOwn(CAMPAIGN_PRICES, id))
+    || !Array.isArray(value.abilities) || value.abilities.some(id => !ARMORY.some(offer => offer.id === id))
+    || !Array.isArray(value.completed) || !Array.isArray(value.abandoned)
+    || run !== null && (!run || typeof run.id !== 'string' || typeof run.campaignId !== 'string' || typeof run.revision !== 'string'
+      || !Array.isArray(run.levelIds) || !Number.isInteger(run.index) || run.index < 0 || run.index >= run.levelIds.length
+      || !Array.isArray(run.accepted) || run.accepted.length !== run.index || !Array.isArray(run.plan?.zones)
+      || !Number.isInteger(run.plan.zone) || run.plan.counts !== undefined && (!Array.isArray(run.plan.counts)
+        || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))) {
+    throw new Error('This campaign save could not be read.');
+  }
+  return value;
+}

@@ -1,6 +1,6 @@
-# Pluto — Mass Combat
+# Pluto Battle
 
-A standalone Three.js battle prototype: 100 black Plutonian capsules with green lasers versus 100 brown Sectoid capsules with red lasers, on a purple/red alien battlefield.
+A Three.js campaign game with automated infantry and truck battles. Carry your army across missions and unlock equipment by completing campaigns.
 
 ## Run
 
@@ -11,13 +11,15 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5181/**. For a phone on the same Wi-Fi, use the network address printed by Vite and port 5181. This terrain worktree is on branch `terrain/randomized-battlefield`; the original game remains separate. The lockfile supports an independent clean install.
+Open **http://localhost:5181/**. For a phone on the same Wi-Fi, use the network address printed by Vite and port 5181.
 
 ```sh
 npm test          # deterministic simulation and collision checks
 npm run build    # TypeScript and production build
 npm run preview  # production preview on port 4180
 npm run test:browser
+npm run build:browser-fixture
+npm run test:campaign:browser
 npm run test:tuning # all 29 controls, persistence, validation and responsive layout
 npm run test:equipment # army loadouts, exact counts, persistence and desktop/touch controls
 npm run test:balance # 100 deterministic seeds; report under artifacts/
@@ -38,7 +40,9 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 ## Play
 
-The game (`npm run dev`, **http://localhost:5181/**) opens the simulation sandbox on desktop and mobile; its controls are below.
+The game opens on the Ship. Select a planet or mission site once to inspect it and again to proceed. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards.
+
+The Ship’s **Simulator** opens a paused sandbox using your campaign unlocks. **Back to Ship** returns to the previous station. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
 
 ## Level editor
 
@@ -48,7 +52,7 @@ The level editor is a separate development app and is never part of the game bui
 npm run editor   # http://localhost:5182/ (localhost only)
 ```
 
-Generate terrain, place spawn points and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** assembles levels into an ordered planet campaign. Its playtest carries surviving soldiers, ranks, weapons, surviving truck crews and credits forward. Playtest progress lasts for the current session.
+Generate terrain, place starting positions and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** sets the mission order, opening grants, planet appearance, and equipment rewards. Set each mission’s site and victory payout in the level editor. Campaign playtests use the player progression rules and keep their own session save.
 
 **Save** writes `content/library.json` and `content/game-settings.json` (AI profiles and player ranks, from the Game settings screen). Commit both files: they are the game's level, campaign and progression content. The game bundles it through `src/content-library.ts`, and `npm test` checks that it is valid. Code shared by the game and the editor (the content model in `src/content.ts`, missions, terrain) lives in `src/`; editor-only code lives in `editor/`.
 

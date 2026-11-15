@@ -50,12 +50,16 @@ export class BattleInput {
       const tap = own && !g.holding && event.button === 0 && this.pointers.size === 1 && Math.hypot(event.clientX - g.x, event.clientY - g.y) <= SLOP;
       this.pointers.delete(event.pointerId);
       if (own) {
-        if (g.holding) this.finish(true);
+        if (g.holding) {
+          const bounds = canvas.getBoundingClientRect();
+          this.finish(event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom);
+        }
         else { clearTimeout(g.timer); this.gesture = null; }
       }
       if (tap) this.handlers.tap(event.clientX, event.clientY);
     }, options);
     canvas.addEventListener('pointercancel', event => { this.pointers.delete(event.pointerId); this.cancel(); }, options);
+    canvas.addEventListener('lostpointercapture', event => { if (this.gesture?.id === event.pointerId) this.reset(); }, options);
     canvas.addEventListener('pointerleave', () => this.handlers.hoverEnd(), options);
     window.addEventListener('blur', () => this.reset(), options);
   }

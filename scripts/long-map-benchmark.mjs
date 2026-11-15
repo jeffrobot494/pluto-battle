@@ -32,7 +32,7 @@ try {
   const page = await context.newPage();
   page.on('pageerror', e => console.error('page error:', e.message));
   const navStart = Date.now();
-  await page.goto('http://127.0.0.1:5193/', { waitUntil: 'commit', timeout: 120000 });
+  await page.goto('http://127.0.0.1:5193/?sandbox=1', { waitUntil: 'commit', timeout: 120000 });
   await page.waitForFunction(() => window.__battle?.ready, null, { timeout: 120000 });
   const coldLoad = { pageReadyMs: Date.now() - navStart, note: 'Cold dev-server page load at default tuning (includes Vite module transform), not a production load.' };
   console.log(JSON.stringify(coldLoad));

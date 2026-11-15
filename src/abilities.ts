@@ -30,7 +30,7 @@ export function reinforcementCount(tuning: TuningValues, radius: number) {
 }
 
 /** One soldier riding a drop pod. `tag` is the caller's own reference (the mission's reserve index). */
-export interface DropSoldier { team: 0 | 1; inventory?: number; tag: number }
+export interface DropSoldier { team: 0 | 1; inventory?: number; rank?: number; tag: number }
 /** A pod soldier once the pod lands: `id` 0 = no room to stand, the soldier stays in reserve. */
 export interface Landed { tag: number; id: number }
 /** A soldier beamed off the battlefield alive. */
@@ -101,6 +101,15 @@ export class AbilityZones {
     return slot;
   }
   free(slot: number) { this.state[slot] = ZONE_FREE; this.used--; }
+  cancelPending() {
+    for (let slot = 0; slot < this.capacity; slot++) {
+      if (this.state[slot] !== ZONE_PENDING) continue;
+      const id = this.zoneId[slot];
+      this.state[slot] = ZONE_FAILED;
+      this.drops.delete(id);
+      this.results.set(id, { ok: false, evacuated: 0 });
+    }
+  }
   /** Clears per-soldier marks left from last tick. */
   resetMarks(count: number) {
     if (!this.marked) return;

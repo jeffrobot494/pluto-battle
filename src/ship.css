@@ -1,0 +1,84 @@
+.ship-app, .campaign-loading, .victory-page, .simulator-shell { min-height: 100dvh; }
+.ship-app, .simulator-shell {
+  height: 100dvh;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.ship-app { display: grid; grid-template-rows: auto minmax(140px, 1fr) auto auto; }
+.campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px 10px; }
+.campaign-heading h1, .campaign-loading h1 { margin: 0; font: 750 clamp(1.35rem, 5vw, 2rem)/1.13 'Inter', system-ui, sans-serif; letter-spacing: -.035em; }
+.campaign-heading p { margin: 0 0 4px; color: var(--dim); font-size: .8rem; }
+.ship-scene { position: relative; overflow: hidden; border-block: 1px solid var(--edge); background: radial-gradient(ellipse at center, #254753, #13232e 54%, #0a151c); }
+.ship-scene canvas { position: absolute; inset: 0; display: block; }
+.ship-scene button.ship-target { position: absolute; background: #0e2027e8; transform: translate(-50%, -50%); }
+.ship-scene button.planet-target { transform: translate(-50%, 43%); min-height: 37px; max-width: min(24vw, 150px); padding: 5px 7px; font-size: clamp(.72rem, 2.8vw, .91rem); line-height: 1.05; }
+.ship-scene button.site-target { min-width: 44px; min-height: 44px; border-radius: 50%; }
+.ship-scene button[aria-pressed=true], .ship-scene button[data-status=Ready] { border-color: var(--accent); }
+.ship-scene button[aria-pressed=true] { box-shadow: 0 0 15px #a1ddd75c; }
+.ship-scene button[data-status=Locked], .ship-scene button[data-status=Abandoned] { color: var(--dim); }
+.ship-panel { display: grid; align-content: start; gap: 8px; width: min(100%, 680px); justify-self: center; padding: 10px 12px; max-height: 49dvh; overflow: auto; }
+.campaign-block { display: grid; gap: 7px; padding: 10px 12px; margin: 0; border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
+.campaign-block :is(h2,p,dl) { margin: 0; }
+.campaign-block h2 { font-size: 1rem; }
+.campaign-block .campaign-hint { color: var(--accent); font-size: .84rem; }
+.campaign-between, .armory-offer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.campaign-between h2 { overflow-wrap: anywhere; }
+.campaign-status, .campaign-money { justify-self: end; color: var(--money); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.campaign-money { font-size: 1rem; }
+.armory-list { display: grid; gap: 6px; }
+.armory-offer p { margin-top: 3px; }
+.armory-offer button { white-space: nowrap; }
+.ship-app button.danger { border-color: #a36a62; color: var(--threat); justify-self: start; }
+.ship-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; border-top: 1px solid var(--edge); }
+.ship-nav button { display: grid; justify-items: center; gap: 2px; font-size: .85rem; }
+.ship-nav button span { font-size: 1rem; }
+.ship-nav button[aria-pressed=true] { background: #254844; border-color: var(--accent); }
+.campaign-error { color: var(--threat); margin: 0; }
+.ship-error { grid-row: 3; background: var(--surface); align-self: start; z-index: 2; padding: 6px 12px; margin-top: -26px; }
+.campaign-page { padding: 14px; display: grid; align-content: start; gap: 10px; }
+.campaign-page :is(p,dl) { margin: 0; }
+.campaign-page .campaign-heading { padding: 0 0 4px; }
+.campaign-page.won h1, .victory-page h1, .campaign-award strong { color: var(--accent); }
+.campaign-page.lost h1 { color: var(--threat); }
+.campaign-facts { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 5px; }
+.campaign-facts > div { display: grid; align-content: space-between; gap: 4px; padding: 7px 8px; border: 1px solid var(--edge); border-radius: 7px; }
+.campaign-facts dt { color: var(--dim); font-size: .72rem; }
+.campaign-facts dd { margin: 0; font-size: .94rem; font-weight: 700; }
+.campaign-ledger > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: .88rem; }
+.campaign-ledger > div:last-child { border-top: 1px solid var(--edge); margin-top: 3px; padding-top: 6px; color: var(--money); font-weight: 750; }
+.campaign-ledger dd { margin: 0; text-align: right; white-space: nowrap; }
+.campaign-page summary { cursor: pointer; font-weight: 700; }
+.campaign-page details[open] p { margin-block: 8px; }
+.campaign-page table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+.campaign-page th, .campaign-page td { text-align: right; padding: 5px 3px; border-bottom: 1px solid var(--edge); }
+.campaign-page th:first-child { text-align: left; }
+.campaign-actions { display: flex; gap: 8px; }
+.campaign-actions button { flex: 1; }
+.victory-page, .campaign-loading { width: min(100%, 600px); margin: 0 auto; padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
+.campaign-award { border-color: var(--accent); }
+.simulator-shell { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.simulator-shell > header button { min-height: 40px; color: var(--ink); }
+.simulator-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 8px; color: var(--dim); font-size: .85rem; }
+.simulator-status .tuning-toggle { position: static; background: var(--panel); border-color: var(--edge); font-size: .84rem; min-height: 36px; }
+.simulator-status .tuning-toggle small { display: none; }
+.simulator-shell #battle-app { height: 100%; min-height: 0; }
+.simulator-shell .army-hud { inset: 12px 12px auto; }
+.simulator-shell .top-bar, .simulator-shell .field-label, .simulator-shell .explosion-toggle, .simulator-shell #diagnostics-toggle,
+.simulator-shell .input-hint, .simulator-shell .battle-note, .simulator-shell .paused-notice, .simulator-shell #watch-replay { display: none; }
+.simulator-shell .bottom-bar { inset: auto 8px 8px; grid-template-columns: minmax(0, 1fr); }
+.simulator-shell .bottom-bar .battle-controls { justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; }
+.simulator-shell .battle-controls #pause { order: 1; min-width: min(90vw, 140px); }
+.simulator-shell .battle-controls #deployment { background: #172730; color: var(--ink); align-self: stretch; border: 1px solid var(--edge); border-radius: 4px; font-size: .82rem; min-width: 0; }
+.simulator-shell .upgrade-menu { z-index: 2; }
+.simulator-shell #tuning-panel { top: 0; max-height: 100%; }
+@media (max-height: 550px) and (min-width: 600px) {
+  .ship-app { grid-template-columns: 1fr minmax(280px, 38%); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .ship-app > .campaign-heading { grid-column: 1 / -1; }
+  .ship-scene { grid-column: 1; }
+  .ship-panel { grid-column: 2; max-height: 100%; }
+  .ship-nav { grid-column: 1 / -1; }
+  .ship-error { grid-column: 2; }
+}
+@media (max-width: 600px) {
+  .simulator-shell .battle-controls #center, .simulator-shell .battle-controls #sound-mute { display: none; }
+  .simulator-shell .upgrade-menu { bottom: 105px; }
+}

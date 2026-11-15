@@ -37,7 +37,7 @@ const report = {};
 try {
   await mkdir('artifacts', { recursive: true });
   // ---------- Desktop mouse ----------
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const context = await browser.newContext({ viewport: process.env.BATTLE_SOFTWARE ? { width: 1000, height: 720 } : { width: 1440, height: 1000 } });
   await serveBattleBuild(context, url);
   const page = await context.newPage(); watch(page);
   await page.goto(url); await page.waitForFunction(() => window.__battle?.ready);
@@ -48,14 +48,14 @@ try {
   assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), f.ids[1]);
   assert.equal(await page.isVisible('#soldier-card'), true);
   assert.match(await page.textContent('#soldier-card'), /Plutonian[\s\S]*100 \/ 100 HP[\s\S]*Laser rifle/);
-  assert.equal(await page.evaluate(() => window.__battle.renderer.selectionRing.visible), true);
+  await page.waitForFunction(() => window.__battle.renderer.selectionRing.visible);
   await page.screenshot({ path: 'artifacts/upgrade-select-desktop.png' });
   await page.mouse.click(f.empty.x, f.empty.y);
   assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), 0);
   assert.equal(await page.isVisible('#soldier-card'), false);
 
   // Exclusive toggles: pressing another switches, pressing the active one clears.
-  const pressed = () => page.$$eval('[data-upgrade]', buttons => buttons.map(b => b.getAttribute('aria-pressed')).join(','));
+  const pressed = () => page.$$eval('[data-upgrade="sniper"], [data-upgrade="shotgun"], [data-upgrade="rocket"], [data-upgrade="truck"]', buttons => buttons.map(b => b.getAttribute('aria-pressed')).join(','));
   await page.click('[data-upgrade="sniper"]'); assert.equal(await pressed(), 'true,false,false,false');
   await page.click('[data-upgrade="shotgun"]'); assert.equal(await pressed(), 'false,true,false,false');
   await page.click('[data-upgrade="shotgun"]'); assert.equal(await pressed(), 'false,false,false,false');
@@ -192,7 +192,7 @@ try {
   await context.close();
 
   // ---------- Phone touch ----------
-  const phone = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const phone = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, deviceScaleFactor: process.env.BATTLE_SOFTWARE ? 1 : 2 });
   await serveBattleBuild(phone, url);
   const mobile = await phone.newPage(); watch(mobile);
   await mobile.goto(url); await mobile.waitForFunction(() => window.__battle?.ready);

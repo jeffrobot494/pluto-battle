@@ -7,10 +7,14 @@ import type { GameSettings } from './game-settings.ts';
 import type { MissionArmy, PlayerSpawn } from './mission.ts';
 import type { BattleReplay } from './replay.ts';
 import type { TuningDefaults } from './tuning.ts';
+import { deployArmy, prepareMission } from './mission.ts';
+import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
+import { ReplayPlayer } from './replay.ts';
 import { parseModel, type Model, type WeightFile } from './ai/model.ts';
 
 export interface MissionReplayHeader {
-  version: 1; kind: 'mission';
+  version: 1 | 2; kind: 'mission';
+  rules?: AttemptRules;
   level: Level; army: MissionArmy; spawn: PlayerSpawn; settings: GameSettings; tuning: TuningDefaults;
   /** Every soldier model the mission looked up, with its weight file, so playback never depends on what is bundled now. */
   models: { name: string; skills: boolean; hash: string; file: WeightFile }[];
@@ -20,8 +24,16 @@ export type MissionReplay = BattleReplay<MissionReplayHeader>;
 
 export function isMissionReplay(data: unknown): data is MissionReplay {
   const r = data as MissionReplay;
-  return !!r && r.header?.kind === 'mission' && r.header.version === 1 && !!r.header.level && !!r.header.army
+  return !!r && r.header?.kind === 'mission' && (r.header.version === 1 || r.header.version === 2 && !!r.header.rules) && !!r.header.level && !!r.header.army
     && Array.isArray(r.header.models) && Array.isArray(r.events) && Number.isInteger(r.endTick);
+}
+
+export function rebuildMissionReplay(replay: MissionReplay) {
+  const { level, army, spawn, settings, tuning, rules } = replay.header;
+  const battle = deployArmy(prepareMission(level, tuning), army, spawn, { settings, model: replayedModels(replay.header) }, rules?.nextTruck);
+  const attempt = rules ? new MissionAttempt(battle, army, rules) : undefined;
+  const player = new ReplayPlayer(replay, battle.sim, () => {});
+  return { ...battle, attempt, player };
 }
 
 /** Wraps a model lookup so every model it hands out is listed in `models` (for the replay header). */

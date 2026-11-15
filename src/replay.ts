@@ -59,7 +59,11 @@ export class ReplayRecorder<H = ReplayHeader> {
   constructor(header: H, sim: BattleSimulation) {
     this.header = header; this.sim = sim;
     const queue = sim.queue.bind(sim), flush = sim.flushCommands.bind(sim), tune = sim.applyLiveTuning.bind(sim), step = sim.step.bind(sim);
-    sim.queue = command => { queue(command); this.events.push({ at: sim.tick, kind: 'command', command: structuredClone(sim.commands[sim.commands.length - 1]) }); };
+    sim.queue = command => {
+      const before = sim.commands.length;
+      queue(command);
+      if (sim.commands.length > before) this.events.push({ at: sim.tick, kind: 'command', command: structuredClone(sim.commands[before]) });
+    };
     sim.flushCommands = () => { this.events.push({ at: sim.tick, kind: 'flush' }); flush(); };
     sim.applyLiveTuning = values => { this.events.push({ at: sim.tick, kind: 'tuning', tuning: { ...values } }); tune(values); };
     sim.step = () => { step(); if (sim.tick % HASH_EVERY === 0) this.events.push({ at: sim.tick, kind: 'hash', hash: stateHash(sim) }); };

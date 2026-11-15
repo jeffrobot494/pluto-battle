@@ -313,7 +313,8 @@ export class TruckController {
         if (!this.contactLatch.has(key)) {
           this.contactLatch.set(key, { truck: f.id[v], soldier: sim.id[i] });
           f.metrics.rams++;
-          sim.queueDamage(i, excess * t.truckRamDamage);
+          const driver = f.seat(v, DRIVER);
+          sim.queueDamage(i, excess * t.truckRamDamage, driver < 0 ? 0 : sim.id[driver]);
           const impulse = excess * t.truckRamImpulse;
           sim.velocityX[i] += nx * impulse; sim.velocityZ[i] += nz * impulse; sim.velocityY[i] += impulse * 0.34;
           f.vx[v] *= 1 - t.truckImpactLoss; f.vz[v] *= 1 - t.truckImpactLoss;

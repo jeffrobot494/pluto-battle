@@ -1,5 +1,706 @@
 {
   "version": 1,
-  "levels": [],
-  "campaigns": []
+  "levels": [
+    {
+      "id": "424218804-2315258865-837262644-2494022593",
+      "name": "Zenobia 3-way",
+      "terrain": "canyon",
+      "seed": 2823943730,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 30,
+          "z": 57
+        },
+        {
+          "x": 69,
+          "z": 58
+        }
+      ],
+      "groups": [
+        {
+          "id": "719825208-783572884-17477914-1743023397",
+          "name": "Enemy group 1",
+          "count": 14,
+          "position": {
+            "x": 10,
+            "z": 13
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 5,
+            "shotgun": 0,
+            "rocket": 2
+          },
+          "trucks": 0
+        },
+        {
+          "id": "2502302236-3058288299-421011174-1661806156",
+          "name": "Enemy group 2",
+          "count": 16,
+          "position": {
+            "x": 93,
+            "z": 11
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 5,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 6
+        },
+        {
+          "id": "2785672398-3477977842-3129714212-3291011742",
+          "name": "Enemy group 3",
+          "count": 14,
+          "position": {
+            "x": 46,
+            "z": 87
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 5,
+            "shotgun": 0,
+            "rocket": 2
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun",
+        "plasma"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 500,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 0,
+      "site": {
+        "x": 75,
+        "z": 64
+      },
+      "victoryPayout": 280
+    },
+    {
+      "id": "3108361068-487241329-1908014164-1547061481",
+      "name": "Zenovia 2",
+      "terrain": "canyon",
+      "seed": 74319,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 30,
+          "z": 73
+        },
+        {
+          "x": 70,
+          "z": 73
+        }
+      ],
+      "groups": [
+        {
+          "id": "721165317-2582916404-3226363273-1916853065",
+          "name": "Enemy group 1",
+          "count": 25,
+          "position": {
+            "x": 15,
+            "z": 15
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 4
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 12,
+      "site": {
+        "x": 28,
+        "z": 41
+      },
+      "victoryPayout": 120
+    },
+    {
+      "id": "2737476619-4249550674-1239685841-1308190872",
+      "name": "Zenovia 3",
+      "terrain": "fortress",
+      "seed": 1970439572,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 30,
+          "z": 73
+        },
+        {
+          "x": 70,
+          "z": 73
+        }
+      ],
+      "groups": [
+        {
+          "id": "1743108949-4098817753-2170047056-2782428442",
+          "name": "Enemy group 1",
+          "count": 25,
+          "position": {
+            "x": 55,
+            "z": 10
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 2,
+      "site": {
+        "x": 62,
+        "z": 35
+      },
+      "victoryPayout": 160
+    },
+    {
+      "id": "3310739367-537510091-1427952054-1613781390",
+      "name": "Zenobia 4-Way",
+      "terrain": "canyon",
+      "seed": 74319,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 43,
+          "z": 70
+        },
+        {
+          "x": 62,
+          "z": 70
+        }
+      ],
+      "groups": [
+        {
+          "id": "1789064697-1319738624-1658841243-129045076",
+          "name": "Enemy group 1",
+          "count": 16,
+          "position": {
+            "x": 13,
+            "z": 14
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "6272746-1327141036-1528952583-1457170653",
+          "name": "Enemy group 2",
+          "count": 18,
+          "position": {
+            "x": 86,
+            "z": 19
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "2671274474-1628686228-2705167489-3193446366",
+          "name": "Enemy group 3",
+          "count": 15,
+          "position": {
+            "x": 12,
+            "z": 78
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "2479835903-153255338-2516487646-3173048026",
+          "name": "Enemy group 4",
+          "count": 15,
+          "position": {
+            "x": 85,
+            "z": 89
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun",
+        "plasma",
+        "reinforce"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 500,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 1,
+      "site": {
+        "x": 45,
+        "z": 65
+      },
+      "victoryPayout": 240
+    },
+    {
+      "id": "vesper-crater-field",
+      "name": "Crater Field",
+      "terrain": "craters",
+      "seed": 189423,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "choice",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 37,
+          "z": 74
+        },
+        {
+          "x": 68,
+          "z": 69
+        }
+      ],
+      "groups": [
+        {
+          "id": "vesper-crater-field-garrison",
+          "name": "Sectoid garrison",
+          "count": 16,
+          "position": {
+            "x": 49,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun",
+        "rocket",
+        "truck",
+        "plasma",
+        "smoke",
+        "teleport",
+        "reinforce"
+      ],
+      "testArmy": {
+        "count": 64,
+        "credits": 100,
+        "level": 1,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "site": {
+        "x": 28,
+        "z": 41
+      },
+      "victoryPayout": 120
+    },
+    {
+      "id": "vesper-broken-ridge",
+      "name": "Broken Ridge",
+      "terrain": "terraces",
+      "seed": 74538,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "fixed",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 37,
+          "z": 74
+        },
+        {
+          "x": 68,
+          "z": 69
+        }
+      ],
+      "groups": [
+        {
+          "id": "vesper-broken-ridge-garrison",
+          "name": "Sectoid garrison",
+          "count": 18,
+          "position": {
+            "x": 49,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun",
+        "rocket",
+        "truck",
+        "plasma",
+        "smoke",
+        "teleport",
+        "reinforce"
+      ],
+      "testArmy": {
+        "count": 64,
+        "credits": 100,
+        "level": 1,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "site": {
+        "x": 62,
+        "z": 35
+      },
+      "victoryPayout": 160
+    },
+    {
+      "id": "balboo-first-landing",
+      "name": "Landing Zone",
+      "terrain": "mesas",
+      "seed": 75011,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 37,
+          "z": 74
+        },
+        {
+          "x": 68,
+          "z": 69
+        }
+      ],
+      "groups": [
+        {
+          "id": "balboo-first-landing-garrison",
+          "name": "Sectoid garrison",
+          "count": 30,
+          "position": {
+            "x": 49,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun",
+        "rocket",
+        "truck",
+        "plasma",
+        "smoke",
+        "teleport",
+        "reinforce"
+      ],
+      "testArmy": {
+        "count": 100,
+        "credits": 120,
+        "level": 1,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "site": {
+        "x": 28,
+        "z": 41
+      },
+      "victoryPayout": 140
+    },
+    {
+      "id": "balboo-high-ground",
+      "name": "High Ground",
+      "terrain": "terraces",
+      "seed": 75441,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "choice",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [
+        {
+          "x": 37,
+          "z": 74
+        },
+        {
+          "x": 68,
+          "z": 69
+        }
+      ],
+      "groups": [
+        {
+          "id": "balboo-high-ground-garrison",
+          "name": "Sectoid garrison",
+          "count": 38,
+          "position": {
+            "x": 49,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 15,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun",
+        "rocket",
+        "truck",
+        "plasma",
+        "smoke",
+        "teleport",
+        "reinforce"
+      ],
+      "testArmy": {
+        "count": 100,
+        "credits": 120,
+        "level": 1,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "site": {
+        "x": 62,
+        "z": 35
+      },
+      "victoryPayout": 180
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "vesper-prime",
+      "name": "Vesper Prime",
+      "planet": "Vesper Prime",
+      "levels": [
+        "vesper-crater-field",
+        "vesper-broken-ridge"
+      ],
+      "army": {
+        "count": 64,
+        "credits": 100,
+        "level": 1,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "published": true,
+      "rewards": [
+        "sniper",
+        "rocket"
+      ],
+      "appearance": {
+        "ground": "#75ada0",
+        "rock": "#405b62",
+        "sky": "#1c3342"
+      }
+    },
+    {
+      "id": "4123333119-474400363-3153281688-1255250403",
+      "name": "Last Stand At Zenovia IV",
+      "levels": [
+        "3108361068-487241329-1908014164-1547061481",
+        "2737476619-4249550674-1239685841-1308190872",
+        "3310739367-537510091-1427952054-1613781390",
+        "424218804-2315258865-837262644-2494022593"
+      ],
+      "army": {
+        "count": 100,
+        "level": 1,
+        "credits": 100,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "planet": "Zenovia IV",
+      "published": true,
+      "rewards": [
+        "shotgun"
+      ],
+      "appearance": {
+        "ground": "#b98d68",
+        "rock": "#6a514b",
+        "sky": "#392b3b"
+      }
+    },
+    {
+      "id": "929612585-625157324-3124125670-1637743937",
+      "name": "Balboo",
+      "levels": [
+        "balboo-first-landing",
+        "balboo-high-ground"
+      ],
+      "army": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "published": true,
+      "rewards": [
+        "truck"
+      ],
+      "appearance": {
+        "ground": "#8586bd",
+        "rock": "#47485f",
+        "sky": "#24243c"
+      }
+    }
+  ]
 }

@@ -14,18 +14,21 @@ export class UpgradeMenu {
   private truckRange: number | null = null;
   private statusTimer = 0;
 
-  constructor(host: HTMLElement, private readonly onChange: (upgrade: Upgrade | null) => void) {
+  constructor(host: HTMLElement, private readonly onChange: (upgrade: Upgrade | null) => void,
+    private readonly allowed: (id: UpgradeId) => boolean = () => true, mission = false) {
+    const tile = (u: Upgrade) => `<button class="upgrade-button" data-upgrade="${u.id}" aria-pressed="false" style="--upgrade: ${u.color}" title="${u.kind === 'weapon' ? `${u.name}: ${WEAPONS[u.weapon].range} range` : u.name} (${u.key})" ${allowed(u.id) ? '' : 'disabled'}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${u.icon}</svg>
+      <span>${u.label}</span><small>${allowed(u.id) ? u.kind === 'weapon' ? `RNG ${WEAPONS[u.weapon].range}` : u.kind === 'ability' ? 'READY' : 'CREW 1–3' : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
     host.insertAdjacentHTML('beforeend', `
       <div class="upgrade-controls">
-        <nav id="upgrade-menu" class="upgrade-menu" aria-label="Battlefield upgrades">
-          <span class="upgrade-title">UPGRADE</span>
+        <div id="upgrade-menu" class="${mission ? 'mission-upgrades' : 'upgrade-menu'}">
+          ${mission ? `<nav class="mission-equipment" aria-label="Equipment purchases">${UPGRADES.filter(u => u.kind !== 'ability').map(tile).join('')}</nav>
+          <nav class="mission-abilities" aria-label="Activated abilities">${UPGRADES.filter(u => u.kind === 'ability').map(tile).join('')}</nav>` : `<span class="upgrade-title">UPGRADE</span>
           <div class="upgrade-target" role="radiogroup" aria-label="Zone upgrades (${TARGET_KEY})" title="Army a held zone upgrades (${TARGET_KEY})">
             ${UPGRADE_TARGETS.map(t => `<button role="radio" data-target="${t.id}" aria-checked="${t === this.currentTarget}" style="--target: ${t.color}" title="Zone upgrades ${t.name} (${TARGET_KEY})">${t.label}</button>`).join('')}
           </div>
-          ${UPGRADES.map(u => `<button class="upgrade-button" data-upgrade="${u.id}" aria-pressed="false" style="--upgrade: ${u.color}" title="${u.kind === 'weapon' ? `${u.name}: ${WEAPONS[u.weapon].range} range` : u.name} (${u.key})">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${u.icon}</svg>
-            <span>${u.label}</span><small>${u.kind === 'weapon' ? `RNG ${WEAPONS[u.weapon].range}` : u.kind === 'ability' ? 'READY' : 'CREW 1–3'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`).join('')}
-        </nav>
+          ${UPGRADES.map(tile).join('')}`}
+        </div>
         <p id="upgrade-status" class="upgrade-status" role="status" aria-live="polite"></p>
       </div>`);
     this.element = host.querySelector('#upgrade-menu')!;
@@ -60,6 +63,7 @@ export class UpgradeMenu {
     const unavailable = this.truckRange === null;
     this.truckRange = conflict ? null : range;
     const button = this.element.querySelector<HTMLButtonElement>('[data-upgrade="truck"]')!;
+    if (!this.allowed('truck')) return;
     button.title = this.truckRange === null ? TURRET_RANGE_ERROR : `Armored truck · turret range ${this.truckRange.toFixed(2)} u (4)`;
     button.querySelector('small')!.textContent = this.truckRange === null ? 'CHECK RANGE' : `RNG ${this.truckRange.toFixed(1)}`;
     if (this.current?.id === 'truck' && (conflict || unavailable)) this.say(this.armedMessage(), 7);
@@ -69,7 +73,7 @@ export class UpgradeMenu {
     for (const u of UPGRADES) {
       if (u.kind !== 'ability') continue;
       const button = this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${u.id}"]`);
-      if (!button || button.hidden) continue;
+      if (!button || button.hidden || !this.allowed(u.id)) continue;
       const left = remaining(u), text = left > 0 ? `${Math.ceil(left)}s` : ready(u), small = button.querySelector('small')!;
       if (small.textContent !== text) small.textContent = text;
       button.classList.toggle('cooling', left > 0);
@@ -82,6 +86,7 @@ export class UpgradeMenu {
   }
   toggle(id: UpgradeId) { this.select(this.current?.id === id ? null : id); }
   select(id: UpgradeId | null) {
+    if (id && (!this.allowed(id) || this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${id}"]`)?.disabled)) return;
     const next = UPGRADES.find(u => u.id === id) ?? null;
     if (next === this.current) return;
     this.current = next;

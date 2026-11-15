@@ -12,17 +12,25 @@ export const SPAWN_MODES = ['fixed', 'choice', 'free'] as const;
 export type SpawnMode = typeof SPAWN_MODES[number];
 export interface Level {
   id: string; name: string; terrain: string; seed: number; width: number; length: number;
-  /** fixed: one point · choice: the player picks one of `zones` · free: the player draws spawn zones away from the enemy. */
+  /** Fixed and choice use authored positions. Free deployment also allows drawing zones away from the enemy. */
   spawnMode: SpawnMode; spawn: Position; zones: Position[];
   groups: EnemyGroup[]; upgrades: UpgradeId[]; testArmy: ArmySetup;
   /** Game Settings AI profile for the enemies; absent (or deleted) = the built-in behaviour. */
   enemyProfile?: string;
   /** Free deployment: ground (world units) kept clear beyond each enemy formation; absent = DEFAULT_SPAWN_MARGIN. */
   spawnMargin?: number;
+  victoryPayout?: number;
+  site?: Position;
+  appearance?: PlanetAppearance;
 }
 export const DEFAULT_SPAWN_MARGIN = 8, MAX_SPAWN_MARGIN = 40;
 export const spawnMargin = (level: Level) => level.spawnMargin ?? DEFAULT_SPAWN_MARGIN;
-export interface Campaign { id: string; name: string; levels: string[]; army: ArmySetup }
+export interface PlanetAppearance { ground: string; rock: string; sky: string }
+export const DEFAULT_PLANET: PlanetAppearance = { ground: '#639d92', rock: '#324f61', sky: '#171c35' };
+export interface Campaign {
+  id: string; name: string; levels: string[]; army: ArmySetup;
+  planet?: string; published?: boolean; rewards?: PricedUpgradeId[]; appearance?: PlanetAppearance;
+}
 export interface Library { version: 1; levels: Level[]; campaigns: Campaign[] }
 
 export const makeId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
@@ -38,7 +46,7 @@ export function makeLevel(): Level {
     groups: [makeGroup(0)], upgrades: ['sniper', 'shotgun'], testArmy: makeArmy() };
 }
 export function makeCampaign(): Campaign {
-  return { id: makeId(), name: 'Untitled planet', levels: [], army: makeArmy() };
+  return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: makeArmy() };
 }
 export function sampleLibrary(): Library {
   const first = { ...makeLevel(), name: 'First Landing' };
@@ -62,6 +70,8 @@ const army = (value: unknown) => isRecord(value) && integer(value.count, 1, MAX_
 const group = (value: unknown) => isRecord(value) && id(value.id) && name(value.name) && integer(value.count, 1, MAX_ARMY)
   && point(value.position) && equipment(value.equipment) && validPercentage(value.trucks);
 const unique = (values: unknown[]) => new Set(values).size === values.length;
+const color = (value: unknown) => typeof value === 'string' && /^#[a-f\d]{6}$/i.test(value);
+const appearance = (value: unknown) => isRecord(value) && color(value.ground) && color(value.rock) && color(value.sky);
 function level(value: unknown): value is Level {
   return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
     && integer(value.seed, 0, 0xffffffff) && integer(value.width, 12, 100) && integer(value.length, 16, 130)
@@ -70,11 +80,17 @@ function level(value: unknown): value is Level {
     && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
     && Array.isArray(value.upgrades) && unique(value.upgrades) && value.upgrades.every(id => UPGRADES.some(upgrade => upgrade.id === id))
     && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile))
-    && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN));
+    && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN))
+    && (value.victoryPayout === undefined || integer(value.victoryPayout, 0, 99999))
+    && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance));
 }
 function campaign(value: unknown): value is Campaign {
   return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)
-    && value.levels.every(id) && unique(value.levels) && army(value.army);
+    && value.levels.every(id) && unique(value.levels) && army(value.army)
+    && (value.planet === undefined || name(value.planet)) && (value.published === undefined || typeof value.published === 'boolean')
+    && (value.appearance === undefined || appearance(value.appearance))
+    && (value.rewards === undefined || Array.isArray(value.rewards) && unique(value.rewards)
+      && value.rewards.every(id => Object.hasOwn(CAMPAIGN_PRICES, id)));
 }
 export function parseLibrary(raw: string): Library {
   const data: unknown = JSON.parse(raw);
