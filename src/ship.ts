@@ -178,7 +178,6 @@ export async function mountShip(root: HTMLElement) {
           overlay.onclick = async event => {
             const button = (event.target as Element).closest<HTMLButtonElement>('[data-report-action]');
             if (!button || button.disabled) return;
-            if (button.dataset.reportAction === 'menu') { session.querySelector<HTMLButtonElement>('[data-back]')?.click(); return; }
             actions.forEach(action => { action.disabled = true; });
             note.hidden = true;
             try {

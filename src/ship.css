@@ -57,6 +57,16 @@
 .campaign-page th:first-child { text-align: left; }
 .campaign-actions { display: flex; gap: 8px; }
 .campaign-actions button { flex: 1; }
+.mission-result:has(> .report-page) { background: transparent; }
+.report-page .campaign-heading, .report-page .campaign-error { text-shadow: 0 1px 4px #000, 0 0 8px #000; }
+.report-page .campaign-heading p { color: var(--ink); }
+.report-section { border: 1px solid var(--edge); border-radius: 9px; background: #13232edb; }
+.report-section > summary { padding: 11px 12px; }
+.report-section > summary span { float: right; }
+.report-section:first-of-type > summary span { color: var(--money); }
+.report-details { display: grid; gap: 7px; padding: 10px 12px; border-top: 1px solid var(--edge); }
+.report-details h2 { margin: 0; font-size: 1rem; }
+.report-roster { margin-top: 4px; }
 .victory-page, .campaign-loading { width: min(100%, 600px); margin: 0 auto; padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
 .campaign-award { border-color: var(--accent); }
 .simulator-shell { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }

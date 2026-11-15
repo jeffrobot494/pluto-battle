@@ -12,20 +12,30 @@ const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledge
 export function reportView(result: MissionResult, heading: string, finale: boolean) {
   const won = result.outcome === 'plutonians', report = result.report!;
   return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">
-    <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1></div><button data-report-action="menu">Menu</button></header>
-    ${facts([['Living', report.living], ['Casualties', report.casualties], ['Enemies defeated', result.defeated]])}
-    <p class="campaign-muted">${report.field} on the field · ${report.evacuated} evacuated · ${report.reserve} in reserve</p>
-    <section class="campaign-block"><h2>Credits</h2>${ledger([
-      ['Starting balance', credits(report.opening)], ['Enemy kills', `+${credits(report.enemyCredits)}`], ['Level victory', `+${credits(report.payout)}`],
-      ['Charges', `−${credits(report.charges)}`], ...(report.refunds ? [['Refunds', `+${credits(report.refunds)}`] as [string, string]] : []), ['Remaining', credits(report.closing)],
-    ])}</section>
-    <section class="campaign-block"><h2>Equipment</h2><table><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th></tr></thead><tbody>
-      ${report.gear.filter(item => item.bought || item.retained || item.consumed || item.lost).map(item => `<tr><th scope="row">${item.item}</th><td>${item.bought}</td><td>${item.retained}</td><td>${item.consumed}</td><td>${item.lost}</td></tr>`).join('')}
-    </tbody></table></section>
-    <details class="campaign-block"><summary>Soldier report</summary>
-      <p class="campaign-muted">Enemy deaths from abilities ${report.abilityKills} · Self-inflicted ${report.selfInflicted} · Unattributed ${report.unattributed}</p>
-      <table><thead><tr><th>Soldier</th><th>Status</th><th>Kills</th></tr></thead><tbody>${report.soldiers.map(soldier => `<tr><th scope="row">${safe(soldier.name)}</th><td>${soldier.status}</td><td>${soldier.kills}</td></tr>`).join('')}</tbody></table>
-    </details><p class="campaign-error" data-report-error role="alert" hidden></p>
+    <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1></div></header>
+    <details class="report-section">
+      <summary>Credits <span>${credits(report.closing)} remaining</span></summary>
+      <div class="report-details">${ledger([
+        ['Starting balance', credits(report.opening)], ['Enemy kills', `+${credits(report.enemyCredits)}`], ['Level victory', `+${credits(report.payout)}`],
+        ['Charges', `−${credits(report.charges)}`], ...(report.refunds ? [['Refunds', `+${credits(report.refunds)}`] as [string, string]] : []), ['Remaining', credits(report.closing)],
+      ])}</div>
+    </details>
+    <details class="report-section">
+      <summary>Soldiers <span>${report.living.toLocaleString()} remaining</span></summary>
+      <div class="report-details">
+        ${facts([['Casualties', report.casualties], ['Enemies killed', result.defeated]])}
+        <p class="campaign-muted">${report.field} on the field · ${report.evacuated} evacuated · ${report.reserve} in reserve</p>
+        <h2>Equipment</h2>
+        <table><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th></tr></thead><tbody>
+          ${report.gear.filter(item => item.bought || item.retained || item.consumed || item.lost).map(item => `<tr><th scope="row">${item.item}</th><td>${item.bought}</td><td>${item.retained}</td><td>${item.consumed}</td><td>${item.lost}</td></tr>`).join('')}
+        </tbody></table>
+        <details class="report-roster"><summary>Soldier report</summary>
+          <p class="campaign-muted">Enemy deaths from abilities ${report.abilityKills} · Self-inflicted ${report.selfInflicted} · Unattributed ${report.unattributed}</p>
+          <table><thead><tr><th>Soldier</th><th>Status</th><th>Kills</th></tr></thead><tbody>${report.soldiers.map(soldier => `<tr><th scope="row">${safe(soldier.name)}</th><td>${soldier.status}</td><td>${soldier.kills}</td></tr>`).join('')}</tbody></table>
+        </details>
+      </div>
+    </details>
+    <p class="campaign-error" data-report-error role="alert" hidden></p>
     <div class="campaign-actions"><button data-report-action="retry"${won ? '' : ' class="primary"'}>Retry level</button>
       ${won ? `<button class="primary" data-report-action="continue">${finale ? 'Accept victory' : 'Continue'}</button>` : ''}</div></section>`;
 }
