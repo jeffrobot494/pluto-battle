@@ -965,7 +965,7 @@
       "planet": "Zenovia IV",
       "published": true,
       "rewards": [
-        "shotgun"
+        "sniper"
       ],
       "appearance": {
         "ground": "#b98d68",
@@ -976,7 +976,10 @@
     {
       "id": "702732531-430726628-122970823-810878989",
       "name": "Sectoid Prime",
-      "published": false,
+      "published": true,
+      "rewards": [
+        "rocket"
+      ],
       "levels": [
         "3418417033-4214368300-4049490687-2155801458",
         "1899484500-413750389-2068517844-2623500416",
