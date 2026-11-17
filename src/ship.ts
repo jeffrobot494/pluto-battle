@@ -1,6 +1,6 @@
 import { ARMORY, acceptMission, abandonCampaign, armoryPrice, battleUnlocks, beginCampaign, campaignLevels,
   campaignStatus, currentMission, playerMission, setPlacement, unlockAbility, type CampaignSave } from './campaign.ts';
-import { CampaignStore, campaignStorage, isHostedRundotGame } from './campaign-storage.ts';
+import { CampaignStore, isHostedRundotGame, memoryCampaignStorage } from './campaign-storage.ts';
 import { credits, facts, reportView, safe, upgradeName, victoryView } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount, makeId } from './content.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
@@ -17,16 +17,16 @@ const stations = [
 const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x: 72, z: 62 }];
 const content = { library: CONTENT, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS };
 
-export async function mountShip(root: HTMLElement) {
-  root.toggleAttribute('data-rundot-hosted', isHostedRundotGame());
-  root.innerHTML = '<main class="campaign-page campaign-loading"><h1>Pluto Battle</h1><p role="status">Loading campaign…</p></main>';
-  let store: CampaignStore;
-  try { store = await CampaignStore.open(await campaignStorage(), content); }
-  catch (reason) {
-    root.innerHTML = `<main class="campaign-page campaign-loading"><h1>Campaign unavailable</h1><p role="alert">${safe(errorText(reason))}</p><button type="button">Retry loading</button></main>`;
-    root.querySelector('button')!.onclick = () => { void mountShip(root); };
-    return;
+export type ShipDestination = typeof stations[number]['id'];
+
+export async function mountShip(root: HTMLElement, destination: ShipDestination = 'campaign') {
+  const hosted = isHostedRundotGame();
+  root.toggleAttribute('data-rundot-hosted', hosted);
+  if (hosted) {
+    // The SDK supplies the host safe-area insets when it initializes.
+    await import('@series-inc/rundot-game-sdk/api').catch(reason => console.warn('RUN host layout unavailable', reason));
   }
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
   const planets = CONTENT.campaigns.filter(campaign => campaign.levels.length && campaign.published !== false);
   const ship = document.createElement('main');
   ship.className = 'ship-app';
@@ -42,7 +42,7 @@ export async function mountShip(root: HTMLElement) {
   const panel = find('[data-panel]'), heading = find('[data-heading]'), error = find('[data-error]');
   const dialog = find<HTMLDialogElement>('[data-abandon]');
   const save = () => store.save;
-  let station: ShipStation = 'campaign', focused = save().run?.index ?? 0, tapped = -1;
+  let station: ShipStation = destination === 'armory' ? 'armory' : 'campaign', focused = 0, tapped = -1;
   let busy = false, dispose: (() => void) | undefined;
 
   function fail(reason: unknown) {
@@ -236,6 +236,8 @@ export async function mountShip(root: HTMLElement) {
   });
   window.addEventListener('pagehide', event => { if (!event.persisted) { dispose?.(); scene.dispose(); } }, { once: true });
   show();
+  if (destination === 'simulator') void work(openSimulator);
+  else find<HTMLButtonElement>('[aria-pressed="true"][data-station]')?.focus({ preventScroll: true });
 }
 
 function errorText(reason: unknown) { return reason instanceof Error ? reason.message : String(reason); }

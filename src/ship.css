@@ -1,11 +1,11 @@
-.ship-app, .campaign-loading, .victory-page, .simulator-shell { min-height: 100dvh; }
+.ship-app, .victory-page, .simulator-shell { min-height: 100dvh; }
 .ship-app, .simulator-shell {
   height: 100dvh;
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 .ship-app { display: grid; grid-template-rows: auto minmax(140px, 1fr) auto auto; }
 .campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px 10px; }
-.campaign-heading h1, .campaign-loading h1 { margin: 0; font: 750 clamp(1.35rem, 5vw, 2rem)/1.13 'Inter', system-ui, sans-serif; letter-spacing: -.035em; }
+.campaign-heading h1 { margin: 0; font: 750 clamp(1.35rem, 5vw, 2rem)/1.13 'Inter', system-ui, sans-serif; letter-spacing: -.035em; }
 .campaign-heading p { margin: 0 0 4px; color: var(--dim); font-size: .8rem; }
 .ship-scene { position: relative; overflow: hidden; border-block: 1px solid var(--edge); background: radial-gradient(ellipse at center, #254753, #13232e 54%, #0a151c); }
 .ship-scene canvas { position: absolute; inset: 0; display: block; }
@@ -65,7 +65,7 @@
 .report-details { display: grid; gap: 7px; padding: 10px 12px; border-top: 1px solid var(--edge); }
 .report-details h2 { margin: 0; font-size: 1rem; }
 .report-roster { margin-top: 4px; }
-.victory-page, .campaign-loading { width: min(100%, 600px); margin: 0 auto; padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
+.victory-page { width: min(100%, 600px); margin: 0 auto; padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
 .campaign-award { border-color: var(--accent); }
 .simulator-shell { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
 .simulator-shell > header button { min-height: 40px; color: var(--ink); }

@@ -8,6 +8,6 @@ if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test') &&
   const { mountSandbox } = await import('./main.ts');
   await mountSandbox(root);
 } else {
-  const { mountShip } = await import('./ship.ts');
-  await mountShip(root);
+  const { mountStart } = await import('./start-screen.ts');
+  mountStart(root);
 }

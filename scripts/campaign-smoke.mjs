@@ -19,6 +19,11 @@ const [first, finale] = primary.levels.map(id => fixture.levels.find(level => le
 const prefix = '/releases/v1/';
 const origin = 'http://localhost:5181';
 const saveKey = 'pluto-battle-campaign-v1';
+const staleSave = JSON.stringify({
+  version: 1, revision: 1, operation: 'old-run', nextSoldier: 1, nextTruck: 1,
+  army: { soldiers: [], crews: [], trucks: [], credits: 0 }, equipment: [], abilities: [], completed: [], abandoned: [],
+  run: { id: 'old-run', campaignId: primary.id, revision: 'stale', levelIds: primary.levels, index: 0, plan: { zone: 0, zones: [] }, accepted: [], armorySpent: 0 },
+});
 
 async function context(options, fixturePrefix = prefix) {
   const ctx = await browser.newContext(options);
@@ -31,14 +36,19 @@ async function context(options, fixturePrefix = prefix) {
   return ctx;
 }
 
+const startControl = (page, name) => page.getByRole('navigation', { name: 'Start screen' }).getByRole('button', { name, exact: true });
+
 try {
   const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  await ctx.addInitScript(({ key, value }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+  }, { key: saveKey, value: staleSave });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const button = (name, exact = true) => page.getByRole('button', { name, exact });
   const heading = name => page.getByRole('heading', { name, exact: true });
-  const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), saveKey);
+  const armoryBalance = () => page.locator('.campaign-money').textContent();
   const ready = name => page.getByRole('button', { name: `${name}, Ready`, exact: true });
   const confirm = async control => { await control.tap(); await control.tap(); };
   const win = async (aim = false) => {
@@ -67,18 +77,20 @@ try {
   };
 
   await page.goto(process.env.BATTLE_URL ?? origin + prefix);
+  await heading('Plutonian Tactics').waitFor();
+  await startControl(page, 'Campaign').tap();
   await heading('Choose a planet').waitFor();
+  assert.equal(await page.locator('.start-screen').count(), 0);
   const canvas = await page.locator('.ship-scene canvas').elementHandle();
   await button('Armory').tap();
   await heading('Activated abilities').waitFor();
-  assert.equal(await page.locator('.campaign-money').textContent(), '100 cr');
+  assert.equal(await armoryBalance(), '100 cr');
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
   await button('Campaign').tap();
   assert.equal(await canvas.evaluate(node => node === document.querySelector('.ship-scene canvas')), true);
   const planet = button(`${primary.name}, Available`);
   await planet.tap();
   await page.getByText('Select this planet again to begin the campaign.').waitFor();
-  assert.equal((await saved()), null);
   await planet.tap();
   await heading(primary.name).waitFor();
   await button('Armory').tap();
@@ -90,8 +102,6 @@ try {
   await page.getByRole('button', { name: 'Battle tuning' }).tap();
   await page.locator('#tuning-panel').waitFor();
   await page.getByRole('button', { name: 'Battle tuning' }).tap();
-  const initialSave = await saved();
-  assert.equal(initialSave.army.credits, 100);
   await page.keyboard.press('1');
   assert.equal(await page.evaluate(() => window.__battle.upgrade), null);
   assert.deepEqual(await page.evaluate(() => window.__battle.sim.equipment.map(side => side.sniper)), [0, 0]);
@@ -99,7 +109,7 @@ try {
   await page.waitForFunction(() => window.__battle.sim.tick > 1);
   await button('Back to Ship').tap();
   await heading('Activated abilities').waitFor();
-  assert.deepEqual(await saved(), initialSave);
+  assert.equal(await armoryBalance(), '100 cr');
   await button('Campaign').tap();
   await ready(first.name).tap();
   await page.getByText('Select this site again to open deployment.').waitFor();
@@ -121,15 +131,17 @@ try {
   await page.mouse.wheel(0, -330);
   await page.locator('[data-scale-confirm]').waitFor();
   await page.touchscreen.tap(point.x, point.y);
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).run.plan.zones.length === 1, saveKey);
-  const placement = (await saved()).run.plan;
-  assert.deepEqual(placement.counts, []);
-  const deployLabel = `Deploy ${placement.zones[0].count} soldiers`;
-  await page.reload();
+  const fieldZone = page.locator('[data-zones] .deploy-row');
+  await fieldZone.getByText('Field zone 1', { exact: true }).waitFor();
+  assert.equal(await fieldZone.count(), 1);
+  const deploy = page.getByRole('button', { name: /^Deploy \d+ soldiers$/ });
+  await deploy.waitFor();
+  const deployLabel = await deploy.textContent();
+  await page.locator('[data-back]').tap();
+  await page.getByRole('dialog').getByRole('button', { name: 'Return to ship' }).tap();
   assert.equal(await ready(first.name).getAttribute('aria-pressed'), 'true');
   await confirm(ready(first.name));
   await page.getByRole('button', { name: deployLabel }).waitFor();
-  const checkpoint = await saved();
   await win();
   const overlay = page.locator('.mission-result');
   const report = overlay.locator('.report-page');
@@ -162,25 +174,22 @@ try {
   assert.equal(await button('Continue').isEnabled(), true);
   await button('Retry level').tap();
   await page.getByRole('button', { name: deployLabel }).waitFor();
-  assert.deepEqual(await saved(), checkpoint);
   await win();
   await button('Continue').tap();
   await heading('Activated abilities').waitFor();
   await button(/Unlock Smokescreen/, false).tap();
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).abilities.includes('smoke'), saveKey);
+  await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
   await button('Campaign').tap();
   await confirm(ready(finale.name));
   await win(true);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
-  assert.deepEqual((await saved()).equipment, ['sniper', 'rocket']);
   await button('Return to ship').tap();
-  await button(`${primary.name}, Completed`).waitFor();
-  await page.reload();
   await button(`${primary.name}, Completed`).waitFor();
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
   assert.equal(await page.locator('[data-upgrade="sniper"]').isEnabled(), true);
+  assert.equal(await page.locator('[data-upgrade="rocket"]').isEnabled(), true);
   assert.equal(await page.locator('[data-upgrade="smoke"]').isEnabled(), true);
   assert.equal(await page.locator('[data-upgrade="truck"]').isDisabled(), true);
   assert.deepEqual(await page.evaluate(() => {
@@ -190,28 +199,28 @@ try {
     return window.__battle.sim.equipment.map(army => [army.sniper, army.shotgun]);
   }), [[60, 0], [60, 0]]);
   await button('Back to Ship').tap();
-  const balance = (await saved()).army.credits;
+  await button('Armory').tap();
+  const balance = await armoryBalance();
+  await button('Campaign').tap();
   const secondPlanet = button(`${secondary.name}, Available`);
   await confirm(secondPlanet);
-  await button('Abandon campaign').waitFor();
-  const firstRun = (await saved()).run;
-  assert.equal((await saved()).army.credits, balance);
   await button('Abandon campaign').tap();
   await page.getByRole('dialog').getByRole('button', { name: 'Abandon campaign' }).tap();
   await secondPlanet.waitFor();
-  assert.equal((await saved()).run, null);
-  assert.equal((await saved()).army.credits, balance);
   await confirm(secondPlanet);
-  await button('Abandon campaign').waitFor();
-  const restarted = (await saved()).run;
-  assert.notEqual(restarted.id, firstRun.id);
-  assert.equal(restarted.campaignId, firstRun.campaignId);
-  assert.equal(restarted.index, 0);
-  assert.equal((await saved()).army.credits, balance);
+  const openingSite = fixture.levels.find(level => level.id === secondary.levels[0]);
+  await ready(openingSite.name).waitFor();
+  await button('Armory').tap();
+  assert.equal(await armoryBalance(), balance);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
   await page.reload();
-  await button('Abandon campaign').waitFor();
-  assert.deepEqual((await saved()).run, restarted);
-  assert.equal((await saved()).army.credits, balance);
+  await startControl(page, 'Armory').tap();
+  await heading('Activated abilities').waitFor();
+  assert.equal(await armoryBalance(), '100 cr');
+  assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
+  await button('Campaign').tap();
+  await planet.waitFor();
+  await secondPlanet.waitFor();
   assert.deepEqual(errors, []);
   await ctx.close();
 
@@ -219,7 +228,16 @@ try {
     const ctx = await context({ viewport });
     const page = await ctx.newPage();
     await page.goto(process.env.BATTLE_URL ?? origin + prefix);
-    await page.getByRole('button', { name: 'Armory', exact: true }).click();
+    const title = page.locator('.start-screen[data-live]');
+    await title.waitFor();
+    const controls = await title.locator('button').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+    for (const [i, box] of controls.entries()) {
+      assert.ok(box.width >= 48 && box.height >= 48);
+      assert.ok(box.left >= 0 && box.right <= viewport.width && box.top >= 0 && box.bottom <= viewport.height);
+      if (i) assert.ok(controls[i - 1].right <= box.left, 'Start buttons should not overlap.');
+    }
+    await startControl(page, 'Armory').focus();
+    await page.keyboard.press('Enter');
     await page.getByRole('heading', { name: 'Activated abilities' }).waitFor();
     await page.getByRole('button', { name: 'Campaign', exact: true }).click();
     const planet = page.getByRole('button', { name: `${primary.name}, Available` });
@@ -227,6 +245,23 @@ try {
     await page.getByText('Select this planet again to begin the campaign.').waitFor();
     const navigation = await page.getByRole('navigation', { name: 'Ship stations' }).boundingBox();
     assert.ok(navigation.y + navigation.height <= viewport.height);
+    await ctx.close();
+  }
+  {
+    const ctx = await context({ viewport: { width: 360, height: 640 } });
+    await ctx.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type.startsWith('webgl') ? null : getContext.call(this, type, ...args);
+      };
+    });
+    const page = await ctx.newPage();
+    const fallback = page.waitForEvent('console', { predicate: message => message.text().includes('Start scene could not render') });
+    await page.goto(process.env.BATTLE_URL ?? origin + prefix);
+    await fallback;
+    assert.equal(await page.locator('.start-screen[data-live]').count(), 0);
+    await startControl(page, 'Campaign').click();
+    await page.getByRole('heading', { name: 'Choose a planet' }).waitFor();
     await ctx.close();
   }
   for (const host of process.env.BATTLE_URL ? [] : ['native', 'web']) {
@@ -237,11 +272,11 @@ try {
     const toolbarHeight = host === 'web' ? 72 : 0;
     const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, hostedPrefix);
     const page = await ctx.newPage();
-    let cloudSave = null;
-    let writes = 0;
+    const campaignStorageCalls = [];
     await page.exposeFunction('rundotTestHost', raw => {
       const { type, data } = JSON.parse(raw);
       if (!data?.requestId) return null;
+      if (data.key === saveKey) campaignStorageCalls.push(type);
       const reply = { requestId: data.requestId, success: true, value: {} };
       if (type === 'INITIALIZE_SDK') {
         reply.value = {
@@ -250,14 +285,9 @@ try {
           safeArea: { top: 72, right: 0, bottom: 20, left: 0 },
         };
       } else if (type === 'H5_APP_STORAGE_GET_ITEM') {
-        assert.equal(data.key, saveKey);
-        reply.value = cloudSave;
+        reply.value = data.key === saveKey ? staleSave : null;
       } else if (type === 'H5_APP_STORAGE_COMPARE_AND_SWAP') {
-        assert.equal(data.key, saveKey);
-        assert.equal(data.expectedValue, cloudSave);
-        cloudSave = data.nextValue;
         reply.value = { swapped: true };
-        writes++;
       }
       return { type: 'H5_RESPONSE', data: reply };
     });
@@ -292,6 +322,7 @@ try {
     await page.goto(host === 'web' ? hostUrl : gameUrl);
     const game = host === 'web' ? page.frameLocator('iframe') : page;
     const heading = game.getByRole('heading', { name: 'Choose a planet', exact: true });
+    await startControl(game, 'Campaign').tap();
     await heading.waitFor();
     const ship = game.locator('.ship-app');
     assert.ok((await heading.boundingBox()).y - toolbarHeight < 35, `The ship heading should start just below the ${host} toolbar.`);
@@ -302,12 +333,12 @@ try {
     await planet.tap();
     const campaign = game.getByRole('heading', { name: primary.name, exact: true, level: 1 });
     await campaign.waitFor();
-    assert.equal(writes, 1);
-    assert.equal(JSON.parse(cloudSave).run.campaignId, primary.id);
     assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
     await page.reload();
+    await startControl(game, 'Campaign').tap();
+    await planet.tap();
+    await planet.tap();
     await campaign.waitFor();
-    assert.equal(writes, 1);
     assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
 
     const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
@@ -325,6 +356,7 @@ try {
     assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
     await page.setViewportSize({ width: 915, height: 412 });
     assert.equal(await paddingTop('.mission-battle'), '72px');
+    assert.deepEqual(campaignStorageCalls, []);
     await ctx.close();
   }
   console.log('Campaign browser smoke passed at 412×915, 320×568 and 915×412.');

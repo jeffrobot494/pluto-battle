@@ -1,6 +1,5 @@
 import { currentMission, decodeCampaign, type CampaignContent, type CampaignSave } from './campaign.ts';
 
-const KEY = 'pluto-battle-campaign-v1';
 export interface CampaignStorage {
   read(): Promise<string | null>;
   swap(expected: string | null, value: string): Promise<{ swapped: true } | { swapped: false; currentValue: string | null }>;
@@ -18,60 +17,6 @@ export function memoryCampaignStorage(): CampaignStorage {
       if (expected !== data) return { swapped: false, currentValue: data };
       data = value;
       return { swapped: true, currentValue: data };
-    },
-  };
-}
-
-async function indexedCampaignStorage(): Promise<CampaignStorage> {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(KEY, 1); // @rundot-ignore-storage Standalone adapter only.
-    request.onupgradeneeded = () => request.result.createObjectStore('save');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  function access<T>(mode: IDBTransactionMode, update: (value: string | null, store: IDBObjectStore) => T) {
-    return new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction('save', mode), store = transaction.objectStore('save'), request = store.get(KEY);
-      let result: T;
-      request.onsuccess = () => { result = update(request.result ?? null, store); };
-      transaction.oncomplete = () => resolve(result);
-      transaction.onabort = () => reject(transaction.error ?? new Error('The campaign save was interrupted.'));
-    });
-  }
-  return {
-    read: () => access('readonly', value => value),
-    swap: (expected, value) => access('readwrite', (currentValue, store) => {
-      if (expected !== currentValue) return { swapped: false, currentValue };
-      store.put(value, KEY);
-      return { swapped: true };
-    }),
-  };
-}
-
-export async function campaignStorage(): Promise<CampaignStorage> {
-  if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test')
-      && !isHostedRundotGame()) {
-    return standaloneCampaignStorage();
-  }
-  const { default: api } = await import('@series-inc/rundot-game-sdk/api');
-  return {
-    read: () => api.appStorage.getItem(KEY),
-    swap: (expected, value) => api.appStorage.compareAndSwap(KEY, expected, value),
-  };
-}
-
-function standaloneCampaignStorage(): CampaignStorage | Promise<CampaignStorage> {
-  if (!navigator.locks) return indexedCampaignStorage();
-  const storage = window.localStorage; // @rundot-ignore-storage Standalone adapter only.
-  return {
-    async read() { return storage.getItem(KEY); },
-    async swap(expected, value) {
-      return navigator.locks.request(KEY, () => {
-        const currentValue = storage.getItem(KEY);
-        if (currentValue !== expected) return { swapped: false, currentValue };
-        storage.setItem(KEY, value);
-        return { swapped: true };
-      });
     },
   };
 }

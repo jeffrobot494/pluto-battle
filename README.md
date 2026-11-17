@@ -40,7 +40,7 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 ## Play
 
-The game opens on the Ship. Select a planet or mission site once to inspect it and again to proceed. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards.
+Open **Campaign** from the start screen to reach the Ship. Select a planet or mission site once to inspect it and again to proceed. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards. Campaign progress lasts for the current session and resets when the game reloads.
 
 The Ship’s **Simulator** opens a paused sandbox using your campaign unlocks. **Back to Ship** returns to the previous station. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
 
