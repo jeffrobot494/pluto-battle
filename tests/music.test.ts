@@ -30,12 +30,14 @@ class FakeVoice implements MusicVoice {
 }
 
 class FakeBackend implements MusicBackend {
+  state: AudioContextState = 'running';
   voices: FakeVoice[] = [];
   level = 0;
   closed = false;
   gate?: ReturnType<typeof deferred>;
   unlockError = false;
-  unlock() { return this.unlockError ? Promise.reject(new Error('No audio')) : Promise.resolve(); }
+  resumeGate?: ReturnType<typeof deferred>;
+  unlock() { return this.unlockError ? Promise.reject(new Error('No audio')) : this.resumeGate?.promise ?? Promise.resolve(); }
   create(track: MusicContext, position: number, error: () => void) {
     const voice = new FakeVoice(track, position, error);
     voice.gate = this.gate; this.gate = undefined;
@@ -57,7 +59,7 @@ test('same-context navigation keeps the source and cross-context returns resume 
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { music, backend } = fixture(t);
   music.setContext('title');
-  assert.equal(backend.voices.length, 0, 'wait for a user gesture');
+  assert.equal(backend.voices.length, 0, 'the app initiates its playback attempt after mounting');
   await music.unlock();
   const title = backend.voices[0]; title.position = 19;
   music.setContext('title');
@@ -149,12 +151,39 @@ test('autoplay rejection and unavailable audio can be retried without leaking pl
   music.setContext('title'); await music.unlock();
   gate.reject(Object.assign(new Error('Gesture required'), { name: 'NotAllowedError' })); await settled();
   assert.equal(music.state, 'locked');
-  await music.unlock(true);
+  await music.unlock();
   assert.equal(music.snapshot().track, 'title');
   backend.unlockError = true;
   await music.unlock();
   assert.equal(music.state, 'unavailable');
   assert.deepEqual(music.snapshot().activeTracks, []);
+});
+
+test('suspended autoplay stays locked and a normal gesture starts the latest screen track', async t => {
+  const { music, backend } = fixture(t);
+  backend.state = 'suspended'; backend.resumeGate = deferred();
+  music.setContext('title'); const startup = music.unlock(); await settled();
+  assert.equal(music.state, 'locked');
+  assert.deepEqual(music.snapshot().activeTracks, []);
+  music.setContext('ui'); await settled();
+  backend.state = 'running'; backend.resumeGate.resolve();
+  await music.unlock(); await startup; await settled();
+  assert.equal(music.snapshot().track, 'ui');
+  assert.equal(music.state, 'playing');
+  assert.equal(backend.voices.filter(voice => !voice.disposed).length, 1);
+});
+
+test('an autoplay attempt waiting on context resume stays retryable after its loading timeout', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { music, backend } = fixture(t);
+  backend.state = 'suspended'; backend.resumeGate = deferred(); backend.gate = deferred();
+  music.setContext('title'); const startup = music.unlock(); await settled();
+  t.mock.timers.tick(15000);
+  assert.equal(music.state, 'locked');
+  backend.state = 'running'; backend.resumeGate.resolve();
+  await music.unlock(); await startup; await settled();
+  assert.equal(music.snapshot().track, 'title');
+  assert.equal(music.state, 'playing');
 });
 
 test('a stalled download times out and a late completion cannot restart it', async t => {

@@ -2,11 +2,11 @@ import { existsSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 
-export function launchBattleBrowser() {
+export function launchBattleBrowser(extraArgs = []) {
   const candidate = `${process.env.USERPROFILE}/AppData/Local/ms-playwright/chromium-1169/chrome-win/chrome.exe`;
   return chromium.launch({
     executablePath: process.env.BATTLE_CHROMIUM ?? (existsSync(candidate) ? candidate : undefined),
-    args: process.env.BATTLE_SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--force_high_performance_gpu'],
+    args: [...(process.env.BATTLE_SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--force_high_performance_gpu']), ...extraArgs],
   });
 }
 

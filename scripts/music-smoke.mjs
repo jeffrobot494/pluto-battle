@@ -18,12 +18,12 @@ if (process.env.BATTLE_MUSIC_BUILT !== '1') await buildVite({
   build: { outDir: build },
 });
 
-const browser = await launchBattleBrowser();
+const browser = await launchBattleBrowser(['--autoplay-policy=document-user-activation-required']);
 const origin = 'http://localhost:5181', prefix = '/releases/music-v1/';
 const errors = [], requests = [], report = {};
 
-async function makePage(options = {}, missingMenu = false) {
-  const context = await browser.newContext({ reducedMotion: 'reduce', ...options });
+async function makePage(options = {}, missingMenu = false, selectedBrowser = browser) {
+  const context = await selectedBrowser.newContext({ reducedMotion: 'reduce', ...options });
   await context.route(`${origin}/**`, async route => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('/audio/music/')) requests.push(url.pathname);
@@ -86,7 +86,16 @@ async function signal(page) {
 }
 
 try {
+  const autoplayBrowser = await launchBattleBrowser(['--autoplay-policy=no-user-gesture-required']);
+  try {
+    const allowed = await makePage({ viewport: { width: 1280, height: 900 } }, false, autoplayBrowser);
+    await playing(allowed.page, 'title');
+    report.autoplayRms = await signal(allowed.page);
+    assert.ok(report.autoplayRms > 0.0001, 'title music starts audibly without any interaction when autoplay is permitted');
+    await allowed.context.close();
+  } finally { await autoplayBrowser.close(); }
   const { context, page } = await makePage({ viewport: { width: 1280, height: 900 } });
+  await page.waitForFunction(() => window.__music.failure === 'blocked');
   assert.equal((await snapshot(page)).state, 'locked');
   await controls(page).locator('summary').click(); await playing(page, 'title');
   report.titleRms = await signal(page);

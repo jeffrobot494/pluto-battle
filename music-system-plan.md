@@ -16,7 +16,7 @@ One app-wide music player selects one of three looping tracks:
 - Changing contexts crossfades over about 400 ms. A track starts at the beginning on its first visit, then resumes its saved position whenever that context returns during the same app session.
 - Tracks loop until the context changes. Playback positions reset on a full reload; volume and mute preferences persist.
 - A pause overlay keeps mission music playing. Hiding/backgrounding the app pauses music; returning resumes the latest requested context from its saved position when playback is allowed. This does not automatically unpause combat.
-- On a new visit, music starts after the first accepted pointer/key gesture. A small sound control on the title lets players enable audio while staying on that screen. If their first interaction opens another screen, play the destination's track.
+- On a new visit, attempt music immediately. If browser autoplay policy blocks playback, retry on the first accepted pointer/key gesture. A small sound control on the title also enables audio while staying on that screen. Always use the latest requested screen's track when playback becomes available.
 - Muting pauses music and preserves its position. Unmuting resumes the current context. A failed load or rejected playback request leaves navigation usable and never produces an unhandled error.
 
 ## Ownership and playback

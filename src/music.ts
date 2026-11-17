@@ -17,6 +17,7 @@ export interface MusicVoice {
 }
 
 export interface MusicBackend {
+  readonly state?: AudioContextState;
   unlock(): Promise<void>;
   create(track: MusicContext, position: number, onError: () => void): MusicVoice;
   volume(level: number): void;
@@ -27,6 +28,8 @@ export interface MusicBackend {
 class BrowserMusicBackend implements MusicBackend {
   private context?: AudioContext;
   private output?: GainNode;
+
+  get state() { return this.context?.state; }
 
   unlock() {
     if (!this.context) {
@@ -136,7 +139,7 @@ export class MusicManager {
 
   get state() {
     if (this.failure) return this.failure === 'blocked' ? 'locked' : 'unavailable';
-    if (!this.unlocked) return 'locked';
+    if (!this.unlocked || this.backend.state === 'suspended') return 'locked';
     if (!this.canPlay()) return 'paused';
     return this.pending ? 'loading' : this.current && !this.current.voice.paused ? 'playing' : 'paused';
   }
@@ -150,19 +153,23 @@ export class MusicManager {
     this.notify();
   }
 
-  /** Invoke directly in a gesture: context resume and media.play are both initiated synchronously. */
+  /** Try at startup, and retry directly in a gesture if the browser blocks autoplay. */
   async unlock(retry = false) {
     if (this.disposed || this.hidden || this.preferences.muted || this.preferences.getVolume('music') === 0) return;
-    if (this.failure && !retry) return;
-    if (retry) this.failure = undefined;
+    if (this.failure && this.failure !== 'blocked' && !retry) return;
+    if (retry || this.failure === 'blocked') this.failure = undefined;
     try {
       const resumed = this.backend.unlock();
       this.unlocked = true;
       this.updateVolume();
       this.start();
       await resumed;
-    } catch {
-      this.failure = 'unavailable'; this.pause();
+      if (this.disposed) return;
+      // resume() can remain pending until the first gesture. Start the latest track then.
+      if (this.state === 'locked') { this.failure = undefined; this.start(); }
+    } catch (error) {
+      if (this.disposed) return;
+      this.failure = error instanceof Error && error.name === 'NotAllowedError' ? 'blocked' : 'unavailable'; this.pause();
     }
     this.notify();
   }
@@ -227,7 +234,9 @@ export class MusicManager {
         voice: this.backend.create(this.desired, this.positions[this.desired] ?? 0, () => this.failed(slot, 'load')),
       };
       this.pending = slot;
-      this.loading = setTimeout(() => { if (request === this.generation) this.failed(slot, 'load'); }, 15000);
+      this.loading = setTimeout(() => {
+        if (request === this.generation) this.failed(slot, this.backend.state === 'suspended' ? 'blocked' : 'load');
+      }, 15000);
       void slot.voice.play().then(() => {
         if (request !== this.generation || !this.canPlay()) {
           // A late play resolution may follow pause/disposal; it must remain silent.
@@ -235,6 +244,7 @@ export class MusicManager {
           else if (!this.canPlay()) slot.voice.pause();
           return;
         }
+        if (this.backend.state === 'suspended') { this.failed(slot, 'blocked'); return; }
         this.pending = undefined;
         if (this.loading !== undefined) clearTimeout(this.loading);
         this.loading = undefined;

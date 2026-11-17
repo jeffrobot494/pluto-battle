@@ -2,6 +2,7 @@ import './style.css';
 import './ship.css';
 import './rundot-storage.ts';
 import { initializeAudio } from './audio-runtime.ts';
+import { music } from './music.ts';
 
 initializeAudio();
 
@@ -15,3 +16,6 @@ if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test') &&
   const { mountStart } = await import('./start-screen.ts');
   mountStart(root);
 }
+
+// Start immediately when the browser/host allows it; gesture listeners retry if blocked.
+void music.unlock();
