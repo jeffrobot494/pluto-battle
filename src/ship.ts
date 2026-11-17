@@ -5,6 +5,7 @@ import { credits, facts, reportView, safe, upgradeName, victoryView } from './ca
 import { DEFAULT_PLANET, enemyCount, makeId } from './content.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
 import { CONTROL_STYLE_KEYS, isTouchControlStyle } from './game-settings.ts';
+import { armoryCost } from './armory.ts';
 import { detectPlatform } from './platform.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 import { ShipScene, type ShipStation, type ShipTarget } from './ship-scene.ts';
@@ -96,8 +97,9 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
       scene.show(station, [], undefined, () => {});
       panel.innerHTML = `<div class="armory-list">${ARMORY.map(offer => {
         const unlocked = save().abilities.includes(offer.id);
+        const price = armoryCost(GAME_SETTINGS.armoryPrices, offer.id);
         return `<article class="campaign-block armory-offer"><div><h2>${upgradeName(offer.id)}</h2><p class="campaign-muted">${offer.description}</p></div>
-          ${unlocked ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${upgradeName(offer.id)} for ${credits(offer.price)}" ${armoryPrice(save(), offer.id) ? '' : 'disabled'}>${credits(offer.price)}</button>`}</article>`;
+          ${unlocked ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${upgradeName(offer.id)} for ${credits(price)}" ${armoryPrice(save(), offer.id, GAME_SETTINGS.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
       }).join('')}</div>${run?.index ? '' : '<p class="campaign-muted">Purchases open between missions.</p>'}`;
       return;
     }
@@ -223,7 +225,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
     if ((target === 'campaign' || target === 'armory') && target !== station) { station = target; tapped = -1; error.hidden = true; show(); }
     const offer = ARMORY.find(item => item.id === button.dataset.unlock);
     if (offer) void work(async () => {
-      await store.commit(previous => unlockAbility(previous, offer.id));
+      await store.commit(previous => unlockAbility(previous, offer.id, GAME_SETTINGS.armoryPrices));
       show();
       find<HTMLButtonElement>('[data-station="campaign"]').focus({ preventScroll: true });
     });

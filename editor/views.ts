@@ -2,6 +2,7 @@ import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, e
 import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
+import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 
@@ -129,17 +130,26 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
 }
 
 const profileOptions = (settings: GameSettings): [string, string][] => settings.profiles.map(p => [p.id, `${p.name} (${profileSummary(p)})`]);
-export type SettingsTab = 'profiles' | 'ranks';
+export type SettingsTab = 'profiles' | 'ranks' | 'abilities';
 /** The Game Settings screen. `models` lists [weight file name, label] pairs; '' is the built-in behaviour. */
 export function gameSettingsEditor(settings: GameSettings, library: Library, models: [string, string][], tab: SettingsTab, profileId: string) {
   const tabs = `<nav class="editor-row" aria-label="Game settings tabs">
     ${button('settings-tab', 'AI profiles', `data-id="profiles" aria-pressed="${tab === 'profiles'}"`)}
-    ${button('settings-tab', 'Player ranks', `data-id="ranks" aria-pressed="${tab === 'ranks'}"`)}</nav>`;
+    ${button('settings-tab', 'Player ranks', `data-id="ranks" aria-pressed="${tab === 'ranks'}"`)}
+    ${button('settings-tab', 'Activated abilities', `data-id="abilities" aria-pressed="${tab === 'abilities'}"`)}</nav>`;
   const heading = `<div class="editor-heading"><div><h2>Game settings</h2><p class="editor-muted">These apply to every campaign.</p></div>${tabs}</div>
     <section class="editor-panel editor-section"><div class="editor-fields">
       ${select('Mobile control style', 'mobile-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.mobile)}
       ${select('Desktop control style', 'desktop-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.desktop)}
     </div></section>`;
+  if (tab === 'abilities') return `${heading}<section class="editor-panel editor-section">
+    <h3>Armory store costs</h3>
+    <p class="editor-muted">One-time unlock cost in credits for each ability. Set 0 for a free unlock, or leave blank to use the default.</p>
+    <div class="editor-fields">${ARMORY.map(offer => `<label class="editor-field">${UPGRADES.find(upgrade => upgrade.id === offer.id)!.name} (cr)
+      <input type="number" inputmode="numeric" data-field="armory-price-${offer.id}"
+        min="0" max="${MAX_ARMORY_PRICE}" step="1" placeholder="${offer.price}" value="${settings.armoryPrices?.[offer.id] ?? ''}">
+    </label>`).join('')}</div>
+  </section>`;
   if (tab === 'ranks') {
     const cap = rankCap(settings);
     return `${heading}<section class="editor-panel editor-section"><div class="editor-row spread"><h3>Player ranks</h3>

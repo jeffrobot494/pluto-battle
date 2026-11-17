@@ -9,6 +9,7 @@ import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
   defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
+import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice } from '../src/armory.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import { detectPlatform } from '../src/platform.ts';
 import type { PlaytestDeployPlan } from './playtest-deploy.ts';
@@ -171,11 +172,23 @@ export async function mountEditors(root: HTMLElement) {
   function settingsChange(field: HTMLInputElement | HTMLSelectElement, key: string) {
     const profile = settings.profiles.find(p => p.id === profileId);
     const rank = /^rank-(name|profile)-(\d+)$/.exec(key);
+    const armoryOffer = ARMORY.find(offer => key === `armory-price-${offer.id}`);
     if (key === 'active-profile') { profileId = field.value; pendingDelete = false; renderEditor(`[data-field="${key}"]`); return; }
     if (key === 'mobile-control-style' || key === 'desktop-control-style') {
       if (!isTouchControlStyle(field.value)) return;
       const platform = key === 'mobile-control-style' ? 'mobile' : 'desktop';
       settings.touchControlStyles[platform] = field.value;
+    } else if (armoryOffer && field instanceof HTMLInputElement) {
+      const prices = settings.armoryPrices ?? {};
+      if (!field.value && !field.validity.badInput) delete prices[armoryOffer.id];
+      else if (validArmoryPrice(field.valueAsNumber)) prices[armoryOffer.id] = field.valueAsNumber;
+      else {
+        field.value = String(prices[armoryOffer.id] ?? '');
+        setStatus(`Enter a whole number between 0 and ${MAX_ARMORY_PRICE}.`, true);
+        return;
+      }
+      if (Object.keys(prices).length) settings.armoryPrices = prices;
+      else delete settings.armoryPrices;
     } else if (rank) {
       const item = settings.ranks[Number(rank[2])];
       if (rank[1] === 'profile') item.profile = field.value;
@@ -306,7 +319,7 @@ export async function mountEditors(root: HTMLElement) {
         current!.groups = current!.groups.filter(item => item.id !== groupId);
         groupId = current!.groups[0]?.id ?? ''; placing = ''; changed(); break;
       case 'reroll': current!.seed = crypto.getRandomValues(new Uint32Array(1))[0]; changed(); break;
-      case 'settings-tab': settingsTab = id === 'ranks' ? 'ranks' : 'profiles'; pendingDelete = false; focus = `[data-action=settings-tab][data-id=${settingsTab}]`; break;
+      case 'settings-tab': settingsTab = id === 'ranks' || id === 'abilities' ? id : 'profiles'; pendingDelete = false; focus = `[data-action=settings-tab][data-id=${settingsTab}]`; break;
       case 'new-profile': {
         const fresh = makeProfile(settings); settings.profiles.push(fresh); profileId = fresh.id;
         pendingDelete = false; focus = '[data-field=profile-name]'; changed(); break;

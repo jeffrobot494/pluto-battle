@@ -58,6 +58,18 @@ test('game settings: missing settings give the defaults, saved ones round-trip, 
   assert.throws(() => parseGameSettings('{'));
 });
 
+test('Armory prices round-trip with free unlocks and reject invalid credit amounts', () => {
+  const settings = defaultGameSettings();
+  settings.armoryPrices = { plasma: 240, smoke: 0, teleport: 99999, reinforce: 75 };
+  assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
+  for (const value of [-1, 1.5, 100000, '100', null]) {
+    assert.throws(() => parseGameSettings(JSON.stringify({ ...settings, armoryPrices: { smoke: value } })), /Armory price/);
+  }
+  for (const value of [null, [], 100]) {
+    assert.throws(() => parseGameSettings(JSON.stringify({ ...settings, armoryPrices: value })), /Armory prices/);
+  }
+});
+
 test('libraries saved before enemy AI profiles still load, and levels keep their profile', () => {
   const library = sampleLibrary();
   assert.deepEqual(parseLibrary(JSON.stringify(library)), library);

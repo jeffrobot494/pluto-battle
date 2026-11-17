@@ -1,4 +1,5 @@
 import { WEAPON_ID } from './config.ts';
+import { ARMORY, armoryCost, type ArmoryPrices } from './armory.ts';
 import { CAMPAIGN_PRICES, missionIssue, type Campaign, type Level, type Library } from './content.ts';
 import { rankCap, type GameSettings } from './game-settings.ts';
 import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
@@ -6,12 +7,7 @@ import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
 import { UPGRADES, type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
 
-export const ARMORY = [
-  { id: 'plasma', price: 160, description: 'Damage enemies in the target area.' },
-  { id: 'smoke', price: 100, description: 'Screen units inside the area.' },
-  { id: 'teleport', price: 140, description: 'Evacuate friendly soldiers.' },
-  { id: 'reinforce', price: 120, description: 'Bring reserves onto the field.' },
-] as const;
+export { ARMORY } from './armory.ts';
 type AbilityId = AbilityUpgrade['id'];
 export const NEW_PLAYER_CREDITS = 100;
 
@@ -114,14 +110,15 @@ export function abandonCampaign(save: CampaignSave): CampaignSave {
   return { ...save, run: null };
 }
 
-export function armoryPrice(save: CampaignSave, id: AbilityId) {
-  const offer = ARMORY.find(item => item.id === id)!;
-  return save.run?.index && !save.abilities.includes(id) && save.army.credits >= offer.price ? offer.price : 0;
+/** The purchasable price, including free unlocks, or null when unavailable. */
+export function armoryPrice(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices) {
+  const price = armoryCost(prices, id);
+  return save.run?.index && !save.abilities.includes(id) && save.army.credits >= price ? price : null;
 }
 
-export function unlockAbility(save: CampaignSave, id: AbilityId): CampaignSave {
-  const price = armoryPrice(save, id);
-  if (!price) throw new Error('This ability cannot be purchased now.');
+export function unlockAbility(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices): CampaignSave {
+  const price = armoryPrice(save, id, prices);
+  if (price === null) throw new Error('This ability cannot be purchased now.');
   return { ...save, army: { ...save.army, credits: save.army.credits - price },
     run: { ...save.run!, armorySpent: save.run!.armorySpent + price }, abilities: [...save.abilities, id] };
 }

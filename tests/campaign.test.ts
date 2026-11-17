@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { acceptMission, beginCampaign, currentMission, abandonCampaign, campaignStatus, playerMission, publicationIssue, setPlacement, unlockAbility } from '../src/campaign.ts';
+import { acceptMission, armoryPrice, beginCampaign, currentMission, abandonCampaign, campaignStatus, initialCampaign, playerMission, publicationIssue, setPlacement, unlockAbility } from '../src/campaign.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
@@ -28,6 +28,29 @@ test('each published campaign in the game library is valid', () => {
   for (const campaign of shipped.library.campaigns.filter(campaign => campaign.published)) {
     assert.equal(publicationIssue(shipped, campaign), '', campaign.name);
   }
+});
+
+test('Armory unlocks use configured prices for affordability, deductions, and campaign spending', () => {
+  const prices = { plasma: 101, smoke: 35, teleport: 0 };
+  let save = beginCampaign(initialCampaign(), content, primary, 'armory-run');
+  assert.equal(armoryPrice(save, 'teleport', prices), null, 'free unlocks still require a mission intermission');
+  assert.throws(() => unlockAbility(save, 'teleport', prices), /cannot be purchased/);
+  save = acceptMission(save, content, 'armory-run', 0, {
+    outcome: 'plutonians', army: structuredClone(save.army), defeated: 0, spent: 0,
+  }).next;
+  assert.equal(armoryPrice(save, 'smoke'), 100, 'older settings retain default prices');
+  assert.equal(armoryPrice(save, 'plasma', prices), null);
+  assert.throws(() => unlockAbility(save, 'plasma', prices), /cannot be purchased/);
+  save = unlockAbility(save, 'smoke', prices);
+  assert.equal(save.army.credits, 65);
+  assert.equal(save.run!.armorySpent, 35);
+  assert.equal(armoryPrice(save, 'smoke', prices), null, 'owned abilities cannot be bought again');
+  assert.throws(() => unlockAbility(save, 'smoke', prices), /cannot be purchased/);
+  assert.equal(armoryPrice(save, 'teleport', prices), 0);
+  save = unlockAbility(save, 'teleport', prices);
+  assert.equal(save.army.credits, 65);
+  assert.equal(save.run!.armorySpent, 35);
+  assert.deepEqual(save.abilities, ['smoke', 'teleport']);
 });
 
 test('retry keeps the checkpoint, acceptance reconciles writes, and completed campaigns stay locked after reload', async () => {

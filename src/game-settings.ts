@@ -4,6 +4,7 @@
  * every campaign. The sandbox keeps its own 10-level roster and per-side AI choice.
  */
 import { makeId, type Library } from './content.ts';
+import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice, type ArmoryPrices } from './armory.ts';
 import type { Platform } from './platform.ts';
 import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
 
@@ -11,7 +12,10 @@ import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
 export interface AiProfile { id: string; name: string; model: string | null; skills: boolean }
 export interface Rank { name: string; profile: string }
 export type TouchControlStyle = 'tap-to-hold' | 'tap-to-scale' | 'just-tap';
-export interface GameSettings { version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyles: Record<Platform, TouchControlStyle> }
+export interface GameSettings {
+  version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyles: Record<Platform, TouchControlStyle>;
+  armoryPrices?: ArmoryPrices;
+}
 
 export const CONTROL_STYLE_OPTIONS: [TouchControlStyle, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale'], ['just-tap', 'Just Tap']];
 export const CONTROL_STYLE_KEYS = { mobile: 'pluto-battle-controls-mobile-v1', desktop: 'pluto-battle-controls-desktop-v1' } as const;
@@ -56,7 +60,19 @@ export function parseGameSettings(raw: string | null): GameSettings {
   } else {
     throw new Error('The touch control styles could not be read.');
   }
-  return { version: 1, profiles, ranks: data.ranks as Rank[], touchControlStyles };
+  const settings: GameSettings = { version: 1, profiles, ranks: data.ranks as Rank[], touchControlStyles };
+  if (data.armoryPrices !== undefined) {
+    if (!isRecord(data.armoryPrices)) throw new Error('The Armory prices could not be read.');
+    const prices: ArmoryPrices = {};
+    for (const offer of ARMORY) {
+      const value = data.armoryPrices[offer.id];
+      if (value === undefined) continue;
+      if (!validArmoryPrice(value)) throw new Error(`The ${offer.id} Armory price must be a whole number between 0 and ${MAX_ARMORY_PRICE}.`);
+      prices[offer.id] = value;
+    }
+    if (Object.keys(prices).length) settings.armoryPrices = prices;
+  }
+  return settings;
 }
 
 /** The highest rank a soldier can reach. */
