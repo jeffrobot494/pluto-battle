@@ -113,6 +113,8 @@
 }
 .mission-battle.deploying .upgrade-status { display: none; }
 .deploy-panel { grid-row: 3; padding: 10px 12px; display: grid; gap: 9px; max-height: min(48dvh, 360px); overflow: auto; font-size: .9rem; }
+/* Keep the battlefield projection steady when field zones are added or removed. */
+.deploy-panel-free { height: 12.5rem; align-content: start; overflow-anchor: none; }
 .deploy-panel p, .deploy-panel h2 { margin: 0; }
 .deploy-heading, .deploy-row, .deploy-stepper { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .deploy-heading h2 { font-size: 1rem; }

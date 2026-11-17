@@ -56,7 +56,7 @@ export class DeployPhase {
     this.labels.setAttribute('aria-hidden', 'true');
     host.querySelector('#viewport')!.append(this.labels);
     this.panel = document.createElement('section');
-    this.panel.className = 'deploy-panel';
+    this.panel.className = level.spawnMode === 'free' ? 'deploy-panel deploy-panel-free' : 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
     const hint = level.spawnMode !== 'free' ? 'The army assigns soldiers to each zone.'
       : controlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';

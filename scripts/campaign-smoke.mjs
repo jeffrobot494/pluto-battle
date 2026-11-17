@@ -130,10 +130,13 @@ try {
   await page.mouse.wheel(0, -330);
   await page.mouse.wheel(0, -330);
   await page.locator('[data-scale-confirm]').waitFor();
+  const battlefield = page.locator('#viewport');
+  const beforePlacement = await battlefield.boundingBox();
   await page.touchscreen.tap(point.x, point.y);
   const fieldZone = page.locator('[data-zones] .deploy-row');
   await fieldZone.getByText('Field zone 1', { exact: true }).waitFor();
   assert.equal(await fieldZone.count(), 1);
+  assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'Placing a zone should keep the battlefield in place.');
   const deploy = page.getByRole('button', { name: /^Deploy \d+ soldiers$/ });
   await deploy.waitFor();
   const deployLabel = await deploy.textContent();
