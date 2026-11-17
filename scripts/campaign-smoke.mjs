@@ -42,6 +42,8 @@ try {
   const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   await ctx.addInitScript(({ key, value }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+    const controls = 'pluto-battle-controls-mobile-v1';
+    if (!localStorage.getItem(controls)) localStorage.setItem(controls, 'tap-to-scale');
   }, { key: saveKey, value: staleSave });
   const page = await ctx.newPage();
   const errors = [];
@@ -117,13 +119,14 @@ try {
   await page.getByText('Starting positions', { exact: true }).waitFor();
   assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
   assert.equal(await page.locator('[data-deploy]').isDisabled(), true);
-  const point = await page.evaluate(position => {
+  const fieldPoint = position => page.evaluate(position => {
     const { sim, renderer } = window.__mission;
     const x = sim.grid.halfWidth * (position.x / 50 - 1), z = sim.grid.halfDepth * (position.z / 50 - 1);
     const screen = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
     const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
     return { x: rect.left + screen.x, y: rect.top + screen.y };
-  }, first.zones[0]);
+  }, position);
+  const point = await fieldPoint(first.zones[0]);
   await page.touchscreen.tap(point.x, point.y);
   await button('Cancel zone').waitFor();
   await page.mouse.move(point.x, point.y);
@@ -132,9 +135,9 @@ try {
   const battlefield = page.locator('#viewport');
   const beforePlacement = await battlefield.boundingBox();
   await page.touchscreen.tap(point.x, point.y);
-  const fieldZone = page.locator('[data-zones] .deploy-row');
-  await fieldZone.getByText('Field zone 1', { exact: true }).waitFor();
-  assert.equal(await fieldZone.count(), 1);
+  const removeFieldZone = battlefield.getByRole('button', { name: 'Remove field zone 1', exact: true });
+  await removeFieldZone.waitFor();
+  assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
   assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'Placing a zone should keep the battlefield in place.');
   const deploy = page.getByRole('button', { name: /^Deploy \d+ soldiers$/ });
   await deploy.waitFor();
@@ -155,18 +158,23 @@ try {
   await missionMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
   assert.equal(await button('Cancel zone').isVisible(), false);
   assert.equal(parseInt(await reserve.textContent()), previousReserve);
-  await page.touchscreen.tap(point.x, point.y);
-  await page.touchscreen.tap(point.x, point.y);
+  const groupPoint = await fieldPoint(first.zones[1]);
+  await page.touchscreen.tap(groupPoint.x, groupPoint.y);
+  await page.touchscreen.tap(groupPoint.x, groupPoint.y);
   assert.equal(parseInt(await reserve.textContent()), previousReserve - 10);
   await page.locator('[data-deploy]').and(page.locator(':enabled')).waitFor();
   await page.locator('[data-back]').tap();
   await missionMenu.getByRole('button', { name: 'Return to ship' }).tap();
   await confirm(ready(first.name));
-  await fieldZone.getByText('Group 3', { exact: true }).waitFor();
+  const removeGroup = index => battlefield.getByRole('button', { name: `Remove group ${index}`, exact: true });
+  await removeGroup(3).waitFor();
+  assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
   assert.equal(parseInt(await reserve.textContent()), previousReserve - 10);
   assert.equal(await page.evaluate(() => localStorage.getItem('pluto-battle-controls-mobile-v1')), 'just-tap');
-  await fieldZone.filter({ hasText: 'Group 3' }).getByRole('button', { name: 'Remove' }).tap();
-  await fieldZone.filter({ hasText: 'Group 2' }).getByRole('button', { name: 'Remove' }).tap();
+  await removeGroup(2).tap();
+  assert.equal(await removeGroup(3).count(), 0);
+  assert.equal(parseInt(await reserve.textContent()), previousReserve - 5);
+  await removeGroup(2).tap();
   await page.locator('[data-back]').tap();
   await missionMenu.getByLabel('Control style').selectOption({ label: 'Tap to Scale' });
   await missionMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
