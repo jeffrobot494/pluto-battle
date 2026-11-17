@@ -67,6 +67,8 @@ try {
       await page.touchscreen.tap(x, y);
       await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
       await button('Pause battle').tap();
+      assert.equal(await page.getByRole('dialog').isVisible(), false, 'pausing leaves the battlefield open');
+      await page.locator('[data-back]').tap();
       await page.getByRole('dialog').getByRole('button', { name: 'Resume battle', exact: true }).tap();
     }
     const result = await page.evaluate(() => {

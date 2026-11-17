@@ -108,13 +108,13 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const player = replay ? new ReplayPlayer(replay, sim, () => {}) : null;
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <header class="mission-hud">
-      <button type="button" data-back></button>
+      <button type="button" data-back hidden></button>
       <div class="mission-hud-center"><strong data-title></strong><small data-heading></small></div>
-      <button type="button" data-pause aria-label="Pause battle" aria-pressed="false">Pause</button>
       <div class="mission-counts"><span data-allies></span><span data-enemies></span><span data-credits></span></div>
     </header>
     <div id="viewport" aria-label="Battlefield" tabindex="0"><p class="mission-aim" data-aim hidden></p>
       <button type="button" class="mission-cancel-zone" data-cancel-zone hidden>Cancel zone</button></div>
+    <button type="button" class="mission-pause" data-pause aria-label="Pause battle" title="Pause battle" aria-pressed="false">${PAUSE_ICON}</button>
     <dialog class="mission-dialog" aria-label="Battle menu" data-menu></dialog>
     <div class="mission-result" data-result hidden></div>
     ${dev ? `<aside id="diagnostics" hidden aria-label="Developer tools">
@@ -152,6 +152,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     else if (upgrade && upgrade.kind !== 'ability' && tapToScale) menu.say(SCALE_ZONE_HINT);
     updateTiles();
   }, id => unlocked.has(id), true);
+  find('.mission-equipment-panel').prepend(pause);
   let deploy: DeploymentPhase | undefined;
   if (prepared) {
     deploy = options.createDeployment
@@ -169,7 +170,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     audio.reset(sim);
     showRanks();
     menu.element.hidden = !!player;
+    // Replays keep the playback toggle even though equipment purchases are hidden.
+    if (player) app.append(pause);
     pause.hidden = pause.disabled = false;
+    find('[data-back]').hidden = !paused;
     title.textContent = player ? `Replay · ${level.name}` : level.name;
     heading.textContent = options.heading ?? '';
     lastFrame = 0; accumulator = 0;
@@ -182,7 +186,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     catch (reason) { options.onStartFailed?.(); deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
     begin();
   }
-  if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; }
+  if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; find('[data-back]').hidden = false; }
   const tiles = UPGRADES.map(upgrade => ({ upgrade, button: find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`),
     fixedQuote: upgrade.kind === 'ability' ? `${abilityCost(sim.tuning, upgrade.ability, JUST_TAP.abilityRadius)} cr` : '' }));
   function updateTiles() {
@@ -262,7 +266,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !justTap && !canScale(),
+    canHold: () => !paused && !dialog.open && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
@@ -326,7 +330,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const outcome = result?.outcome ?? sim.result;
     showResultsAt = now + (outcome === 'plutonians' ? VICTORY_RESULTS_DELAY : RESULTS_DELAY);
     input.reset(); clearAim();
-    if (!player) { pause.disabled = true; menu.element.hidden = true; inspect(0); }
+    if (!player) { pause.disabled = true; menu.element.hidden = true; find('[data-back]').hidden = true; inspect(0); }
     if (sim.result === 'draw' || outcome === 'running') return;
     const winner = outcome === 'plutonians' ? 0 : 1;
     renderer.celebrate(sim, winner, (id, x) => audio.cue(id, x / sim.grid.halfWidth, id === 'firework' ? 0.85 + Math.random() * 0.3 : 1));
@@ -343,9 +347,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (result && !player || deploy) return;
     paused = value; accumulator = 0; lastFrame = 0; input.reset(); clearAim();
     if (paused) audio.stop();
-    // Same look as the sandbox's pause button (src/main.ts).
-    pause.innerHTML = `${paused ? PLAY_ICON : PAUSE_ICON}<span>${paused ? 'Resume' : 'Pause'}</span>`;
+    pause.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
     pause.setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle'); pause.setAttribute('aria-pressed', String(paused));
+    pause.title = paused ? 'Resume battle' : 'Pause battle';
+    find('[data-back]').hidden = !paused;
     updateTiles();
   }
   function updateHud() {
@@ -390,15 +395,15 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
 
   const eventOptions = { signal: listeners.signal };
   let removeMenuAudio: (() => void) | undefined;
-  function openMenu(isPause = false) {
+  function openMenu() {
     removeMenuAudio?.();
     input.reset(); clearAim(); setPaused(true);
     const controls = options.onControlStyleChange ? `<label class="mission-control-style">Control style <select data-control-style>
       ${CONTROL_STYLE_OPTIONS.map(([id, label]) => `<option value="${id}"${id === controlStyle ? ' selected' : ''}>${label}</option>`).join('')}</select></label>` : '';
     dialog.innerHTML = `<h2></h2><button type="button" class="primary" data-resume></button>${controls}
-      ${isPause ? '<button type="button" data-pause-menu>Menu</button>' : '<button type="button" data-leave></button>'}`;
+      <button type="button" data-leave></button>`;
     removeMenuAudio = mountAudioControls(dialog);
-    dialog.querySelector('h2')!.textContent = isPause ? 'Paused' : 'Campaign menu';
+    dialog.querySelector('h2')!.textContent = deploy ? 'Campaign menu' : 'Paused';
     dialog.querySelector('[data-resume]')!.textContent = deploy || result ? 'Resume' : 'Resume battle';
     const leave = dialog.querySelector('[data-leave]');
     if (leave) leave.textContent = options.leaveLabel ?? 'Return to ship';
@@ -413,12 +418,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const button = (event.target as Element).closest('button');
     if (button?.hasAttribute('data-leave')) options.leave();
     else if (button?.hasAttribute('data-resume')) dialog.close();
-    else if (button?.hasAttribute('data-pause-menu')) openMenu();
   }, eventOptions);
   dialog.addEventListener('close', () => { removeMenuAudio?.(); removeMenuAudio = undefined; setPaused(false); }, eventOptions);
   find('[data-back]').addEventListener('click', () => openMenu(), eventOptions);
   cancelZone.addEventListener('click', () => finishScale(false), eventOptions);
-  pause.addEventListener('click', () => paused ? setPaused(false) : openMenu(true), eventOptions);
+  pause.addEventListener('click', () => setPaused(!paused), eventOptions);
   app.addEventListener('pointerdown', event => {
     if (event.target !== renderer.webgl.domElement) input.reset();
     if (hold && !input.holding) clearHold();
@@ -454,7 +458,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   window.addEventListener('blur', clearAim, eventOptions);
   document.addEventListener('keydown', event => {
     if (event.repeat || dialog.open || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
-    if (event.code === 'Escape') { if (hold || scale) { input.reset(); clearAim(); } else if (panel && !panel.hidden) togglePanel(false); else openMenu(); }
+    if (event.code === 'Escape') { event.preventDefault(); if (hold || scale) { input.reset(); clearAim(); } else if (panel && !panel.hidden) togglePanel(false); else openMenu(); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
     else if (deploy) return;
@@ -515,7 +519,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       renderer.adapt(dt * 1000);
     }
     // Inputs recorded while the battle was paused still play back.
-    if (player) { player.feed(); player.applyCamera(renderer, sim.tick + (paused ? 0 : accumulator / CONFIG.step)); }
+    if (player) { player.feed(); if (!paused) player.applyCamera(renderer, sim.tick + accumulator / CONFIG.step); }
     else recorder?.camera(renderer);
     audio.update(sim, !paused);
     renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);

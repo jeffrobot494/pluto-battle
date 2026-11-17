@@ -87,6 +87,90 @@ try {
     });
   }
 
+  async function checkBattlePause(view, mobile) {
+    const pause = view.locator('[data-pause]'), menu = view.locator('[data-back]');
+    const dialog = view.getByRole('dialog', { name: 'Battle menu' });
+    const field = view.locator('#viewport');
+    assert.equal(await menu.isVisible(), false, 'Menu is hidden while the battle runs');
+    const before = await field.boundingBox();
+    await pause.click();
+    assert.equal(await pause.getAttribute('aria-label'), 'Resume battle');
+    assert.equal(await pause.textContent(), '', 'pause uses only an icon');
+    assert.equal(await dialog.isVisible(), false, 'pausing does not open a modal');
+    assert.equal(await menu.isVisible(), true);
+    assert.deepEqual(await field.boundingBox(), before, 'pausing keeps the battlefield framing stable');
+    const tick = await view.evaluate(() => window.__mission.sim.tick);
+    const layout = await view.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return { pause: rect('[data-pause]'), equipment: rect('.mission-equipment'), field: rect('#viewport'), menu: rect('[data-back]'),
+        background: getComputedStyle(document.querySelector('.mission-equipment-panel')).backgroundColor };
+    });
+    assert.equal(layout.background, 'rgba(0, 0, 0, 0)', 'equipment backing is transparent');
+    assert.ok(Math.abs(layout.pause.x + layout.pause.width / 2 - (layout.equipment.x + layout.equipment.width / 2)) < 1);
+    assert.ok(layout.pause.y + layout.pause.height <= layout.equipment.y, 'pause sits above equipment');
+    assert.ok(layout.equipment.y + layout.equipment.height <= layout.field.y + layout.field.height, 'battlefield extends behind equipment');
+    assert.ok(layout.menu.x > layout.field.width / 2, 'Menu sits at the top right');
+    const cameraState = () => view.evaluate(() => ({ position: window.__mission.renderer.camera.position.toArray(), target: window.__mission.renderer.controls.target.toArray() }));
+    const start = await cameraState();
+    const x = before.x + before.width * .4, y = before.y + before.height * .4;
+    if (mobile) {
+      const session = await view.context().newCDPSession(view);
+      const touch = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+      await touch('touchStart', [{ x, y, id: 0 }]);
+      await view.waitForTimeout(400);
+      await touch('touchMove', [{ x: x + 40, y: y + 30, id: 0 }]);
+      await touch('touchEnd', []);
+      assert.notDeepEqual((await cameraState()).target, start.target, 'touch panning works after a paused hold');
+      const panned = await cameraState();
+      const fingers = distance => [-1, 1].map((side, id) => ({ id, x: x + side * distance / 2, y }));
+      await touch('touchStart', fingers(50));
+      await touch('touchMove', fingers(100));
+      await touch('touchEnd', []);
+      assert.notDeepEqual((await cameraState()).position, panned.position, 'pinch zoom works while paused');
+      await session.detach();
+    } else {
+      await view.mouse.move(x, y); await view.mouse.down();
+      await view.waitForTimeout(400);
+      await view.mouse.move(x + 50, y + 30, { steps: 5 }); await view.mouse.up();
+      assert.notDeepEqual((await cameraState()).target, start.target, 'mouse panning works after a paused hold');
+      const panned = await cameraState();
+      await view.mouse.wheel(0, -160);
+      await view.waitForTimeout(150);
+      assert.notDeepEqual((await cameraState()).position, panned.position, 'wheel zoom works while paused');
+      const zoomed = await cameraState();
+      await view.mouse.down({ button: 'right' });
+      await view.mouse.move(x + 90, y + 50, { steps: 5 });
+      await view.mouse.up({ button: 'right' });
+      assert.notDeepEqual((await cameraState()).position, zoomed.position, 'camera rotation works while paused');
+    }
+    assert.equal(await view.evaluate(() => window.__mission.sim.tick), tick, 'camera input does not advance the battle');
+    await view.screenshot({ path: `artifacts/battle-paused-${mobile ? 'phone' : 'desktop'}.png` });
+    if (!mobile) {
+      const originalSize = view.viewportSize();
+      await view.setViewportSize({ width: 568, height: 320 });
+      const pauseBox = await pause.boundingBox(), abilities = await view.locator('.mission-abilities').boundingBox();
+      assert.ok(abilities.y + abilities.height <= pauseBox.y, 'landscape abilities stay above the pause button');
+      await view.screenshot({ path: 'artifacts/battle-paused-landscape.png' });
+      await view.setViewportSize(originalSize);
+    }
+    await menu.click();
+    assert.equal(await dialog.isVisible(), true);
+    assert.equal(await dialog.locator('[data-leave]').isVisible(), true, 'Menu includes the quit action');
+    await dialog.locator('[data-resume]').click();
+    assert.equal(await menu.isVisible(), false);
+    await view.waitForFunction(tick => window.__mission.sim.tick > tick, tick);
+    await pause.click();
+    await view.keyboard.press('Escape');
+    assert.equal(await dialog.isVisible(), true, 'Escape still opens the menu');
+    await view.keyboard.press('Escape');
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(await pause.getAttribute('aria-label'), 'Pause battle');
+    await pause.click();
+    await pause.click();
+    assert.equal(await menu.isVisible(), false, 'the play icon resumes without opening the menu');
+    await view.keyboard.press('c');
+  }
+
   await page.goto(origin);
   await settingsButton.tap();
   assert.equal(await mobileStyle.inputValue(), 'tap-to-hold');
@@ -227,6 +311,7 @@ try {
     assert.equal(await view.locator('.scale-zone-cue').count(), 0);
     await view.locator('[data-deploy]').click();
     await view.waitForFunction(() => window.__mission && !window.__mission.deploying);
+    await checkBattlePause(view, mobile);
 
     await view.evaluate(() => {
       const { sim } = window.__mission;

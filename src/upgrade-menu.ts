@@ -22,7 +22,7 @@ export class UpgradeMenu {
     host.insertAdjacentHTML('beforeend', `
       <div class="upgrade-controls">
         <div id="upgrade-menu" class="${mission ? 'mission-upgrades' : 'upgrade-menu'}">
-          ${mission ? `<nav class="mission-equipment" aria-label="Equipment purchases">${UPGRADES.filter(u => u.kind !== 'ability').map(tile).join('')}</nav>
+          ${mission ? `<div class="mission-equipment-panel"><nav class="mission-equipment" aria-label="Equipment purchases">${UPGRADES.filter(u => u.kind !== 'ability').map(tile).join('')}</nav></div>
           <nav class="mission-abilities" aria-label="Activated abilities">${UPGRADES.filter(u => u.kind === 'ability').map(tile).join('')}</nav>` : `<span class="upgrade-title">UPGRADE</span>
           <div class="upgrade-target" role="radiogroup" aria-label="Zone upgrades (${TARGET_KEY})" title="Army a held zone upgrades (${TARGET_KEY})">
             ${UPGRADE_TARGETS.map(t => `<button role="radio" data-target="${t.id}" aria-checked="${t === this.currentTarget}" style="--target: ${t.color}" title="Zone upgrades ${t.name} (${TARGET_KEY})">${t.label}</button>`).join('')}
