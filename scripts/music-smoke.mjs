@@ -146,7 +146,7 @@ try {
   await button(page, 'Back to Ship').click(); await playing(page, 'ui');
   assert.ok((await snapshot(page)).position >= uiPosition, `menu music resumes its previous position: ${JSON.stringify({ before: uiPosition, after: await snapshot(page) })}`);
   const [campaign] = fixture.campaigns;
-  await button(page, `${campaign.name}, Available`).click(); await button(page, `${campaign.name}, Available`).click();
+  await button(page, `${campaign.name}, Available`).click();
   await button(page, `${fixture.levels[0].name}, Ready`).waitFor();
   await button(page, `${fixture.levels[0].name}, Ready`).click(); await button(page, `${fixture.levels[0].name}, Ready`).click();
   await page.locator('[data-deploy]').waitFor(); await playing(page, 'mission');

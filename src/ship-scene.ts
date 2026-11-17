@@ -28,6 +28,10 @@ export class ShipScene {
   private desiredSize = 1;
   private targets = new THREE.Group();
   private globes: ReturnType<typeof holographicGlobe>[] = [];
+  private planetTargets: THREE.Object3D[] = [];
+  private raycaster = new THREE.Raycaster();
+  private pointer = new THREE.Vector2();
+  private events = new AbortController();
   private halos: ReturnType<typeof ring>[] = [];
   private payload?: THREE.Group;
   private buttons: HTMLButtonElement[] = [];
@@ -44,6 +48,18 @@ export class ShipScene {
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
       this.renderer.domElement.setAttribute('aria-hidden', 'true');
       host.prepend(this.renderer.domElement);
+      const canvas = this.renderer.domElement, options = { signal: this.events.signal };
+      canvas.addEventListener('click', event => {
+        const button = this.buttons[this.planetAt(event)];
+        if (button) {
+          button.focus({ preventScroll: true });
+          button.click();
+        }
+      }, options);
+      canvas.addEventListener('pointermove', event => {
+        canvas.style.cursor = this.planetAt(event) >= 0 ? 'pointer' : '';
+      }, options);
+      canvas.addEventListener('pointerleave', () => { canvas.style.cursor = ''; }, options);
     }
     this.scene.add(new THREE.HemisphereLight(0xa0c7df, 0x28222b, 1.4));
     const lamp = new THREE.DirectionalLight(0x9bd7f8, 2.15);
@@ -61,6 +77,8 @@ export class ShipScene {
     this.points = [];
     this.labels = [];
     this.globes = [];
+    this.planetTargets = [];
+    if (this.renderer) this.renderer.domElement.style.cursor = '';
     this.halos = [];
     this.payload = undefined;
     disposeGeometry(this.targets);
@@ -118,6 +136,7 @@ export class ShipScene {
             globe.rotation.set(.16, index * 2.4, -.23);
             globe.renderOrder = 1;
             this.globes.push(globe);
+            this.planetTargets.push(globe);
             this.targets.add(globe);
           }
           const halo = ring(planet ? .39 : planetRadius + .18, .018, 0x9aeaff, target.selected ? .92 : .27);
@@ -143,6 +162,17 @@ export class ShipScene {
       }
     }
     this.layout();
+  }
+
+  private planetAt(event: MouseEvent) {
+    if (!this.renderer || !this.planetTargets.length) return -1;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return -1;
+    this.pointer.set((event.clientX - rect.left) / rect.width * 2 - 1,
+      1 - (event.clientY - rect.top) / rect.height * 2);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hit = this.raycaster.intersectObjects(this.planetTargets, false)[0];
+    return hit ? this.planetTargets.indexOf(hit.object) : -1;
   }
 
   focus(index: number, follow: boolean) {
@@ -199,6 +229,7 @@ export class ShipScene {
   }
   suspend() { cancelAnimationFrame(this.draw); this.draw = 0; }
   dispose() {
+    this.events.abort();
     this.suspend(); this.observer.disconnect(); this.clearTargets();
     disposeGeometry(this.scene);
     this.renderer?.dispose(); this.renderer?.forceContextLoss();

@@ -92,8 +92,6 @@ try {
   assert.equal(await canvas.evaluate(node => node === document.querySelector('.ship-scene canvas')), true);
   const planet = button(`${primary.name}, Available`);
   await planet.tap();
-  await page.getByText('Select this planet again to begin the campaign.').waitFor();
-  await planet.tap();
   await heading(primary.name).waitFor();
   await button('Armory').tap();
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
@@ -240,11 +238,11 @@ try {
   const balance = await armoryBalance();
   await button('Campaign').tap();
   const secondPlanet = button(`${secondary.name}, Available`);
-  await confirm(secondPlanet);
+  await secondPlanet.tap();
   await button('Abandon campaign').tap();
   await page.getByRole('dialog').getByRole('button', { name: 'Abandon campaign' }).tap();
   await secondPlanet.waitFor();
-  await confirm(secondPlanet);
+  await secondPlanet.tap();
   const openingSite = fixture.levels.find(level => level.id === secondary.levels[0]);
   await ready(openingSite.name).waitFor();
   await button('Armory').tap();
@@ -279,7 +277,7 @@ try {
     await page.getByRole('button', { name: 'Campaign', exact: true }).click();
     const planet = page.getByRole('button', { name: `${primary.name}, Available` });
     await planet.focus(); await page.keyboard.press('Enter');
-    await page.getByText('Select this planet again to begin the campaign.').waitFor();
+    await page.getByRole('heading', { name: primary.name, exact: true }).waitFor();
     const navigation = await page.getByRole('navigation', { name: 'Ship stations' }).boundingBox();
     assert.ok(navigation.y + navigation.height <= viewport.height);
     await ctx.close();
@@ -378,13 +376,11 @@ try {
     assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
     const planet = game.getByRole('button', { name: `${primary.name}, Available`, exact: true });
     await planet.tap();
-    await planet.tap();
     const campaign = game.getByRole('heading', { name: primary.name, exact: true, level: 1 });
     await campaign.waitFor();
     assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
     await page.reload();
     await startControl(game, 'Campaign').tap();
-    await planet.tap();
     await planet.tap();
     await campaign.waitFor();
     assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);

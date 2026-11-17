@@ -19,6 +19,8 @@ const stations = [
 ] as const;
 const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x: 72, z: 62 }];
 const content = { library: CONTENT, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS };
+// Temporary bypass: set true to restore the planet's focus-then-confirm interaction.
+const CONFIRM_CAMPAIGN_SELECTION = false;
 
 export type ShipDestination = typeof stations[number]['id'];
 
@@ -74,7 +76,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
       panel.innerHTML = `<section class="campaign-block"><div class="campaign-between"><h2>${safe(planet.planet ?? planet.name)}</h2><span class="campaign-status">${status}</span></div>
         ${reward ? `<p>Equipment reward <strong>${safe(reward)}</strong></p>` : ''}
         <p class="campaign-muted">${planet.levels.length} missions · ${planet.army.count} minimum troops</p>
-        <p class="campaign-hint" aria-live="polite">${status === 'Available' ? tapped === focused ? 'Select this planet again to begin the campaign.' : 'Select a planet to focus its campaign.' : 'This campaign is closed.'}</p></section>`;
+        <p class="campaign-hint" aria-live="polite">${status === 'Available' ? CONFIRM_CAMPAIGN_SELECTION ? tapped === focused ? 'Select this planet again to begin the campaign.' : 'Select a planet to focus its campaign.' : 'Select a planet to begin its campaign.' : 'This campaign is closed.'}</p></section>`;
       return;
     }
     const { campaign } = currentMission(data, content), level = campaignLevels(content, campaign)[focused];
@@ -124,8 +126,8 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
     focused = tapped = index;
     scene.focus(index, !save().run);
     selectedDetails();
-    if (!repeated) return;
     const run = save().run;
+    if (!repeated && (run || CONFIRM_CAMPAIGN_SELECTION)) return;
     if (run && index === run.index) void work(async () => { await scene.approach(index); await openMission(); });
     else if (!run && campaignStatus(save(), planets[index]) === 'Available') void work(async () => {
       const planet = planets[index];
