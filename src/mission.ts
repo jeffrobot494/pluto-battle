@@ -1,9 +1,11 @@
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
+import type { GroundPoint } from './battle-input.ts';
 import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
 import { type ArmySetup, type Level, type Position, missionIssue, spawnMargin } from './content.ts';
 import { clampRank, defaultGameSettings, profileById, rankCap, rankOf, type GameSettings } from './game-settings.ts';
+import { JUST_TAP } from './just-tap.ts';
 import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';
 import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
@@ -90,6 +92,8 @@ export function startPositions(level: Level) {
 
 /** How far a fixed or chosen spawn (or an enemy group) spreads around its marker, in world units. */
 export const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
+/** The footprint of a full army at a preset starting position. */
+export const presetDeployReach = (count: number) => formationReach(count) + .5;
 const toWorld = (level: Level, point: Position) => ({ x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 });
 function largestRegion(navigation: { regions: Int32Array; regionCount: number }) {
   const size = new Uint32Array(navigation.regionCount);
@@ -111,16 +115,26 @@ export function insideClearance(level: Level, x: number, z: number, circles = en
  * with no way down included, so the player can hold high ground), outside every enemy no-deploy circle. The order
  * matches the battle's own navigation grid.
  */
-export function freeSpawnNodes(level: Level, defaults: TuningDefaults = {}) {
+export function freeSpawnNodes(level: Level, defaults: TuningDefaults = {}, allowed?: (x: number, z: number, region: number) => boolean) {
   const { navigation } = levelTerrain(level, defaults), circles = enemyClearance(level);
   const nodes: number[] = [], x: number[] = [], z: number[] = [];
   for (let node = 0; node < navigation.walkable.length; node++) {
     if (navigation.regions[node] < 0) continue;
     const nx = navigation.x(node), nz = navigation.z(node);
-    if (insideClearance(level, nx, nz, circles)) continue;
+    if (insideClearance(level, nx, nz, circles) || allowed && !allowed(nx, nz, navigation.regions[node])) continue;
     nodes.push(node); x.push(nx); z.push(nz);
   }
   return { nodes, x, z };
+}
+
+function presetDeployment(mission: PreparedMission, total: number) {
+  const centers = startPositions(mission.level).map(point => toWorld(mission.level, point)), reach = presetDeployReach(total);
+  return (x: number, z: number, region: number) => region === mission.region
+    && centers.some(center => (x - center.x) ** 2 + (z - center.z) ** 2 <= reach ** 2);
+}
+
+function deploymentNodes(mission: PreparedMission, total: number) {
+  return freeSpawnNodes(mission.level, mission.defaults, mission.level.spawnMode === 'free' ? undefined : presetDeployment(mission, total));
 }
 /** How many free spawn nodes lie inside a circle (world units), skipping nodes earlier zones already claimed. */
 export function zoneCapacity(free: ReturnType<typeof freeSpawnNodes>, x: number, z: number, radius: number, claimed: Set<number>) {
@@ -166,6 +180,15 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
 /** Soldiers the zones commit to battle: from one up to the whole army. The rest stay in reserve. */
 export function zoneTotal(zones: SpawnZone[]) { return zones.reduce((sum, zone) => sum + zone.count, 0); }
 
+function nearestSpawnNodes(free: ReturnType<typeof freeSpawnNodes>, x: number, z: number, radius: number, occupied: ReadonlySet<number>) {
+  const nearby: { node: number; distance: number }[] = [];
+  for (let i = 0; i < free.nodes.length; i++) {
+    const distance = (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2;
+    if (distance <= radius ** 2 && !occupied.has(free.nodes[i])) nearby.push({ node: free.nodes[i], distance });
+  }
+  return nearby.sort((a, b) => a.distance - b.distance);
+}
+
 /**
  * Free deployment: each zone's soldiers fill its nodes nearest the centre, spilling just past the edge only if ground is
  * blocked. `inventories` are the soldiers the zones take, in zone order.
@@ -177,18 +200,10 @@ function deployZones(sim: BattleSimulation, level: Level, free: ReturnType<typeo
     const slice = Array.prototype.slice.call(inventories, ids.length, ids.length + zone.count) as number[];
     // Sorting only the ground near the zone keeps live previews cheap; the full field is the fallback for blocked ground,
     // and its order continues the near list's, so the result is the same as sorting everything.
-    const nearest = (within: number) => {
-      const nearby: { node: number; distance: number }[] = [];
-      for (let i = 0; i < free.nodes.length; i++) {
-        const distance = (free.x[i] - x) ** 2 + (free.z[i] - z) ** 2;
-        if (distance <= within * within && !occupied.has(free.nodes[i])) nearby.push({ node: free.nodes[i], distance });
-      }
-      return nearby.sort((a, b) => a.distance - b.distance);
-    };
     const failure = `Spawn zone ${index + 1} has space for only {n} of ${zone.count} soldiers.`;
-    const placed = placeOn(sim, 0, nearest(zone.radius + (exact ? 0 : 4)), slice, occupied, failure);
+    const placed = placeOn(sim, 0, nearestSpawnNodes(free, x, z, zone.radius + (exact ? 0 : 4), occupied), slice, occupied, failure);
     if (placed.failure && !exact) {
-      const rest = placeOn(sim, 0, nearest(Infinity), slice.slice(placed.ids.length), occupied, failure);
+      const rest = placeOn(sim, 0, nearestSpawnNodes(free, x, z, Infinity, occupied), slice.slice(placed.ids.length), occupied, failure);
       placed.ids.push(...rest.ids);
       placed.failure = rest.failure && failure.replace('{n}', String(placed.ids.length));
     }
@@ -253,14 +268,13 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}): Pre
   return { level, sim, defaults, region, occupied };
 }
 
-function placeArmy(mission: PreparedMission, spawn: PlayerSpawn, inventories: ArrayLike<number>, free?: ReturnType<typeof freeSpawnNodes>) {
+function placeArmy(mission: PreparedMission, spawn: PlayerSpawn, inventories: ArrayLike<number>, total: number, free?: ReturnType<typeof freeSpawnNodes>) {
   const { sim, level } = mission, occupied = new Set(mission.occupied);
   if (!Array.isArray(spawn) && 'counts' in spawn) {
     // Older replays supply counts for the preset zones stored in their free-deployment level.
     const starts = level.spawnMode === 'free' && spawn.counts.length ? level.zones : startPositions(level);
     const ids: number[] = [];
-    if (spawn.counts.length !== starts.length || spawn.counts.some(count => !Number.isInteger(count) || count < 0)
-      || spawn.zones.length && level.spawnMode !== 'free') return { ids, failure: 'Invalid starting positions.' };
+    if (spawn.counts.length !== starts.length || spawn.counts.some(count => !Number.isInteger(count) || count < 0)) return { ids, failure: 'Invalid starting positions.' };
     for (const [index, point] of starts.entries()) {
       const count = spawn.counts[index];
       if (!count) continue;
@@ -272,12 +286,12 @@ function placeArmy(mission: PreparedMission, spawn: PlayerSpawn, inventories: Ar
       if (placed.failure) return { ids, failure: `Zone ${index + 1} cannot fit ${count} soldiers. Reduce its troop count.` };
     }
     if (spawn.zones.length) {
-      const placed = deployZones(sim, level, free ?? freeSpawnNodes(level, mission.defaults), spawn.zones, Array.from(inventories).slice(ids.length), occupied, true);
+      const placed = deployZones(sim, level, free ?? deploymentNodes(mission, total), spawn.zones, Array.from(inventories).slice(ids.length), occupied, true);
       return { ids: [...ids, ...placed.ids], failure: placed.failure };
     }
     return { ids };
   }
-  return Array.isArray(spawn) ? deployZones(sim, level, free ?? freeSpawnNodes(level, mission.defaults), spawn, inventories, occupied)
+  return Array.isArray(spawn) ? deployZones(sim, level, free ?? deploymentNodes(mission, total), spawn, inventories, occupied, level.spawnMode !== 'free')
     : deploy(sim, 0, spawn, inventories, 'Player spawn', occupied, mission.region);
 }
 
@@ -287,8 +301,7 @@ export function deployedCount(spawn: PlayerSpawn, full: number) {
   return full;
 }
 
-function assignedSoldiers(level: Level, army: MissionArmy, spawn: PlayerSpawn) {
-  const count = deployedCount(spawn, army.soldiers.length);
+function assignedSoldiers(level: Level, army: MissionArmy, spawn: PlayerSpawn, count = deployedCount(spawn, army.soldiers.length)) {
   if (Array.isArray(spawn) || !('counts' in spawn)) return army.soldiers.slice(0, count);
   const order = shuffled(army.soldiers.length, random(level.seed ^ 0x65de631));
   return order.slice(0, count).map(index => army.soldiers[index]);
@@ -302,7 +315,7 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   if (total > army.soldiers.length) throw new Error(`The plan deploys ${total} soldiers, but the army has only ${army.soldiers.length}.`);
   const assignedArmy = assignedSoldiers(level, army, spawn);
   const inventories = assignedArmy.map(soldier => soldier.inventory);
-  const playerIds = strict(placeArmy(mission, spawn, inventories));
+  const playerIds = strict(placeArmy(mission, spawn, inventories, army.soldiers.length));
   const soldiers = new Map(playerIds.map((id, index) => [id, assignedArmy[index]]));
   const byRecord = new Map(playerIds.map((id, index) => [assignedArmy[index].id, id]));
   // Soldiers left out of free deployment sit the battle out; crews made only of them stay together for the next one.
@@ -341,15 +354,37 @@ export class ArmyPreview {
   readonly army: MissionArmy;
   constructor(mission: PreparedMission, army: MissionArmy) { this.mission = mission; this.army = army; }
   /** Free deployment ground for this mission, computed once. */
-  get freeNodes() { return this.free ??= freeSpawnNodes(this.mission.level, this.mission.defaults); }
+  get freeNodes() { return this.free ??= deploymentNodes(this.mission, this.army.soldiers.length); }
   show(spawn: PlayerSpawn) {
     this.clear();
     const soldiers = assignedSoldiers(this.mission.level, this.army, spawn);
-    const placement = placeArmy(this.mission, spawn, soldiers.map(soldier => soldier.inventory), this.mission.level.spawnMode === 'free' ? this.freeNodes : undefined);
+    const usesZones = Array.isArray(spawn) || 'counts' in spawn && (this.mission.level.spawnMode === 'free' || spawn.zones.length > 0);
+    const placement = placeArmy(this.mission, spawn, soldiers.map(soldier => soldier.inventory), this.army.soldiers.length, usesZones ? this.freeNodes : undefined);
     this.ids = placement.ids;
     this.failure = placement.failure;
     this.ids.forEach((id, index) => this.records.set(id, soldiers[index]));
     return this.ids.length;
+  }
+  /** Appends as many of the next soldiers as fit, leaving existing assignments in place. */
+  placeTapGroup(spawn: CountedSpawn | SpawnZone[], point: GroundPoint | null): SpawnZone | string {
+    const { mission, army } = this, { level, sim } = mission;
+    const previous = deployedCount(spawn, army.soldiers.length), count = Math.min(JUST_TAP.deploymentCount, army.soldiers.length - previous);
+    if (count <= 0) return 'All soldiers are assigned.';
+    if (this.failure) return this.failure;
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z) || !sim.terrain.canStand(point.x, point.z, sim.tuning.radius)) return 'Tap open ground to deploy.';
+    if (insideClearance(level, point.x, point.z)) return 'Choose ground outside the enemy formations.';
+    if (level.spawnMode !== 'free') {
+      const nav = sim.navigation!, node = nav.nodeAt(point.x, point.z);
+      if (!presetDeployment(mission, army.soldiers.length)(point.x, point.z, nav.regions[node])) return 'Tap inside a starting position.';
+    }
+    const zone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50, radius: formationReach(count), count };
+    const center = toWorld(level, zone), occupied = new Set(mission.occupied);
+    const nearby = nearestSpawnNodes(this.freeNodes, center.x, center.z, zone.radius, occupied);
+    const soldiers = assignedSoldiers(level, army, spawn, previous + count).slice(previous);
+    const { ids } = placeOn(sim, 0, nearby, soldiers.map(soldier => soldier.inventory), occupied, '');
+    if (!ids.length) return 'No room for soldiers here.';
+    ids.forEach((id, index) => { this.ids.push(id); this.records.set(id, soldiers[index]); });
+    return { ...zone, count: ids.length };
   }
   clear() {
     const { sim } = this.mission;

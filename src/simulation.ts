@@ -66,6 +66,8 @@ export type Command =
   /** Team mask: bit 0 = Plutonians, bit 1 = Sectoids. Solo is used by the sparse benchmark. */
   /** `limit` caps how many trucks the deployment may place (missions charge for each). */
   | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number }
+  /** Assigns one truck to the listed crew, in seat order. */
+  | { type: 'deployTruckCrew'; ids: readonly number[] }
   /**
    * Casts a player ability for the caster `teams` (mask, as above). Rejected while that ability cools down for any caster
    * team. `drop` lists reinforcement pod passengers, in landing order.
@@ -458,14 +460,14 @@ export class BattleSimulation {
     if (this.allowCommand && !this.allowCommand(command)) return;
     if (this.commands.length >= 4096) throw new Error('Battle command queue is full.');
     // Own the ID list: callers cannot change a queued command after submission.
-    this.commands.push(command.type === 'equip' || command.type === 'upgrade' ? { ...command, ids: Array.from(command.ids) }
+    this.commands.push('ids' in command ? { ...command, ids: Array.from(command.ids) }
       : command.type === 'ability' ? { ...command, drop: command.drop?.map(d => ({ ...d })) } : { ...command });
   }
   /** Applies noncombat commands between steps so upgrades and the first truck batch can show while paused. */
   flushCommands() {
-    const paints = this.vehicles.metrics.paints;
+    const paints = this.vehicles.metrics.paints, pending = this.vehicles.pendingCrews;
     this.applyCommands(false);
-    if (this.vehicles.metrics.paints !== paints) this.vehicles.place(true);
+    if (this.vehicles.metrics.paints !== paints || this.vehicles.pendingCrews > pending) this.vehicles.place(true);
   }
 
   /** Living soldiers of `team` inside the zone who do not yet carry `weapon`. */
@@ -478,9 +480,9 @@ export class BattleSimulation {
   private inArea(i: number, team: Team, x: number, z: number, radius: number) {
     return this.hp[i] > 0 && this.team[i] === team && (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2 <= radius * radius;
   }
+  canUpgrade(i: number, weapon: number) { return this.hp[i] > 0 && !(this.inventory[i] & (1 << weapon)); }
   private upgradeSlot(i: number, weapon: number) {
-    if (this.hp[i] <= 0) return;
-    if (this.inventory[i] & (1 << weapon)) return;
+    if (!this.canUpgrade(i, weapon)) return;
     this.inventory[i] |= 1 << weapon;
     this.upgradeWeapon[i] = weapon; this.upgrades[i] = (this.upgrades[i] + 1) & 0xffff;
     this.totalUpgrades++;
@@ -1618,6 +1620,14 @@ export class BattleSimulation {
       }
       else if (command.type === 'ability') this.cast(command);
       else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit); }
+      else if (command.type === 'deployTruckCrew') {
+        if (this.result !== 'running') continue;
+        const ids = [...new Set(command.ids)].filter(id => {
+          const slot = this.byId.get(id);
+          return slot !== undefined && this.vehicles.canAssignTruck(slot);
+        });
+        this.vehicles.deployCrews([ids]);
+      }
       else if (!WEAPONS[command.weapon]) continue;
       else if (command.type === 'equip') for (const id of command.ids) {
         const i = this.byId.get(id);

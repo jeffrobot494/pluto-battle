@@ -1,7 +1,7 @@
 import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
-import { BUILT_IN_PROFILE, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
+import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 
@@ -132,14 +132,13 @@ const profileOptions = (settings: GameSettings): [string, string][] => settings.
 export type SettingsTab = 'profiles' | 'ranks';
 /** The Game Settings screen. `models` lists [weight file name, label] pairs; '' is the built-in behaviour. */
 export function gameSettingsEditor(settings: GameSettings, library: Library, models: [string, string][], tab: SettingsTab, profileId: string) {
-  const controlStyles: [string, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale']];
   const tabs = `<nav class="editor-row" aria-label="Game settings tabs">
     ${button('settings-tab', 'AI profiles', `data-id="profiles" aria-pressed="${tab === 'profiles'}"`)}
     ${button('settings-tab', 'Player ranks', `data-id="ranks" aria-pressed="${tab === 'ranks'}"`)}</nav>`;
   const heading = `<div class="editor-heading"><div><h2>Game settings</h2><p class="editor-muted">These apply to every campaign.</p></div>${tabs}</div>
     <section class="editor-panel editor-section"><div class="editor-fields">
-      ${select('Mobile control style', 'mobile-control-style', controlStyles, settings.touchControlStyles.mobile)}
-      ${select('Desktop control style', 'desktop-control-style', controlStyles, settings.touchControlStyles.desktop)}
+      ${select('Mobile control style', 'mobile-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.mobile)}
+      ${select('Desktop control style', 'desktop-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.desktop)}
     </div></section>`;
   if (tab === 'ranks') {
     const cap = rankCap(settings);

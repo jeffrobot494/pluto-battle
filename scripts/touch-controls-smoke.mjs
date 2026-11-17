@@ -13,9 +13,11 @@ const level = library.levels[0];
 level.spawnMode = 'free';
 level.groups = [{ ...level.groups[0], count: 8, position: { x: 10, z: 10 } }];
 level.spawnMargin = 0;
-level.upgrades = ['reinforce'];
+level.upgrades = ['sniper', 'truck', 'smoke', 'reinforce'];
 level.testArmy.count = 100;
 level.testArmy.credits = 500;
+level.testArmy.trucks = 0;
+level.testArmy.equipment.sniper = 0;
 const files = { library, 'game-settings': settings, 'tuning-defaults': {} };
 
 const browser = await launchBattleBrowser();
@@ -185,8 +187,88 @@ try {
   await desktopPage.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
   await desktopPage.mouse.up();
   await desktopPage.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, desktopReserve);
+
+  // Leave a gesture unfinished as the playtest closes, then switch the saved style.
+  await desktopPage.mouse.down();
+  await desktopPage.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
+  await desktopPage.locator('[data-back]').evaluate(button => button.click());
+  await desktopPage.locator('[data-leave]').evaluate(button => button.click());
+  await desktopPage.getByRole('button', { name: 'Game settings', exact: true }).click();
+  await desktopPage.getByLabel('Mobile control style').selectOption({ label: 'Just Tap' });
+  await desktopPage.getByLabel('Desktop control style').selectOption({ label: 'Just Tap' });
+  await desktopPage.locator('[data-action=save]').click();
+  await desktopPage.waitForFunction(() => document.querySelector('[data-editor-status]').textContent === 'Saved.');
+  assert.deepEqual(files['game-settings'].touchControlStyles, { mobile: 'just-tap', desktop: 'just-tap' });
+
+  async function checkJustTap(view, mobile) {
+    const tap = ({ x, y }) => mobile ? view.touchscreen.tap(x, y) : view.mouse.click(x, y);
+    const position = await openMission(view);
+    const allies = () => view.evaluate(() => window.__mission.sim.alive[0]);
+    assert.match(await view.locator('[data-hint]').textContent(), /Tap open ground to place up to 5/);
+    if (mobile) {
+      await touch('touchStart', [{ ...position, id: 0 }]);
+      await touch('touchCancel', []);
+      await pinch(position, 26, 48);
+      // Return the camera to the field framing used to find the open spot.
+      await view.keyboard.press('c');
+    } else {
+      await view.mouse.up();
+      await view.mouse.move(position.x, position.y);
+      await view.mouse.down();
+      await view.mouse.move(position.x + 30, position.y, { steps: 3 });
+      await view.mouse.up();
+      await view.keyboard.press('c');
+    }
+    assert.equal(await allies(), 0);
+    for (let i = 0; i < 4; i++) await tap(position);
+    assert.equal(await allies(), 20);
+    assert.match(await view.locator('[data-reserve]').textContent(), /80 stay in reserve/);
+    assert.equal(await view.locator('[data-cancel-zone]').isVisible(), false);
+    assert.equal(await view.locator('.scale-zone-cue').count(), 0);
+    await view.locator('[data-deploy]').click();
+    await view.waitForFunction(() => window.__mission && !window.__mission.deploying);
+
+    await view.evaluate(() => {
+      const { sim } = window.__mission;
+      const queue = sim.queue.bind(sim);
+      window.tapCommands = [];
+      sim.queue = command => { window.tapCommands.push(command); queue(command); };
+    });
+    const arm = id => view.locator(`[data-upgrade=${id}]`).click();
+    const actions = () => view.evaluate(() => window.tapCommands);
+    await arm('sniper');
+    await tap(position);
+    const equipment = (await actions()).at(-1);
+    assert.equal(equipment?.type, 'upgrade');
+    assert.equal(equipment.ids.length, 3);
+    assert.equal(await view.evaluate(() => window.__mission.sim.totalUpgrades), 3);
+    await arm('truck');
+    await tap(position);
+    const vehicle = (await actions()).at(-1);
+    assert.equal(vehicle?.type, 'deployTruckCrew');
+    assert.equal(vehicle.ids.length, 3);
+    await arm('smoke');
+    await tap(position);
+    await view.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
+    assert.equal((await actions()).at(-1).radius, 5);
+    assert.equal(await view.locator('[data-aim]').isVisible(), false);
+    await arm('reinforce');
+    await tap(position);
+    await view.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 2);
+    const drop = (await actions()).at(-1);
+    assert.equal(drop.radius, 5);
+    assert.equal(drop.drop.length, 25);
+    await tap(position);
+    assert.equal((await actions()).length, 4, 'each armed tap submits one command and clears the selection');
+  }
+
+  await checkJustTap(desktopPage, false);
+  await page.reload();
+  await settingsButton.tap();
+  assert.equal(await mobileStyle.inputValue(), 'just-tap');
+  await checkJustTap(page, true);
   assert.deepEqual(errors, []);
-  console.log('Tap to Scale on mobile and Tap to Hold on desktop passed in the Editor playtest.');
+  console.log('Tap to Scale, Tap to Hold, and Just Tap passed in the Editor playtest.');
 } finally {
   await browser.close();
 }

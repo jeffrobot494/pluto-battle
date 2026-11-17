@@ -1,7 +1,8 @@
+import { CONTROL_STYLE_KEYS } from './game-settings.ts';
 import { installSettingsStore } from './settings-store.ts';
 
 /** Keys of the player settings persisted in RUN app storage. */
-export const SETTINGS_KEYS = ['pluto-battle-tuning-v1', 'pluto-battle-equipment-v1', 'pluto-battle.sound-volumes.v1', 'pluto-battle-soldiers-v1', 'pluto-battle-soldier-ai-v1'] as const;
+export const SETTINGS_KEYS = ['pluto-battle-tuning-v1', 'pluto-battle-equipment-v1', 'pluto-battle.sound-volumes.v1', 'pluto-battle-soldiers-v1', 'pluto-battle-soldier-ai-v1', ...Object.values(CONTROL_STYLE_KEYS)] as const;
 
 if (window.parent === window) {
   try {

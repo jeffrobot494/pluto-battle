@@ -1,10 +1,12 @@
 import './mission.css';
+import { abilityCost } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
 import { CONFIG } from './config.ts';
 import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
-import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
+import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSettings, type TouchControlStyle } from './game-settings.ts';
+import { JUST_TAP } from './just-tap.ts';
 import { deployArmy, prepareMission, type ArmyPreview, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type PreparedMission } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { DeployPhase, SCALE_ZONE_HINT, type DeployPlan } from './mission-deploy.ts';
@@ -26,6 +28,7 @@ const PLAY_ICON ='<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true
 
 interface DeploymentPhase {
   readonly preview: ArmyPreview;
+  setControlStyle?(style: TouchControlStyle): void;
   tap?(point: GroundPoint | null): boolean;
   holdStart(point: GroundPoint): void;
   holdEnd(commit: boolean): void;
@@ -51,6 +54,7 @@ export interface BattleOptions {
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
   controlStyle: TouchControlStyle;
+  onControlStyleChange?: (style: TouchControlStyle) => void;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
@@ -74,7 +78,8 @@ export function replayOptions(replay: MissionReplay, rest: Pick<BattleOptions, '
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const { level, army, settings, tuning, replay } = options;
-  const tapToScale = options.controlStyle === 'tap-to-scale';
+  let controlStyle = options.controlStyle;
+  let tapToScale = controlStyle === 'tap-to-scale', justTap = controlStyle === 'just-tap';
   const maxRadius = Math.hypot(level.width, level.length);
   const dev = import.meta.env.DEV || import.meta.env.MODE === 'browser-test';
   const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: level.upgrades };
@@ -137,7 +142,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const menu = new UpgradeMenu(app, upgrade => {
     input?.cancel();
     finishScale(false);
-    if (upgrade && upgrade.kind !== 'ability' && tapToScale) menu.say(SCALE_ZONE_HINT);
+    if (upgrade && justTap) menu.say('Tap the battlefield.');
+    else if (upgrade && upgrade.kind !== 'ability' && tapToScale) menu.say(SCALE_ZONE_HINT);
     updateTiles();
   }, id => unlocked.has(id), true);
   let deploy: DeploymentPhase | undefined;
@@ -149,6 +155,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
   function begin() {
+    input.reset();
     finishScale(false);
     deploy?.dispose(); deploy = undefined;
     renderer.idle = false; app.classList.remove('deploying');
@@ -169,13 +176,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     begin();
   }
   if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; }
-  const tiles = UPGRADES.map(upgrade => ({ upgrade, button: find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`) }));
+  const tiles = UPGRADES.map(upgrade => ({ upgrade, button: find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`),
+    fixedQuote: upgrade.kind === 'ability' ? `${abilityCost(sim.tuning, upgrade.ability, JUST_TAP.abilityRadius)} cr` : '' }));
   function updateTiles() {
     if (!attempt || player) return;
-    for (const { upgrade, button } of tiles) {
+    for (const { upgrade, button, fixedQuote } of tiles) {
       const status = attempt.status(upgrade), chosen = menu.selected === upgrade;
       button.disabled = !!status || paused;
-      const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? 'By area' : `${attempt.quote(upgrade, 0)} cr`);
+      const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${attempt.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
       if (small.textContent !== label) small.textContent = label;
     }
@@ -189,7 +197,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     return zoneRadius((now - hold!.at) / 1000, maxRadius, sim.tuning.zoneSpeed);
   }
   const aim = find('[data-aim]'), cancelZone = find<HTMLButtonElement>('[data-cancel-zone]');
-  const scaleCue = tapToScale ? new ScaleZoneCue(find('#viewport'), () => finishScale(true)) : undefined;
+  const createScaleCue = () => new ScaleZoneCue(find('#viewport'), () => finishScale(true));
+  let scaleCue = tapToScale ? createScaleCue() : undefined;
   function clearHold() {
     if (!hold) return;
     hold = undefined;
@@ -197,13 +206,17 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     renderer.setZone(null);
   }
   function clearAim() { finishScale(false); clearHold(); }
-  function applyAim(point: GroundPoint, size: number) {
+  function applyAim(point: GroundPoint, size: number | 'just-tap') {
     const upgrade = menu.selected;
     if (!upgrade || !attempt || paused || dialog.open) return;
     const message = attempt.issue(upgrade, point, size);
     menu.select(null);
-    if (upgrade.kind !== 'ability') menu.say(message);
+    if (upgrade.kind !== 'ability' || size === 'just-tap') menu.say(message);
     updateHud();
+  }
+  function tapAim(point: GroundPoint | null) {
+    if (point) applyAim(point, 'just-tap');
+    else menu.say('Tap inside the battlefield.');
   }
   function canScale() {
     return tapToScale && (deploy ? level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
@@ -240,9 +253,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       inspect(0);
     }
   }
-  const input = new BattleInput(renderer.webgl.domElement, {
+  const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !canScale(),
+    canHold: () => !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
@@ -261,6 +274,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         const point = renderer.pickGround(x, y, sim);
         if (!scale && deploy?.tap?.(point)) { inspect(0); return; }
         if (scaling) { tapScale(x, y, point); return; }
+      }
+      if (justTap && !deploy && !player && sim.result === 'running' && menu.selected) {
+        tapAim(renderer.pickGround(x, y, sim));
+        return;
       }
       const vehicle = renderer.pickVehicle(x, y, sim);
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
@@ -282,6 +299,20 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     hover() {}, hoverEnd() {},
     lockPan(locked) { renderer.controls.enablePan = !locked; },
   });
+  let input = createInput();
+  function changeControlStyle(style: TouchControlStyle) {
+    if (style === controlStyle) return;
+    input.dispose(); clearAim();
+    controlStyle = style;
+    justTap = style === 'just-tap'; tapToScale = style === 'tap-to-scale';
+    scaleCue?.dispose();
+    scaleCue = tapToScale ? createScaleCue() : undefined;
+    input = createInput();
+    deploy?.setControlStyle?.(style);
+    menu.say('');
+    updateTiles();
+    options.onControlStyleChange?.(style);
+  }
   /** The battle is decided: the survivors celebrate (a draw just goes quiet) and the battle controls go away. */
   function endBattle(now: number) {
     result = attempt?.finish();
@@ -353,7 +384,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const eventOptions = { signal: listeners.signal };
   function openMenu(isPause = false) {
     input.reset(); clearAim(); setPaused(true);
-    dialog.innerHTML = `<h2></h2><button type="button" class="primary" data-resume></button>
+    const controls = options.onControlStyleChange ? `<label class="mission-control-style">Control style <select data-control-style>
+      ${CONTROL_STYLE_OPTIONS.map(([id, label]) => `<option value="${id}"${id === controlStyle ? ' selected' : ''}>${label}</option>`).join('')}</select></label>` : '';
+    dialog.innerHTML = `<h2></h2><button type="button" class="primary" data-resume></button>${controls}
       ${isPause ? '<button type="button" data-pause-menu>Menu</button>' : '<button type="button" data-leave></button>'}`;
     dialog.querySelector('h2')!.textContent = isPause ? 'Paused' : 'Campaign menu';
     dialog.querySelector('[data-resume]')!.textContent = deploy || result ? 'Resume' : 'Resume battle';
@@ -362,6 +395,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (!dialog.open) dialog.showModal();
     else dialog.querySelector<HTMLButtonElement>('[data-resume]')!.focus();
   }
+  dialog.addEventListener('change', event => {
+    const select = event.target;
+    if (select instanceof HTMLSelectElement && select.hasAttribute('data-control-style') && isTouchControlStyle(select.value)) changeControlStyle(select.value);
+  }, eventOptions);
   dialog.addEventListener('click', event => {
     const button = (event.target as Element).closest('button');
     if (button?.hasAttribute('data-leave')) options.leave();
@@ -416,7 +453,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       if (scale) return;
       const bounds = renderer.webgl.domElement.getBoundingClientRect();
       const point = renderer.pickGround(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, sim);
-      if (point) hold = { point, at: performance.now() + HOLD_DELAY_MS };
+      if (justTap) tapAim(point);
+      else if (point) hold = { point, at: performance.now() + HOLD_DELAY_MS };
     } else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else if (!player && !result) {
       const upgrade = UPGRADES.find(upgrade => event.code === `Digit${upgrade.key}`);

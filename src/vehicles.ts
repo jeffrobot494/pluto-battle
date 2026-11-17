@@ -197,6 +197,7 @@ export class VehicleFleet {
   get pendingCrews() { return this.placement.length - this.placementHead; }
   get pendingDestructions() { return this.wrecks.length - this.wreckHead; }
   onFoot(i: number) { return this.ride[i] < 0 && !this.awaitingEjection[i]; }
+  canAssignTruck(i: number) { return this.sim.hp[i] > 0 && this.onFoot(i) && !this.paintFor[i] && this.reservedVehicle[i] < 0; }
   seat(v: number, role: number) { return this.seatSlots[v * SEAT_COUNT + role]; }
   reservation(v: number, role: number) { return this.reservedSlots[v * SEAT_COUNT + role]; }
   hasReservation(v: number) { return this.reservation(v, DRIVER) >= 0 || this.reservation(v, GUNNER) >= 0 || this.reservation(v, PASSENGER) >= 0; }
@@ -281,7 +282,7 @@ export class VehicleFleet {
     const slots: number[][] = [[], []];
     for (let row = near; row <= far; row++) for (let col = left; col <= right; col++) {
       for (let i = grid.heads[row * grid.columns + col]; i >= 0; i = grid.next[i]) {
-        if (!(teams & (1 << sim.team[i])) || !this.onFoot(i) || this.paintFor[i] || this.reservedVehicle[i] >= 0
+        if (!(teams & (1 << sim.team[i])) || !this.canAssignTruck(i)
           || (sim.x[i] - x) ** 2 + (sim.z[i] - z) ** 2 > radius * radius) continue;
         this.paintFor[i] = id; this.groupMark[i] = 1;
         slots[sim.team[i]].push(i); job.selected.push(sim.id[i]);

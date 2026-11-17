@@ -43,6 +43,8 @@ export class ScaleZoneCue {
     delete this.element.dataset.scaleState;
   }
 
+  dispose() { this.element.remove(); }
+
   hitsButton(x: number, y: number) {
     if (this.element.hidden || this.button.hidden || this.button.disabled) return false;
     const { left, top, width, height } = this.button.getBoundingClientRect();

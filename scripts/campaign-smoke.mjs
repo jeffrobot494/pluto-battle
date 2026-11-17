@@ -128,7 +128,6 @@ try {
   await button('Cancel zone').waitFor();
   await page.mouse.move(point.x, point.y);
   await page.mouse.wheel(0, -330);
-  await page.mouse.wheel(0, -330);
   await page.locator('[data-scale-confirm]').waitFor();
   const battlefield = page.locator('#viewport');
   const beforePlacement = await battlefield.boundingBox();
@@ -145,6 +144,33 @@ try {
   assert.equal(await ready(first.name).getAttribute('aria-pressed'), 'true');
   await confirm(ready(first.name));
   await page.getByRole('button', { name: deployLabel }).waitFor();
+
+  // A draft is canceled by the menu, while the committed plan and the campaign remain in place.
+  await page.touchscreen.tap(point.x, point.y);
+  await button('Cancel zone').waitFor();
+  const reserve = page.locator('[data-reserve]'), previousReserve = parseInt(await reserve.textContent());
+  const missionMenu = page.getByRole('dialog', { name: 'Battle menu' });
+  await page.locator('[data-back]').tap();
+  await missionMenu.getByLabel('Control style').selectOption({ label: 'Just Tap' });
+  await missionMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
+  assert.equal(await button('Cancel zone').isVisible(), false);
+  assert.equal(parseInt(await reserve.textContent()), previousReserve);
+  await page.touchscreen.tap(point.x, point.y);
+  await page.touchscreen.tap(point.x, point.y);
+  assert.equal(parseInt(await reserve.textContent()), previousReserve - 10);
+  await page.locator('[data-deploy]').and(page.locator(':enabled')).waitFor();
+  await page.locator('[data-back]').tap();
+  await missionMenu.getByRole('button', { name: 'Return to ship' }).tap();
+  await confirm(ready(first.name));
+  await fieldZone.getByText('Group 3', { exact: true }).waitFor();
+  assert.equal(parseInt(await reserve.textContent()), previousReserve - 10);
+  assert.equal(await page.evaluate(() => localStorage.getItem('pluto-battle-controls-mobile-v1')), 'just-tap');
+  await fieldZone.filter({ hasText: 'Group 3' }).getByRole('button', { name: 'Remove' }).tap();
+  await fieldZone.filter({ hasText: 'Group 2' }).getByRole('button', { name: 'Remove' }).tap();
+  await page.locator('[data-back]').tap();
+  await missionMenu.getByLabel('Control style').selectOption({ label: 'Tap to Scale' });
+  await missionMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
+  assert.equal(parseInt(await reserve.textContent()), previousReserve);
   await win();
   const overlay = page.locator('.mission-result');
   const report = overlay.locator('.report-page');

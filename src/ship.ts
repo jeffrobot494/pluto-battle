@@ -4,7 +4,9 @@ import { CampaignStore, isHostedRundotGame, memoryCampaignStorage } from './camp
 import { credits, facts, reportView, safe, upgradeName, victoryView } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount, makeId } from './content.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
+import { CONTROL_STYLE_KEYS, isTouchControlStyle } from './game-settings.ts';
 import { detectPlatform } from './platform.ts';
+import { readSetting, writeSetting } from './settings-store.ts';
 import { ShipScene, type ShipStation, type ShipTarget } from './ship-scene.ts';
 import './mission.css';
 import './ship.css';
@@ -146,7 +148,8 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
     catch (reason) { closeSession(); throw reason; }
   }
   async function openMission(planOverride?: NonNullable<CampaignSave['run']>['plan']) {
-    const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform()]);
+    const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform(), import('./rundot-storage.ts')]);
+    const controlKey = CONTROL_STYLE_KEYS[platform], preference = readSetting(controlKey);
     const data = save(), { run, campaign, level, finale } = currentMission(data, content);
     const levelHeading = `${campaign.planet ?? campaign.name} · Level ${run.index + 1} of ${run.levelIds.length}`;
     const plan = structuredClone(planOverride ?? run.plan);
@@ -159,7 +162,8 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
     try {
       dispose = mountMissionBattle(session, {
         level: playerMission(level, campaign), plan, army: data.army, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS, heading: levelHeading,
-        controlStyle: GAME_SETTINGS.touchControlStyles[platform],
+        controlStyle: isTouchControlStyle(preference) ? preference : GAME_SETTINGS.touchControlStyles[platform],
+        onControlStyleChange: style => writeSetting(controlKey, style),
         rules: { finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] },
         savePlan: async draft => {
           const current = save();

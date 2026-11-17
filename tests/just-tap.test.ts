@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ABILITY } from '../src/abilities.ts';
+import { WEAPON_ID } from '../src/config.ts';
+import { CAMPAIGN_PRICES, sampleLibrary } from '../src/content.ts';
+import { MissionAttempt } from '../src/mission-attempt.ts';
+import { ArmyPreview, deployArmy, openingArmy, prepareMission, type CountedSpawn, type MissionSoldier } from '../src/mission.ts';
+import { ReplayPlayer, ReplayRecorder } from '../src/replay.ts';
+import { BattleSimulation } from '../src/simulation.ts';
+import { DEFAULT_TUNING } from '../src/tuning.ts';
+import { UPGRADES } from '../src/upgrades.ts';
+
+const point = (x: number, z: number) => ({ x, z, y: 0 });
+const [sniper, , , truck, , smoke, beam, reinforce] = UPGRADES;
+
+for (const mode of ['free', 'fixed', 'choice'] as const) test(`Just Tap places successive legal groups in ${mode} deployment`, () => {
+  const { levels: [level, choice] } = sampleLibrary();
+  const missionLevel = mode === 'choice' ? choice : { ...level, spawnMode: mode };
+  const army = openingArmy({ ...missionLevel.testArmy, count: 8, trucks: 0 }, missionLevel.seed);
+  const prepared = prepareMission(missionLevel), { sim } = prepared;
+  const preview = new ArmyPreview(prepared, army);
+  const spawn: CountedSpawn = { counts: mode === 'free' ? [] : mode === 'fixed' ? [0] : missionLevel.zones.map(() => 0), zones: [] };
+  const toWorld = ({ x, z }: { x: number; z: number }) => point((x / 50 - 1) * sim.grid.halfWidth, (z / 50 - 1) * sim.grid.halfDepth);
+  preview.show(spawn);
+  assert.equal(typeof preview.placeTapGroup(spawn, toWorld(missionLevel.groups[0].position)), 'string');
+  assert.equal(typeof preview.placeTapGroup(spawn, point(sim.grid.halfWidth + 1, 0)), 'string');
+  assert.equal(preview.records.size, 0);
+  const center = toWorld(mode === 'choice' ? missionLevel.zones[0] : missionLevel.spawn);
+  for (const count of [5, 3]) {
+    const group = preview.placeTapGroup(spawn, center);
+    assert.equal(typeof group === 'string' ? group : group.count, count);
+    if (typeof group !== 'string') spawn.zones.push(group);
+  }
+  const placement = (battleSim: BattleSimulation, records: Map<number, MissionSoldier>) => [...records].map(([id, record]) => {
+    const slot = battleSim.byId.get(id)!;
+    return [record.id, battleSim.x[slot], battleSim.z[slot]];
+  });
+  const deployed = deployArmy(prepareMission(missionLevel), army, spawn);
+  assert.deepEqual(placement(deployed.sim, deployed.soldiers), placement(sim, preview.records));
+  assert.equal(deployed.reserve.soldiers.length, 0);
+});
+
+function battle(credits: number, reserves = 0) {
+  const sim = new BattleSimulation(0, 41, 120, { ...DEFAULT_TUNING, reinforceDelay: 0, teleportDelay: 0 });
+  const soldiers = new Map<number, MissionSoldier>();
+  const record = (id: number) => ({ id, name: `Soldier ${id}`, level: 1, inventory: 1 });
+  const reserve = { soldiers: Array.from({ length: reserves }, (_, n) => record(n + 100)), crews: [] };
+  const data = { sim, soldiers, reserve, carried: [], trucks: new Map(), truckIds: { next: 1 } };
+  const attempt = new MissionAttempt(data, { soldiers: [], crews: [], credits }, { finale: false, payout: 0, nextTruck: 1, unlocks: UPGRADES.map(u => u.id) });
+  function spawn(x: number, z: number, team: 0 | 1 = 0, weapon = 0) {
+    const id = sim.spawn(team, x, z, weapon);
+    assert.ok(id !== null, `could not spawn at ${x}, ${z}`);
+    if (team === 0) soldiers.set(id, record(id));
+    return id;
+  }
+  return { sim, reserve, attempt, spawn };
+}
+
+test('weapon taps select the nearest eligible soldiers, breaking ties by ID and buying the affordable subset', () => {
+  const { sim, attempt, spawn } = battle(2 * CAMPAIGN_PRICES.sniper + 1);
+  spawn(0, 0, 0, WEAPON_ID.sniper);
+  spawn(0, 1, 1);
+  const dead = spawn(0, -1);
+  const far = spawn(0, 9), first = spawn(2, 0), second = spawn(-2, 0), third = spawn(0, -3);
+  const elevated = spawn(0, 2);
+  sim.damage(dead, 1000);
+  sim.step();
+  sim.y[sim.byId.get(elevated)!] = 10;
+  const recorder = new ReplayRecorder({}, sim);
+  assert.match(attempt.issue(sniper, point(0, 0), 'just-tap'), /^2 upgraded/);
+  assert.deepEqual(recorder.events[0], { at: sim.tick, kind: 'command', command: { type: 'upgrade', ids: [first, second], weapon: sniper.weapon } });
+  for (const id of [dead, far, third, elevated]) assert.equal(sim.inventory[sim.byId.get(id)!] & (1 << sniper.weapon), 0);
+  assert.equal(attempt.available, 1);
+  assert.match(attempt.issue(sniper, point(0, 0), 'just-tap'), /Need credits/);
+  assert.equal(sim.totalUpgrades, 2);
+});
+
+test('a Truck tap buys one hull for its three nearest eligible soldiers and records the crew for playback', () => {
+  function setup() {
+    const fixture = battle(CAMPAIGN_PRICES.truck);
+    const { sim, spawn } = fixture;
+    spawn(20, 20, 1);
+    const reserved = spawn(0, 0);
+    sim.vehicles.reservedVehicle[sim.byId.get(reserved)!] = 0;
+    spawn(10, 0);
+    const crew = [spawn(1.2, 0), spawn(2.4, 0), spawn(3.6, 0)];
+    return { ...fixture, crew };
+  }
+  const live = setup(), recorder = new ReplayRecorder({}, live.sim);
+  live.attempt.issue(truck, point(0, 0), 'just-tap');
+  assert.deepEqual(recorder.events[0], { at: 0, kind: 'command', command: { type: 'deployTruckCrew', ids: live.crew } });
+  const playback = setup(), player = new ReplayPlayer(recorder.finish(), playback.sim, () => {});
+  player.feed();
+  for (const { sim, attempt, crew } of [live, playback]) {
+    for (let i = 0; i < 120 && sim.vehicles.pendingCrews; i++) sim.step();
+    assert.equal(sim.vehicles.count, 1);
+    assert.deepEqual([0, 1, 2].map(seat => sim.id[sim.vehicles.seat(0, seat)]), crew);
+    assert.equal(attempt.available, 0);
+  }
+});
+
+for (const reserves of [17, 40]) test(`reinforcement taps request up to 25 of ${reserves} reserves at radius five`, () => {
+  const { sim, attempt, reserve, spawn } = battle(500, reserves);
+  spawn(20, 20, 1);
+  spawn(-20, -20);
+  const balance = attempt.available;
+  assert.match(attempt.issue(reinforce, point(sim.grid.halfWidth + 1, 0), 'just-tap'), /inside the battlefield/);
+  assert.equal(attempt.available, balance);
+  assert.equal(reserve.soldiers.length, reserves);
+  assert.match(attempt.issue(reinforce, point(0, 0), 'just-tap'), /inbound/);
+  const count = Math.min(25, reserves), id = sim.abilities.lastCast, zone = sim.abilities.slotOf(id);
+  assert.equal(sim.abilities.radius[zone], 5);
+  assert.deepEqual(sim.abilities.drops.get(id)?.map(drop => drop.tag), Array.from({ length: count }, (_, n) => n + 100));
+  assert.equal(reserve.soldiers.length, reserves - count);
+  assert.equal(attempt.available, balance - attempt.quote(reinforce, 5));
+  assert.match(attempt.issue(reinforce, point(0, 0), 'just-tap'), /\d+s/);
+  assert.equal(sim.abilities.totalCasts, 1);
+  sim.step();
+  attempt.settle();
+  assert.equal(reserve.soldiers.length, reserves - count);
+  assert.equal(sim.abilities.landed.get(id)?.filter(drop => drop.id).length, count);
+});
+
+test('just-tap abilities keep paid radius and special targeting rules scoped to the selected action', () => {
+  const { sim, attempt, spawn } = battle(500);
+  spawn(0, 0, 1);
+  spawn(2, 0);
+  const balance = attempt.available;
+  attempt.issue(beam, point(0, 0), 'just-tap');
+  const id = sim.abilities.lastCast;
+  assert.equal(sim.abilities.radius[sim.abilities.slotOf(id)], 5);
+  sim.step();
+  attempt.settle();
+  assert.equal(sim.abilities.results.get(id)?.ok, false);
+  assert.equal(attempt.available, balance);
+  assert.ok(sim.abilities.readyTime(1, ABILITY.teleport) > sim.time, 'the existing failed-beam cooldown still applies');
+  attempt.issue(smoke, point(0, 0), 2);
+  assert.equal(sim.abilities.radius[sim.abilities.slotOf(sim.abilities.lastCast)], 2);
+});

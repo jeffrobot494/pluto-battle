@@ -10,11 +10,13 @@ import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
 /** An AI a soldier can follow: the built-in behaviour (model null) or a model from ai/weights, with or without weapon skills. */
 export interface AiProfile { id: string; name: string; model: string | null; skills: boolean }
 export interface Rank { name: string; profile: string }
-export type TouchControlStyle = 'tap-to-hold' | 'tap-to-scale';
+export type TouchControlStyle = 'tap-to-hold' | 'tap-to-scale' | 'just-tap';
 export interface GameSettings { version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyles: Record<Platform, TouchControlStyle> }
 
+export const CONTROL_STYLE_OPTIONS: [TouchControlStyle, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale'], ['just-tap', 'Just Tap']];
+export const CONTROL_STYLE_KEYS = { mobile: 'pluto-battle-controls-mobile-v1', desktop: 'pluto-battle-controls-desktop-v1' } as const;
 const defaultControlStyles = { mobile: 'tap-to-scale', desktop: 'tap-to-hold' } as const;
-export const isTouchControlStyle = (value: unknown): value is TouchControlStyle => value === 'tap-to-hold' || value === 'tap-to-scale';
+export const isTouchControlStyle = (value: unknown): value is TouchControlStyle => CONTROL_STYLE_OPTIONS.some(([style]) => value === style);
 
 /** The permanent profile for the game's built-in soldier behaviour. */
 export const BUILT_IN_PROFILE = 'built-in';

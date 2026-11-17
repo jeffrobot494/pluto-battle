@@ -1,7 +1,8 @@
 import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
 import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
-import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
+import { JUST_TAP_DEPLOY_HINT } from './just-tap.ts';
+import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, presetDeployReach, startPositions, zoneCapacity,
   type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
 import type { BattleRenderer, GroundRing } from './renderer.ts';
 
@@ -11,6 +12,7 @@ export const SCALE_ZONE_HINT = 'Tap open ground to start a zone. Pinch or scroll
 
 export class DeployPhase {
   readonly preview: ArmyPreview;
+  tap?: (point: GroundPoint | null) => boolean;
   private readonly panel: HTMLElement;
   private readonly labels: HTMLElement;
   private readonly starts: Position[];
@@ -18,10 +20,13 @@ export class DeployPhase {
   private pins: { element: HTMLElement; point: GroundPoint }[] = [];
   private draft?: { point: GroundPoint; at?: number; limit: number; claimed: Set<number>; zone?: SpawnZone };
   private saving = false;
+  private savingPlan?: Promise<boolean>;
+  private pendingPlan?: DeployPlan;
+  private launching = false;
   private disposed = false;
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
-    private plan: DeployPlan, private settings: GameSettings, controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
+    private plan: DeployPlan, private settings: GameSettings, private controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
     private onPlan?: (plan: DeployPlan) => Promise<void>) {
     const { level } = mission;
     this.preview = new ArmyPreview(mission, army);
@@ -29,7 +34,7 @@ export class DeployPhase {
     this.circles = enemyClearance(level);
     if (plan.counts?.length !== this.starts.length) {
       plan.counts = this.starts.map(() => 0);
-      if (this.starts.length && !plan.zones.length) {
+      if (controlStyle !== 'just-tap' && this.starts.length && !plan.zones.length) {
         const first = Math.min(this.starts.length - 1, Math.max(0, plan.zone));
         const total = army.soldiers.length;
         plan.counts[first] = this.starts.length === 1 ? total : Math.ceil(total * .60);
@@ -56,13 +61,11 @@ export class DeployPhase {
     this.labels.setAttribute('aria-hidden', 'true');
     host.querySelector('#viewport')!.append(this.labels);
     this.panel = document.createElement('section');
-    this.panel.className = level.spawnMode === 'free' ? 'deploy-panel deploy-panel-free' : 'deploy-panel';
+    this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
-    const hint = level.spawnMode !== 'free' ? 'The army assigns soldiers to each zone.'
-      : controlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';
     this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
       <div class="deploy-rows" data-zones></div>
-      <p class="mission-muted">${hint}</p>
+      <p class="mission-muted" data-deploy-hint></p>
       <p class="deploy-error" role="alert" data-error hidden></p><button type="button" class="primary" data-deploy></button>`;
     host.append(this.panel);
     this.panel.addEventListener('click', event => {
@@ -78,6 +81,7 @@ export class DeployPhase {
         void this.changed().then(() => this.panel.querySelector<HTMLButtonElement>(`[data-zone="${index}"][data-delta="${delta}"]:enabled`)?.focus());
       }
     });
+    this.configureControlStyle();
     this.show();
   }
 
@@ -88,8 +92,8 @@ export class DeployPhase {
     const { level, sim } = this.mission, x = (point.x / 50 - 1) * level.width / 2, z = (point.z / 50 - 1) * level.length / 2;
     return { x, z, y: sim.terrain.heightAt(x, z) };
   }
-  private show() {
-    this.preview.show(this.spawn());
+  private show(rebuild = true) {
+    if (rebuild) this.preview.show(this.spawn());
     this.renderer.setSoldierRanks(this.mission.sim, id => {
       const soldier = this.preview.records.get(id);
       return soldier ? clampRank(this.settings, soldier.level) : 0;
@@ -103,10 +107,12 @@ export class DeployPhase {
     this.find('[data-reserve]').textContent = `${reserve} in reserve`;
     this.find('[data-zones]').innerHTML = this.plan.counts!.map((count, index) => {
       const label = String.fromCharCode(65 + index);
+      if (this.controlStyle === 'just-tap') return count ? `<div class="deploy-row"><strong>Zone ${label}</strong><span>${count}</span>
+        <button type="button" data-zone="${index}" data-delta="${-count}" ${locked ? 'disabled' : ''}>Remove</button></div>` : '';
       return `<div class="deploy-row"><strong>Zone ${label}</strong><div class="deploy-stepper">
         <button type="button" data-zone="${index}" data-delta="-5" aria-label="Remove soldiers from zone ${label}" ${!count || locked ? 'disabled' : ''}>−</button>
         <output>${count}</output><button type="button" data-zone="${index}" data-delta="5" aria-label="Add soldiers to zone ${label}" ${reserve <= 0 || locked ? 'disabled' : ''}>+</button></div></div>`;
-    }).join('') + this.plan.zones.map((zone, index) => `<div class="deploy-row"><strong>Field zone ${index + 1}</strong><span>${zone.count}</span>
+    }).join('') + this.plan.zones.map((zone, index) => `<div class="deploy-row"><strong>${this.controlStyle === 'just-tap' ? 'Group' : 'Field zone'} ${index + 1}</strong><span>${zone.count}</span>
       <button type="button" data-remove="${index}" ${locked ? 'disabled' : ''}>Remove</button></div>`).join('');
     const launch = this.find<HTMLButtonElement>('[data-deploy]');
     launch.disabled = locked || count < 1 || !!this.preview.failure;
@@ -125,13 +131,14 @@ export class DeployPhase {
       this.pins.push({ element, point: this.world(point) });
     };
     for (const group of level.groups) pin(`${group.name} · ${group.count}`, group.position, 'enemy');
-    if (level.spawnMode === 'free') for (const circle of this.circles) rings.push({ ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7 });
+    const justTap = this.controlStyle === 'just-tap';
+    if (level.spawnMode === 'free' || justTap) for (const circle of this.circles) rings.push({ ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7 });
     this.starts.forEach((point, index) => {
       const count = this.plan.counts![index];
-      rings.push({ ...this.world(point), radius: formationReach(count), color: '#c9ef97', fill: count ? 1.2 : .35 });
+      rings.push({ ...this.world(point), radius: justTap ? presetDeployReach(this.army.soldiers.length) : formationReach(count), color: '#c9ef97', fill: count ? 1.2 : .35 });
       pin(`${String.fromCharCode(65 + index)} · ${count}`, point, 'zone');
     });
-    this.plan.zones.forEach((zone, index) => {
+    if (!justTap) this.plan.zones.forEach((zone, index) => {
       rings.push({ ...this.world(zone), radius: zone.radius, color: '#c9ef97', fill: 1.2 });
       pin(`Field ${index + 1} · ${zone.count}`, zone, 'zone');
     });
@@ -143,23 +150,62 @@ export class DeployPhase {
     error.textContent = message;
     error.hidden = !message;
   }
+  setControlStyle(style: TouchControlStyle) {
+    this.controlStyle = style;
+    this.configureControlStyle();
+    this.refresh();
+    this.drawPins();
+  }
+  private configureControlStyle() {
+    const justTap = this.controlStyle === 'just-tap';
+    this.tap = justTap ? point => this.placeTapGroup(point) : undefined;
+    this.panel.classList.toggle('deploy-panel-free', justTap || this.mission.level.spawnMode === 'free');
+    this.find('[data-deploy-hint]').textContent = justTap ? JUST_TAP_DEPLOY_HINT : this.mission.level.spawnMode !== 'free'
+      ? 'The army assigns soldiers to each zone.' : this.controlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';
+  }
   private async changed() {
     this.show();
     if (!this.preview.failure) await this.save();
   }
-  private async save() {
+  /** Keep accepting taps while the checkpoint is saving, and write the latest plan in order. */
+  private save() {
+    this.pendingPlan = structuredClone(this.plan);
+    return this.savingPlan ??= this.savePending();
+  }
+  private async savePending() {
     this.saving = true;
     this.refresh();
+    await Promise.resolve();
     let error = '';
-    try { await this.onPlan?.(structuredClone(this.plan)); }
-    catch (reason) { error = reason instanceof Error ? reason.message : String(reason); }
+    while (this.pendingPlan) {
+      const plan = this.pendingPlan;
+      this.pendingPlan = undefined;
+      try { await this.onPlan?.(plan); error = ''; }
+      catch (reason) { error = reason instanceof Error ? reason.message : String(reason); }
+    }
     this.saving = false;
+    this.savingPlan = undefined;
     if (!this.disposed) { this.refresh(); if (error) this.fail(error); }
     return !error;
   }
   private async launch() {
-    if (this.find<HTMLButtonElement>('[data-deploy]').disabled || !await this.save() || this.disposed) return;
-    this.start(this.spawn());
+    if (this.find<HTMLButtonElement>('[data-deploy]').disabled) return;
+    this.launching = true;
+    const saved = await this.save();
+    this.launching = false;
+    if (saved && !this.disposed) this.start(this.spawn());
+  }
+
+  private placeTapGroup(point: GroundPoint | null) {
+    if (this.launching) return true;
+    const group = this.preview.placeTapGroup(this.spawn(), point);
+    if (typeof group === 'string') this.fail(group);
+    else {
+      this.plan.zones.push(group);
+      this.show(false);
+      void this.save();
+    }
+    return true;
   }
 
   private draftZone(point: GroundPoint, at?: number) {

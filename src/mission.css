@@ -131,6 +131,8 @@
 .mission-dialog[open], .ship-app dialog[open] { display: grid; gap: 9px; }
 .mission-dialog::backdrop, .ship-app dialog::backdrop { background: #0009; }
 .mission-dialog h2, .ship-app dialog h2, .ship-app dialog p { margin: 0 0 5px; }
+.mission-control-style { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mission-control-style select { padding: 8px; }
 .mission-result { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #09131bca; padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 10px); }
 .mission-result > section { width: min(100%, 570px); max-height: 100%; overflow: auto; }
 .mission-result .result-panel { padding: 16px; background: var(--surface); display: grid; gap: 12px; border-radius: 10px; }

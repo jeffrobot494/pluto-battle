@@ -46,6 +46,8 @@ test('game settings: missing settings give the defaults, saved ones round-trip, 
   assert.deepEqual(legacy.touchControlStyles, { mobile: 'tap-to-hold', desktop: 'tap-to-hold' });
   settings.touchControlStyles = { mobile: 'tap-to-hold', desktop: 'tap-to-scale' };
   assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
+  settings.touchControlStyles = { mobile: 'just-tap', desktop: 'tap-to-scale' };
+  assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
   assert.throws(() => parseGameSettings(JSON.stringify({ ...olderSettings, touchControlStyle: 'unknown' })));
   assert.throws(() => parseGameSettings(JSON.stringify({ ...settings, touchControlStyles: { mobile: 'tap-to-scale', desktop: 'unknown' } })));
   const broken = (change: (s: GameSettings) => void) => { const s = settingsWith(); change(s); return JSON.stringify(s); };
