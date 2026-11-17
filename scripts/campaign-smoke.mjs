@@ -320,6 +320,17 @@ try {
         </body>` }));
     }
     await page.goto(host === 'web' ? hostUrl : gameUrl);
+    let landscapeTop = '72px';
+    if (host === 'native') {
+      const cdp = await ctx.newCDPSession(page);
+      try {
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 80 } });
+        landscapeTop = '80px';
+      } catch (error) {
+        // Older Chromium versions lack safe-area emulation.
+        if (!error.message.includes("'Emulation.setSafeAreaInsetsOverride' wasn't found")) throw error;
+      }
+    }
     const game = host === 'web' ? page.frameLocator('iframe') : page;
     const heading = game.getByRole('heading', { name: 'Choose a planet', exact: true });
     await startControl(game, 'Campaign').tap();
@@ -355,7 +366,7 @@ try {
     assert.equal(await paddingTop('.mission-battle'), '0px');
     assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
     await page.setViewportSize({ width: 915, height: 412 });
-    assert.equal(await paddingTop('.mission-battle'), '72px');
+    assert.equal(await paddingTop('.mission-battle'), landscapeTop);
     assert.deepEqual(campaignStorageCalls, []);
     await ctx.close();
   }
