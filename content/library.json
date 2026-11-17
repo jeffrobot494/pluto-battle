@@ -13,16 +13,7 @@
         "x": 50,
         "z": 72
       },
-      "zones": [
-        {
-          "x": 30,
-          "z": 57
-        },
-        {
-          "x": 69,
-          "z": 58
-        }
-      ],
+      "zones": [],
       "groups": [
         {
           "id": "719825208-783572884-17477914-1743023397",
@@ -108,16 +99,7 @@
         "x": 50,
         "z": 72
       },
-      "zones": [
-        {
-          "x": 30,
-          "z": 73
-        },
-        {
-          "x": 70,
-          "z": 73
-        }
-      ],
+      "zones": [],
       "groups": [
         {
           "id": "721165317-2582916404-3226363273-1916853065",
@@ -171,16 +153,7 @@
         "x": 50,
         "z": 72
       },
-      "zones": [
-        {
-          "x": 30,
-          "z": 73
-        },
-        {
-          "x": 70,
-          "z": 73
-        }
-      ],
+      "zones": [],
       "groups": [
         {
           "id": "1743108949-4098817753-2170047056-2782428442",
@@ -266,16 +239,7 @@
         "x": 50,
         "z": 72
       },
-      "zones": [
-        {
-          "x": 43,
-          "z": 70
-        },
-        {
-          "x": 62,
-          "z": 70
-        }
-      ],
+      "zones": [],
       "groups": [
         {
           "id": "1789064697-1319738624-1658841243-129045076",
@@ -377,16 +341,7 @@
         "x": 50,
         "z": 72
       },
-      "zones": [
-        {
-          "x": 37,
-          "z": 74
-        },
-        {
-          "x": 68,
-          "z": 69
-        }
-      ],
+      "zones": [],
       "groups": [
         {
           "id": "vesper-crater-field-garrison",
@@ -562,16 +517,7 @@
         "x": 50,
         "z": 72
       },
-      "zones": [
-        {
-          "x": 37,
-          "z": 74
-        },
-        {
-          "x": 68,
-          "z": 69
-        }
-      ],
+      "zones": [],
       "groups": [
         {
           "id": "balboo-first-landing-garrison",
@@ -685,6 +631,313 @@
         "z": 35
       },
       "victoryPayout": 180
+    },
+    {
+      "id": "3418417033-4214368300-4049490687-2155801458",
+      "name": "Sectoid Prime I",
+      "terrain": "craters",
+      "seed": 3060153373,
+      "width": 75,
+      "length": 85,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "3982545894-4141337940-3088431260-1478765549",
+          "name": "Enemy group 1",
+          "count": 94,
+          "position": {
+            "x": 45,
+            "z": 87
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 3,
+            "shotgun": 0,
+            "rocket": 3
+          },
+          "trucks": 0
+        },
+        {
+          "id": "703183820-3024138452-2180329744-3469634733",
+          "name": "Enemy group 2",
+          "count": 3,
+          "position": {
+            "x": 25,
+            "z": 50
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 100
+        },
+        {
+          "id": "3834868882-50985350-1426526527-714792248",
+          "name": "Enemy group 3",
+          "count": 3,
+          "position": {
+            "x": 77,
+            "z": 48
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 100
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 1
+    },
+    {
+      "id": "1899484500-413750389-2068517844-2623500416",
+      "name": "Sectoid Prime II",
+      "terrain": "craters",
+      "seed": 74319,
+      "width": 75,
+      "length": 85,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "358840609-91691953-647679071-2087563300",
+          "name": "Enemy group 1",
+          "count": 50,
+          "position": {
+            "x": 26,
+            "z": 30
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "2429105164-3413137530-615272224-3497755639",
+          "name": "Enemy group 2",
+          "count": 50,
+          "position": {
+            "x": 21,
+            "z": 71
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "2442296078-3603091943-3206789676-1607373405",
+          "name": "Enemy group 3",
+          "count": 50,
+          "position": {
+            "x": 76,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "732728367-3051673041-1931070651-2772589163",
+          "name": "Enemy group 4",
+          "count": 50,
+          "position": {
+            "x": 73,
+            "z": 72
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "3452200843-862118483-1434637602-105281931",
+          "name": "Enemy group 5",
+          "count": 3,
+          "position": {
+            "x": 41,
+            "z": 72
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 100
+          },
+          "trucks": 100
+        },
+        {
+          "id": "883756318-3468368775-1775401553-3392664303",
+          "name": "Enemy group 6",
+          "count": 3,
+          "position": {
+            "x": 57,
+            "z": 27
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 100
+          },
+          "trucks": 100
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 0
+    },
+    {
+      "id": "1403389159-2222388689-116399625-4196556107",
+      "name": "Sectoid Prime Alpha",
+      "terrain": "terraces",
+      "seed": 74319,
+      "width": 100,
+      "length": 120,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "1513008497-413506793-2598145969-2330526064",
+          "name": "Enemy group 1",
+          "count": 200,
+          "position": {
+            "x": 49,
+            "z": 50
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 5
+          },
+          "trucks": 0
+        },
+        {
+          "id": "2265510946-4125310721-3889785278-849034635",
+          "name": "Enemy group 2",
+          "count": 3,
+          "position": {
+            "x": 46,
+            "z": 30
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 100
+          },
+          "trucks": 100
+        },
+        {
+          "id": "2879422966-808509382-4041849045-2286836847",
+          "name": "Enemy group 3",
+          "count": 3,
+          "position": {
+            "x": 84,
+            "z": 47
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 100
+          },
+          "trucks": 100
+        },
+        {
+          "id": "2436855184-769187888-516293041-3020137717",
+          "name": "Enemy group 4",
+          "count": 3,
+          "position": {
+            "x": 7,
+            "z": 75
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 100
+          },
+          "trucks": 100
+        }
+      ],
+      "upgrades": [
+        "sniper",
+        "shotgun"
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 0
     }
   ],
   "campaigns": [
@@ -718,6 +971,28 @@
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
+      }
+    },
+    {
+      "id": "702732531-430726628-122970823-810878989",
+      "name": "Sectoid Prime",
+      "published": false,
+      "levels": [
+        "3418417033-4214368300-4049490687-2155801458",
+        "1899484500-413750389-2068517844-2623500416",
+        "1403389159-2222388689-116399625-4196556107"
+      ],
+      "army": {
+        "count": 200,
+        "level": 1,
+        "credits": 0,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
       }
     }
   ]
