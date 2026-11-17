@@ -12,6 +12,7 @@ import { ShipScene, type ShipStation, type ShipTarget } from './ship-scene.ts';
 import './mission.css';
 import './ship.css';
 import { music } from './music.ts';
+import { journey } from './analytics.ts';
 
 const stations = [
   { id: 'campaign', label: 'Campaign', icon: '⊙' },
@@ -53,6 +54,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
   let busy = false, dispose: (() => void) | undefined;
 
   function fail(reason: unknown) {
+    journey.event('navigation_error', { stage: 'ship_action' });
     error.hidden = false;
     error.textContent = errorText(reason);
   }
@@ -101,6 +103,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
         return `<article class="campaign-block armory-offer"><div><h2>${upgradeName(offer.id)}</h2><p class="campaign-muted">${offer.description}</p></div>
           ${unlocked ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${upgradeName(offer.id)} for ${credits(price)}" ${armoryPrice(save(), offer.id, GAME_SETTINGS.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
       }).join('')}</div>${run?.index ? '' : '<p class="campaign-muted">Purchases open between missions.</p>'}`;
+      journey.view('armory');
       return;
     }
     if (run) {
@@ -121,6 +124,11 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
         y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15), selected: index === focused })), undefined, select);
     }
     selectedDetails();
+    if (run) journey.view('mission_select', { campaign_id: run.campaignId, mission_index: run.index + 1 });
+    else {
+      journey.view('planet_select');
+      journey.checkpoint('campaign_screen_viewed');
+    }
   }
   function select(index: number) {
     if (busy) return;
@@ -130,9 +138,13 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
     selectedDetails();
     const run = save().run;
     if (!repeated && (run || CONFIRM_CAMPAIGN_SELECTION)) return;
-    if (run && index === run.index) void work(async () => { await scene.approach(index); await openMission(); });
+    if (run && index === run.index) void work(async () => {
+      journey.checkpoint('mission_selected', { campaign_id: run.campaignId, mission_id: run.levelIds[index], mission_index: index + 1 });
+      await scene.approach(index); await openMission();
+    });
     else if (!run && campaignStatus(save(), planets[index]) === 'Available') void work(async () => {
       const planet = planets[index];
+      journey.checkpoint('planet_selected', { campaign_id: planet.id });
       const runId = makeId();
       await store.commit(previous => beginCampaign(previous, content, planet, runId), runId);
       await scene.approach(index);
@@ -151,13 +163,17 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
   async function openSimulator() {
     const { mountSandbox } = await import('./main.ts');
     suspend();
-    try { dispose = await mountSandbox(session, { unlocks: battleUnlocks(save()), back: () => closeSession() }); }
+    try {
+      dispose = await mountSandbox(session, { unlocks: battleUnlocks(save()), back: () => closeSession() });
+      journey.view('simulator');
+    }
     catch (reason) { closeSession(); throw reason; }
   }
   async function openMission(planOverride?: NonNullable<CampaignSave['run']>['plan']) {
     const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform(), import('./rundot-storage.ts')]);
     const controlKey = CONTROL_STYLE_KEYS[platform], preference = readSetting(controlKey);
     const data = save(), { run, campaign, level, finale } = currentMission(data, content);
+    const missionContext = { campaign_id: campaign.id, mission_id: level.id, mission_index: run.index + 1 };
     const levelHeading = `${campaign.planet ?? campaign.name} · Level ${run.index + 1} of ${run.levelIds.length}`;
     const plan = structuredClone(planOverride ?? run.plan);
     let checkpointRevision = data.revision;
@@ -170,6 +186,11 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
       dispose = mountMissionBattle(session, {
         level: playerMission(level, campaign), plan, army: data.army, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS, heading: levelHeading,
         controlStyle: isTouchControlStyle(preference) ? preference : GAME_SETTINGS.touchControlStyles[platform],
+        onStarted: () => {
+          journey.view('mission', missionContext);
+          journey.checkpoint('mission_started', missionContext);
+        },
+        onStartFailed: () => journey.event('navigation_error', { ...missionContext, stage: 'deploy_army' }),
         onControlStyleChange: style => writeSetting(controlKey, style),
         rules: { finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] },
         savePlan: async draft => {
@@ -184,6 +205,8 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
         },
         leave: () => closeSession('campaign', true),
         finish(result, _replay, overlay) {
+          journey.view('mission_results', missionContext);
+          journey.event('mission_finished', { ...missionContext, outcome: result.outcome });
           music.setContext('ui');
           const acceptanceId = makeId();
           overlay.innerHTML = reportView(result, levelHeading, finale);
@@ -204,6 +227,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
               if (!victory) { closeSession('armory', true); return; }
               dispose?.(); dispose = undefined;
               session.innerHTML = victoryView(victory, save().army.soldiers.length, save().army.credits);
+              journey.view('campaign_victory', { campaign_id: campaign.id });
               music.setContext('ui');
               session.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => closeSession('campaign', true);
             } catch (reason) {
@@ -214,6 +238,8 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
           actions.find(button => button.classList.contains('primary'))?.focus({ preventScroll: true });
         },
       });
+      journey.view('deployment', missionContext);
+      journey.checkpoint('deployment_viewed', missionContext);
       session.querySelector<HTMLButtonElement>('[data-deploy]')?.focus({ preventScroll: true });
     } catch (reason) { closeSession('campaign', true); throw reason; }
   }

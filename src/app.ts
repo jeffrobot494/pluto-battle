@@ -1,3 +1,4 @@
+import './analytics.ts';
 import './style.css';
 import './ship.css';
 import './rundot-storage.ts';

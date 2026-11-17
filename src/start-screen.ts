@@ -2,6 +2,7 @@ import type { StartScene } from './start-scene.ts';
 import type { ShipDestination } from './ship.ts';
 import './start-screen.css';
 import { music } from './music.ts';
+import { journey } from './analytics.ts';
 
 export function mountStart(root: HTMLElement) {
   music.setContext('title');
@@ -21,6 +22,8 @@ export function mountStart(root: HTMLElement) {
     </nav>
     <p class="start-error" role="alert" hidden></p>`;
   root.replaceChildren(element);
+  journey.view('start_screen');
+  journey.checkpoint('start_screen_viewed');
   const view = element.querySelector<HTMLElement>('.start-view')!;
   const buttons = [...element.querySelectorAll<HTMLButtonElement>('button')];
   const error = element.querySelector<HTMLElement>('.start-error')!;
@@ -42,11 +45,15 @@ export function mountStart(root: HTMLElement) {
       if (leaving) return;
       leaving = true;
       error.hidden = true;
+      const destination = button.dataset.destination as ShipDestination;
+      journey.event('start_action', { destination });
+      if (destination === 'campaign') journey.checkpoint('campaign_clicked');
       try {
         const { mountShip } = await import('./ship.ts');
         stop();
-        await mountShip(root, button.dataset.destination as ShipDestination);
+        await mountShip(root, destination);
       } catch {
+        journey.event('navigation_error', { stage: 'open_ship', destination });
         leaving = false;
         if (element.isConnected) {
           error.textContent = 'Could not open the ship. Try again.';
@@ -64,6 +71,7 @@ export function mountStart(root: HTMLElement) {
     if (events.signal.aborted) ready.dispose();
     else scene = ready;
   }).catch(reason => {
+    journey.event('navigation_error', { stage: 'start_scene' });
     if (!events.signal.aborted) console.warn('Start scene could not render', reason);
   });
 }

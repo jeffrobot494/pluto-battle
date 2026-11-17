@@ -1,0 +1,57 @@
+/** Stable first-mission funnel. Never renumber existing steps when adding checkpoints. */
+export const ENTRY_STEPS = [
+  'game_loaded', 'start_screen_viewed', 'campaign_clicked', 'campaign_screen_viewed',
+  'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started',
+] as const;
+export type EntryCheckpoint = typeof ENTRY_STEPS[number];
+export type JourneyContext = Record<string, string | number | boolean>;
+export interface JourneySink {
+  event(name: string, payload: JourneyContext): void;
+  funnel(step: number, name: string): void;
+}
+
+/** Records progress immediately; exit delivery is best effort, never the sole evidence of progress. */
+export class PlayerJourney {
+  private readonly started: number;
+  private screenAt: number;
+  private screen = 'loading';
+  private context: JourneyContext = {};
+  private readonly reached = new Set<EntryCheckpoint>();
+  private lastCheckpoint = '';
+  private ended = false;
+  private readonly sink: JourneySink;
+  private readonly now: () => number;
+  private readonly sessionId: string;
+
+  constructor(sink: JourneySink, now: () => number, sessionId: string) {
+    this.sink = sink; this.now = now; this.sessionId = sessionId;
+    this.started = this.screenAt = now();
+  }
+  private payload(extra: JourneyContext = {}): JourneyContext {
+    return { ...this.context, ...extra, schema_version: 1, journey_id: this.sessionId, screen: this.screen,
+      elapsed_seconds: Math.max(0, (this.now() - this.started) / 1000), last_checkpoint: this.lastCheckpoint };
+  }
+  event(name: string, extra: JourneyContext = {}) { this.sink.event(name, this.payload(extra)); }
+  checkpoint(name: EntryCheckpoint, extra: JourneyContext = {}) {
+    this.lastCheckpoint = name;
+    this.event(name, extra);
+    // Funnel counts are once per game open; custom events still describe retries and later missions.
+    if (this.reached.has(name)) return;
+    this.reached.add(name);
+    this.sink.funnel(ENTRY_STEPS.indexOf(name) + 1, name);
+  }
+  view(screen: string, context: JourneyContext = {}) {
+    const changed = this.screen !== screen || JSON.stringify(this.context) !== JSON.stringify(context);
+    if (!changed) return;
+    const previous = this.screen, seconds = Math.max(0, (this.now() - this.screenAt) / 1000);
+    this.screen = screen; this.context = { ...context }; this.screenAt = this.now();
+    this.event('screen_view', { previous_screen: previous, previous_screen_seconds: seconds });
+  }
+  end(trigger: 'hidden' | 'pagehide' | 'quit') {
+    if (this.ended) return;
+    this.ended = true;
+    this.event('session_end', { trigger, duration_seconds: Math.max(0, (this.now() - this.started) / 1000),
+      screen_seconds: Math.max(0, (this.now() - this.screenAt) / 1000) });
+  }
+  resume() { this.ended = false; }
+}

@@ -1,5 +1,12 @@
 # Replay recording and physics engine plan
 
+## Current priority (2026-11-17)
+
+Basic journey checkpoints come first: find whether players reach the title, choose Campaign/a planet/a mission,
+reach deployment and actually start combat. See [analytics.md](analytics.md) for the implemented funnel and report
+download command. Publish and verify this telemetry before continuing with player gameplay replay collection.
+Whole-session/menu playback and mission gameplay replays remain later phases.
+
 ## Decisions (2026-11-10)
 
 - **Why replays:** the developer wants to watch real player sessions to see what players do and

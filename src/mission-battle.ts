@@ -57,6 +57,9 @@ export interface BattleOptions {
   settings: GameSettings;
   controlStyle: TouchControlStyle;
   onControlStyleChange?: (style: TouchControlStyle) => void;
+  /** Live campaign telemetry; editor playtests/replays do not install these callbacks. */
+  onStarted?: () => void;
+  onStartFailed?: () => void;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
@@ -171,11 +174,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     heading.textContent = options.heading ?? '';
     lastFrame = 0; accumulator = 0;
     updateHud();
+    if (!player) options.onStarted?.();
   }
   function start(spawn: PlayerSpawn) {
     if (disposed || !deploy) return;
     try { ({ sim, soldiers, attempt, recorder } = launch(spawn)); }
-    catch (reason) { deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
+    catch (reason) { options.onStartFailed?.(); deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
     begin();
   }
   if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; }

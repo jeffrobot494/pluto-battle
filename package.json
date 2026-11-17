@@ -11,6 +11,8 @@
     "deploy": "npm run build && rundot deploy",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
+    "analytics:fetch": "node scripts/fetch-journey.mjs",
+    "test:journey:browser": "node scripts/journey-smoke.mjs",
     "ai:test": "node --experimental-strip-types --no-warnings scripts/ai-test.ts",
     "ai:rescore": "node --experimental-strip-types --no-warnings scripts/ai-rescore.ts",
     "ai:bench": "node --experimental-strip-types --no-warnings scripts/ai-bench.ts",
