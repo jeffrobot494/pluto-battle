@@ -94,16 +94,27 @@ try {
   assert.equal(await page.evaluate(() => window.__battle.sim.totalUpgrades), before);
 
   // Tap-upgrading one soldier with the shotgun armed works on either army.
-  f = await fixture(page); await page.keyboard.press('2');
+  f = await fixture(page);
+  await page.mouse.click(f.soldiers[1].x, f.soldiers[1].y);
+  assert.equal(await page.isVisible('#soldier-card'), true);
+  await page.keyboard.press('2');
+  assert.equal(await page.isVisible('#soldier-card'), false, 'arming an upgrade closes the inspection');
   await page.mouse.click(f.soldiers[3].x, f.soldiers[3].y);
   assert.ok(has(await inventory(page, 3), SHOTGUN)); assert.ok(!has(await inventory(page, 1), SHOTGUN));
-  assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), f.ids[3]);
-  assert.match(await page.textContent('#soldier-card'), /Laser rifle[\s\S]*Shotgun/);
+  assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), 0);
+  assert.equal(await page.isVisible('#soldier-card'), false);
   await page.mouse.click(f.soldiers[5].x, f.soldiers[5].y);
-  assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), f.ids[5]);
+  assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), 0);
   assert.ok(has(await inventory(page, 5), SHOTGUN), 'tapped Sectoid upgraded');
+  assert.equal(await page.isVisible('#soldier-card'), false);
+  await page.keyboard.press('2');
+  await page.mouse.click(f.soldiers[5].x, f.soldiers[5].y);
   assert.match(await page.textContent('#soldier-card'), /Sectoid[\s\S]*Shotgun/);
-  assert.match(await page.textContent('#upgrade-status'), new RegExp(`Soldier #${f.ids[5]} → Shotgun`));
+  await page.click('[data-upgrade="smoke"]');
+  assert.equal(await page.isVisible('#soldier-card'), false, 'arming an ability closes the inspection');
+  await page.mouse.click(f.soldiers[1].x, f.soldiers[1].y);
+  assert.equal(await page.evaluate(() => window.__battle.selectedSoldier), 0, 'an ability tap cannot select soldiers');
+  assert.equal(await page.isVisible('#soldier-card'), false);
 
   // The army switch: S cycles Plutonians → Sectoids → both; clicks pick directly.
   const target = () => page.evaluate(() => window.__battle.upgradeTarget);
@@ -113,7 +124,6 @@ try {
   await page.keyboard.press('s'); assert.equal(await target(), 'both');
   await page.keyboard.press('s'); assert.equal(await target(), 'plutonians');
   await page.click('[data-target="sectoids"]'); assert.equal(await target(), 'sectoids');
-  assert.match(await page.textContent('#upgrade-status'), /Shotgun → Sectoids/);
   await page.screenshot({ path: 'artifacts/upgrade-target-sectoids.png' });
 
   // A Sectoid-targeted zone over the enemy line upgrades only Sectoids; one over the friends finds nobody.
@@ -128,7 +138,6 @@ try {
   await page.mouse.move(f.center.x, f.center.y); await page.mouse.down();
   await growing(page, 1); await page.mouse.up();
   for (const slot of [0, 1, 2]) assert.ok(!has(await inventory(page, slot), SNIPER), 'friends still unchanged');
-  assert.match(await page.textContent('#upgrade-status'), /No Sectoids in range/);
 
   // "Both" reaches every soldier in the zone.
   f = await fixture(page); await page.click('[data-target="both"]');
@@ -173,7 +182,9 @@ try {
       deployment: fleet.lastDeployment, rifle: g.sim.rifle.range };
   });
   assert.equal(truck.speed, 0); assert.equal(truck.deployment.boarded, 3);
-  assert.match(await page.textContent('#upgrade-status'), /3 boarded · 0 still on foot/);
+  await page.mouse.click(truck.x, truck.y);
+  assert.equal(await page.evaluate(() => window.__battle.selectedVehicle), 0, 'an active upgrade cannot inspect a truck');
+  await page.keyboard.press('4');
   await page.mouse.click(truck.x, truck.y);
   assert.equal(await page.evaluate(() => window.__battle.selectedVehicle), truck.id);
   assert.match(await page.textContent('#soldier-card'), /Truck[\s\S]*260 \/ 260 HP[\s\S]*Driver[\s\S]*Gunner[\s\S]*Passenger/);
@@ -233,6 +244,9 @@ try {
   await mobile.tap('[data-upgrade="shotgun"]');
   await mobile.touchscreen.tap(f.soldiers[2].x, f.soldiers[2].y);
   assert.ok(has(await inventory(mobile, 2), SHOTGUN));
+  assert.equal(await mobile.isVisible('#soldier-card'), false, 'touch-upgrading does not select a soldier');
+  await mobile.tap('[data-upgrade="shotgun"]');
+  await mobile.touchscreen.tap(f.soldiers[2].x, f.soldiers[2].y);
   assert.equal(await mobile.isVisible('#soldier-card'), true);
   await mobile.screenshot({ path: 'artifacts/upgrade-select-phone.png' });
 

@@ -148,6 +148,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const menu = new UpgradeMenu(app, upgrade => {
     input?.cancel();
     finishScale(false);
+    if (upgrade) inspect(0);
     if (upgrade && justTap) menu.say('Tap the battlefield.');
     else if (upgrade && upgrade.kind !== 'ability' && tapToScale) menu.say(SCALE_ZONE_HINT);
     updateTiles();
@@ -193,7 +194,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (!attempt || player) return;
     for (const { upgrade, button, fixedQuote } of tiles) {
       const status = attempt.status(upgrade), chosen = menu.selected === upgrade;
-      button.disabled = !!status || paused;
+      button.disabled = paused || (!!status && !chosen);
       const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${attempt.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
       if (small.textContent !== label) small.textContent = label;
@@ -221,7 +222,6 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const upgrade = menu.selected;
     if (!upgrade || !attempt || paused || dialog.open) return;
     const message = attempt.issue(upgrade, point, size);
-    menu.select(null);
     if (upgrade.kind !== 'ability' || size === 'just-tap') menu.say(message);
     updateHud();
   }
@@ -290,12 +290,18 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         tapAim(renderer.pickGround(x, y, sim));
         return;
       }
+      const upgrade = player || deploy ? null : menu.selected;
+      if (upgrade) {
+        if (sim.result === 'running' && upgrade.kind === 'weapon') {
+          const slot = renderer.pickSoldier(x, y, sim);
+          if (slot >= 0 && sim.team[slot] === 0) applyAim({ x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] }, 2.2);
+        }
+        return;
+      }
       const vehicle = renderer.pickVehicle(x, y, sim);
       if (vehicle >= 0) { inspect(0, sim.vehicles.id[vehicle]); return; }
       const slot = renderer.pickSoldier(x, y, sim);
       if (slot < 0) { inspect(0); return; }
-      const upgrade = player || deploy ? null : menu.selected;
-      if (sim.result === 'running' && sim.team[slot] === 0 && upgrade?.kind === 'weapon') applyAim({ x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] }, 2.2);
       inspect(sim.id[slot]);
     },
     holdStart(point) {

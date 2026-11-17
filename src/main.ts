@@ -330,17 +330,23 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       if (canDetonate()) { const point = renderer.pickGround(clientX, clientY, sim); if (point) explode(point); }
       return;
     }
+    const upgrade = upgradeMenu.selected;
+    if (upgrade) {
+      if (upgrade.kind === 'weapon') {
+        const slot = renderer.pickSoldier(clientX, clientY, sim);
+        if (slot >= 0 && sim.hp[slot] > 0) {
+          const id = sim.id[slot];
+          if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
+          else upgradeMenu.say(upgradeSoldier(upgrade, id) ? `Soldier #${id} → ${upgrade.name}` : `Soldier #${id} already carries a ${upgrade.name.toLowerCase()}`);
+        }
+      } else if (upgrade.kind === 'vehicle') upgradeMenu.say(effectiveTurretRange(tuning) === null ? TURRET_RANGE_ERROR : 'Hold the battlefield to paint a truck crew.');
+      return;
+    }
     const truck = renderer.pickVehicle(clientX, clientY, sim);
     if (truck >= 0) { selectVehicle(sim.vehicles.id[truck]); return; }
     const slot = renderer.pickSoldier(clientX, clientY, sim);
     if (slot < 0) { selectSoldier(0); return; }
-    const id = sim.id[slot], upgrade = upgradeMenu.selected;
-    if (upgrade?.kind === 'vehicle') upgradeMenu.say(effectiveTurretRange(tuning) === null ? TURRET_RANGE_ERROR : 'Hold the battlefield to paint a truck crew.');
-    if (upgrade?.kind === 'weapon' && sim.hp[slot] > 0) {
-      if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
-      else upgradeMenu.say(upgradeSoldier(upgrade, id) ? `Soldier #${id} → ${upgrade.name}` : `Soldier #${id} already carries a ${upgrade.name.toLowerCase()}`);
-    }
-    selectSoldier(id);
+    selectSoldier(sim.id[slot]);
   }
   const input = new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
@@ -364,6 +370,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     lockPan(locked) { renderer.controls.enablePan = !locked; },
   });
   const upgradeMenu = new UpgradeMenu($('#battle-app'), upgrade => {
+    if (upgrade) selectSoldier(0);
     renderer.webgl.domElement.classList.toggle('upgrade-cursor', !!upgrade);
     if (zone && !zone.released) zone.color = zoneColor();
   }, allowed);

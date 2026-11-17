@@ -272,7 +272,41 @@ try {
   await desktopPage.mouse.up();
   await desktopPage.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, desktopReserve);
 
+  await desktopPage.locator('[data-deploy]').click();
+  await desktopPage.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  const clickSoldier = async () => {
+    const at = await desktopPage.evaluate(() => {
+      const { renderer, sim } = window.__mission;
+      const rect = renderer.webgl.domElement.getBoundingClientRect();
+      for (let slot = 0; slot < sim.used; slot++) {
+        if (sim.team[slot] !== 0 || sim.hp[slot] <= 0) continue;
+        const point = renderer.soldierScreen(sim, slot, .5);
+        if (!point) continue;
+        const x = rect.left + point.x, y = rect.top + point.y;
+        if (x > rect.left && x < rect.right && y > rect.top && y < rect.bottom && renderer.pickSoldier(x, y, sim) >= 0) return { x, y };
+      }
+      throw new Error('No visible soldier to inspect.');
+    });
+    await desktopPage.mouse.click(at.x, at.y);
+  };
+  const inspection = desktopPage.locator('#soldier-card');
+  await clickSoldier();
+  assert.equal(await inspection.isVisible(), true);
+  await desktopPage.locator('[data-upgrade=sniper]').click();
+  assert.equal(await inspection.isVisible(), false, 'arming an upgrade closes the mission inspection');
+  await clickSoldier();
+  assert.ok(await desktopPage.evaluate(() => window.__mission.sim.totalUpgrades > 0));
+  assert.equal(await inspection.isVisible(), false, 'a mission upgrade tap does not inspect soldiers');
+  await desktopPage.locator('[data-upgrade=sniper]').click();
+  await clickSoldier();
+  assert.equal(await inspection.isVisible(), true, 'inspection resumes after toggling off');
+  await desktopPage.locator('[data-upgrade=smoke]').click();
+  assert.equal(await inspection.isVisible(), false);
+  await clickSoldier();
+  assert.equal(await inspection.isVisible(), false, 'an active mission ability blocks soldier inspection');
+
   // Leave a gesture unfinished as the playtest closes, then switch the saved style.
+  await desktopPage.mouse.move(point.x, point.y);
   await desktopPage.mouse.down();
   await desktopPage.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
   await desktopPage.locator('[data-back]').evaluate(button => button.click());
@@ -327,24 +361,46 @@ try {
     assert.equal(equipment?.type, 'upgrade');
     assert.equal(equipment.ids.length, 3);
     assert.equal(await view.evaluate(() => window.__mission.sim.totalUpgrades), 3);
+    const sniper = view.locator('[data-upgrade=sniper]');
+    assert.equal(await sniper.getAttribute('aria-pressed'), 'true');
+    await tap(position);
+    await tap(position);
+    assert.equal(await view.evaluate(() => window.__mission.sim.totalUpgrades), 9, 'successive taps upgrade more soldiers without reselecting');
+    assert.equal(await view.locator('#soldier-card').isVisible(), false, 'Just Tap upgrades do not inspect soldiers');
+    assert.equal(await sniper.getAttribute('aria-pressed'), 'true');
+    await arm('sniper');
+    assert.equal(await sniper.getAttribute('aria-pressed'), 'false', 'clicking the selected upgrade turns it off');
+    await tap(position);
+    assert.equal((await actions()).length, 3, 'an unarmed tap issues no upgrade');
+    await arm('sniper');
     await arm('truck');
+    assert.equal(await sniper.getAttribute('aria-pressed'), 'false', 'another upgrade replaces the selection');
     await tap(position);
     const vehicle = (await actions()).at(-1);
     assert.equal(vehicle?.type, 'deployTruckCrew');
     assert.equal(vehicle.ids.length, 3);
+    assert.equal(await view.locator('[data-upgrade=truck]').getAttribute('aria-pressed'), 'true');
     await arm('smoke');
     await tap(position);
     await view.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
     assert.equal((await actions()).at(-1).radius, 5);
     assert.equal(await view.locator('[data-aim]').isVisible(), false);
+    assert.equal(await view.locator('#soldier-card').isVisible(), false, 'Just Tap abilities do not inspect soldiers');
+    const smokeButton = view.locator('[data-upgrade=smoke]');
+    assert.equal(await smokeButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(await smokeButton.isEnabled(), true, 'a cooling selected ability can still be toggled off');
+    await arm('smoke');
+    assert.equal(await smokeButton.getAttribute('aria-pressed'), 'false');
     await arm('reinforce');
     await tap(position);
     await view.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 2);
     const drop = (await actions()).at(-1);
     assert.equal(drop.radius, 5);
     assert.equal(drop.drop.length, 25);
+    const commandsBeforeCooldownTap = (await actions()).length;
     await tap(position);
-    assert.equal((await actions()).length, 4, 'each armed tap submits one command and clears the selection');
+    assert.equal((await actions()).length, commandsBeforeCooldownTap, 'cooldown prevents another cast while the ability remains selected');
+    assert.equal(await view.locator('[data-upgrade=reinforce]').getAttribute('aria-pressed'), 'true');
   }
 
   await checkJustTap(desktopPage, false);
