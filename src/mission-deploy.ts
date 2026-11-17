@@ -1,6 +1,6 @@
 import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
-import { clampRank, type GameSettings } from './game-settings.ts';
+import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
   type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
 import type { BattleRenderer, GroundRing } from './renderer.ts';
@@ -21,7 +21,7 @@ export class DeployPhase {
   private disposed = false;
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
-    private plan: DeployPlan, private settings: GameSettings, private start: (spawn: CountedSpawn) => void,
+    private plan: DeployPlan, private settings: GameSettings, controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
     private onPlan?: (plan: DeployPlan) => Promise<void>) {
     const { level } = mission;
     this.preview = new ArmyPreview(mission, army);
@@ -59,7 +59,7 @@ export class DeployPhase {
     this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
     const hint = level.spawnMode !== 'free' ? 'The army assigns soldiers to each zone.'
-      : settings.touchControlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';
+      : controlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';
     this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
       <div class="deploy-rows" data-zones></div>
       <p class="mission-muted">${hint}</p>

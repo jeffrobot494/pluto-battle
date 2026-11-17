@@ -47,14 +47,13 @@ try {
     if (aim) {
       await page.locator('[data-upgrade="smoke"]').tap();
       const field = await page.locator('#viewport canvas').boundingBox();
-      const cdp = await ctx.newCDPSession(page);
-      const point = { x: field.x + field.width / 2, y: field.y + field.height / 2, id: 1 };
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-      await page.locator('[data-aim]').waitFor();
-      assert.match(await page.locator('[data-aim]').textContent(), /\d+\.\d u · \d+ cr/);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      const x = field.x + field.width / 2, y = field.y + field.height / 2;
+      await page.touchscreen.tap(x, y);
+      const quote = page.locator('[data-scale-quote]');
+      await quote.waitFor();
+      assert.match(await quote.textContent(), /\d+ cr/);
+      await page.touchscreen.tap(x, y);
       await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
-      await cdp.detach();
       await button('Pause battle').tap();
       await page.getByRole('dialog').getByRole('button', { name: 'Resume battle', exact: true }).tap();
     }
@@ -113,13 +112,15 @@ try {
     const x = sim.grid.halfWidth * (position.x / 50 - 1), z = sim.grid.halfDepth * (position.z / 50 - 1);
     const screen = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
     const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
-    return { x: rect.left + screen.x, y: rect.top + screen.y, id: 1 };
+    return { x: rect.left + screen.x, y: rect.top + screen.y };
   }, first.zones[0]);
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-  await page.waitForTimeout(1500);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await cdp.detach();
+  await page.touchscreen.tap(point.x, point.y);
+  await button('Cancel zone').waitFor();
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, -330);
+  await page.mouse.wheel(0, -330);
+  await page.locator('[data-scale-confirm]').waitFor();
+  await page.touchscreen.tap(point.x, point.y);
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).run.plan.zones.length === 1, saveKey);
   const placement = (await saved()).run.plan;
   assert.deepEqual(placement.counts, []);

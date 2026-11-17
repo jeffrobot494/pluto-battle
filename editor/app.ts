@@ -7,9 +7,10 @@ import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
 import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary } from './storage.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
-import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, makeProfile, parseGameSettings, profileById, profileUses,
+import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
   defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
+import { detectPlatform } from '../src/platform.ts';
 import type { PlaytestDeployPlan } from './playtest-deploy.ts';
 import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
 import { downloadJson } from '../src/save-file.ts';
@@ -171,9 +172,10 @@ export async function mountEditors(root: HTMLElement) {
     const profile = settings.profiles.find(p => p.id === profileId);
     const rank = /^rank-(name|profile)-(\d+)$/.exec(key);
     if (key === 'active-profile') { profileId = field.value; pendingDelete = false; renderEditor(`[data-field="${key}"]`); return; }
-    if (key === 'touch-control-style') {
-      if (field.value !== 'tap-to-hold' && field.value !== 'tap-to-scale') return;
-      settings.touchControlStyle = field.value;
+    if (key === 'mobile-control-style' || key === 'desktop-control-style') {
+      if (!isTouchControlStyle(field.value)) return;
+      const platform = key === 'mobile-control-style' ? 'mobile' : 'desktop';
+      settings.touchControlStyles[platform] = field.value;
     } else if (rank) {
       const item = settings.ranks[Number(rank[2])];
       if (rank[1] === 'profile') item.profile = field.value;
@@ -373,14 +375,15 @@ export async function mountEditors(root: HTMLElement) {
     const test = run!, level = test.levels[test.index];
     try {
       // Read the tuning defaults every time, so values saved from the sandbox apply without reloading the editor.
-      const [{ mountMissionBattle }, { PlaytestDeployPhase }, tuning] = await Promise.all([
-        import('../src/mission-battle.ts'), import('./playtest-deploy.ts'), loadTuningDefaults().then(parseTuningDefaults),
+      const [{ mountMissionBattle }, { PlaytestDeployPhase }, tuning, platform] = await Promise.all([
+        import('../src/mission-battle.ts'), import('./playtest-deploy.ts'), loadTuningDefaults().then(parseTuningDefaults), detectPlatform(),
       ]);
       if (run !== test) return;
+      const controlStyle = settings.touchControlStyles[platform];
       const heading = test.campaign ? `${test.title} · Level ${test.index + 1} of ${test.levels.length}` : 'Level playtest';
       // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, heading, settings, tuning,
-        createDeployment: (host, renderer, mission, start) => new PlaytestDeployPhase(host, renderer, mission, test.army, test.plan, settings, start),
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, heading, settings, controlStyle, tuning,
+        createDeployment: (host, renderer, mission, start) => new PlaytestDeployPhase(host, renderer, mission, test.army, test.plan, settings, controlStyle, start),
         leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
       if (run !== test) return;

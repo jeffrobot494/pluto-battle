@@ -1,7 +1,7 @@
 import type { GroundPoint } from '../src/battle-input.ts';
 import { enemyCount, type Position } from '../src/content.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
-import { clampRank, rankOf, type GameSettings } from '../src/game-settings.ts';
+import { clampRank, rankOf, type GameSettings, type TouchControlStyle } from '../src/game-settings.ts';
 import { SCALE_ZONE_HINT } from '../src/mission-deploy.ts';
 import { ArmyPreview, claimZones, enemyClearance, formationReach, insideClearance, zoneCapacity, zoneTotal,
   type MissionArmy, type PlayerSpawn, type PreparedMission, type SpawnZone } from '../src/mission.ts';
@@ -43,7 +43,7 @@ export class PlaytestDeployPhase {
   private readonly start: (spawn: PlayerSpawn) => void;
 
   constructor(host: HTMLElement, renderer: BattleRenderer, mission: PreparedMission, army: MissionArmy,
-    plan: PlaytestDeployPlan, settings: GameSettings, start: (spawn: PlayerSpawn) => void) {
+    plan: PlaytestDeployPlan, settings: GameSettings, private readonly controlStyle: TouchControlStyle, start: (spawn: PlayerSpawn) => void) {
     this.renderer = renderer; this.mission = mission; this.army = army; this.plan = plan; this.settings = settings; this.start = start;
     const { level } = mission, { soldiers, credits, crews } = army, mode = level.spawnMode;
     this.preview = new ArmyPreview(mission, army);
@@ -84,7 +84,7 @@ export class PlaytestDeployPhase {
   private percent(x: number, z: number) { const { level } = this.mission; return { x: (x / (level.width / 2) + 1) * 50, z: (z / (level.length / 2) + 1) * 50 }; }
   private reserve() { return this.army.soldiers.length - zoneTotal(this.plan.zones); }
   private freeHint() {
-    const controls = this.settings.touchControlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT
+    const controls = this.controlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT
       : 'Hold the ground outside the red rings to draw a spawn zone. Hold longer for a bigger zone.';
     return `${controls} Soldiers you don't deploy stay in reserve, safe for the next mission. Drag to look around.`;
   }

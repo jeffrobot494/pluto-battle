@@ -7,7 +7,8 @@ import { launchBattleBrowser } from './battle-browser.mjs';
 const outDir = resolve('artifacts/touch-controls-editor');
 await build({ configFile: 'vite.editor.config.ts', mode: 'browser-test', build: { outDir, emptyOutDir: true, target: 'es2022' } });
 const [library, settings] = await Promise.all(['library', 'game-settings'].map(name => readFile(`content/${name}.json`, 'utf8').then(JSON.parse)));
-delete settings.touchControlStyle; // Start with a settings file saved before the dropdown existed.
+delete settings.touchControlStyles;
+settings.touchControlStyle = 'tap-to-hold'; // Start with a single style saved by an older editor.
 const level = library.levels[0];
 level.spawnMode = 'free';
 level.groups = [{ ...level.groups[0], count: 8, position: { x: 10, z: 10 } }];
@@ -25,17 +26,19 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const origin = 'http://touch-controls.test';
-  await page.route(`${origin}/**`, async route => {
+  const serveEditor = async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (!path.startsWith('/api/')) return route.fulfill({ path: resolve(outDir, `.${path === '/' ? '/index.html' : path}`) });
     const key = path.slice(5);
     if (request.method() !== 'PUT') return route.fulfill({ json: files[key] });
     files[key] = request.postDataJSON();
     return route.fulfill({ status: 204 });
-  });
+  };
+  await context.route(`${origin}/**`, serveEditor);
 
   const settingsButton = page.getByRole('button', { name: 'Game settings', exact: true });
-  const style = page.getByLabel('Touch Control Style');
+  const mobileStyle = page.getByLabel('Mobile control style');
+  const desktopStyle = page.getByLabel('Desktop control style');
   const place = page.locator('[data-deploy]');
   const cancel = page.getByRole('button', { name: 'Cancel zone' });
   const reserve = page.locator('[data-reserve]');
@@ -54,10 +57,10 @@ try {
     await during?.();
     await touch('touchEnd', []);
   };
-  async function openMission() {
-    await page.locator('[data-action=show-levels]').tap();
-    await page.locator('[data-action=test-level]').tap();
-    await place.waitFor();
+  async function openMission(page) {
+    await page.locator('[data-action=show-levels]').click();
+    await page.locator('[data-action=test-level]').click();
+    await page.locator('[data-deploy]').waitFor();
     // Find an open spot with enough nearby walkable ground to exercise changes in capacity.
     return page.evaluate(() => {
       const { renderer, sim } = window.__mission;
@@ -84,8 +87,9 @@ try {
 
   await page.goto(origin);
   await settingsButton.tap();
-  assert.equal(await style.inputValue(), 'tap-to-hold');
-  let point = await openMission();
+  assert.equal(await mobileStyle.inputValue(), 'tap-to-hold');
+  assert.equal(await desktopStyle.inputValue(), 'tap-to-hold');
+  let point = await openMission(page);
   let original = await reserve.textContent();
   await page.touchscreen.tap(point.x, point.y);
   assert.equal(await reserve.textContent(), original);
@@ -98,14 +102,15 @@ try {
   await page.locator('[data-leave]').tap();
 
   await settingsButton.tap();
-  await style.selectOption('tap-to-scale');
+  await mobileStyle.selectOption('tap-to-scale');
   await page.locator('[data-action=save]').tap();
   await page.waitForFunction(() => document.querySelector('[data-editor-status]').textContent === 'Saved.');
-  assert.equal(files['game-settings'].touchControlStyle, 'tap-to-scale');
+  assert.deepEqual(files['game-settings'].touchControlStyles, { mobile: 'tap-to-scale', desktop: 'tap-to-hold' });
   await page.reload();
   await settingsButton.tap();
-  assert.equal(await style.inputValue(), 'tap-to-scale');
-  point = await openMission();
+  assert.equal(await mobileStyle.inputValue(), 'tap-to-scale');
+  assert.equal(await desktopStyle.inputValue(), 'tap-to-hold');
+  point = await openMission(page);
   original = await reserve.textContent();
   const view = await camera();
   await page.touchscreen.tap(point.x, point.y);
@@ -159,8 +164,24 @@ try {
   assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
   await confirm.press('Enter');
   await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
+
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await desktop.route(`${origin}/**`, serveEditor);
+  const desktopPage = await desktop.newPage();
+  desktopPage.on('pageerror', error => errors.push(error.message));
+  await desktopPage.goto(origin);
+  point = await openMission(desktopPage);
+  assert.match(await desktopPage.locator('[data-hint]').textContent(), /Hold the ground/);
+  const desktopReserve = await desktopPage.locator('[data-reserve]').textContent();
+  await desktopPage.mouse.click(point.x, point.y);
+  assert.equal(await desktopPage.locator('[data-reserve]').textContent(), desktopReserve);
+  assert.equal(await desktopPage.getByRole('button', { name: 'Cancel zone' }).isVisible(), false);
+  await desktopPage.mouse.down();
+  await desktopPage.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
+  await desktopPage.mouse.up();
+  await desktopPage.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, desktopReserve);
   assert.deepEqual(errors, []);
-  console.log('Tap To Hold and Tap to Scale passed on the mobile Editor playtest.');
+  console.log('Tap to Scale on mobile and Tap to Hold on desktop passed in the Editor playtest.');
 } finally {
   await browser.close();
 }

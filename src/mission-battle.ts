@@ -4,7 +4,7 @@ import { BattleInput, type GroundPoint } from './battle-input.ts';
 import { CONFIG } from './config.ts';
 import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
-import { clampRank, type GameSettings } from './game-settings.ts';
+import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { deployArmy, prepareMission, type ArmyPreview, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type PreparedMission } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { DeployPhase, SCALE_ZONE_HINT, type DeployPlan } from './mission-deploy.ts';
@@ -50,6 +50,7 @@ export interface BattleOptions {
   heading?: string;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
+  controlStyle: TouchControlStyle;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
@@ -68,12 +69,12 @@ export interface BattleOptions {
 /** Battle options that replay `replay`. */
 export function replayOptions(replay: MissionReplay, rest: Pick<BattleOptions, 'leave' | 'leaveLabel' | 'watch'>): BattleOptions {
   const { level, army, spawn, settings, tuning, rules } = structuredClone(replay.header);
-  return { level, army, spawn, settings, tuning, rules, replay, finish: () => {}, ...rest };
+  return { level, army, spawn, settings, controlStyle: 'tap-to-hold', tuning, rules, replay, finish: () => {}, ...rest };
 }
 
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const { level, army, settings, tuning, replay } = options;
-  const tapToScale = settings.touchControlStyle === 'tap-to-scale';
+  const tapToScale = options.controlStyle === 'tap-to-scale';
   const maxRadius = Math.hypot(level.width, level.length);
   const dev = import.meta.env.DEV || import.meta.env.MODE === 'browser-test';
   const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: level.upgrades };
@@ -143,7 +144,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   if (prepared) {
     deploy = options.createDeployment
       ? options.createDeployment(app, renderer, prepared, start)
-      : new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, start, options.savePlan);
+      : new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan);
   }
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */

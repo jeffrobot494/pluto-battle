@@ -132,13 +132,15 @@ const profileOptions = (settings: GameSettings): [string, string][] => settings.
 export type SettingsTab = 'profiles' | 'ranks';
 /** The Game Settings screen. `models` lists [weight file name, label] pairs; '' is the built-in behaviour. */
 export function gameSettingsEditor(settings: GameSettings, library: Library, models: [string, string][], tab: SettingsTab, profileId: string) {
+  const controlStyles: [string, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale']];
   const tabs = `<nav class="editor-row" aria-label="Game settings tabs">
     ${button('settings-tab', 'AI profiles', `data-id="profiles" aria-pressed="${tab === 'profiles'}"`)}
     ${button('settings-tab', 'Player ranks', `data-id="ranks" aria-pressed="${tab === 'ranks'}"`)}</nav>`;
   const heading = `<div class="editor-heading"><div><h2>Game settings</h2><p class="editor-muted">These apply to every campaign.</p></div>${tabs}</div>
-    <section class="editor-panel editor-section">
-      ${select('Touch Control Style', 'touch-control-style', [['tap-to-hold', 'Tap To Hold'], ['tap-to-scale', 'Tap to Scale']], settings.touchControlStyle)}
-    </section>`;
+    <section class="editor-panel editor-section"><div class="editor-fields">
+      ${select('Mobile control style', 'mobile-control-style', controlStyles, settings.touchControlStyles.mobile)}
+      ${select('Desktop control style', 'desktop-control-style', controlStyles, settings.touchControlStyles.desktop)}
+    </div></section>`;
   if (tab === 'ranks') {
     const cap = rankCap(settings);
     return `${heading}<section class="editor-panel editor-section"><div class="editor-row spread"><h3>Player ranks</h3>

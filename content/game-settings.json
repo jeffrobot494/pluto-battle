@@ -48,5 +48,8 @@
       "profile": "2730907623-1925120596-342648371-3802928318"
     }
   ],
-  "touchControlStyle": "tap-to-hold"
+  "touchControlStyles": {
+    "mobile": "tap-to-scale",
+    "desktop": "tap-to-hold"
+  }
 }

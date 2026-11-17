@@ -4,6 +4,7 @@ import { CampaignStore, campaignStorage, isHostedRundotGame } from './campaign-s
 import { credits, facts, reportView, safe, upgradeName, victoryView } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount, makeId } from './content.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
+import { detectPlatform } from './platform.ts';
 import { ShipScene, type ShipStation, type ShipTarget } from './ship-scene.ts';
 import './mission.css';
 import './ship.css';
@@ -145,7 +146,7 @@ export async function mountShip(root: HTMLElement) {
     catch (reason) { closeSession(); throw reason; }
   }
   async function openMission(planOverride?: NonNullable<CampaignSave['run']>['plan']) {
-    const { mountMissionBattle } = await import('./mission-battle.ts');
+    const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform()]);
     const data = save(), { run, campaign, level, finale } = currentMission(data, content);
     const levelHeading = `${campaign.planet ?? campaign.name} · Level ${run.index + 1} of ${run.levelIds.length}`;
     const plan = structuredClone(planOverride ?? run.plan);
@@ -158,6 +159,7 @@ export async function mountShip(root: HTMLElement) {
     try {
       dispose = mountMissionBattle(session, {
         level: playerMission(level, campaign), plan, army: data.army, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS, heading: levelHeading,
+        controlStyle: GAME_SETTINGS.touchControlStyles[platform],
         rules: { finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] },
         savePlan: async draft => {
           const current = save();
