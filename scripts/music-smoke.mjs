@@ -20,25 +20,30 @@ if (process.env.BATTLE_MUSIC_BUILT !== '1') await buildVite({
 
 const browser = await launchBattleBrowser(['--autoplay-policy=document-user-activation-required']);
 const origin = 'http://localhost:5181', prefix = '/releases/music-v1/';
-const errors = [], requests = [], report = {};
+const errors = [], requests = [], mediaRequests = [], report = {};
 
-async function makePage(options = {}, missingMenu = false, selectedBrowser = browser) {
+async function makePage(options = {}, missingMenu = false, selectedBrowser = browser, sandboxed = false) {
   const context = await selectedBrowser.newContext({ reducedMotion: 'reduce', ...options });
   await context.route(`${origin}/**`, async route => {
     const url = new URL(route.request().url());
-    if (url.pathname.includes('/audio/music/')) requests.push(url.pathname);
+    if (url.pathname.includes('/audio/music/')) {
+      requests.push(url.pathname);
+      mediaRequests.push({ path: url.pathname, origin: route.request().headers().origin });
+    }
     if (missingMenu && url.pathname.endsWith('menu-bgm.mp3')) return route.fulfill({ status: 404, body: '' });
     const file = resolve(build, url.pathname.slice(prefix.length) || 'index.html');
     if (url.pathname.startsWith(prefix) && file.startsWith(build + sep) && existsSync(file) && file.endsWith('.mp3')) {
       // Media seeks require the byte-range responses supplied by real static hosting.
       const bytes = await readFile(file), range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '');
-      const headers = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes' };
+      const headers = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'access-control-allow-origin': '*' };
       if (!range) return route.fulfill({ status: 200, headers, body: bytes });
       const first = Number(range[1]), last = range[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1;
       return route.fulfill({ status: 206, headers: { ...headers, 'content-range': `bytes ${first}-${last}/${bytes.length}` }, body: bytes.subarray(first, last + 1) });
     }
+    const headers = { 'access-control-allow-origin': '*' };
+    if (sandboxed && file.endsWith('index.html')) headers['content-security-policy'] = 'sandbox allow-scripts allow-forms allow-pointer-lock';
     return url.pathname.startsWith(prefix) && file.startsWith(build + sep) && existsSync(file)
-      ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });
+      ? route.fulfill({ path: file, headers }) : route.fulfill({ status: 404, body: '' });
   });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
@@ -88,6 +93,20 @@ async function signal(page) {
 try {
   const autoplayBrowser = await launchBattleBrowser(['--autoplay-policy=no-user-gesture-required']);
   try {
+    const hosted = await makePage({ viewport: { width: 390, height: 844 } }, false, autoplayBrowser, true);
+    assert.equal(await hosted.page.evaluate(() => self.origin), 'null', 'RUN sandbox gives the document an opaque origin');
+    await playing(hosted.page, 'title');
+    report.hostedSandboxRms = await signal(hosted.page);
+    assert.ok(report.hostedSandboxRms > 0.0001, 'the hosted sandbox must output audible title music, not CORS-muted zeroes');
+    report.hostedTracks = { title: report.hostedSandboxRms };
+    for (const track of ['ui', 'mission']) {
+      await hosted.page.evaluate(track => window.__music.setContext(track), track);
+      await playing(hosted.page, track);
+      report.hostedTracks[track] = await signal(hosted.page);
+      assert.ok(report.hostedTracks[track] > 0.0001, `${track} music must reach the output in the hosted sandbox`);
+    }
+    assert.ok(mediaRequests.some(request => request.origin === 'null'), 'hosted music uses a CORS request from the opaque document origin');
+    await hosted.context.close();
     const allowed = await makePage({ viewport: { width: 1280, height: 900 } }, false, autoplayBrowser);
     await playing(allowed.page, 'title');
     report.autoplayRms = await signal(allowed.page);

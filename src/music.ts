@@ -43,7 +43,11 @@ class BrowserMusicBackend implements MusicBackend {
   create(track: MusicContext, position: number, onError: () => void): MusicVoice {
     const context = this.context!;
     const base = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
-    const media = new Audio(new URL(MUSIC_TRACKS[track].file, new URL(base, document.baseURI)).href);
+    const media = new Audio();
+    // RUN uses an opaque sandbox origin. Request CORS before src starts loading,
+    // or Web Audio must silence the CDN stream even when normal media playback succeeds.
+    media.crossOrigin = 'anonymous';
+    media.src = new URL(MUSIC_TRACKS[track].file, new URL(base, document.baseURI)).href;
     media.loop = true;
     media.preload = 'auto';
     const source = context.createMediaElementSource(media), gain = context.createGain();
