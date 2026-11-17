@@ -155,6 +155,8 @@ try {
   await place.tap();
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.locator('[data-upgrade=reinforce]').tap();
+  const status = page.locator('#upgrade-status');
+  assert.equal(await status.textContent(), '', 'selecting an ability leaves the battlefield clear');
   await page.touchscreen.tap(point.x, point.y);
   await count.waitFor();
   assert.match(await page.locator('[data-scale-quote]').textContent(), /\d+ cr/);
@@ -164,6 +166,9 @@ try {
   assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
   await confirm.press('Enter');
   await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
+  assert.equal(await status.textContent(), '', 'submitting an ability leaves the battlefield clear');
+  await page.waitForFunction(() => window.__mission.sim.abilities.landed.size === 1);
+  assert.equal(await status.textContent(), '', 'reinforcement arrival leaves the battlefield clear');
 
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await desktop.route(`${origin}/**`, serveEditor);

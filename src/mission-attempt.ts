@@ -126,7 +126,7 @@ export class MissionAttempt {
     return sim.abilities.totalCasts > before ? `${upgrade.label} inbound · ${price} cr` : `${upgrade.label} could not be cast.`;
   }
 
-  settle(): string {
+  settle(onReinforcementsLanded?: () => void): string {
     const { sim, soldiers, reserve } = this.battle;
     while (this.casualtyCursor < sim.casualties.length) if (sim.casualties[this.casualtyCursor++].team === 1) {
       this.defeated++;
@@ -143,15 +143,14 @@ export class MissionAttempt {
       if (!outcome) continue;
       this.casts.delete(id);
       receipt.state = outcome.ok ? 'charged' : 'refunded';
-      if (!outcome.ok) { this.balance += receipt.cost; message = `Cast canceled · ${receipt.cost} cr refunded`; }
-      if (outcome.evacuated) message = `${outcome.evacuated} soldiers evacuated`;
+      if (!outcome.ok) this.balance += receipt.cost;
       const landed = sim.abilities.landed.get(id);
       for (const soldier of passengers) {
         const arrival = landed?.find(drop => drop.tag === soldier.id)?.id;
         if (arrival) soldiers.set(arrival, soldier);
         else reserve.soldiers.push(soldier);
       }
-      if (outcome.ok && landed) message = `${landed.filter(drop => drop.id).length} soldiers landed`;
+      if (outcome.ok && landed) onReinforcementsLanded?.();
     }
     return message;
   }

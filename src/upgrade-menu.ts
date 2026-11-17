@@ -80,7 +80,7 @@ export class UpgradeMenu {
     }
   }
   private armedMessage() {
-    if (this.current?.kind === 'ability') return `${this.current.name} for ${this.currentTarget.name}: hold to paint the zone`;
+    if (this.current?.kind === 'ability') return '';
     if (this.current?.id === 'truck') return this.truckRange === null ? TURRET_RANGE_ERROR : `Truck → ${this.currentTarget.name}: hold to paint a crew`;
     return `${this.current!.name} → ${this.currentTarget.name}: hold to upgrade an area, or tap a soldier`;
   }

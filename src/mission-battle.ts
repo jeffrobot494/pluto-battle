@@ -137,7 +137,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const menu = new UpgradeMenu(app, upgrade => {
     input?.cancel();
     finishScale(false);
-    if (upgrade && tapToScale) menu.say(SCALE_ZONE_HINT);
+    if (upgrade && upgrade.kind !== 'ability' && tapToScale) menu.say(SCALE_ZONE_HINT);
     updateTiles();
   }, id => unlocked.has(id), true);
   let deploy: DeploymentPhase | undefined;
@@ -202,7 +202,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (!upgrade || !attempt || paused || dialog.open) return;
     const message = attempt.issue(upgrade, point, size);
     menu.select(null);
-    menu.say(message);
+    if (upgrade.kind !== 'ability') menu.say(message);
     updateHud();
   }
   function canScale() {
@@ -460,8 +460,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         // A replay holds on its last recorded frame instead of inventing what happened next.
         if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
         sim.step(); accumulator -= CONFIG.step;
-        const arrived = attempt?.settle();
-        if (arrived) { menu.say(arrived); showRanks(); }
+        const truckMessage = attempt?.settle(showRanks);
+        if (truckMessage) menu.say(truckMessage);
         if (!showResultsAt && sim.result !== 'running') endBattle(now);
       }
       renderer.adapt(dt * 1000);

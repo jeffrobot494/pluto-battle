@@ -294,7 +294,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     return sim.abilities.readyTime(teamMask(target), ABILITY[upgrade.ability]) - sim.time;
   }
   /** Teleport casts awaiting their outcome, by zone id. */
-  const pendingBeams = new Set<number>();
   /**
    * Casts an ability for the target army (both: one zone cast by both). Free in the sandbox, but cooldowns apply.
    * Reinforcements are fresh soldiers with default gear, split across the target teams, since the sandbox has no reserve.
@@ -302,22 +301,12 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function castAbility(upgrade: AbilityUpgrade, point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
     if (!allowed(upgrade.id) || sim.result !== 'running') return false;
     const left = abilityCooldown(upgrade, target);
-    if (left > 0) { upgradeMenu.say(`${upgrade.name} recharging · ${Math.ceil(left)}s`); return false; }
+    if (left > 0) return false;
     const drop: DropSoldier[] | undefined = upgrade.ability !== 'reinforce' ? undefined
       : Array.from({ length: reinforcementCount(tuning, radius) }, (_, n) => ({ team: target.teams[n % target.teams.length], tag: n }));
     sim.queue({ type: 'ability', ability: upgrade.ability, teams: teamMask(target), x: point.x, z: point.z, radius, drop });
     sim.flushCommands();
-    if (upgrade.ability === 'teleport') pendingBeams.add(sim.abilities.lastCast);
-    upgradeMenu.say(drop ? `Drop pod inbound · ${drop.length} soldier${drop.length === 1 ? '' : 's'}` : `${upgrade.name} inbound`);
     return true;
-  }
-  function reportBeams() {
-    for (const zoneId of pendingBeams) {
-      const result = sim.abilities.results.get(zoneId);
-      if (!result) continue;
-      pendingBeams.delete(zoneId);
-      upgradeMenu.say(result.ok ? `Beamed out ${result.evacuated} soldier${result.evacuated === 1 ? '' : 's'}` : 'Teleport failed · enemy in the beam', 5);
-    }
   }
   function selectSoldier(id: number) {
     renderer.selectedId = id; renderer.selectedVehicleId = 0; soldierCard.show(id); soldierCard.update(sim); soldierCard.position(sim, renderer);
@@ -336,7 +325,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (slot < 0) { selectSoldier(0); return; }
     const id = sim.id[slot], upgrade = upgradeMenu.selected;
     if (upgrade?.kind === 'vehicle') upgradeMenu.say(effectiveTurretRange(tuning) === null ? TURRET_RANGE_ERROR : 'Hold the battlefield to paint a truck crew.');
-    if (upgrade?.kind === 'ability') upgradeMenu.say(`Hold the battlefield to paint the ${upgrade.label.toLowerCase()} zone.`);
     if (upgrade?.kind === 'weapon' && sim.hp[slot] > 0) {
       if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
       else upgradeMenu.say(upgradeSoldier(upgrade, id) ? `Soldier #${id} → ${upgrade.name}` : `Soldier #${id} already carries a ${upgrade.name.toLowerCase()}`);
@@ -352,9 +340,9 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       const now = performance.now(), upgrade = upgradeMenu.selected;
       zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor();
       if (commit && upgrade) {
-        if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
+        if (upgrade.kind === 'ability') castAbility(upgrade, zone.point, zone.radius);
+        else if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
         else if (upgrade.kind === 'vehicle') deployTrucks(zone.point, zone.radius);
-        else if (upgrade.kind === 'ability') castAbility(upgrade, zone.point, zone.radius);
         else { const count = upgradeArea(upgrade, zone.point, zone.radius); upgradeMenu.say(count ? `${count} soldier${count === 1 ? '' : 's'} → ${upgrade.name}` : `No ${upgradeMenu.target.id === 'both' ? 'soldiers' : upgradeMenu.target.name} in range without a ${upgrade.name.toLowerCase()}`); }
       }
       // A canceled hold just disappears; a released one fades out.
@@ -462,7 +450,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     battleRoster = new BattleRoster(replay ? replayRoster(replay) : roster, sim); updateRankAppearance(); soldiersTab?.refresh();
     if (replay) beginReplayMode(replay); else startRecording();
     setExplosionTesting(false);
-    input.reset(); zone = null; renderer.setZone(null); selectSoldier(0); upgradeMenu.select(null); pendingBeams.clear();
+    input.reset(); zone = null; renderer.setZone(null); selectSoldier(0); upgradeMenu.select(null);
     audio.reset(sim);
     updateMapLabel();
     intervalCount = intervalCursor = frames = slowFrames = 0; simMs = renderMs = 0;
@@ -549,7 +537,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     replayBar.hidden = false; $('#replay-key').textContent = `SCENARIO ${view.opened.replay.scenario.name}`; replayTaps.replaceChildren();
     toggleDiagnostics(false);
     setExplosionTesting(false);
-    input.reset(); zone = null; renderer.setZone(null); upgradeMenu.select(null); pendingBeams.clear();
+    input.reset(); zone = null; renderer.setZone(null); upgradeMenu.select(null);
     audio.reset(sim); updateMapLabel();
     intervalCount = intervalCursor = frames = slowFrames = 0; simMs = renderMs = 0; previousTime = 0; droppedSimulationSeconds = 0;
     tuningPanel.sync(tuning, sim.tuning);
@@ -609,7 +597,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     const simStatus = host.querySelector('[data-sim-status]');
     if (simStatus) simStatus.textContent = sim.result !== 'running' ? 'Simulation complete' : paused ? sim.tick ? 'Simulation paused' : 'Ready to simulate' : 'Simulation running';
     if (sim.result !== 'running' && sim.vehicles.trace) stopTruckTrace();
-    if (!capture.active) { showDeploymentReport(); reportBeams(); }
+    if (!capture.active) showDeploymentReport();
     upgradeMenu.setAbilityCooldowns(u => abilityCooldown(u));
     // Deaths reset levels at once (in memory); the roster is saved when the battle ends or is left.
     const died = battleRoster.recordDeaths() > 0, ended = battleRoster.recordOutcome();
