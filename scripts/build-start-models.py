@@ -93,6 +93,23 @@ class Mesh:
         self.add([tuple(p + v * r for p, v, r in zip(center, vertex, size)) for vertex in ICO_VERTICES],
                  ICO_FACES, color)
 
+    def block(self, center, size, color, bevel):
+        """A squared silhouette with broad flat faces and small clipped edges."""
+        hx, hy, hz = (s * .5 for s in size)
+        vertices = []
+        for y, inset in ((-hy, bevel), (-hy + bevel, 0), (hy - bevel, 0), (hy, bevel)):
+            x, z = hx - inset, hz - inset
+            corner = bevel if not inset else bevel * .4
+            ring = [(-x + corner, -z), (x - corner, -z), (x, -z + corner), (x, z - corner),
+                    (x - corner, z), (-x + corner, z), (-x, z - corner), (-x, -z + corner)]
+            vertices.extend((center[0] + px, center[1] + y, center[2] + pz) for px, pz in ring)
+        faces = [tuple(range(8)), tuple(reversed(range(24, 32)))]
+        for row in range(3):
+            for i in range(8):
+                j = (i + 1) % 8
+                faces.append((row * 8 + i, (row + 1) * 8 + i, (row + 1) * 8 + j, row * 8 + j))
+        self.add(vertices, faces, color)
+
     def object(self, name, parent, material, uv=False):
         mesh = bpy.data.meshes.new(name)
         # glTF export converts Blender Z-up back to the game's Y-up coordinates.
@@ -154,7 +171,7 @@ def bridge(collection, material, emission):
         for i in range(5):
             x, z = side * (4.85 - i * .61), -7.8 - i * .48
             body.beam((x, -2.78, z), (x + .06, -2.34, z), .18, .14, "39402d")
-            body.orb((x + .06, -2.27, z), (.09, .1, .09), "c3b8d2")
+            body.block((x + .06, -2.27, z), (.18, .20, .18), "c3b8d2", .025)
             body.box((x + .06, -2.47, z + .075), (.15, .065, .025), "92e850")
     rail = [(x, .96, -5.90 + min(3.3, x * x / 55)) for x in range(-20, 21)]
     for i, (a, b) in enumerate(zip(rail, rail[1:])):
@@ -203,15 +220,15 @@ def officer(collection, parent, name, point, yaw, material, gesture):
     body.box((0, 2.41, 0), (.31, .24, .30), dark)
     body.object(name + " armor", root, material)
     pivot = rig(collection, name + "Head", (0, 2.49, .035), root)
-    head.orb((0, .36, .045), (.345, .45, .31), "ddc0c4")
-    head.orb((0, .55, -.065), (.379, .34, .345), "e0d8f5")
-    head.orb((-.24, .30, -.12), (.16, .48, .25), "d2c6ea")
-    head.orb((.25, .31, -.12), (.14, .40, .22), "d2c6ea")
+    head.block((0, .36, .045), (.65, .82, .59), "ddc0c4", .075)
+    head.block((0, .64, -.065), (.74, .38, .67), "e0d8f5", .065)
+    head.block((-.29, .30, -.12), (.16, .68, .43), "d2c6ea", .035)
+    head.block((.29, .34, -.12), (.14, .54, .40), "d2c6ea", .03)
     head.add([(-.34, .56, -.16), (.34, .56, -.16), (.20, .44, -.43), (-.13, -.82, -.54),
               (-.35, .04, -.31)], [(1, 0, 2), (0, 4, 2), (4, 3, 2), (3, 4, 1), (4, 0, 1)], "b8add5")
-    head.orb((0, .33, .288), (.09, .10, .13), "e2c4c6")
+    head.block((0, .33, .36), (.13, .16, .16), "e2c4c6", .025)
     for side in (-1, 1):
-        head.box((side * .13, .38, .289), (.12, .045, .065), "7bc848", (0, side * .4, 0))
+        head.box((side * .13, .38, .343), (.12, .045, .035), "7bc848")
     head.object(name + " face and hair", pivot, material)
 
 
