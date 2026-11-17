@@ -1,5 +1,9 @@
 import './style.css';
 import './ship.css';
+import './rundot-storage.ts';
+import { initializeAudio } from './audio-runtime.ts';
+
+initializeAudio();
 
 const root = document.querySelector<HTMLElement>('#app')!;
 const query = new URLSearchParams(location.search);

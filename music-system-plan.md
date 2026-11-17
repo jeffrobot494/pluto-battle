@@ -1,6 +1,6 @@
 # Music system design
 
-Status: design only. Add the three supplied tracks and implement in a later change.
+Status: implemented with the supplied title, mission and menu tracks. See `src/music.ts` and `public/audio/music/README.md` for playback assets and conversion details.
 
 ## Player behavior
 
@@ -77,4 +77,4 @@ Start with each file looping end to end. If a supplied track has an intro, tail,
 3. Add focused state tests for same-context continuity, saved positions, latest-request wins, mute/visibility, load failure, and cancelled fanfares. Adapt existing audio browser coverage without weakening effect checks.
 4. Verify title enable-audio; title to UI; uninterrupted planet/sites/Armory navigation; deployment to combat and pause; results to Armory; retry, simulator, and replay; rapid navigation; background/return; saved settings; missing track; and relative asset URLs in a production build. Listen for loop seams, transition clicks, and the balance against combat effects on desktop and a target mobile device.
 
-No game behavior changes are part of this design change. The next input is the title, mission, and shared UI tracks, with any preferred loop points or relative loudness.
+The implementation streams the supplied tracks, loops them end to end, and waits for seekable media before restoring a saved position. Music load attempts time out after 15 seconds and can be retried from the audio controls. Run `npm run test:music:browser` for output, continuity, results, mobile layout, persistence and asset-failure checks.

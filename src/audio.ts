@@ -1,13 +1,13 @@
 import type { BattleSimulation } from './simulation.ts';
 import { WEAPON_ID } from './config.ts';
 import { TURRET_EFFECT } from './vehicle-types.ts';
-import { readSetting, writeSetting } from './settings-store.ts';
+import { audioPreferences } from './audio-preferences.ts';
+import { music as backgroundMusic } from './music.ts';
 
 import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic, type MusicTrack, type SoundId } from './audio-synthesis.ts';
 
 export { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic, type MusicTrack, type SoundId } from './audio-synthesis.ts';
 
-const STORAGE_KEY = 'pluto-battle.sound-volumes.v1';
 const MUSIC_SAMPLE_RATE = 48000;
 const musicSamples = new Map<MusicTrack, Promise<Float32Array>>();
 
@@ -57,15 +57,30 @@ export class BattleAudio {
   private music?: AudioBufferSourceNode;
   private musicRequest = 0;
   private readonly tracks = new Map<MusicTrack, AudioBuffer>();
+  private releaseDuck?: () => void;
+  private readonly unsubscribePreferences: () => void;
+  private readonly gestures = new AbortController();
 
   constructor(onStateChange: () => void = () => {}) {
     this.onStateChange = onStateChange;
-    try {
-      const saved = JSON.parse(readSetting(STORAGE_KEY) ?? 'null');
-      for (const { id } of SOUND_EFFECTS) {
-        if (typeof saved?.[id] === 'number' && Number.isFinite(saved[id])) this.volumes[id] = Math.round(Math.max(0, Math.min(100, saved[id])));
+    this.volumes = audioPreferences.getVolumes();
+    this.isMuted = audioPreferences.muted;
+    this.unsubscribePreferences = audioPreferences.subscribe(() => {
+      const wasMuted = this.isMuted;
+      this.isMuted = audioPreferences.muted;
+      this.volumes = audioPreferences.getVolumes();
+      for (const [id, channel] of this.channels) channel.gain.setTargetAtTime(this.volumes[id] / 100, this.context!.currentTime, 0.008);
+      if (this.isMuted) this.stop();
+      else {
+        if (this.volumes.music === 0) this.stopMusic();
+        if (wasMuted) void this.unlock();
       }
-    } catch { /* Storage may be disabled; the mixer still works for this visit. */ }
+      this.onStateChange();
+    });
+    const unlock = () => { if (!document.hidden) void this.unlock(); };
+    document.addEventListener('pointerdown', unlock, { capture: true, signal: this.gestures.signal });
+    document.addEventListener('keydown', unlock, { capture: true, signal: this.gestures.signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); }, { signal: this.gestures.signal });
     void prepareMusic('victory');
     void prepareMusic('defeat');
   }
@@ -73,18 +88,11 @@ export class BattleAudio {
   get state() { return this.unavailable ? 'unavailable' : this.context?.state ?? 'locked'; }
   get muted() { return this.isMuted; }
   setMuted(muted: boolean) {
-    if (this.isMuted === muted) return;
-    this.isMuted = muted;
-    if (muted) this.stop();
-    this.onStateChange();
+    audioPreferences.setMuted(muted);
   }
   getVolume(id: SoundId) { return this.volumes[id]; }
   setVolume(id: SoundId, volume: number) {
-    if (!Number.isFinite(volume)) return;
-    this.volumes[id] = Math.round(Math.max(0, Math.min(100, volume)));
-    const channel = this.channels.get(id);
-    if (channel && this.context) channel.gain.setTargetAtTime(this.volumes[id] / 100, this.context.currentTime, 0.008);
-    try { writeSetting(STORAGE_KEY, JSON.stringify(this.volumes)); } catch { /* Session-only settings. */ }
+    audioPreferences.setVolume(id, volume);
   }
 
   /** Called inside a pointer/key gesture, including the first touch on mobile. */
@@ -117,8 +125,9 @@ export class BattleAudio {
   }
 
   async preview(id: SoundId) {
+    if (id === 'music') { await backgroundMusic.unlock(true); return; }
     if (!await this.unlock()) return;
-    if (id === 'music') await this.playMusic('victory'); else this.play(id, 0, true);
+    this.play(id, 0, true);
   }
 
   /** A one-off sound outside the battle's event stream (celebration shots, fireworks); `position` pans from -1 to 1. */
@@ -133,17 +142,22 @@ export class BattleAudio {
     if (!buffer) {
       const request = this.musicRequest;
       const samples = await prepareMusic(track);
-      if (request !== this.musicRequest || context.state !== 'running' || this.volumes.music === 0) return;
+      if (request !== this.musicRequest || this.disposed || this.isMuted || context.state !== 'running' || this.volumes.music === 0) return;
       buffer = context.createBuffer(1, samples.length, MUSIC_SAMPLE_RATE);
       buffer.getChannelData(0).set(samples); this.tracks.set(track, buffer);
     }
     const source = this.music = context.createBufferSource();
+    this.releaseDuck = backgroundMusic.duck();
     source.buffer = buffer; source.connect(channel);
-    source.onended = () => { source.disconnect(); if (this.music === source) this.music = undefined; };
+    source.onended = () => {
+      source.disconnect();
+      if (this.music === source) { this.music = undefined; this.releaseDuck?.(); this.releaseDuck = undefined; }
+    };
     source.start(); this.played.music++;
   }
   private stopMusic() {
     this.musicRequest++;
+    this.releaseDuck?.(); this.releaseDuck = undefined;
     const source = this.music; if (!source) return;
     this.music = undefined; source.onended = null; source.stop(); source.disconnect();
   }
@@ -196,6 +210,7 @@ export class BattleAudio {
   snapshot() { return { state: this.state, activeVoices: this.voices.size, played: { ...this.played }, volumes: { ...this.volumes } }; }
 
   dispose() {
+    this.unsubscribePreferences(); this.gestures.abort();
     this.disposed = true; this.stop();
     for (const channel of this.channels.values()) channel.disconnect();
     this.compressor?.disconnect(); this.output?.disconnect();

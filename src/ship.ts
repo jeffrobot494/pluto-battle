@@ -10,6 +10,7 @@ import { readSetting, writeSetting } from './settings-store.ts';
 import { ShipScene, type ShipStation, type ShipTarget } from './ship-scene.ts';
 import './mission.css';
 import './ship.css';
+import { music } from './music.ts';
 
 const stations = [
   { id: 'campaign', label: 'Campaign', icon: '⊙' },
@@ -39,6 +40,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
   const session = document.createElement('div');
   session.hidden = true;
   root.replaceChildren(ship, session);
+  music.setContext('ui');
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => ship.querySelector<T>(selector)!;
   const scene = new ShipScene(find('[data-scene]'));
   const panel = find('[data-panel]'), heading = find('[data-heading]'), error = find('[data-error]');
@@ -138,6 +140,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
   function closeSession(next = station, reset = false) {
     dispose?.(); dispose = undefined; session.replaceChildren(); session.hidden = true;
     ship.hidden = false; scene.resume(); station = next;
+    music.setContext('ui');
     if (reset) { focused = save().run?.index ?? 0; tapped = -1; }
     show();
   }
@@ -177,6 +180,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
         },
         leave: () => closeSession('campaign', true),
         finish(result, _replay, overlay) {
+          music.setContext('ui');
           const acceptanceId = makeId();
           overlay.innerHTML = reportView(result, levelHeading, finale);
           const note = overlay.querySelector<HTMLElement>('[data-report-error]')!;
@@ -196,6 +200,7 @@ export async function mountShip(root: HTMLElement, destination: ShipDestination 
               if (!victory) { closeSession('armory', true); return; }
               dispose?.(); dispose = undefined;
               session.innerHTML = victoryView(victory, save().army.soldiers.length, save().army.credits);
+              music.setContext('ui');
               session.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => closeSession('campaign', true);
             } catch (reason) {
               note.textContent = errorText(reason); note.hidden = false;

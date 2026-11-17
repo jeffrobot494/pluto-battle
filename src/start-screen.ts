@@ -1,8 +1,10 @@
 import type { StartScene } from './start-scene.ts';
 import type { ShipDestination } from './ship.ts';
 import './start-screen.css';
+import { music } from './music.ts';
 
 export function mountStart(root: HTMLElement) {
+  music.setContext('title');
   const element = document.createElement('main');
   element.className = 'start-screen';
   element.innerHTML = `

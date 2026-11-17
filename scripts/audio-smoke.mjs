@@ -64,9 +64,11 @@ try {
     const result = {};
     for (const id of ids) {
       audio.stop(); const level = audio.getVolume(id); audio.setVolume(id, 100);
-      await audio.preview(id); await wait(65); const audible = rms();
+      if (id === 'music') await audio.playMusic('victory'); else await audio.preview(id);
+      await wait(65); const audible = rms();
       audio.stop(); audio.setVolume(id, 0); const before = audio.snapshot().played[id];
-      await audio.preview(id); await wait(120);
+      if (id === 'music') await audio.playMusic('victory'); else await audio.preview(id);
+      await wait(120);
       result[id] = { audible, muted: rms(), mutedSources: audio.snapshot().played[id] - before };
       audio.setVolume(id, level);
     }

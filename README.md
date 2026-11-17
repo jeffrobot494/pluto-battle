@@ -24,6 +24,7 @@ npm run test:tuning # all 29 controls, persistence, validation and responsive la
 npm run test:equipment # army loadouts, exact counts, persistence and desktop/touch controls
 npm run test:balance # 100 deterministic seeds; report under artifacts/
 npm run test:audio:browser # sound output, mixer persistence and desktop/touch controls
+npm run test:music:browser # builds an isolated campaign fixture; real music output and screen continuity
 npm run benchmark # sustained desktop combat with all 200 kept alive
 npm run test:terrain:browser # seeded terrain, 20 resets, 1,000 units, touch, capture controls
 npm run test:browser:all     # isolated flat-scene combat/camera/audio/tuning regressions
@@ -79,6 +80,7 @@ The battle starts automatically on a newly generated map. Every map is one of el
 - **Test explosions:** enable the toggle beside Equipment (below Tuning on phones), then click or tap playable ground to detonate. A pointer hover shows the blast radius. Dragging still pans; right-drag and pinch keep their camera behavior. The tool works during active, unpaused combat and resets off on restart. Test explosions damage both armies.
 - **Physics & explosions:** gravity, radius, damage, and impulse are live controls. Gravity defaults to 9.81 u/s²; an explosion defaults to radius 4, damage 35 HP, and impulse 10 u/s for unit-mass infantry. Zero damage enables motion-only testing; zero gravity preserves airborne velocity. New settings receive defaults when loading older saved tuning.
 - **Sound effects:** expand the lower-left panel to adjust laser firing, Plutonian hit, Sectoid hit, Plutonian dying and Sectoid dying volumes independently. Each has a preview button; 0% mutes that effect. Levels save in this browser across reloads and restarts. Tap/click or press a key anywhere to enable audio on the first visit.
+- **Music:** the speaker control opens global mute and Music volume settings on every screen (also available inside the battle menu). Title, missions/simulator/replays, and all other menus use three looping tracks. Tracks crossfade when contexts change and resume their previous positions during the session. Pausing combat keeps music playing; backgrounding the app pauses it. Victory/defeat cues briefly lower background music. Music volume and mute preferences save across visits.
 
 The white damage flash reproduces Pluto Mobile's emissive pulse, with a 0.12-second default duration. Deaths immediately stop blocking movement while a short capsule fall/shrink finishes. A result panel appears when either team is eliminated.
 
@@ -143,6 +145,7 @@ Explosions use the full 3D distance from their center to each soldier capsule's 
 - `src/battle-input.ts`: tap and tap-and-hold recognition shared with camera controls; drags pan, multitouch and canceled gestures abort, and an active hold locks panning.
 - `src/upgrades.ts`, `src/upgrade-menu.ts`, `src/soldier-card.ts`: the upgrade catalog and zone growth curve, the right-edge upgrade rail, and the selected-soldier card.
 - `src/audio.ts`: five original synthesized Web Audio effects, reusable PCM buffers, independent persisted mixer channels, stereo spread and compressed output. Combat notifications are bounded, rate-limited and capped at 24 simultaneous voices; pause, hidden tabs and restarts clear active sounds. Cosmetic event limits never affect combat damage.
+- `src/music.ts`, `src/audio-preferences.ts`, `src/audio-runtime.ts`, `src/audio-controls.ts`: persistent streaming background music, shared saved preferences, app audio lifecycle and reusable controls. Playback files live in `public/audio/music/`.
 - `src/main.ts`: responsive HUD, camera and battle controls, bounded fixed-step scheduling, visibility pausing, performance sampling and developer API.
 - `src/vehicles.ts`, `src/vehicle-types.ts`: stable hull IDs, seat links, paint and recruitment queues, combat queries and destruction. `src/truck-controller.ts` handles ground contact and steering at 60 Hz. `src/truck-tactics.ts` budgets route decisions for the whole battle; `src/truck-navigation.ts` builds the truck graph a slice per tick and keeps one truck field per army; `src/truck-recovery.ts` runs the stall ladder; the renderer uses one chassis batch and one turret batch.
 

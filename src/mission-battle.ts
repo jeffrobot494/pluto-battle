@@ -1,6 +1,8 @@
 import './mission.css';
 import { abilityCost } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
+import { music } from './music.ts';
+import { mountAudioControls } from './audio-controls.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
 import { CONFIG } from './config.ts';
 import type { Level } from './content.ts';
@@ -126,6 +128,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
   const renderer = new BattleRenderer(find('#viewport'), sim.tuning);
   const audio = new BattleAudio();
+  music.setContext('mission');
   const listeners = new AbortController();
   const pause = find<HTMLButtonElement>('[data-pause]'), creditsLabel = find('[data-credits]');
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
@@ -382,12 +385,15 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
 
   const eventOptions = { signal: listeners.signal };
+  let removeMenuAudio: (() => void) | undefined;
   function openMenu(isPause = false) {
+    removeMenuAudio?.();
     input.reset(); clearAim(); setPaused(true);
     const controls = options.onControlStyleChange ? `<label class="mission-control-style">Control style <select data-control-style>
       ${CONTROL_STYLE_OPTIONS.map(([id, label]) => `<option value="${id}"${id === controlStyle ? ' selected' : ''}>${label}</option>`).join('')}</select></label>` : '';
     dialog.innerHTML = `<h2></h2><button type="button" class="primary" data-resume></button>${controls}
       ${isPause ? '<button type="button" data-pause-menu>Menu</button>' : '<button type="button" data-leave></button>'}`;
+    removeMenuAudio = mountAudioControls(dialog);
     dialog.querySelector('h2')!.textContent = isPause ? 'Paused' : 'Campaign menu';
     dialog.querySelector('[data-resume]')!.textContent = deploy || result ? 'Resume' : 'Resume battle';
     const leave = dialog.querySelector('[data-leave]');
@@ -405,7 +411,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     else if (button?.hasAttribute('data-resume')) dialog.close();
     else if (button?.hasAttribute('data-pause-menu')) openMenu();
   }, eventOptions);
-  dialog.addEventListener('close', () => setPaused(false), eventOptions);
+  dialog.addEventListener('close', () => { removeMenuAudio?.(); removeMenuAudio = undefined; setPaused(false); }, eventOptions);
   find('[data-back]').addEventListener('click', () => openMenu(), eventOptions);
   cancelZone.addEventListener('click', () => finishScale(false), eventOptions);
   pause.addEventListener('click', () => paused ? setPaused(false) : openMenu(true), eventOptions);
@@ -538,6 +544,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
   if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get result() { return result; }, get shown() { return shown; }, audio, renderer };
   return () => {
+    removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
     input.dispose(); menu.dispose(); audio.dispose(); renderer.dispose();

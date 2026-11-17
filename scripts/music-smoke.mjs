@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
+import { build as buildVite } from 'vite';
+import { launchBattleBrowser } from './battle-browser.mjs';
+import library from '../tests/fixtures/campaign-library.json' with { type: 'json' };
+
+// Fixed deployment keeps this suite focused on music rather than placement controls.
+const fixture = structuredClone(library);
+for (const level of fixture.levels) { level.spawnMode = 'fixed'; level.zones = []; }
+await mkdir('artifacts', { recursive: true });
+await writeFile('artifacts/music-library.json', JSON.stringify(fixture));
+const build = resolve('artifacts/music-browser-build');
+if (process.env.BATTLE_MUSIC_BUILT !== '1') await buildVite({
+  mode: 'browser-test',
+  resolve: { alias: { '../content/library.json': resolve('artifacts/music-library.json') } },
+  build: { outDir: build },
+});
+
+const browser = await launchBattleBrowser();
+const origin = 'http://localhost:5181', prefix = '/releases/music-v1/';
+const errors = [], requests = [], report = {};
+
+async function makePage(options = {}, missingMenu = false) {
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...options });
+  await context.route(`${origin}/**`, async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.includes('/audio/music/')) requests.push(url.pathname);
+    if (missingMenu && url.pathname.endsWith('menu-bgm.mp3')) return route.fulfill({ status: 404, body: '' });
+    const file = resolve(build, url.pathname.slice(prefix.length) || 'index.html');
+    if (url.pathname.startsWith(prefix) && file.startsWith(build + sep) && existsSync(file) && file.endsWith('.mp3')) {
+      // Media seeks require the byte-range responses supplied by real static hosting.
+      const bytes = await readFile(file), range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '');
+      const headers = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes' };
+      if (!range) return route.fulfill({ status: 200, headers, body: bytes });
+      const first = Number(range[1]), last = range[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1;
+      return route.fulfill({ status: 206, headers: { ...headers, 'content-range': `bytes ${first}-${last}/${bytes.length}` }, body: bytes.subarray(first, last + 1) });
+    }
+    return url.pathname.startsWith(prefix) && file.startsWith(build + sep) && existsSync(file)
+      ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });
+  });
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin + prefix);
+  await page.waitForFunction(() => !!window.__music);
+  return { context, page };
+}
+
+const snapshot = page => page.evaluate(() => window.__music.snapshot());
+const playing = (page, track) => page.waitForFunction(track => {
+  const state = window.__music.snapshot();
+  return state.track === track && state.state === 'playing' && state.activeTracks.length === 1;
+}, track);
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const start = (page, name) => page.getByRole('navigation', { name: 'Start screen' }).getByRole('button', { name, exact: true });
+const controls = page => page.locator('.game-audio-floating');
+const setVolume = (locator, value) => locator.evaluate((input, value) => {
+  input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true }));
+}, value);
+const rememberVoice = page => page.evaluate(() => { window.__musicVoice = window.__music.current.voice; });
+const sameVoice = page => page.evaluate(() => window.__musicVoice === window.__music.current.voice);
+async function assertClearOf(page, selector) {
+  const audio = await controls(page).locator('summary').boundingBox();
+  for (const box of await page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height };
+  }))) assert.ok(audio.x + audio.width <= box.x || box.x + box.width <= audio.x || audio.y + audio.height <= box.y || box.y + box.height <= audio.y, `audio control overlaps ${selector}`);
+}
+
+async function signal(page) {
+  return page.evaluate(async () => {
+    const backend = window.__music.backend, context = backend.context;
+    const analyser = context.createAnalyser(), silent = context.createGain();
+    analyser.fftSize = 2048; silent.gain.value = 0;
+    backend.output.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
+    const data = new Float32Array(analyser.fftSize);
+    let peakRms = 0;
+    for (let i = 0; i < 12; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      analyser.getFloatTimeDomainData(data);
+      peakRms = Math.max(peakRms, Math.sqrt(data.reduce((sum, n) => sum + n * n, 0) / data.length));
+    }
+    backend.output.disconnect(analyser); analyser.disconnect(); silent.disconnect();
+    return peakRms;
+  });
+}
+
+try {
+  const { context, page } = await makePage({ viewport: { width: 1280, height: 900 } });
+  assert.equal((await snapshot(page)).state, 'locked');
+  await controls(page).locator('summary').click(); await playing(page, 'title');
+  report.titleRms = await signal(page);
+  assert.ok(report.titleRms > 0.0001, 'the supplied title track reaches the output');
+  await setVolume(controls(page).getByRole('slider'), 37);
+  await button(page, 'Mute audio').click();
+  const paused = await snapshot(page);
+  await page.waitForTimeout(180);
+  assert.equal((await snapshot(page)).position, paused.position);
+  await button(page, 'Unmute audio').click(); await playing(page, 'title');
+  await page.screenshot({ path: 'artifacts/music-title-desktop.png' });
+  await controls(page).locator('summary').click();
+  await start(page, 'Campaign').click(); await playing(page, 'ui');
+  report.menuRms = await signal(page);
+  assert.ok(report.menuRms > 0.0001, 'the supplied menu track reaches the output');
+  await rememberVoice(page);
+  await button(page, 'Armory').click(); await button(page, 'Campaign').click();
+  assert.equal(await sameVoice(page), true, 'ship station changes keep the same source');
+  const uiPosition = (await snapshot(page)).position;
+  await button(page, 'Simulator').click(); await button(page, 'Start simulation').waitFor();
+  await playing(page, 'mission');
+  report.missionRms = await signal(page);
+  assert.ok(report.missionRms > 0.0001, 'the supplied mission track reaches the output');
+  await rememberVoice(page);
+  await button(page, 'Start simulation').click();
+  await page.evaluate(() => window.__battle.setPaused(true));
+  assert.equal(await sameVoice(page), true, 'simulation pause keeps mission music');
+  const missionPosition = (await snapshot(page)).position;
+  await button(page, 'Back to Ship').click(); await playing(page, 'ui');
+  assert.ok((await snapshot(page)).position >= uiPosition, `menu music resumes its previous position: ${JSON.stringify({ before: uiPosition, after: await snapshot(page) })}`);
+  const [campaign] = fixture.campaigns;
+  await button(page, `${campaign.name}, Available`).click(); await button(page, `${campaign.name}, Available`).click();
+  await button(page, `${fixture.levels[0].name}, Ready`).waitFor();
+  await button(page, `${fixture.levels[0].name}, Ready`).click(); await button(page, `${fixture.levels[0].name}, Ready`).click();
+  await page.locator('[data-deploy]').waitFor(); await playing(page, 'mission');
+  assert.ok((await snapshot(page)).position >= missionPosition, 'mission music resumes during deployment');
+  await rememberVoice(page);
+  await page.locator('[data-deploy]').click();
+  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  assert.equal(await sameVoice(page), true, 'deploying does not restart mission music');
+  await button(page, 'Pause battle').click();
+  await page.locator('[data-back]').click();
+  const menu = page.getByRole('dialog', { name: 'Battle menu' });
+  await menu.getByLabel('Audio settings', { exact: true }).click();
+  await setVolume(menu.getByRole('slider', { name: 'Music volume' }), 43);
+  assert.equal(await controls(page).locator('input').inputValue(), '43');
+  await menu.getByRole('button', { name: 'Resume battle', exact: true }).click();
+  assert.equal(await sameVoice(page), true, 'pause dialog and audio settings keep the source');
+
+  const win = async () => {
+    await page.evaluate(() => {
+      const { sim } = window.__mission;
+      for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1 && sim.hp[i] > 0) sim.damage(sim.id[i], 100000);
+      for (let i = 0; i < 120 && sim.result === 'running'; i++) sim.step();
+    });
+    await page.waitForFunction(() => window.__music.snapshot().ducked);
+    await page.getByRole('heading', { name: 'Victory', exact: true }).waitFor();
+    await playing(page, 'ui');
+  };
+  await win();
+  await assertClearOf(page, '[data-pause]');
+  await page.screenshot({ path: 'artifacts/music-results-desktop.png' });
+  await button(page, 'Retry level').click(); await page.locator('[data-deploy]').waitFor(); await playing(page, 'mission');
+  assert.equal((await snapshot(page)).ducked, false, 'retry cancels the previous fanfare');
+  await page.locator('[data-deploy]').click(); await win();
+  await button(page, 'Continue').click(); await playing(page, 'ui');
+  await button(page, 'Campaign').click();
+  const finale = fixture.levels[1];
+  await button(page, `${finale.name}, Ready`).click(); await button(page, `${finale.name}, Ready`).click();
+  await page.locator('[data-deploy]').click(); await win();
+  await button(page, 'Accept victory').click();
+  await page.getByRole('heading', { name: 'Campaign victory', exact: true }).waitFor();
+  await playing(page, 'ui');
+  assert.equal((await snapshot(page)).ducked, false);
+
+  await page.evaluate(() => window.__music.setHidden(true));
+  const hidden = await snapshot(page); await page.waitForTimeout(150);
+  assert.equal((await snapshot(page)).position, hidden.position);
+  await page.evaluate(() => window.__music.setHidden(false)); await playing(page, 'ui');
+  await controls(page).locator('summary').click(); await button(page, 'Mute audio').click();
+  await page.reload(); await page.waitForFunction(() => !!window.__music);
+  assert.equal((await snapshot(page)).muted, true);
+  assert.equal((await snapshot(page)).volume, 43);
+  await context.close();
+
+  const phone = await makePage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await controls(phone.page).locator('summary').tap(); await playing(phone.page, 'title');
+  await setVolume(controls(phone.page).getByRole('slider'), 25);
+  await phone.page.screenshot({ path: 'artifacts/music-controls-mobile.png' });
+  assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await controls(phone.page).locator('summary').tap(); await start(phone.page, 'Simulator').tap();
+  await button(phone.page, 'Start simulation').waitFor(); await playing(phone.page, 'mission');
+  await assertClearOf(phone.page, '.army-hud');
+  await phone.page.screenshot({ path: 'artifacts/music-mission-mobile.png' });
+  await phone.page.evaluate(() => {
+    const { sim } = window.__battle;
+    for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1 && sim.hp[i] > 0) sim.damage(sim.id[i], 100000);
+    sim.step(); window.__battle.setPaused(false);
+  });
+  await playing(phone.page, 'ui');
+  await phone.page.evaluate(() => window.__battle.restart()); await playing(phone.page, 'mission');
+  await phone.page.evaluate(() => window.__battle.audio.setMuted(true));
+  await phone.page.reload();
+  await start(phone.page, 'Simulator').tap(); await button(phone.page, 'Start simulation').waitFor();
+  assert.equal(await phone.page.locator('#sound-mute').getAttribute('aria-pressed'), 'true', 'a newly mounted battle reflects saved mute immediately');
+  assert.equal((await snapshot(phone.page)).muted, true);
+  await phone.context.close();
+
+  const missing = await makePage({ viewport: { width: 390, height: 844 } }, true);
+  await start(missing.page, 'Campaign').click();
+  await missing.page.waitForFunction(() => window.__music.state === 'unavailable');
+  await missing.page.waitForTimeout(450);
+  assert.deepEqual((await snapshot(missing.page)).activeTracks, []);
+  await button(missing.page, 'Armory').click();
+  await missing.page.getByRole('heading', { name: 'Activated abilities', exact: true }).waitFor();
+  await missing.context.close();
+
+  assert.ok(requests.length >= 3);
+  assert.ok(requests.every(url => url.startsWith(prefix + 'audio/music/')), 'music uses the versioned hosting path');
+  assert.deepEqual(errors, []);
+  await writeFile('artifacts/music-report.json', JSON.stringify({ passed: true, report, requests, errors }, null, 2));
+  console.log(JSON.stringify({ passed: true, report, errors }, null, 2));
+} catch (error) {
+  for (const context of browser.contexts()) for (const page of context.pages()) {
+    console.log('Music failure state:', await snapshot(page).catch(() => null), errors);
+    await page.screenshot({ path: 'artifacts/music-failure.png' }).catch(() => {});
+  }
+  throw error;
+} finally { await browser.close(); }

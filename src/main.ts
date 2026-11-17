@@ -8,6 +8,8 @@ import { BattleRenderer } from './renderer.ts';
 import { loadTuning, saveTuning, deploymentError, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
 import { TuningPanel } from './tuning-panel.ts';
 import { BattleAudio, SOUND_EFFECTS } from './audio.ts';
+import { music } from './music.ts';
+import { audioPreferences } from './audio-preferences.ts';
 import { ARMY_ITEMS, copyEquipment, loadEquipment, saveEquipment, validateEquipment, type EquipmentSettings } from './equipment.ts';
 import type { Command } from './simulation.ts';
 import { EquipmentTab } from './equipment-panel.ts';
@@ -142,13 +144,16 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   catch (error) { $('#error').hidden = false; $('#error').textContent = `The battlefield could not start. Enable WebGL and reload. ${error instanceof Error ? error.message : ''}`; throw error; }
 
   const audio = new BattleAudio(updateSoundStatus);
+  music.setContext('mission');
   const soundPanel = $<HTMLDetailsElement>('#sound-panel');
   const muteButton = $<HTMLButtonElement>('#sound-mute');
+  updateSoundStatus();
 
   function updateSoundStatus() {
     const state = audio.state;
     muteButton.disabled = state === 'unavailable';
     muteButton.setAttribute('aria-pressed', String(audio.muted));
+    muteButton.setAttribute('aria-label', audio.muted ? 'Unmute audio' : 'Mute audio');
     muteButton.innerHTML = audio.muted || muteButton.disabled ? icons.muted : icons.sound;
     $('#sound-state').textContent = state === 'running' ? 'ON' : state === 'unavailable' ? 'UNAVAILABLE' : 'TAP TO ENABLE';
     $('#sound-status').textContent = state === 'running' ? 'Battle audio on. Preview a sound to tune its level.'
@@ -165,6 +170,12 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     slider.addEventListener('input', () => { audio.setVolume(id, Number(slider.value)); level.value = `${slider.value}%`; });
     $(`#preview-${id}`).addEventListener('click', () => { void audio.preview(id); });
   }
+  const unsubscribeMixer = audioPreferences.subscribe(() => {
+    for (const { id } of SOUND_EFFECTS) {
+      $<HTMLInputElement>(`#volume-${id}`).value = String(audio.getVolume(id));
+      $<HTMLOutputElement>(`#level-${id}`).value = `${audio.getVolume(id)}%`;
+    }
+  });
   // Browsers require a user gesture before the automatically running battle can make sound.
   const audioEvents = new AbortController();
   const unlockAudio = () => { if (!document.hidden) void audio.unlock(); };
@@ -594,6 +605,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   }
 
   function updateHud() {
+    music.setContext(sim.result !== 'running' && !player ? 'ui' : 'mission');
     const simStatus = host.querySelector('[data-sim-status]');
     if (simStatus) simStatus.textContent = sim.result !== 'running' ? 'Simulation complete' : paused ? sim.tick ? 'Simulation paused' : 'Ready to simulate' : 'Simulation running';
     if (sim.result !== 'running' && sim.vehicles.trace) stopTruckTrace();
@@ -795,7 +807,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       if (explosionTesting) setExplosionTesting(false);
     } else {
       tuningPanel.element.before(tuningPanel.toggleButton);
-      audio.setMuted(false);
     }
   }
   layoutHud();
@@ -943,6 +954,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   }
   updateHud(); frameHandle = requestAnimationFrame(frame);
   function dispose() {
+    unsubscribeMixer();
     flushRoster(); cancelAnimationFrame(frameHandle); audioEvents.abort(); input.dispose(); upgradeMenu.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
     if (Reflect.get(window, '__battle') === api) Reflect.deleteProperty(window, '__battle');
