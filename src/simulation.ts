@@ -638,7 +638,7 @@ export class BattleSimulation {
     }
     for (let n = 0; n < 4; n++) {
       const j = best[n];
-      if (j >= 0 && (!this.navigation || this.terrain.visible(x, y + 0.7, z, this.x[j], this.y[j] + 0.7, this.z[j]))) return j;
+      if (j >= 0 && this.sightClear(x, y + 0.7, z, this.x[j], this.y[j] + 0.7, this.z[j])) return j;
     }
     return -1;
   }
@@ -670,7 +670,7 @@ export class BattleSimulation {
     if (this.navigation) for (let n = 0; n < 4; n++) {
       const j = this.candidates[n];
       if (j >= 0 && this.candidateDistances[n] <= gunRange ** 2
-        && this.terrain.visible(x, muzzleY, z, this.x[j], this.y[j] + 0.7, this.z[j])) { this.nearestVisible = true; return j; }
+        && this.sightClear(x, muzzleY, z, this.x[j], this.y[j] + 0.7, this.z[j])) { this.nearestVisible = true; return j; }
     }
     return this.nearestSlot;
   }
@@ -716,6 +716,17 @@ export class BattleSimulation {
     }
   }
 
+  /** Sight through terrain and temporary smoke, ignoring soldiers and vehicles. */
+  sightClear(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+    const distance = Math.hypot(tx - x, ty - y, tz - z);
+    return this.terrain.visible(x, y, z, tx, ty, tz)
+      && (distance < 1e-8 || this.abilities.raycastSmoke(x, z, (tx - x) / distance, (tz - z) / distance, distance) >= distance - 1e-5);
+  }
+
+  private shotRaycast(x: number, y: number, z: number, dx: number, dy: number, dz: number, distance: number) {
+    return this.abilities.raycastSmoke(x, z, dx, dz, this.terrain.raycast(x, y, z, dx, dy, dz, distance));
+  }
+
   private fire(i: number, target: number) {
     if (this.weapon[i] === WEAPON_ID.rocket) return this.launch(i, target);
     const gun = this.weaponFor(this.weapon[i]), x = this.x[i], z = this.z[i], y = this.y[i] + 0.7;
@@ -723,7 +734,7 @@ export class BattleSimulation {
     if (distance > gun.range || distance < 1e-8) return false;
     const dx = (this.x[target] - x) / distance, dz = (this.z[target] - z) / distance, dy = (this.y[target] - this.y[i]) / distance;
     // A hit before terrain is valid even when the intended target is behind cover.
-    const terrainHit = this.terrain.raycast(x, y, z, dx, dy, dz, distance);
+    const terrainHit = this.shotRaycast(x, y, z, dx, dy, dz, distance);
     const closest = this.directLane(i, x, y, z, dx, dy, dz, terrainHit), hit = this.beamHit, hull = this.hullHit;
     if (hit < 0 && hull < 0 && terrainHit < distance - 1e-5) {
       this.visible[i] = 0;
@@ -764,7 +775,7 @@ export class BattleSimulation {
     const ax = this.x[target] - x, ay = this.y[target] + 0.7 - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
     if (d < 1e-7 || d > range) return false;
     const dx = ax / d, dy = ay / d, dz = az / d;
-    const terrain = this.terrain.raycast(x, y, z, dx, dy, dz, d);
+    const terrain = this.shotRaycast(x, y, z, dx, dy, dz, d);
     if (terrain < d - 1e-5) return false;
     this.directLane(i, x, y, z, dx, dy, dz, terrain);
     return this.beamHit >= 0 ? this.team[this.beamHit] !== this.team[i] : this.hullHit < 0 || this.vehicles.team[this.hullHit] !== this.team[i];
@@ -813,7 +824,7 @@ export class BattleSimulation {
     for (let n = 0; n < ROCKET_AIM.length && !distance; n++) {
       const ax = this.x[target] - x, ay = this.y[target] + ROCKET_AIM[n] - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
       if (d < 1e-6) continue;
-      if (this.terrain.raycast(x, y, z, ax / d, ay / d, az / d, d) >= d - 1e-5) { dx = ax / d; dy = ay / d; dz = az / d; distance = d; }
+      if (this.shotRaycast(x, y, z, ax / d, ay / d, az / d, d) >= d - 1e-5) { dx = ax / d; dy = ay / d; dz = az / d; distance = d; }
     }
     if (!distance) { this.visible[i] = 0; this.nextSearch[i] = Math.min(this.nextSearch[i], this.time); return false; }
     this.directLane(i, x, y, z, dx, dy, dz, distance);
@@ -841,17 +852,19 @@ export class BattleSimulation {
     return true;
   }
 
-  /** Moves every rocket one tick. Hulls and soldiers stop it; terrain, fuse and field edge were resolved at launch. */
+  /** Moves every rocket one tick. Smoke, hulls and soldiers stop it; terrain, fuse and field edge were resolved at launch. */
   private advanceRockets() {
     const r = this.rockets, stride = this.tuning.rocketSpeed * CONFIG.step, grid = this.grid, reach = this.tuning.radius + 0.01;
     for (let n = 0; n < r.count;) {
       const x = r.x[n], y = r.y[n], z = r.z[n], dx = r.dx[n], dy = r.dy[n], dz = r.dz[n];
       r.previousX[n] = x; r.previousY[n] = y; r.previousZ[n] = z;
       let travel = Math.max(0, Math.min(stride, r.limit[n] - r.travelled[n])), struck = false;
+      const smokeHit = this.abilities.raycastSmoke(x, z, dx, dz, travel);
+      if (smokeHit < travel) { travel = smokeHit; struck = true; }
       const f = this.vehicles, owner = r.ownerVehicle[n];
       if (f.count) {
         travel = f.castHull(x, y, z, dx, dy, dz, travel, owner);
-        struck = f.rayHit >= 0;
+        struck = struck || f.rayHit >= 0;
       }
       const ex = x + dx * travel, ez = z + dz * travel;
       const minX = grid.column(Math.min(x, ex) - reach), maxX = grid.column(Math.max(x, ex) + reach);
@@ -930,7 +943,7 @@ export class BattleSimulation {
       if (d <= 1e-6) continue;
       f.turretYaw[v] = this.facing[i] = Math.atan2(ax, az); f.turretPitch[v] = Math.atan2(ay, Math.hypot(ax, az));
       if (d > range || f.nextTurretShot[v] > this.time) continue;
-      const dx = ax / d, dy = ay / d, dz = az / d, terrain = this.terrain.raycast(x, y, z, dx, dy, dz, d);
+      const dx = ax / d, dy = ay / d, dz = az / d, terrain = this.shotRaycast(x, y, z, dx, dy, dz, d);
       const hitAt = this.directLane(i, x, y, z, dx, dy, dz, terrain), hit = this.beamHit, hull = this.hullHit;
       if (hit >= 0 && this.team[hit] === this.team[i] || hull >= 0 && f.team[hull] === this.team[i]
         || hit < 0 && hull < 0 && terrain < d - 1e-5) {
@@ -1308,7 +1321,7 @@ export class BattleSimulation {
           this.nextRetarget[i] = this.time + Math.max(0.48, this.tuning.searchInterval * 1.5);
         } else target = -1;
       } else if (this.navigation && this.time >= this.nextSight[i]) {
-        this.visible[i] = +this.terrain.visible(this.x[i], this.y[i] + 0.7, this.z[i], this.x[target], this.y[target] + 0.7, this.z[target]);
+        this.visible[i] = +this.sightClear(this.x[i], this.y[i] + 0.7, this.z[i], this.x[target], this.y[target] + 0.7, this.z[target]);
         this.nextSight[i] = this.time + SIGHT_INTERVAL * (1 + (i % 5) * 0.05);
       }
       if (this.time < this.reactUntil[i]) { this.holdFlank(i, 1); continue; }

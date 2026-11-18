@@ -1,6 +1,6 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITY, abilityCost, reinforcementCount } from '../src/abilities.ts';
+import { ABILITY, AbilityZones, ZONE_ACTIVE, ZONE_DONE, abilityCost, reinforcementCount } from '../src/abilities.ts';
 import { CONFIG, WEAPON_ID } from '../src/config.ts';
 import { sampleLibrary } from '../src/content.ts';
 import { createMission, missionResult, openingArmy } from '../src/mission.ts';
@@ -67,6 +67,67 @@ test('smoke hides the soldiers inside and stops them shooting out', () => {
   assert.equal(sim.totalShots, shots, 'neither side fires');
   run(sim, 4);
   assert.ok(sim.totalShots > shots, 'firing resumes once the smoke clears');
+});
+
+test('active smoke blocks crossing rays, including angled and tangent rays, at the nearest cloud', () => {
+  const zones = new AbilityZones(0);
+  const far = zones.add(ABILITY.smoke, 1, 4, 0, 1, 0, 0, 1);
+  const near = zones.add(ABILITY.smoke, 2, 0, 0, 1, 0, 0, 1);
+  assert.equal(zones.raycastSmoke(-4, 0, 1, 0, 12), 12, 'pending smoke does not block');
+  zones.state[far] = zones.state[near] = ZONE_ACTIVE;
+  assert.equal(zones.raycastSmoke(-4, 0, 1, 0, 12), 3);
+  assert.equal(zones.raycastSmoke(8, 0, -1, 0, 12), 3, 'blocks in both directions');
+  assert.ok(Math.abs(zones.raycastSmoke(-4, 0, 0.6, 0, 12) - 5) < 1e-8, '3D rays preserve distance along the ray');
+  assert.equal(zones.raycastSmoke(-4, 1, 1, 0, 12), 4, 'tangent touches the cloud');
+  assert.equal(zones.raycastSmoke(-4, 1.01, 1, 0, 12), 12, 'a near miss stays clear');
+  assert.equal(zones.raycastSmoke(-4, 0, -1, 0, 12), 12, 'clouds behind the shooter do not block');
+  assert.equal(zones.raycastSmoke(-4, 0, 1, 0, 2), 2, 'clouds beyond the target do not block');
+  assert.equal(zones.raycastSmoke(0, 0, 0, 0, 12), 0, 'a vertical ray inside smoke is blocked');
+  zones.state[far] = zones.state[near] = ZONE_DONE;
+  assert.equal(zones.raycastSmoke(-4, 0, 1, 0, 12), 12, 'lingering visuals do not block');
+});
+
+for (const weapon of Object.values(WEAPON_ID)) test(`smoke blocks weapon ${weapon} between outside soldiers despite cached visibility`, () => {
+  const { sim, slots: [a, b] } = field([0, -1.5, 0], [1, 1.5, 0]);
+  sim.tuning.smokeDelay = 0; sim.tuning.smokeDuration = 1;
+  sim.queue({ type: 'ability', ability: 'smoke', teams: 1, x: 0, z: 0, radius: 0.5 }); sim.flushCommands();
+  for (const [i, target] of [[a, b], [b, a]]) {
+    sim.inventory[i] = 1 << weapon; sim.target[i] = sim.id[target]; sim.visible[i] = 1; sim.nextFire[i] = 0;
+  }
+  run(sim, 0.5);
+  assert.equal(sim.abilities.smoked[a] + sim.abilities.smoked[b], 0, 'both soldiers are outside');
+  assert.equal(sim.totalShots, 0); assert.equal(sim.totalRockets, 0);
+  assert.equal(sim.shots.cursor, 0); assert.equal(sim.events.cursor, 0);
+  assert.equal(sim.hp[a], 100); assert.equal(sim.hp[b], 100);
+  assert.equal(sim.sightClear(-1.5, 0.7, 0, 1.5, 0.7, 0), false);
+  run(sim, 0.6);
+  assert.ok(sim.totalShots > 0, 'firing resumes after expiration');
+});
+
+test('smoke leaves shots beside it and before it clear, and starts blocking only after its delay', () => {
+  for (const [ax, bx, z, delay, expected] of [
+    [-3, 3, 1.1, 0, 1], [-4, -2, 0, 0, 1], [-3, 3, 0, 1, 1], [-3, 3, 0, 0, 0],
+  ]) {
+    const { sim, slots: [a, b] } = field([0, ax, z], [1, bx, z]);
+    sim.tuning.smokeDelay = delay;
+    sim.queue({ type: 'ability', ability: 'smoke', teams: 2, x: 0, z: 0, radius: 1 }); sim.flushCommands();
+    sim.target[a] = sim.id[b]; sim.visible[a] = 1; sim.nextFire[a] = 0;
+    sim.step();
+    assert.equal(sim.totalShots, expected);
+    assert.equal(sim.hp[b], 100 - expected * sim.rifle.damage);
+  }
+});
+
+test('new smoke stops a rocket already in flight at the cloud boundary', () => {
+  const { sim, slots: [a, b] } = field([0, -6, 0], [1, 6, 0]);
+  sim.inventory[a] = 1 << WEAPON_ID.rocket; sim.target[a] = sim.id[b]; sim.nextFire[a] = 0;
+  sim.step(); assert.equal(sim.rockets.count, 1);
+  sim.tuning.smokeDelay = 0;
+  sim.queue({ type: 'ability', ability: 'smoke', teams: 2, x: 0, z: 0, radius: 1 }); sim.flushCommands();
+  run(sim, 1);
+  assert.equal(sim.rockets.count, 0); assert.equal(sim.totalExplosions, 1);
+  assert.equal(sim.hp[b], 100, 'the rocket cannot reach the soldier beyond the cloud');
+  assert.ok(Math.abs(sim.rockets.x[0] + 1) < 1e-5, 'impact is at the near boundary');
 });
 
 test('a teleport beams out the casters inside, and fails totally with an enemy inside', () => {

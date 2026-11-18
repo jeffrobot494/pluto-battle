@@ -89,6 +89,20 @@ export class AbilityZones {
     for (let n = 0; n < this.capacity; n++) if (this.state[n] !== ZONE_FREE && this.zoneId[n] === zoneId) return n;
     return -1;
   }
+  /** First contact with active smoke along a 3D unit ray, using the zone's ground footprint. */
+  raycastSmoke(x: number, z: number, dx: number, dz: number, distance: number) {
+    if (!this.used) return distance;
+    const direction = dx * dx + dz * dz;
+    for (let n = 0; n < this.capacity; n++) {
+      if (this.state[n] !== ZONE_ACTIVE || this.kind[n] !== ABILITY.smoke) continue;
+      const ox = x - this.x[n], oz = z - this.z[n], c = ox * ox + oz * oz - this.radius[n] ** 2;
+      if (c <= 0) return 0;
+      const b = ox * dx + oz * dz, discriminant = b * b - direction * c;
+      if (direction < 1e-14 || b >= 0 || discriminant < 0) continue;
+      distance = Math.min(distance, Math.max(0, (-b - Math.sqrt(discriminant)) / direction));
+    }
+    return distance;
+  }
   /** Registers a zone; -1 when the pool is full. Validation is the simulation's job. */
   add(kind: number, teams: number, x: number, z: number, radius: number, time: number, delay: number, duration: number) {
     let slot = -1;

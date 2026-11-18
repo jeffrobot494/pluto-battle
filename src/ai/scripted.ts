@@ -42,7 +42,7 @@ export function slotOfName(sim: BattleSimulation, names: NameTable, name: string
 
 /** Line of fire between two soldiers' muzzles, ignoring other soldiers. */
 export function clearLine(sim: BattleSimulation, a: number, b: number) {
-  return sim.terrain.visible(sim.x[a], sim.y[a] + MUZZLE, sim.z[a], sim.x[b], sim.y[b] + MUZZLE, sim.z[b]);
+  return sim.sightClear(sim.x[a], sim.y[a] + MUZZLE, sim.z[a], sim.x[b], sim.y[b] + MUZZLE, sim.z[b]);
 }
 
 export function nearestEnemy(sim: BattleSimulation, slot: number) {

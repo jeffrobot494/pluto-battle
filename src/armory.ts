@@ -3,7 +3,7 @@ import type { AbilityId } from './abilities.ts';
 /** One-time ability unlock prices; battlefield casting costs are tuned separately. */
 export const ARMORY = [
   { id: 'plasma', price: 160, description: 'Damage enemies in the target area.' },
-  { id: 'smoke', price: 100, description: 'Screen units inside the area.' },
+  { id: 'smoke', price: 100, description: 'Block shots into, out of, and through the area.' },
   { id: 'teleport', price: 140, description: 'Evacuate friendly soldiers.' },
   { id: 'reinforce', price: 120, description: 'Bring reserves onto the field.' },
 ] as const;

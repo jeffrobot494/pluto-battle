@@ -225,7 +225,7 @@ export class Battlefield {
 
   private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
     this.cost.raycasts++;
-    return this.sim.terrain.visible(ax, ay + MUZZLE, az, bx, by + MUZZLE, bz);
+    return this.sim.sightClear(ax, ay + MUZZLE, az, bx, by + MUZZLE, bz);
   }
 
   /** Ally standing in the lane from (px,pz) to slot t (local allies only). */

@@ -125,6 +125,22 @@ test('the turret fires past rifle range, owns its cooldown, and holds fire behin
   assert.equal(f.metrics.shots, 1, 'mounted shot interval is independent of the gunner’s inventory');
 });
 
+test('smoke blocks turret fire across the cloud until it expires', () => {
+  const sim = battle({ smokeDelay: 0, smokeDuration: 0.5 }), f = sim.vehicles, v = crew(sim);
+  parked(sim, v, 0, 0, 0);
+  const target = spawn(sim, 1, 0, 13), gunner = f.seat(v, GUNNER);
+  sim.inventory[target] = 0;
+  sim.target[gunner] = sim.id[target]; f.nextTurretSearch[v] = 999;
+  sim.queue({ type: 'ability', ability: 'smoke', teams: 2, x: 0, z: 6, radius: 2 }); sim.flushCommands();
+  sim.weaponsEnabled = true; f.nextTurretShot[v] = 0;
+  tick(sim, 20);
+  assert.equal(f.metrics.shots, 0); assert.equal(sim.hp[target], 100);
+  assert.equal(sim.turretLane(gunner, 0, 1.5, 0, target, 20), false);
+  f.nextTurretSearch[v] = 0;
+  tick(sim, 45);
+  assert.ok(f.metrics.shots > 0); assert.ok(sim.hp[target] < 100);
+});
+
 test('enemy hulls take the first valid beam hit and stop rockets before the soldiers behind them', () => {
   const sim = battle({ rocketRadius: 0.55 }), f = sim.vehicles;
   const gun = spawn(sim, 0, 0, -6), target = spawn(sim, 1, 0, 4);

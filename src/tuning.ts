@@ -139,7 +139,7 @@ export const TUNING: readonly TuningDefinition[] = [
   ...abilityTiming('plasma', 'Plasma', 'How long the bombardment lasts. Its damage is spread evenly over this time.'),
   ability('plasmaDamage', 'Plasma damage', 0, 500, 1, 'HP', 'Total damage over the bombardment to every soldier who stays inside, friend or foe.'),
   ability('plasmaSlow', 'Plasma slow', 0.05, 1, 0.05, '×', 'Movement speed and fire rate of soldiers inside the bombardment. 1 = no slow.'),
-  ...abilityTiming('smoke', 'Smoke', 'How long the smoke hangs. Soldiers inside cannot be targeted and cannot fire; blasts still hit them.'),
+  ...abilityTiming('smoke', 'Smoke', 'How long the smoke hangs. Blocks shots into, out of, and through the area; blasts still hit soldiers inside.'),
   ...abilityTiming('teleport', 'Teleport', 'How long the beam lingers after it fires (visual only).'),
   ...abilityTiming('reinforce', 'Reinforcement', 'How long the pod smoke lingers after landing (visual only).'),
   ability('reinforceDensity', 'Reinforcements per area', 0.01, 1, 0.01, '/u²', 'Soldiers a drop pod carries per square unit of zone, at least one. Missions take them from the reserve in order.'),
