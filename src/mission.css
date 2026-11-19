@@ -122,6 +122,7 @@
 .deploy-heading span { color: var(--accent); }
 .deploy-rows { display: grid; gap: 5px; }
 .deploy-rows:empty { display: none; }
+.deploy-actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
 .deploy-row { background: var(--panel); border: 1px solid var(--edge); border-radius: 7px; padding: 4px 8px; }
 .deploy-stepper output { min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
 .deploy-stepper button { min-width: 42px; }
