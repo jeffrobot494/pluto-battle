@@ -177,6 +177,10 @@ Manual file import/export is backup/recovery, not a substitute for the required 
 
 ## 11. Builds, bootstrap, and rollout
 
+- Implement on `codex/run-content-authoring` in a separate Git worktree, leaving the original checkout available for other work. The reviewed starting checkpoint is `78627aa` on `master`; it includes the gameplay/assets/plans previously uncommitted. Include subsequent committed plan updates in the worktree's starting point. Check current status before setup and do not lose newer work.
+- The current repository branch is `master`; `main` below is the agreed development-branch name, not an existing branch assumption. Establish the development/production branch convention deliberately. Choose `production`'s starting commit from the actual deployed Public build if known; do not assume the current development checkpoint matches production. Branch creation alone must not deploy anything.
+- Use only the hosted Development/editor app and the existing Public game app. No second production version or additional hosted test app is required. The editor owns its private draft and public live records; Public reads that live record. Playground alone has separate local data. A Git worktree isolates code, not RUN accounts or hosted records.
+- Keep the existing Public deployment until its loader is ready, then test the real integration by updating that same Public app. With zero players, no parallel production rollout, player-preserving cutover, or extra hosted test-record namespace is required. Keep deployments explicit and within the implementing task's authorization.
 - Keep one repository with `main` for ongoing development and hosted Development/editor deployments, and `production` for released code and Public deployments. Feature branches are optional for unfinished work. Both branches contain the game, editor, and shared code; do not maintain separate copies of the engine.
 - Local development runs the currently checked-out branch against Playground. The hosted editor and Public app each keep their last explicitly deployed build; local edits, commits, merges, and deploying the other app do not update them.
 - When releasing, merge the intended tested changes into `production`, then explicitly run the Public deployment command from that branch. Deploy the editor explicitly from `main`. Deployment commands should check the expected branch and configured target app to catch accidental deployments. Do not add automatic deployment merely because a branch changes.
@@ -189,7 +193,7 @@ Manual file import/export is backup/recovery, not a substitute for the required 
 - Remove or repurpose repository-writing editor/tuning-default endpoints so normal commands have one authoring source.
 - Provision fixed draft/live records and team permissions. Seed once from the current three JSON files, preserving values/IDs. Bootstrap must not overwrite subsequent work when rerun.
 - Configure Public's Development app/live-record IDs, plus separate Playground IDs. Inspect existing production identity without printing sensitive configuration wholesale.
-- Test a private candidate before rolling out the Public loader. Follow actual task deployment authorization; this document does not authorize account changes or deployments.
+- Check both builds locally and test the hosted editor before updating the existing Public app for end-to-end verification. Follow actual task deployment authorization; this document does not authorize account changes or deployments.
 - Document URLs, commands, one-person-at-a-time editing, whole-workspace Publish, export/import, overwrite behavior, and coordinated code/content rollout.
 
 Hosted code must not depend on local helpers, arbitrary external authentication, browser filesystem access, or a custom API. [RUN runtime constraints](https://github.com/series-ai/venus-sdk-docs/blob/main/rundot-developer-platform/runtime-environment.md).
@@ -211,6 +215,8 @@ Hosted code must not depend on local helpers, arbitrary external authentication,
 ## 13. Verification and acceptance
 
 Run `npm test`, both production builds, and relevant editor/campaign/settings/tuning/browser coverage. Adapt fixtures; do not run unrelated performance benchmarks solely for a transport change.
+
+Starting validation at checkpoint `78627aa`: `npm run build` passed; `npm test` passed 217/219 with two failures in `tests/ai.test.ts` (rock-fight outcome and untrained-sniper fingerprint); `node scripts/touch-controls-smoke.mjs` launched outside the sandbox but failed the pause assertion in `checkBattlePause` at line 161. These are known starting failures, not a green baseline. Compare failures against this checkpoint when assessing regressions, investigate relevant failures, and report remaining failures accurately. Do not expand content-authoring work into unrelated AI repairs merely to obtain a green suite.
 
 Focused behavioral checks:
 
