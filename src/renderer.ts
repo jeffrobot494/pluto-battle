@@ -14,6 +14,7 @@ import { UPGRADES } from './upgrades.ts';
 import { AbilityRenderer } from './ability-renderer.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
+import { SniperModel } from './sniper-model.ts';
 import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
@@ -26,7 +27,7 @@ const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
 const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
 // Gun body tint per weapon (instance colour; the gun material itself is white so these show as-is).
 const GUN_DEFAULT_COLOR = '#33343b';
-const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.sniper]: '#8a7318', [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
+const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
 const gunColors = WEAPONS.map((_, w) => new THREE.Color(GUN_WEAPON_COLORS[w] ?? GUN_DEFAULT_COLOR));
 const defaultGunColor = new THREE.Color(GUN_DEFAULT_COLOR);
 const upgradeColors = Object.fromEntries(UPGRADES.flatMap(upgrade => upgrade.kind === 'weapon' || upgrade.kind === 'gear'
@@ -81,6 +82,7 @@ export class BattleRenderer {
   readonly coverRenderer = new CoverRenderer();
   readonly bodies: THREE.InstancedMesh;
   readonly guns: THREE.InstancedMesh;
+  private readonly snipers: SniperModel;
   readonly visors: THREE.InstancedMesh;
   readonly shadows: THREE.InstancedMesh;
   readonly beams: THREE.InstancedMesh;
@@ -217,6 +219,7 @@ export class BattleRenderer {
     };
     this.rankSkin.customProgramCacheKey = () => 'pluto-instanced-rank-v1';
     this.guns = this.instances(new THREE.BoxGeometry(0.11, 0.13, 0.68), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.64, metalness: 0.5 }), CONFIG.capacity);
+    this.snipers = new SniperModel(this.scene, CONFIG.capacity);
     this.visors = this.instances(new THREE.BoxGeometry(0.25, 0.055, 0.045), new THREE.MeshBasicMaterial({ toneMapped: false }), CONFIG.capacity);
     this.bodyColorsCache = new InstanceColorCache(this.bodies, CONFIG.capacity);
     this.gunColorsCache = new InstanceColorCache(this.guns, CONFIG.capacity);
@@ -602,7 +605,7 @@ export class BattleRenderer {
     }
     this.uniforms.time.value = visualTime;
     this.uniforms.duration.value = sim.tuning.flashDuration; this.uniforms.intensity.value = sim.tuning.flashIntensity;
-    let count = 0, gunCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
+    let count = 0, gunCount = 0, sniperCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
     const f = sim.vehicles;
     const rankBatch = this.rankBatch;
     const ranks = this.rankSim === sim && this.maxRank > 0 ? this.rankBySlot : null;
@@ -684,7 +687,9 @@ export class BattleRenderer {
         pose.gun(dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
         dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
         setGunScale(dummy.scale, sim.weapon[i], fade * riderScale);
-        dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor);
+        dummy.updateMatrix();
+        if (sim.weapon[i] === WEAPON_ID.sniper) this.snipers.set(sniperCount++, dummy, true, !dead);
+        else { this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor); }
       }
       pose.visor(dummy, radius);
       dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
@@ -731,6 +736,7 @@ export class BattleRenderer {
       }
     }
     this.guns.count = gunCount; this.visors.count = count; this.shadows.count = shadowCount;
+    this.snipers.show(sniperCount);
     this.jetpacks.count = packs; this.jetFlames.count = flames;
     for (const mesh of [this.guns, this.visors]) if (mesh.count) this.upload(mesh, false);
     this.bodyColorsCache.upload(); this.gunColorsCache.upload(); this.visorColorsCache.upload();
@@ -841,6 +847,7 @@ export class BattleRenderer {
   }
 
   dispose() {
+    this.snipers.dispose();
     this.coverRenderer.dispose();
     this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null;
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();

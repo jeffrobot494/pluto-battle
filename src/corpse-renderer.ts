@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.ts';
+import { CONFIG, WEAPON_ID } from './config.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import { SniperModel } from './sniper-model.ts';
 import type { BattleSimulation, RetiredCorpse } from './simulation.ts';
 import type { Terrain } from './terrain.ts';
 
@@ -105,6 +106,7 @@ export class CorpseRenderer {
   private armor: CorpseBodies | null = null;
   private maxRank = 0;
   private readonly guns: THREE.InstancedMesh;
+  private readonly snipers: SniperModel;
   private readonly visors: THREE.InstancedMesh;
   private readonly shadows: THREE.InstancedMesh;
   private readonly pending = new Map<number, Landing>();
@@ -124,6 +126,7 @@ export class CorpseRenderer {
     const material = (source.bodies.material as THREE.MeshStandardMaterial).clone();
     this.bodies = new CorpseBodies(instances(source.bodies, 'Retained corpses', { colors: true, material }));
     this.guns = instances(source.guns, 'Retained corpse weapons');
+    this.snipers = new SniperModel(scene, CAPACITY, false);
     this.visors = instances(source.visors, 'Retained corpse visors', { colors: true });
     this.shadows = instances(source.shadows, 'Retained corpse shadows');
     scene.add(this.bodies.mesh, this.guns, this.visors, this.shadows);
@@ -216,6 +219,9 @@ export class CorpseRenderer {
 
     pose.gun(dummy, radius, aimPitch);
     setGunScale(dummy.scale, weapon, 1);
+    dummy.updateMatrix();
+    this.snipers.set(slot, dummy, weapon === WEAPON_ID.sniper);
+    if (weapon === WEAPON_ID.sniper) dummy.scale.setScalar(0);
     this.write(this.guns, slot);
 
     pose.visor(dummy, radius);
@@ -235,12 +241,14 @@ export class CorpseRenderer {
   }
 
   private setVisible(visible: boolean) {
+    this.snipers.show(this.guns.count, visible);
     for (const mesh of [this.bodies.mesh, this.armor?.mesh, this.guns, this.visors, this.shadows]) {
       if (mesh) mesh.visible = visible && mesh.count > 0;
     }
   }
 
   dispose() {
+    this.snipers.dispose();
     for (const mesh of [this.bodies.mesh, this.armor?.mesh, this.guns, this.visors, this.shadows]) {
       if (!mesh) continue;
       mesh.removeFromParent();
