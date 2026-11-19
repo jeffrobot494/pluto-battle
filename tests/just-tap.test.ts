@@ -3,6 +3,7 @@ import test from 'node:test';
 import { ABILITY } from '../src/abilities.ts';
 import { WEAPON_ID } from '../src/config.ts';
 import { CAMPAIGN_PRICES, sampleLibrary } from '../src/content.ts';
+import type { JustTapAbilitySettings } from '../src/just-tap.ts';
 import { MissionAttempt } from '../src/mission-attempt.ts';
 import { ArmyPreview, deployArmy, openingArmy, prepareMission, type CountedSpawn, type MissionSoldier } from '../src/mission.ts';
 import { ReplayPlayer, ReplayRecorder } from '../src/replay.ts';
@@ -11,7 +12,7 @@ import { DEFAULT_TUNING } from '../src/tuning.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 
 const point = (x: number, z: number) => ({ x, z, y: 0 });
-const [sniper, , , truck, , smoke, beam, reinforce] = UPGRADES;
+const [sniper, , , truck, plasma, smoke, beam, reinforce] = UPGRADES;
 
 for (const mode of ['free', 'fixed', 'choice'] as const) test(`Just Tap places successive legal groups in ${mode} deployment`, () => {
   const { levels: [level, choice] } = sampleLibrary();
@@ -40,13 +41,13 @@ for (const mode of ['free', 'fixed', 'choice'] as const) test(`Just Tap places s
   assert.equal(deployed.reserve.soldiers.length, 0);
 });
 
-function battle(credits: number, reserves = 0) {
+function battle(credits: number, reserves = 0, abilities?: JustTapAbilitySettings) {
   const sim = new BattleSimulation(0, 41, 120, { ...DEFAULT_TUNING, reinforceDelay: 0, teleportDelay: 0 });
   const soldiers = new Map<number, MissionSoldier>();
   const record = (id: number) => ({ id, name: `Soldier ${id}`, level: 1, inventory: 1 });
   const reserve = { soldiers: Array.from({ length: reserves }, (_, n) => record(n + 100)), crews: [] };
   const data = { sim, soldiers, reserve, carried: [], trucks: new Map(), truckIds: { next: 1 } };
-  const attempt = new MissionAttempt(data, { soldiers: [], crews: [], credits }, { finale: false, payout: 0, nextTruck: 1, unlocks: UPGRADES.map(u => u.id) });
+  const attempt = new MissionAttempt(data, { soldiers: [], crews: [], credits }, { finale: false, payout: 0, nextTruck: 1, unlocks: UPGRADES.map(u => u.id) }, abilities);
   function spawn(x: number, z: number, team: 0 | 1 = 0, weapon = 0) {
     const id = sim.spawn(team, x, z, weapon);
     assert.ok(id !== null, `could not spawn at ${x}, ${z}`);
@@ -67,11 +68,11 @@ test('weapon taps select the nearest eligible soldiers, breaking ties by ID and 
   sim.step();
   sim.y[sim.byId.get(elevated)!] = 10;
   const recorder = new ReplayRecorder({}, sim);
-  assert.match(attempt.issue(sniper, point(0, 0), 'just-tap'), /^2 upgraded/);
+  attempt.issue(sniper, point(0, 0), 'just-tap');
   assert.deepEqual(recorder.events[0], { at: sim.tick, kind: 'command', command: { type: 'upgrade', ids: [first, second], weapon: sniper.weapon } });
   for (const id of [dead, far, third, elevated]) assert.equal(sim.inventory[sim.byId.get(id)!] & (1 << sniper.weapon), 0);
   assert.equal(attempt.available, 1);
-  assert.match(attempt.issue(sniper, point(0, 0), 'just-tap'), /Need credits/);
+  attempt.issue(sniper, point(0, 0), 'just-tap');
   assert.equal(sim.totalUpgrades, 2);
 });
 
@@ -104,16 +105,18 @@ for (const reserves of [17, 40]) test(`reinforcement taps request up to 25 of ${
   spawn(20, 20, 1);
   spawn(-20, -20);
   const balance = attempt.available;
-  assert.match(attempt.issue(reinforce, point(sim.grid.halfWidth + 1, 0), 'just-tap'), /inside the battlefield/);
+  attempt.issue(reinforce, point(sim.grid.halfWidth + 1, 0), 'just-tap');
+  assert.equal(sim.abilities.totalCasts, 0);
   assert.equal(attempt.available, balance);
   assert.equal(reserve.soldiers.length, reserves);
-  assert.match(attempt.issue(reinforce, point(0, 0), 'just-tap'), /inbound/);
+  attempt.issue(reinforce, point(0, 0), 'just-tap');
+  assert.equal(sim.abilities.totalCasts, 1);
   const count = Math.min(25, reserves), id = sim.abilities.lastCast, zone = sim.abilities.slotOf(id);
   assert.equal(sim.abilities.radius[zone], 5);
   assert.deepEqual(sim.abilities.drops.get(id)?.map(drop => drop.tag), Array.from({ length: count }, (_, n) => n + 100));
   assert.equal(reserve.soldiers.length, reserves - count);
   assert.equal(attempt.available, balance - attempt.quote(reinforce, 5));
-  assert.match(attempt.issue(reinforce, point(0, 0), 'just-tap'), /\d+s/);
+  attempt.issue(reinforce, point(0, 0), 'just-tap');
   assert.equal(sim.abilities.totalCasts, 1);
   sim.step();
   attempt.settle();
@@ -136,4 +139,42 @@ test('just-tap abilities keep paid radius and special targeting rules scoped to 
   assert.ok(sim.abilities.readyTime(1, ABILITY.teleport) > sim.time, 'the existing failed-beam cooldown still applies');
   attempt.issue(smoke, point(0, 0), 2);
   assert.equal(sim.abilities.radius[sim.abilities.slotOf(sim.abilities.lastCast)], 2);
+});
+
+test('configured Just Tap casts carry their own radius and strength through playback', () => {
+  const settings = { plasmaRadius: 2, plasmaDamage: 12, smokeRadius: 3.5, smokeDuration: 12.5, reinforceRadius: 4, reinforceCount: 7, teleportRadius: 1 };
+  const setup = (abilities?: JustTapAbilitySettings) => {
+    const fixture = battle(500, 30, abilities);
+    const { sim, spawn } = fixture;
+    sim.tuning.plasmaDelay = 0;
+    sim.tuning.speed = 0;
+    const ally = sim.byId.get(spawn(0, 0))!;
+    const enemy = sim.byId.get(spawn(20, 20, 1))!;
+    for (const slot of [ally, enemy]) sim.nextSearch[slot] = Infinity;
+    return { ...fixture, ally };
+  };
+  const live = setup(settings), { sim, attempt, reserve, ally } = live;
+  const recorder = new ReplayRecorder({}, sim);
+  const openingHealth = sim.hp[ally], balance = attempt.available;
+  attempt.issue(plasma, point(0, 0), 'just-tap');
+  attempt.issue(smoke, point(-10, 0), 'just-tap');
+  attempt.issue(reinforce, point(-20, 0), 'just-tap');
+  attempt.issue(beam, point(-10, -10), 'just-tap');
+  assert.equal(attempt.available, balance - [plasma, smoke, reinforce, beam].reduce((sum, ability, i) => sum + attempt.quote(ability, [2, 3.5, 4, 1][i]), 0));
+  assert.deepEqual([...sim.abilities.radius.slice(0, 4)], [2, 3.5, 4, 1]);
+  assert.equal(sim.abilities.endAt[1] - sim.abilities.resolveAt[1], 12.5);
+  assert.equal(reserve.soldiers.length, 23);
+
+  const replay = setup();
+  const player = new ReplayPlayer(recorder.finish(), replay.sim, () => {});
+  player.feed();
+  for (let i = 0; i < 250; i++) { sim.step(); replay.sim.step(); }
+  assert.ok(Math.abs(openingHealth - sim.hp[ally] - 12) < 0.25);
+  assert.deepEqual(replay.sim.hp, sim.hp);
+  assert.deepEqual(replay.sim.abilities.endAt, sim.abilities.endAt);
+
+  const manual = setup(settings);
+  manual.attempt.issue(smoke, point(0, 0), 2);
+  assert.equal(manual.sim.abilities.radius[0], 2);
+  assert.equal(manual.sim.abilities.endAt[0] - manual.sim.abilities.resolveAt[0], DEFAULT_TUNING.smokeDuration);
 });

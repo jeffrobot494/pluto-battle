@@ -49,7 +49,18 @@
     }
   ],
   "touchControlStyles": {
-    "mobile": "tap-to-scale",
+    "mobile": "just-tap",
     "desktop": "tap-to-hold"
+  },
+  "armoryPrices": {
+    "plasma": 250,
+    "smoke": 100,
+    "teleport": 500,
+    "reinforce": 450
+  },
+  "justTapAbilities": {
+    "plasmaRadius": 4,
+    "smokeRadius": 5,
+    "reinforceRadius": 4
   }
 }

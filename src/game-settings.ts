@@ -5,6 +5,7 @@
  */
 import { makeId, type Library } from './content.ts';
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice, type ArmoryPrices } from './armory.ts';
+import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue, type JustTapAbilitySettings } from './just-tap.ts';
 import type { Platform } from './platform.ts';
 import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
 
@@ -14,6 +15,7 @@ export interface Rank { name: string; profile: string }
 export type TouchControlStyle = 'tap-to-hold' | 'tap-to-scale' | 'just-tap';
 export interface GameSettings {
   version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyles: Record<Platform, TouchControlStyle>;
+  justTapAbilities?: JustTapAbilitySettings;
   armoryPrices?: ArmoryPrices;
 }
 
@@ -71,6 +73,17 @@ export function parseGameSettings(raw: string | null): GameSettings {
       prices[offer.id] = value;
     }
     if (Object.keys(prices).length) settings.armoryPrices = prices;
+  }
+  if (data.justTapAbilities !== undefined) {
+    if (!isRecord(data.justTapAbilities)) throw new Error('The Just Tap ability settings could not be read.');
+    const abilities: JustTapAbilitySettings = {};
+    for (const field of JUST_TAP_ABILITY_FIELDS) {
+      const value = data.justTapAbilities[field.key];
+      if (value === undefined) continue;
+      if (!validJustTapAbilityValue(field, value)) throw new Error(`${field.label} must be between ${field.min} and ${field.max}.`);
+      abilities[field.key] = value;
+    }
+    if (Object.keys(abilities).length) settings.justTapAbilities = abilities;
   }
   return settings;
 }

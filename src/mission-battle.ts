@@ -8,10 +8,10 @@ import { CONFIG } from './config.ts';
 import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSettings, type TouchControlStyle } from './game-settings.ts';
-import { JUST_TAP } from './just-tap.ts';
+import { justTapAbilityRadius } from './just-tap.ts';
 import { deployArmy, prepareMission, type ArmyPreview, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type PreparedMission } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
-import { DeployPhase, SCALE_ZONE_HINT, type DeployPlan } from './mission-deploy.ts';
+import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
 import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
 import { BattleRenderer } from './renderer.ts';
 import { ReplayPlayer, ReplayRecorder } from './replay.ts';
@@ -98,7 +98,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     } : undefined;
     const model = replay ? replayedModels(replay.header) : header ? recordingModels(aiModel, header.models) : aiModel;
     const made = deployArmy(prepareMission(level, tuning), army, spawn, { settings, model }, rules.nextTruck);
-    return { ...made, attempt: replay?.header.version === 1 ? undefined : new MissionAttempt(made, army, rules),
+    return { ...made, attempt: replay?.header.version === 1 ? undefined : new MissionAttempt(made, army, rules, settings.justTapAbilities),
       recorder: header ? new ReplayRecorder(header, made.sim) : null };
   }
   // The deploy phase shows a prepared mission; deploying builds the battle afresh, with the same enemy layout.
@@ -149,8 +149,6 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     input?.cancel();
     finishScale(false);
     if (upgrade) inspect(0);
-    if (upgrade && justTap) menu.say('Tap the battlefield.');
-    else if (upgrade && upgrade.kind !== 'ability' && tapToScale) menu.say(SCALE_ZONE_HINT);
     updateTiles();
   }, id => unlocked.has(id), true);
   find('.mission-equipment-panel').prepend(pause);
@@ -188,12 +186,16 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     begin();
   }
   if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; find('[data-back]').hidden = false; }
-  const tiles = UPGRADES.map(upgrade => ({ upgrade, button: find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`),
-    fixedQuote: upgrade.kind === 'ability' ? `${abilityCost(sim.tuning, upgrade.ability, JUST_TAP.abilityRadius)} cr` : '' }));
+  const tiles = UPGRADES.map(upgrade => {
+    const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
+    if (upgrade.kind !== 'ability') return { upgrade, button, fixedRadius: undefined, fixedQuote: '' };
+    const fixedRadius = justTapAbilityRadius(upgrade.ability, settings.justTapAbilities);
+    return { upgrade, button, fixedRadius, fixedQuote: `${abilityCost(sim.tuning, upgrade.ability, fixedRadius)} cr` };
+  });
   function updateTiles() {
     if (!attempt || player) return;
-    for (const { upgrade, button, fixedQuote } of tiles) {
-      const status = attempt.status(upgrade), chosen = menu.selected === upgrade;
+    for (const { upgrade, button, fixedQuote, fixedRadius } of tiles) {
+      const status = attempt.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
       button.disabled = paused || (!!status && !chosen);
       const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${attempt.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
@@ -221,13 +223,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function applyAim(point: GroundPoint, size: number | 'just-tap') {
     const upgrade = menu.selected;
     if (!upgrade || !attempt || paused || dialog.open) return;
-    const message = attempt.issue(upgrade, point, size);
-    if (upgrade.kind !== 'ability' || size === 'just-tap') menu.say(message);
+    attempt.issue(upgrade, point, size);
     updateHud();
   }
   function tapAim(point: GroundPoint | null) {
     if (point) applyAim(point, 'just-tap');
-    else menu.say('Tap inside the battlefield.');
   }
   function canScale() {
     return tapToScale && (deploy ? level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
@@ -326,7 +326,6 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     scaleCue = tapToScale ? createScaleCue() : undefined;
     input = createInput();
     deploy?.setControlStyle?.(style);
-    menu.say('');
     updateTiles();
     options.onControlStyleChange?.(style);
   }
@@ -518,8 +517,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         // A replay holds on its last recorded frame instead of inventing what happened next.
         if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
         sim.step(); accumulator -= CONFIG.step;
-        const truckMessage = attempt?.settle(showRanks);
-        if (truckMessage) menu.say(truckMessage);
+        attempt?.settle(showRanks);
         if (!showResultsAt && sim.result !== 'running') endBattle(now);
       }
       renderer.adapt(dt * 1000);
@@ -561,7 +559,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
-    input.dispose(); menu.dispose(); audio.dispose(); renderer.dispose();
+    input.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
   };
 }

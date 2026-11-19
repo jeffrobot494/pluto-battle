@@ -2,6 +2,10 @@
 
 Phase 1 measures whether players reach a mission. Gameplay recording is a separate later phase.
 
+The full roadmap is [Player sessions, checkpoints and mission replays](player-observation-plan.md). The next phase adds
+individual sessions with actual dates/times and explicit Retry/Continue actions; these aggregate exports do not provide
+that information per play.
+
 The `mission_entry_v1` funnel records each step once per page open. Custom events with the same names also record repeat visits and later missions. They include elapsed seconds, the last checkpoint, a per-open journey ID and, where relevant, campaign/mission IDs and the mission index. RUN stamps its build version automatically.
 
 | Step | Event | Meaning |

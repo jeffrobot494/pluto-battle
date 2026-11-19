@@ -185,9 +185,6 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .upgrade-button:hover { border-color: color-mix(in srgb, var(--upgrade) 55%, transparent); }
 .upgrade-button[aria-pressed="true"] { border-color: var(--upgrade); background: color-mix(in srgb, var(--upgrade) 22%, #2d2436); color: #fff; box-shadow: 0 0 0 1px var(--upgrade), 0 0 18px color-mix(in srgb, var(--upgrade) 45%, transparent); }
 .upgrade-button[aria-pressed="true"] small { color: #f2eaf5; }
-.upgrade-status { position: absolute; right: 126px; top: 50%; transform: translateY(-50%); margin: 0; max-width: min(260px, calc(100% - 160px)); padding: 7px 10px; text-align: right; font-size: 10px; line-height: 1.4; color: #f0e7f3; background: #211a26d9; border: 1px solid #ffffff22; border-radius: 4px; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
-.upgrade-status.visible { opacity: 1; }
-.upgrade-status:empty { display: none; }
 
 /* Selected soldier: a card that floats above him. */
 .soldier-card { position: absolute; left: 0; top: 0; width: 168px; padding: 9px 10px 9px; background: #201a27; border: 1px solid #ffffff2e; border-radius: 5px; box-shadow: 0 8px 30px #100b1b55; font-size: 10px; z-index: 2; will-change: transform; }
@@ -218,7 +215,7 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .soldier-guns li.active { background: #c1fa8624; color: #fff; box-shadow: inset 2px 0 0 var(--green); }
 .soldier-guns li.unarmed { color: #9d8ca6; font-style: italic; }
 
-@media (max-width: 900px) { .upgrade-menu { right: 22px; } .upgrade-status { right: 114px; } }
+@media (max-width: 900px) { .upgrade-menu { right: 22px; } }
 @media (max-width: 600px) {
   .upgrade-button { padding: 7px 3px 5px; font-size: 9px; } .upgrade-target button { min-height: 28px; font-size: 6px; letter-spacing: 0; }
   .upgrade-button svg { width: 19px; height: 19px; }
@@ -364,7 +361,6 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .mobile-hud .upgrade-target { grid-column: 1; grid-row: 2; align-self: start; }
 .mobile-hud .upgrade-button { grid-row: 1 / -1; }
 .turret-range { grid-column: 1 / -1; font: 10px Consolas, monospace; color: #f4d985; }
-.mobile-hud .upgrade-status { top: auto; right: 0; bottom: calc(100% + 6px); transform: none; max-width: min(260px, 100%); }
 
 /* Replay prototype: playback bar and the recorded player's taps. */
 .replay-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: calc(100% - 32px); padding: 8px 12px; border: 1px solid #ff857380; border-radius: 4px; background: #201924ee; backdrop-filter: blur(12px); font: 11px Consolas, monospace; letter-spacing: 0.06em; }

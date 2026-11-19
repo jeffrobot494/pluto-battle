@@ -8,11 +8,8 @@ import { TARGET_KEY, UPGRADE_TARGETS, UPGRADES, type AbilityUpgrade, type Upgrad
  */
 export class UpgradeMenu {
   readonly element: HTMLElement;
-  private readonly status: HTMLElement;
   private current: Upgrade | null = null;
   private currentTarget: UpgradeTarget = UPGRADE_TARGETS[0];
-  private truckRange: number | null = null;
-  private statusTimer = 0;
 
   constructor(host: HTMLElement, private readonly onChange: (upgrade: Upgrade | null) => void,
     private readonly allowed: (id: UpgradeId) => boolean = () => true, mission = false) {
@@ -29,10 +26,8 @@ export class UpgradeMenu {
           </div>
           ${UPGRADES.map(tile).join('')}`}
         </div>
-        <p id="upgrade-status" class="upgrade-status" role="status" aria-live="polite"></p>
       </div>`);
     this.element = host.querySelector('#upgrade-menu')!;
-    this.status = host.querySelector('#upgrade-status')!;
     this.element.addEventListener('click', event => {
       const target = (event.target as Element).closest<HTMLButtonElement>('[data-target]');
       if (target) { this.setTarget(target.dataset.target as UpgradeTargetId); return; }
@@ -48,7 +43,6 @@ export class UpgradeMenu {
     const next = UPGRADE_TARGETS.find(t => t.id === id);
     if (!next || next === this.currentTarget) return;
     this.currentTarget = next; this.paintTarget();
-    this.say(this.current ? this.armedMessage() : `Zone upgrades ${next.name}`);
   }
   /** Steps to the next target: Plutonians → Sectoids → both → Plutonians. */
   cycleTarget() {
@@ -60,13 +54,11 @@ export class UpgradeMenu {
     this.element.style.setProperty('--zone-target', this.currentTarget.color);
   }
   setTruckRange(range: number | null, conflict = range === null) {
-    const unavailable = this.truckRange === null;
-    this.truckRange = conflict ? null : range;
+    const truckRange = conflict ? null : range;
     const button = this.element.querySelector<HTMLButtonElement>('[data-upgrade="truck"]')!;
     if (!this.allowed('truck')) return;
-    button.title = this.truckRange === null ? TURRET_RANGE_ERROR : `Armored truck · turret range ${this.truckRange.toFixed(2)} u (4)`;
-    button.querySelector('small')!.textContent = this.truckRange === null ? 'CHECK RANGE' : `RNG ${this.truckRange.toFixed(1)}`;
-    if (this.current?.id === 'truck' && (conflict || unavailable)) this.say(this.armedMessage(), 7);
+    button.title = truckRange === null ? TURRET_RANGE_ERROR : `Armored truck · turret range ${truckRange.toFixed(2)} u (4)`;
+    button.querySelector('small')!.textContent = truckRange === null ? 'CHECK RANGE' : `RNG ${truckRange.toFixed(1)}`;
   }
   /** Ability buttons' readout: seconds left on the cooldown, or `ready(u)` once castable. Cheap to call every HUD tick. */
   setAbilityCooldowns(remaining: (u: AbilityUpgrade) => number, ready: (u: AbilityUpgrade) => string = () => 'READY') {
@@ -79,11 +71,6 @@ export class UpgradeMenu {
       button.classList.toggle('cooling', left > 0);
     }
   }
-  private armedMessage() {
-    if (this.current?.kind === 'ability') return '';
-    if (this.current?.id === 'truck') return this.truckRange === null ? TURRET_RANGE_ERROR : `Truck → ${this.currentTarget.name}: hold to paint a crew`;
-    return `${this.current!.name} → ${this.currentTarget.name}: hold to upgrade an area, or tap a soldier`;
-  }
   toggle(id: UpgradeId) { this.select(this.current?.id === id ? null : id); }
   select(id: UpgradeId | null) {
     if (id && (!this.allowed(id) || this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${id}"]`)?.disabled)) return;
@@ -92,14 +79,6 @@ export class UpgradeMenu {
     this.current = next;
     for (const button of this.element.querySelectorAll<HTMLButtonElement>('[data-upgrade]')) button.setAttribute('aria-pressed', String(button.dataset.upgrade === id));
     this.element.style.setProperty('--active-upgrade', next?.color ?? 'transparent');
-    this.say(next ? this.armedMessage() : '');
     this.onChange(next);
   }
-  /** Shows a short message near the controls; it fades after a few seconds. */
-  say(message: string, seconds = 4) {
-    clearTimeout(this.statusTimer);
-    this.status.textContent = message; this.status.classList.toggle('visible', !!message);
-    if (message) this.statusTimer = window.setTimeout(() => this.status.classList.remove('visible'), seconds * 1000);
-  }
-  dispose() { clearTimeout(this.statusTimer); }
 }

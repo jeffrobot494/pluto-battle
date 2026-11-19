@@ -8,6 +8,7 @@ const outDir = resolve('artifacts/touch-controls-editor');
 await build({ configFile: 'vite.editor.config.ts', mode: 'browser-test', build: { outDir, emptyOutDir: true, target: 'es2022' } });
 const [library, settings] = await Promise.all(['library', 'game-settings'].map(name => readFile(`content/${name}.json`, 'utf8').then(JSON.parse)));
 delete settings.touchControlStyles;
+delete settings.justTapAbilities;
 settings.touchControlStyle = 'tap-to-hold'; // Start with a single style saved by an older editor.
 const level = library.levels[0];
 level.spawnMode = 'free';
@@ -242,7 +243,7 @@ try {
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.locator('[data-upgrade=reinforce]').tap();
   const status = page.locator('#upgrade-status');
-  assert.equal(await status.textContent(), '', 'selecting an ability leaves the battlefield clear');
+  assert.equal(await status.count(), 0, 'selecting an ability leaves the battlefield clear');
   await page.touchscreen.tap(point.x, point.y);
   await count.waitFor();
   assert.match(await page.locator('[data-scale-quote]').textContent(), /\d+ cr/);
@@ -252,9 +253,9 @@ try {
   assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
   await confirm.press('Enter');
   await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
-  assert.equal(await status.textContent(), '', 'submitting an ability leaves the battlefield clear');
+  assert.equal(await status.count(), 0, 'submitting an ability leaves the battlefield clear');
   await page.waitForFunction(() => window.__mission.sim.abilities.landed.size === 1);
-  assert.equal(await status.textContent(), '', 'reinforcement arrival leaves the battlefield clear');
+  assert.equal(await status.count(), 0, 'reinforcement arrival leaves the battlefield clear');
 
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await desktop.route(`${origin}/**`, serveEditor);
@@ -274,6 +275,7 @@ try {
 
   await desktopPage.locator('[data-deploy]').click();
   await desktopPage.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  await checkBattlePause(desktopPage, false);
   const clickSoldier = async () => {
     const at = await desktopPage.evaluate(() => {
       const { renderer, sim } = window.__mission;
@@ -309,14 +311,26 @@ try {
   await desktopPage.mouse.move(point.x, point.y);
   await desktopPage.mouse.down();
   await desktopPage.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
+  await desktopPage.locator('[data-pause]').evaluate(button => button.click());
   await desktopPage.locator('[data-back]').evaluate(button => button.click());
   await desktopPage.locator('[data-leave]').evaluate(button => button.click());
   await desktopPage.getByRole('button', { name: 'Game settings', exact: true }).click();
   await desktopPage.getByLabel('Mobile control style').selectOption({ label: 'Just Tap' });
   await desktopPage.getByLabel('Desktop control style').selectOption({ label: 'Just Tap' });
+  await desktopPage.getByRole('button', { name: 'Activated abilities', exact: true }).click();
+  const abilitySettings = [
+    ['Smoke radius (u)', '3.5'], ['Smoke duration (s)', '12.5'],
+    ['Reinforcement radius (u)', '4'], ['Reinforcement soldiers', '12'],
+  ];
+  for (const [label, value] of abilitySettings) {
+    const input = desktopPage.getByRole('spinbutton', { name: label, exact: true });
+    await input.fill(value);
+    await input.press('Tab');
+  }
   await desktopPage.locator('[data-action=save]').click();
   await desktopPage.waitForFunction(() => document.querySelector('[data-editor-status]').textContent === 'Saved.');
   assert.deepEqual(files['game-settings'].touchControlStyles, { mobile: 'just-tap', desktop: 'just-tap' });
+  assert.deepEqual(files['game-settings'].justTapAbilities, { smokeRadius: 3.5, smokeDuration: 12.5, reinforceRadius: 4, reinforceCount: 12 });
 
   async function checkJustTap(view, mobile) {
     const tap = ({ x, y }) => mobile ? view.touchscreen.tap(x, y) : view.mouse.click(x, y);
@@ -380,10 +394,16 @@ try {
     assert.equal(vehicle?.type, 'deployTruckCrew');
     assert.equal(vehicle.ids.length, 3);
     assert.equal(await view.locator('[data-upgrade=truck]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await view.locator('[data-upgrade=smoke] small').textContent(), '8 cr');
+    const status = view.locator('#upgrade-status');
     await arm('smoke');
+    assert.equal(await status.count(), 0, 'selecting a Just Tap ability leaves the battlefield clear');
     await tap(position);
     await view.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
-    assert.equal((await actions()).at(-1).radius, 5);
+    assert.equal(await status.count(), 0, 'casting a Just Tap ability leaves the battlefield clear');
+    const smoke = (await actions()).at(-1);
+    assert.equal(smoke.radius, 3.5);
+    assert.equal(smoke.strength, 12.5);
     assert.equal(await view.locator('[data-aim]').isVisible(), false);
     assert.equal(await view.locator('#soldier-card').isVisible(), false, 'Just Tap abilities do not inspect soldiers');
     const smokeButton = view.locator('[data-upgrade=smoke]');
@@ -395,8 +415,8 @@ try {
     await tap(position);
     await view.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 2);
     const drop = (await actions()).at(-1);
-    assert.equal(drop.radius, 5);
-    assert.equal(drop.drop.length, 25);
+    assert.equal(drop.radius, 4);
+    assert.equal(drop.drop.length, 12);
     const commandsBeforeCooldownTap = (await actions()).length;
     await tap(position);
     assert.equal((await actions()).length, commandsBeforeCooldownTap, 'cooldown prevents another cast while the ability remains selected');
@@ -407,6 +427,8 @@ try {
   await page.reload();
   await settingsButton.tap();
   assert.equal(await mobileStyle.inputValue(), 'just-tap');
+  await page.getByRole('button', { name: 'Activated abilities', exact: true }).tap();
+  for (const [label, value] of abilitySettings) assert.equal(await page.getByRole('spinbutton', { name: label, exact: true }).inputValue(), value);
   await checkJustTap(page, true);
   assert.deepEqual(errors, []);
   console.log('Tap to Scale, Tap to Hold, and Just Tap passed in the Editor playtest.');

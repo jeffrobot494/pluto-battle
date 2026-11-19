@@ -113,7 +113,7 @@
             "rifle": 100,
             "sniper": 0,
             "shotgun": 0,
-            "rocket": 4
+            "rocket": 0
           },
           "trucks": 0
         }
@@ -190,7 +190,7 @@
         {
           "id": "789767293-1116786001-1107311805-420781323",
           "name": "Enemy group 3",
-          "count": 8,
+          "count": 2,
           "position": {
             "x": 55,
             "z": 89
@@ -199,7 +199,7 @@
             "rifle": 100,
             "sniper": 0,
             "shotgun": 0,
-            "rocket": 0
+            "rocket": 100
           },
           "trucks": 0
         }

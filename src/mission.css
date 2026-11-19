@@ -70,7 +70,6 @@
 .mission-battle .upgrade-button small { color: var(--money); font-size: .68rem; }
 .mission-battle .upgrade-button kbd { display: none; }
 .mission-abilities .upgrade-button { min-width: 65px; }
-.mission-battle .upgrade-status { bottom: calc(var(--safe-bottom) + 90px); left: calc(var(--safe-left) + 10px); right: auto; max-width: calc(100% - 100px); z-index: 2; }
 .mission-aim { position: absolute; z-index: 2; pointer-events: none; margin: 0; transform: translate(-50%, -100%); background: var(--panel); color: var(--money); padding: 6px 8px; border-radius: 6px; white-space: nowrap; font-size: .8rem; }
 .mission-cancel-zone { position: absolute; top: 8px; right: 8px; z-index: 2; }
 .scale-zone-cue { position: absolute; z-index: 1; pointer-events: none; color: #e3ffc4; user-select: none; }
@@ -116,7 +115,6 @@
   .scale-zone-arrow i { animation: none; translate: 8px 0; }
   .scale-zone-arrow i + i { translate: 17px 0; opacity: .55; }
 }
-.mission-battle.deploying .upgrade-status { display: none; }
 .deploy-panel { grid-row: 3; padding: 10px 12px; display: grid; gap: 9px; max-height: min(48dvh, 360px); overflow: auto; font-size: .9rem; }
 .deploy-panel p, .deploy-panel h2 { margin: 0; }
 .deploy-heading, .deploy-row, .deploy-stepper { display: flex; justify-content: space-between; gap: 8px; align-items: center; }

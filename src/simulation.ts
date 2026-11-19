@@ -1,5 +1,5 @@
 import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS, type Weapon } from './config.ts';
-import { DEFAULT_TUNING, TUNING, deploymentError, effectiveTurretRange, type TuningValues } from './tuning.ts';
+import { DEFAULT_TUNING, TUNING, deploymentError, effectiveTurretRange, validValue, type TuningValues } from './tuning.ts';
 import { ARMY_ITEMS, copyEquipment, defaultEquipment, recipientCount, validateEquipment, type EquipmentSettings } from './equipment.ts';
 import { random } from './random.ts';
 import { Terrain } from './terrain.ts';
@@ -70,9 +70,9 @@ export type Command =
   | { type: 'deployTruckCrew'; ids: readonly number[] }
   /**
    * Casts a player ability for the caster `teams` (mask, as above). Rejected while that ability cools down for any caster
-   * team. `drop` lists reinforcement pod passengers, in landing order.
+   * team. `drop` lists reinforcement pod passengers, in landing order. `strength` overrides total plasma damage or smoke duration.
    */
-  | { type: 'ability'; ability: AbilityId; teams: number; x: number; z: number; radius: number; drop?: readonly DropSoldier[] }
+  | { type: 'ability'; ability: AbilityId; teams: number; x: number; z: number; radius: number; drop?: readonly DropSoldier[]; strength?: number }
   | ({ type: 'explode' } & Explosion);
 
 /** Bounded cosmetic event buffer: overwriting effects never changes combat. */
@@ -1521,9 +1521,14 @@ export class BattleSimulation {
     const a = this.abilities, kind: number | undefined = ABILITY[c.ability], teams = c.teams & 3;
     if (kind === undefined || !teams || this.result !== 'running' || !Number.isFinite(c.x) || !Number.isFinite(c.z)
       || !(c.radius > 0) || !Number.isFinite(c.radius) || a.readyTime(teams, kind) > this.time + 1e-9) { a.rejectedCasts++; return; }
+    const strengthKey = kind === ABILITY.plasma ? 'plasmaDamage' : kind === ABILITY.smoke ? 'smokeDuration' : undefined;
+    if (c.strength !== undefined && (!strengthKey || !validValue(strengthKey, c.strength))) { a.rejectedCasts++; return; }
     const t = ABILITY_TUNING[kind];
-    const slot = a.add(kind, teams, c.x, c.z, c.radius, this.time, this.tuning[t.delay], this.tuning[t.duration]);
+    const duration = kind === ABILITY.smoke ? c.strength ?? this.tuning.smokeDuration : this.tuning[t.duration];
+    const slot = a.add(kind, teams, c.x, c.z, c.radius, this.time, this.tuning[t.delay], duration);
     if (slot < 0) { a.rejectedCasts++; return; }
+    a.plasmaDamagePerTick[slot] = kind === ABILITY.plasma && c.strength !== undefined
+      ? c.strength * CONFIG.step / Math.max(CONFIG.step, duration) : -1;
     for (let team = 0; team < 2; team++) if (teams & (1 << team)) a.readyAt[team * ABILITY_TUNING.length + kind] = this.time + this.tuning[t.cooldown];
     if (kind === ABILITY.reinforce) a.drops.set(a.zoneId[slot], c.drop ?? []);
     a.lastCast = a.zoneId[slot]; a.totalCasts++;
@@ -1560,7 +1565,10 @@ export class BattleSimulation {
   private markZone(n: number) {
     const a = this.abilities, kind = a.kind[n];
     if (kind === ABILITY.plasma) {
-      const damage = this.tuning.plasmaDamage * CONFIG.step / Math.max(CONFIG.step, this.tuning.plasmaDuration), slow = this.tuning.plasmaSlow;
+      const configuredDamage = a.plasmaDamagePerTick[n];
+      const damage = configuredDamage >= 0 ? configuredDamage
+        : this.tuning.plasmaDamage * CONFIG.step / Math.max(CONFIG.step, this.tuning.plasmaDuration);
+      const slow = this.tuning.plasmaSlow;
       for (let i = 0; i < this.used; i++) if (this.insideZone(i, n)) {
         if (damage > 0) this.queueDamage(i, damage, -1);
         if (slow < a.slow[i]) a.slow[i] = Math.max(0.05, slow);

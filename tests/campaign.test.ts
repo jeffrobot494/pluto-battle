@@ -174,8 +174,10 @@ test('version 2 playback rebuilds deployment, refunded casts, casualties and the
   const attempt = new MissionAttempt(live, army, rules), recorder = new ReplayRecorder(header, live.sim);
   const { sim } = live, slot = sim.byId.get([...live.soldiers.keys()][0])!;
   const point = { x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] };
-  assert.match(attempt.issue(UPGRADES[0], point, .6), /upgraded/);
-  assert.match(attempt.issue(UPGRADES[7], point, .6), /inbound/);
+  attempt.issue(UPGRADES[0], point, .6);
+  assert.ok(sim.totalUpgrades > 0);
+  attempt.issue(UPGRADES[7], point, .6);
+  assert.equal(sim.abilities.totalCasts, 1);
   assert.equal(live.reserve.soldiers.length, 7);
   for (let tick = 0; tick < 2400 && sim.result === 'running'; tick++) { sim.step(); attempt.settle(); }
   const result = attempt.finish();

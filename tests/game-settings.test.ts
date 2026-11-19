@@ -48,6 +48,8 @@ test('game settings: missing settings give the defaults, saved ones round-trip, 
   assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
   settings.touchControlStyles = { mobile: 'just-tap', desktop: 'tap-to-scale' };
   assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
+  settings.justTapAbilities = { smokeRadius: 3.5, smokeDuration: 12.5, plasmaDamage: 0, reinforceCount: 12 };
+  assert.deepEqual(parseGameSettings(JSON.stringify(settings)), settings);
   assert.throws(() => parseGameSettings(JSON.stringify({ ...olderSettings, touchControlStyle: 'unknown' })));
   assert.throws(() => parseGameSettings(JSON.stringify({ ...settings, touchControlStyles: { mobile: 'tap-to-scale', desktop: 'unknown' } })));
   const broken = (change: (s: GameSettings) => void) => { const s = settingsWith(); change(s); return JSON.stringify(s); };
@@ -55,6 +57,8 @@ test('game settings: missing settings give the defaults, saved ones round-trip, 
   assert.throws(() => parseGameSettings(broken(s => { s.ranks = []; })));
   assert.throws(() => parseGameSettings(broken(s => { s.profiles = s.profiles.slice(1); })));
   assert.throws(() => parseGameSettings(broken(s => { s.profiles[0].model = 'v4'; })));
+  assert.throws(() => parseGameSettings(broken(s => { s.justTapAbilities = { teleportRadius: 0 }; })), /Teleport radius/);
+  assert.throws(() => parseGameSettings(broken(s => { s.justTapAbilities = { reinforceCount: 2.5 }; })), /Reinforcement soldiers/);
   assert.throws(() => parseGameSettings('{'));
 });
 

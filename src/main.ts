@@ -276,27 +276,16 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   }
   function upgradeSoldier(upgrade: Extract<Upgrade, { kind: 'weapon' }>, id: number) {
     const i = sim.byId.get(id);
-    if (!allowed(upgrade.id) || i === undefined || sim.result !== 'running' || sim.hp[i] <= 0) return false;
-    const gained = !(sim.inventory[i] & (1 << upgrade.weapon));
+    if (!allowed(upgrade.id) || i === undefined || sim.result !== 'running' || sim.hp[i] <= 0) return;
     sim.queue({ type: 'upgrade', ids: [id], weapon: upgrade.weapon });
     if (paused) sim.flushCommands();
-    return gained;
-  }
-  let deploymentRevision = 0;
-  function showDeploymentReport() {
-    if (deploymentRevision === sim.vehicles.deploymentRevision) return;
-    deploymentRevision = sim.vehicles.deploymentRevision;
-    const report = sim.vehicles.lastDeployment!;
-    upgradeMenu.say(report.selected ? `Truck deployment: ${report.boarded} boarded · ${report.onFoot} still on foot`
-      : 'No available soldiers in the painted zone', 6);
   }
   function deployTrucks(point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
     if (!allowed('truck') || sim.result !== 'running') return false;
-    if (effectiveTurretRange(tuning) === null || sim.vehicles.range === null) { upgradeMenu.say(TURRET_RANGE_ERROR, 7); return false; }
+    if (effectiveTurretRange(tuning) === null || sim.vehicles.range === null) return false;
     const teams = teamMask(target);
-    upgradeMenu.say(paused ? 'Placing trucks · waiting crews retry on resume' : 'Placing trucks…', 12);
     sim.queue({ type: 'deployTrucks', teams, x: point.x, z: point.z, radius });
-    if (paused) { sim.flushCommands(); showDeploymentReport(); }
+    if (paused) sim.flushCommands();
     return true;
   }
   const teamMask = (target: UpgradeTarget) => target.teams.reduce<number>((mask, team) => mask | (1 << team), 0);
@@ -304,7 +293,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function abilityCooldown(upgrade: AbilityUpgrade, target = upgradeMenu.target) {
     return sim.abilities.readyTime(teamMask(target), ABILITY[upgrade.ability]) - sim.time;
   }
-  /** Teleport casts awaiting their outcome, by zone id. */
   /**
    * Casts an ability for the target army (both: one zone cast by both). Free in the sandbox, but cooldowns apply.
    * Reinforcements are fresh soldiers with default gear, split across the target teams, since the sandbox has no reserve.
@@ -334,12 +322,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (upgrade) {
       if (upgrade.kind === 'weapon') {
         const slot = renderer.pickSoldier(clientX, clientY, sim);
-        if (slot >= 0 && sim.hp[slot] > 0) {
-          const id = sim.id[slot];
-          if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
-          else upgradeMenu.say(upgradeSoldier(upgrade, id) ? `Soldier #${id} → ${upgrade.name}` : `Soldier #${id} already carries a ${upgrade.name.toLowerCase()}`);
-        }
-      } else if (upgrade.kind === 'vehicle') upgradeMenu.say(effectiveTurretRange(tuning) === null ? TURRET_RANGE_ERROR : 'Hold the battlefield to paint a truck crew.');
+        if (slot >= 0) upgradeSoldier(upgrade, sim.id[slot]);
+      }
       return;
     }
     const truck = renderer.pickVehicle(clientX, clientY, sim);
@@ -358,9 +342,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor();
       if (commit && upgrade) {
         if (upgrade.kind === 'ability') castAbility(upgrade, zone.point, zone.radius);
-        else if (sim.result !== 'running') upgradeMenu.say('Battle ended · start a new battle to upgrade');
         else if (upgrade.kind === 'vehicle') deployTrucks(zone.point, zone.radius);
-        else { const count = upgradeArea(upgrade, zone.point, zone.radius); upgradeMenu.say(count ? `${count} soldier${count === 1 ? '' : 's'} → ${upgrade.name}` : `No ${upgradeMenu.target.id === 'both' ? 'soldiers' : upgradeMenu.target.name} in range without a ${upgrade.name.toLowerCase()}`); }
+        else upgradeArea(upgrade, zone.point, zone.radius);
       }
       // A canceled hold just disappears; a released one fades out.
       if (commit) zone.released = now; else { zone = null; renderer.setZone(null); }
@@ -385,7 +368,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       if (!replay) return;
       const flag = createFlag(replay, sim, id, note);
       void downloadJson(JSON.stringify(flag), `pluto-flag-${new Date().toISOString().slice(0, 10)}-t${flag.tick}-s${id}.json`)
-        .then(where => upgradeMenu.say(`Flag saved: soldier #${id} at ${(flag.tick * CONFIG.step).toFixed(1)}s → ${where}`, 5));
+        .then(where => { $('#replay-status').textContent = `Flag saved to ${where}`; });
     },
   });
   const soldierList = new SoldierList($('#battle-app'), id => selectSoldier(id));
@@ -464,7 +447,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     activeAi = replay ? { models: [0, 1].map(n => replay.header.soldierAi?.[n]?.name ?? null), skills: [0, 1].map(n => !!replay.header.soldierAi?.[n]?.skills) } as SoldierAiChoice : soldierAiTab?.choice ?? loadSoldierAi();
     activeModels = replay ? replayModels(replay) : modelsOf(activeAi);
     installSideModels(sim, activeModels, skillsOf(activeAi));
-    deploymentRevision = 0; upgradeMenu.setTruckRange(sim.vehicles.range);
+    upgradeMenu.setTruckRange(sim.vehicles.range);
     battleRoster = new BattleRoster(replay ? replayRoster(replay) : roster, sim); updateRankAppearance(); soldiersTab?.refresh();
     if (replay) beginReplayMode(replay); else startRecording();
     setExplosionTesting(false);
@@ -545,7 +528,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     sim = playback.sim; tuning = { ...sim.tuning }; accumulator = 0; endAge = 0;
     perTeam = Math.max(1, sim.alive[0], sim.alive[1]); seed = view.opened.replay.seed;
     stopTruckTrace(); flushRoster();
-    deploymentRevision = 0; upgradeMenu.setTruckRange(sim.vehicles.range);
+    upgradeMenu.setTruckRange(sim.vehicles.range);
     // A throwaway roster: scenario deaths never touch the player's soldiers.
     const scratch = new Roster(); scratch.reset();
     battleRoster = new BattleRoster(scratch, sim); updateRankAppearance();
@@ -616,7 +599,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     const simStatus = host.querySelector('[data-sim-status]');
     if (simStatus) simStatus.textContent = sim.result !== 'running' ? 'Simulation complete' : paused ? sim.tick ? 'Simulation paused' : 'Ready to simulate' : 'Simulation running';
     if (sim.result !== 'running' && sim.vehicles.trace) stopTruckTrace();
-    if (!capture.active) showDeploymentReport();
     upgradeMenu.setAbilityCooldowns(u => abilityCooldown(u));
     // Deaths reset levels at once (in memory); the roster is saved when the battle ends or is left.
     const died = battleRoster.recordDeaths() > 0, ended = battleRoster.recordOutcome();
@@ -962,7 +944,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   updateHud(); frameHandle = requestAnimationFrame(frame);
   function dispose() {
     unsubscribeMixer();
-    flushRoster(); cancelAnimationFrame(frameHandle); audioEvents.abort(); input.dispose(); upgradeMenu.dispose(); audio.dispose(); renderer.dispose();
+    flushRoster(); cancelAnimationFrame(frameHandle); audioEvents.abort(); input.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
     if (Reflect.get(window, '__battle') === api) Reflect.deleteProperty(window, '__battle');
   }

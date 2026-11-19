@@ -46,6 +46,8 @@ export class AbilityZones {
   readonly x = new Float32Array(this.capacity);
   readonly z = new Float32Array(this.capacity);
   readonly radius = new Float32Array(this.capacity);
+  /** Damage per tick for a customized plasma cast. Negative values use live tuning. */
+  readonly plasmaDamagePerTick = new Float64Array(this.capacity).fill(-1);
   readonly startAt = new Float64Array(this.capacity);
   readonly resolveAt = new Float64Array(this.capacity);
   readonly endAt = new Float64Array(this.capacity);

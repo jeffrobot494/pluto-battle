@@ -2,6 +2,7 @@ import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, e
 import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
+import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
@@ -148,6 +149,13 @@ export function gameSettingsEditor(settings: GameSettings, library: Library, mod
     <div class="editor-fields">${ARMORY.map(offer => `<label class="editor-field">${UPGRADES.find(upgrade => upgrade.id === offer.id)!.name} (cr)
       <input type="number" inputmode="numeric" data-field="armory-price-${offer.id}"
         min="0" max="${MAX_ARMORY_PRICE}" step="1" placeholder="${offer.price}" value="${settings.armoryPrices?.[offer.id] ?? ''}">
+    </label>`).join('')}</div>
+  </section><section class="editor-panel editor-section">
+    <h3>Just Tap abilities</h3>
+    <p class="editor-muted">Radius sets the area and credit cost. Leave a field blank to use the default.</p>
+    <div class="editor-fields">${JUST_TAP_ABILITY_FIELDS.map(field => `<label class="editor-field">${field.label}
+      <input type="number" inputmode="${field.step === 1 ? 'numeric' : 'decimal'}" data-field="${field.key}"
+        min="${field.min}" max="${field.max}" step="${field.step}" placeholder="${field.placeholder}" value="${settings.justTapAbilities?.[field.key] ?? ''}">
     </label>`).join('')}</div>
   </section>`;
   if (tab === 'ranks') {

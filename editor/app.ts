@@ -9,6 +9,7 @@ import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
   defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
+import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue } from '../src/just-tap.ts';
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice } from '../src/armory.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import { detectPlatform } from '../src/platform.ts';
@@ -172,6 +173,7 @@ export async function mountEditors(root: HTMLElement) {
   function settingsChange(field: HTMLInputElement | HTMLSelectElement, key: string) {
     const profile = settings.profiles.find(p => p.id === profileId);
     const rank = /^rank-(name|profile)-(\d+)$/.exec(key);
+    const abilitySetting = JUST_TAP_ABILITY_FIELDS.find(field => field.key === key);
     const armoryOffer = ARMORY.find(offer => key === `armory-price-${offer.id}`);
     if (key === 'active-profile') { profileId = field.value; pendingDelete = false; renderEditor(`[data-field="${key}"]`); return; }
     if (key === 'mobile-control-style' || key === 'desktop-control-style') {
@@ -189,6 +191,18 @@ export async function mountEditors(root: HTMLElement) {
       }
       if (Object.keys(prices).length) settings.armoryPrices = prices;
       else delete settings.armoryPrices;
+    } else if (abilitySetting && field instanceof HTMLInputElement) {
+      const abilities = settings.justTapAbilities ?? {};
+      const value = field.valueAsNumber;
+      if (!field.value && !field.validity.badInput) delete abilities[abilitySetting.key];
+      else if (validJustTapAbilityValue(abilitySetting, value)) abilities[abilitySetting.key] = value;
+      else {
+        field.value = String(abilities[abilitySetting.key] ?? '');
+        setStatus(`Enter a ${abilitySetting.step === 1 ? 'whole number' : 'number'} between ${abilitySetting.min} and ${abilitySetting.max}.`, true);
+        return;
+      }
+      if (Object.keys(abilities).length) settings.justTapAbilities = abilities;
+      else delete settings.justTapAbilities;
     } else if (rank) {
       const item = settings.ranks[Number(rank[2])];
       if (rank[1] === 'profile') item.profile = field.value;

@@ -83,7 +83,7 @@ try {
   for (const slot of [0, 1, 2]) assert.ok(has(await inventory(page, slot), SNIPER), `friend ${slot} upgraded`);
   assert.ok(!has(await inventory(page, 3), SNIPER), 'distant friend unchanged');
   for (const slot of [4, 5, 6, 7]) assert.ok(!has(await inventory(page, slot), SNIPER), 'enemies unchanged');
-  assert.match(await page.textContent('#upgrade-status'), /3 soldiers → Sniper rifle/);
+  assert.equal(await page.locator('#upgrade-status').count(), 0);
 
   // Dragging before the hold begins pans the camera instead.
   const before = await page.evaluate(() => window.__battle.sim.totalUpgrades);
