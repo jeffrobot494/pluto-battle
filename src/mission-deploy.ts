@@ -65,12 +65,21 @@ export class DeployPhase {
     this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
       <div class="deploy-rows" data-zones></div>
       <p class="mission-muted" data-deploy-hint></p>
-      <p class="deploy-error" role="alert" data-error hidden></p><button type="button" class="primary" data-deploy></button>`;
+      <p class="deploy-error" role="alert" data-error hidden></p>
+      <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy></button></div>`;
     host.append(this.panel);
     this.panel.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
       if (!button || this.saving) return;
       if (button.hasAttribute('data-deploy')) { void this.launch(); return; }
+      if (button.hasAttribute('data-clear-all')) {
+        this.draft = undefined;
+        this.renderer.setZone(null);
+        this.plan.zones.length = 0;
+        this.plan.counts!.fill(0);
+        void this.changed();
+        return;
+      }
       if (button.dataset.zone !== undefined) {
         const index = Number(button.dataset.zone), delta = Number(button.dataset.delta);
         this.plan.counts![index] = Math.max(0, this.plan.counts![index] + (delta > 0 ? Math.min(delta, this.reserve()) : delta));
@@ -108,6 +117,7 @@ export class DeployPhase {
         <output>${count}</output><button type="button" data-zone="${index}" data-delta="5" aria-label="Add soldiers to zone ${label}" ${reserve <= 0 || locked ? 'disabled' : ''}>+</button></div></div>`;
     }).join('');
     for (const button of this.labels.querySelectorAll<HTMLButtonElement>('.deploy-remove')) button.disabled = locked;
+    this.find<HTMLButtonElement>('[data-clear-all]').disabled = locked || (!this.plan.zones.length && !this.plan.counts!.some(count => count > 0));
     const launch = this.find<HTMLButtonElement>('[data-deploy]');
     launch.disabled = locked || count < 1 || !!this.preview.failure;
     launch.textContent = this.saving ? 'Saving deployment…' : `Deploy ${count} ${count === 1 ? 'soldier' : 'soldiers'}`;
