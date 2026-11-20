@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Squad Hangar · Pluto Battle prototype</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><div><strong>PLUTO BATTLE / SQUAD HANGAR</strong><small>Standalone interaction prototype · fictional credits and equipment prices</small></div><div class="wallet"><label>Credits <input id="credits" type="number" min="0" step="100" aria-label="Demo credit balance"></label><button id="topup">+ 5,000</button><button id="reset">Reset demo</button></div></header>
+  <main>
+    <section class="hangar" aria-label="Top-down hangar">
+      <div class="toolbar"><button id="create" class="primary">+ Create squad</button><span id="army-count"></span><div class="camera"><button id="zoomout" aria-label="Zoom out">−</button><button id="zoomin" aria-label="Zoom in">+</button><button id="fit">Whole army</button></div></div>
+      <div id="instruction" role="status"></div>
+      <div id="viewport"><div id="floor"><div class="floor-title">HANGAR 04 / PERSONNEL ASSEMBLY</div><div id="formations"></div><div id="soldiers"></div></div></div>
+      <footer><span>Drag empty floor to pan · scroll to zoom · click a formation to edit</span><span>★ Leader &nbsp; ● Soldier</span></footer>
+    </section>
+    <aside id="panel" aria-label="Squad management"></aside>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="deployment"><div id="deployment-content"></div><button id="close-deployment">Back to hangar</button></dialog>
+  <script src="model.js"></script><script src="app.js"></script>
+</body>
+</html>

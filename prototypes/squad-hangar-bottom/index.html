@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Squad Hangar · Portrait / Bottom controls</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="phone">
+    <header><div><strong>SQUAD HANGAR</strong><span>PORTRAIT / BOTTOM CONTROLS</span></div><button id="wallet" aria-label="Open demo credit controls"></button></header>
+    <main>
+      <section id="stage" aria-label="Hangar formations. Swipe left or right to change formation.">
+        <div class="scene-heading"><div><span id="view-mode"></span><h1 id="formation-name"></h1><p id="formation-info"></p></div><button id="army">Whole army</button></div>
+        <div id="viewport"><div id="floor"><div class="floor-mark">HANGAR 04 / ASSEMBLY</div><div id="formations"></div><div id="soldiers"></div></div><div id="selection-box" hidden></div></div>
+        <div id="position" aria-label="Formation position"></div>
+      </section>
+      <section id="sheet" aria-label="Squad controls">
+        <div id="panel-title"></div>
+        <nav id="tabs" aria-label="Squad details"></nav>
+        <div id="panel" tabindex="-1"></div>
+        <div id="actions"></div>
+      </section>
+    </main>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="../squad-hangar/model.js"></script><script src="equipment-model.js"></script><script src="app.js"></script>
+</body>
+</html>

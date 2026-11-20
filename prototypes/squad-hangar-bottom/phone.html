@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Squad Hangar · Portrait / Bottom controls</title>
+  <style>:root{font:16px/1.35 system-ui,sans-serif;color:#e5eaf0;background:#0d1116;color-scheme:dark}*{box-sizing:border-box;scrollbar-width:none}*::-webkit-scrollbar{display:none}html,body{margin:0;overflow:hidden;overscroll-behavior:none}button,input{font:inherit}button{border:1px solid #647180;border-radius:5px;background:#303b48;color:#edf2f8;padding:6px 10px;min-height:38px;cursor:pointer;touch-action:manipulation;white-space:nowrap}button:hover{background:#425367}button:disabled{opacity:.35;cursor:default}button.primary,button.active{background:#d7e8ae;border-color:#d7e8ae;color:#1b2816;font-weight:650}button.danger{color:#ffbbae;border-color:#a87369}input{background:#18212b;color:#edf2f8;border:1px solid #647180;border-radius:4px;padding:6px;min-height:34px;max-width:100%;min-width:0}input[type=range]{accent-color:#d7e8ae;width:100%;padding:0;min-height:28px;margin:0;flex:1}input[type=number]{width:65px;appearance:textfield}input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;margin:0}p{font-size:13px;margin:0;color:#bdc9d7}small{font-size:12px;color:#acbacb}h1,h2{margin:0}h1{font-size:22px}h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.phone{--screen-height:100dvh;position:relative;max-width:460px;height:var(--screen-height);margin:auto;overflow:hidden;background:#1b242e;box-shadow:0 0 0 1px #556170}header{height:54px;padding:6px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #536171;background:#1b242e}header strong{display:block;font-size:15px;letter-spacing:.06em}header span{display:block;font-size:10px;color:#a9b9cc;letter-spacing:.06em}#wallet{font-size:14px;min-height:36px}main{height:calc(100% - 54px);display:flex;flex-direction:column;overflow:hidden}#stage{position:relative;flex:1;min-height:0;background:#202a35;overflow:hidden;display:flex;flex-direction:column}.scene-heading{padding:12px 14px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:2;pointer-events:none}.scene-heading button{pointer-events:auto;font-size:13px}.scene-heading p{margin:2px 0;font-size:12px}#view-mode{font-size:10px;letter-spacing:.12em;color:#c5d8a2}#viewport{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;user-select:none;cursor:grab}#floor{position:absolute;left:0;top:0;width:5000px;height:1400px;transform-origin:0 0;background-color:#283440;background-image:linear-gradient(#d1e0f008 1px,transparent 1px),linear-gradient(90deg,#d1e0f008 1px,transparent 1px);background-size:44px 44px;border:10px solid #465261}.floor-mark{position:absolute;left:40px;top:25px;letter-spacing:.18em;color:#657485}.formation{position:absolute;border:2px dashed #9babbc;background:#ffffff03;border-radius:5px;transition:left .7s,width .7s,height .7s;cursor:pointer}.formation.squad{border:3px solid var(--color)}.formation.focus{box-shadow:0 0 0 8px #dce8ad17;border-color:#e5efbd}.formation .label{position:absolute;left:0;top:-55px;white-space:nowrap;padding:0;background:transparent;border:0;font-size:18px;min-height:44px;text-align:left}.formation .label small{display:block;font-size:15px}.empty{text-align:center;padding:50px 10px;color:#d8e3c2}.soldier{position:absolute;width:27px;height:29px;min-height:0;padding:0;line-height:25px;border:1px solid #dae5f2;border-radius:5px;background:var(--color);color:#18212a;font-size:17px;transition:left .7s ease-in-out,top .7s ease-in-out;z-index:1;box-shadow:0 3px #0005}.soldier.leader{background:#e4c46d;border:2px solid #fff0aa}.soldier.candidate{outline:5px solid #fff}.soldier.equipped:after{content:'';position:absolute;width:8px;height:8px;background:#8bebff;border:1px solid #243544;border-radius:50%;bottom:-3px;right:-3px}#position{height:24px;display:flex;justify-content:center;align-items:center;gap:7px;flex-shrink:0}#position span{display:block;width:6px;height:6px;border-radius:50%;background:#697989}#position .current{background:#deebb7}#sheet{height:calc(var(--screen-height) * .25);max-height:calc(var(--screen-height) * .25);flex:0 0 calc(var(--screen-height) * .25);min-height:0;display:flex;flex-direction:column;overflow:hidden;background:#202b37;border-top:1px solid #8793a2;border-radius:12px 12px 0 0;box-shadow:0 -6px 18px #0003;z-index:3;padding:5px 12px max(5px,env(safe-area-inset-bottom));gap:3px}#panel-title{display:flex;align-items:center;justify-content:space-between;gap:8px;height:27px;flex-shrink:0;min-width:0}#panel-title .title{flex:1;min-width:0;display:flex;align-items:center;gap:8px}#panel-title small{white-space:nowrap}#panel-title button{min-height:27px;padding:3px 7px;font-size:12px}#tabs{display:flex;gap:5px;flex-shrink:0}#tabs:empty{display:none}#tabs button{flex:1;min-height:27px;font-size:12px;padding:3px 5px}#panel{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:4px}#actions{display:flex;gap:6px;flex-shrink:0}#actions:empty{display:none}#actions button{flex:1;min-height:36px;font-size:13px;padding:6px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.row .fill{flex:1}.row input.fill{width:100%}.menu{display:flex;gap:6px}.menu button{flex:1;font-size:13px;min-height:40px}.detail{font-size:12px;color:#b7c6d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.shortfall{color:#ffd097}.good{color:#cee8a5}.percentage{display:flex;align-items:center;gap:3px;font-size:13px}.percentage input{width:51px;min-height:29px;padding:3px}.pager{display:flex;align-items:center;gap:8px}.pager button{font-size:12px;min-height:29px;padding:3px 8px}.pager .item{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pager strong{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis}.pager small{display:block}.summary-row{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:8px}.summary-row span:first-child{flex:1}.rank-counts{display:flex;gap:5px;flex-wrap:wrap;font-size:12px;color:#b7c6d6}.rank-counts span{padding:2px 5px;border-left:3px solid var(--color)}#toast{display:none;position:absolute;left:12px;right:12px;bottom:calc(var(--screen-height) * .25 + 12px);background:#e2eccb;color:#1b2a15;padding:9px 12px;border:1px solid #92a478;border-radius:6px;font-size:13px;z-index:10;box-shadow:0 3px 16px #0005}@media(min-width:600px){body{padding:16px 0}.phone{--screen-height:min(calc(100dvh - 32px),960px);border-radius:17px}}@media(max-height:650px){#sheet{gap:2px;padding-top:3px;padding-bottom:3px}#panel-title{height:24px}#actions button{min-height:32px}#tabs button{min-height:25px}#panel{gap:2px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Direct equipment selection. */
+.soldier.selected{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #ffffff28}
+.soldier.owner{background:#82dbe6;border-color:#c8faff}
+.soldier.will-receive{background:#f2cf76;border-color:#fff2bd}
+.soldier.will-receive:before{content:'+';position:absolute;right:-7px;top:-8px;border-radius:50%;background:#ffdd85;color:#30240c;font-size:13px;line-height:15px;width:15px;height:15px;border:1px solid #5d4c22}
+.soldier.unfunded{background:#9a7773;border-color:#e5b2a8}
+.soldier.unfunded:before{content:'!';position:absolute;right:-6px;top:-7px;border-radius:50%;background:#c68e82;color:#211315;font-size:12px;line-height:14px;width:14px;height:14px}
+#selection-box{position:absolute;z-index:5;pointer-events:none;border:2px solid #e4efbf;background:#d7e8ae26;border-radius:2px}
+#selection-box[hidden]{display:none}
+.catalog{display:grid;grid-template-columns:1fr 1fr;gap:5px;min-height:0}
+.catalog button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:32px;padding:5px 7px;text-align:left}
+.catalog button span{font-size:13px}.catalog button small{font-size:11px;white-space:nowrap}
+.selection-tools button{min-width:60px}.give-key{color:#ffdd85}
+#select-owners{font-size:12px;min-height:29px;padding:3px 7px}
+@media(max-height:650px){.catalog button{min-height:30px;padding:3px 5px}.catalog button small{font-size:10px}}
+</style>
+</head>
+<body>
+  <div class="phone">
+    <header><div><strong>SQUAD HANGAR</strong><span>PORTRAIT / BOTTOM CONTROLS</span></div><button id="wallet" aria-label="Open demo credit controls"></button></header>
+    <main>
+      <section id="stage" aria-label="Hangar formations. Swipe left or right to change formation.">
+        <div class="scene-heading"><div><span id="view-mode"></span><h1 id="formation-name"></h1><p id="formation-info"></p></div><button id="army">Whole army</button></div>
+        <div id="viewport"><div id="floor"><div class="floor-mark">HANGAR 04 / ASSEMBLY</div><div id="formations"></div><div id="soldiers"></div></div><div id="selection-box" hidden></div></div>
+        <div id="position" aria-label="Formation position"></div>
+      </section>
+      <section id="sheet" aria-label="Squad controls">
+        <div id="panel-title"></div>
+        <nav id="tabs" aria-label="Squad details"></nav>
+        <div id="panel" tabindex="-1"></div>
+        <div id="actions"></div>
+      </section>
+    </main>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script>/* Pure prototype rules. No connection to game saves or credits. */
+globalThis.HangarModel = (() => {
+  const items = [
+    { id: 'sniper', name: 'Sniper rifle', price: 200 },
+    { id: 'rocket', name: 'Rocket launcher', price: 120 },
+    { id: 'jumpjet', name: 'Jumpjets', price: 150 },
+  ];
+  const ranks = ['Captain', 'Sergeant', 'Corporal', 'Private'];
+  function seed() {
+    const soldiers = Array.from({ length: 240 }, (_, i) => ({ id: i + 1, name: `${['Ash','Vega','Nova','Jax','Orion','Pax','Mika','Sol'][i % 8]} ${String(i + 1).padStart(3, '0')}`, rank: i < 8 ? 0 : i < 40 ? 1 : i < 100 ? 2 : 3, gear: {} }));
+    const squads = [
+      { id: 1, name: 'Longshot', leader: 1, members: soldiers.slice(0, 50).map(s => s.id), plan: { sniper: 100, rocket: 0, jumpjet: 0 } },
+      { id: 2, name: 'Breach team', leader: 51, members: soldiers.slice(50, 74).map(s => s.id), plan: { sniper: 0, rocket: 25, jumpjet: 50 } },
+    ];
+    squads[1].members.forEach((id, i) => { if (i < 6) soldiers[id - 1].gear.rocket = true; if (i < 12) soldiers[id - 1].gear.jumpjet = true; });
+    return { version: 1, credits: 7600, soldiers, squads, nextSquad: 3 };
+  }
+  const members = (state, squad) => state.soldiers.filter(s => squad.members.includes(s.id));
+  function summary(state, squad) {
+    const roster = members(state, squad);
+    return items.map(item => {
+      const target = Math.round(roster.length * squad.plan[item.id] / 100);
+      const owned = roster.filter(s => s.gear[item.id]).length;
+      const missing = Math.max(0, target - owned);
+      return { ...item, target, owned, missing, cost: missing * item.price };
+    });
+  }
+  function purchase(state, squad, random = Math.random) {
+    let spent = 0, bought = 0;
+    for (const row of summary(state, squad)) {
+      const candidates = members(state, squad).filter(s => !s.gear[row.id]);
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      const count = Math.min(row.missing, Math.floor(state.credits / row.price));
+      candidates.slice(0, count).forEach(s => { s.gear[row.id] = true; });
+      state.credits -= count * row.price; spent += count * row.price; bought += count;
+    }
+    return { spent, bought, missing: summary(state, squad).reduce((n, row) => n + row.missing, 0) };
+  }
+  return { items, ranks, seed, members, summary, purchase };
+})();
+</script><script>/* Explicit recipients, reusable stock, and deterministic partial purchase previews. */
+globalThis.DirectEquipment = (() => {
+  const items = [
+    { id: 'sniper', name: 'Sniper rifle', price: 200 },
+    { id: 'shotgun', name: 'Shotgun', price: 100 },
+    { id: 'rocket', name: 'Rocket launcher', price: 120 },
+    { id: 'jumpjet', name: 'Jumpjets', price: 150 },
+  ];
+  function recipients(state, squad, selected) {
+    const ids = new Set(selected);
+    return squad.members.filter(id => ids.has(id)).map(id => state.soldiers.find(s => s.id === id)).filter(Boolean);
+  }
+  function preview(state, squad, selected, itemId) {
+    const item = items.find(i => i.id === itemId);
+    if (!item) throw new Error('Unknown equipment');
+    const roster = recipients(state, squad, selected);
+    const missing = roster.filter(s => !s.gear[itemId]).map(s => s.id);
+    const stock = Math.max(0, Math.floor(state.inventory?.[itemId] || 0));
+    const fromStock = Math.min(stock, missing.length);
+    const bought = Math.min(missing.length - fromStock, Math.floor(state.credits / item.price));
+    const offered = missing.slice(0, fromStock + bought);
+    return { item, selected: roster.length, owned: roster.length - missing.length, missing, offered,
+      unfilled: missing.slice(offered.length), fromStock, bought, cost: bought * item.price };
+  }
+  function give(state, squad, selected, itemId) {
+    const result = preview(state, squad, selected, itemId);
+    state.inventory ||= {};
+    state.inventory[itemId] = (state.inventory[itemId] || 0) - result.fromStock;
+    state.credits -= result.cost;
+    result.offered.forEach(id => { state.soldiers.find(s => s.id === id).gear[itemId] = true; });
+    return result;
+  }
+  function remove(state, squad, selected, itemId) {
+    const roster = recipients(state, squad, selected).filter(s => s.gear[itemId]);
+    roster.forEach(s => { delete s.gear[itemId]; });
+    state.inventory ||= {};
+    state.inventory[itemId] = (state.inventory[itemId] || 0) + roster.length;
+    return roster.length;
+  }
+  function inRectangle(points, rect) {
+    const left = Math.min(rect.x1, rect.x2), right = Math.max(rect.x1, rect.x2);
+    const top = Math.min(rect.y1, rect.y2), bottom = Math.max(rect.y1, rect.y2);
+    return points.filter(p => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom).map(p => p.id);
+  }
+  function duplicatePreview(state, source) {
+    const assigned = new Set(state.squads.flatMap(q => q.members));
+    const available = state.soldiers.filter(s => !assigned.has(s.id)).sort((a,b) => a.rank-b.rank || a.id-b.id);
+    const members = available.slice(0, source.members.length).map(s => s.id);
+    const missingSoldiers = source.members.length - members.length;
+    const assignments = items.map(item => ({ itemId:item.id, ids:source.members.flatMap((id,index) =>
+      state.soldiers.find(s => s.id===id)?.gear[item.id] && members[index] ? [members[index]] : []) }));
+    // Calculate the complete copy's cost, including stock and already-owned gear.
+    const simulated = JSON.parse(JSON.stringify(state)); simulated.credits = Number.MAX_SAFE_INTEGER;
+    const temporary = { members };
+    let cost = 0;
+    for (const assignment of assignments) cost += give(simulated, temporary, assignment.ids, assignment.itemId).cost;
+    const affordable = cost <= state.credits;
+    return { members, assignments, missingSoldiers, equipmentCost:cost, cost:affordable?cost:0, affordable };
+  }
+  function duplicate(state, source) {
+    const result = duplicatePreview(state, source);
+    if (result.missingSoldiers || !result.members.length) return null;
+    const base = source.name.replace(/ copy \d+$/, '');
+    let suffix = 1;
+    while (state.squads.some(q => q.name===`${base} copy ${suffix}`)) suffix++;
+    const leaderIndex = Math.max(0, source.members.indexOf(source.leader));
+    const squad = { id:state.nextSquad++, name:`${base} copy ${suffix}`, members:result.members, leader:result.members[leaderIndex] };
+    state.squads.push(squad);
+    if (result.affordable) {
+      for (const assignment of result.assignments) give(state, squad, assignment.ids, assignment.itemId);
+    } else {
+      // A size-only copy carries no extra gear. Preserve any recruited soldiers'
+      // purchased equipment by returning it to stock rather than discarding it.
+      for (const item of items) remove(state, squad, squad.members, item.id);
+    }
+    return squad;
+  }
+  return { items, recipients, preview, give, remove, inRectangle, duplicatePreview, duplicate };
+})();
+</script><script>(() => {
+  const M = HangarModel, E = DirectEquipment, $ = id => document.getElementById(id), key = 'pluto-hangar-bottom-v1';
+  const fmt = n => n.toLocaleString();
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  let state = M.seed();
+  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved?.version === 1) state = saved; } catch { /* Optional storage. */ }
+  let groups = [], focusId = `s${state.squads[0]?.id}`, cameraMode = 'formation', page = 'home';
+  let assembly = null, candidate = null, newDraft = false, memberIndex = 0, itemId = 'sniper', toastTimer, swipe, suppressClick = false;
+  let selectedIds = new Set(), walletReturn = 'home';
+  const nodes = new Map(), boxes = new Map();
+  const soldier = id => state.soldiers.find(s => s.id === id);
+  const squadById = id => state.squads.find(s => s.id === id);
+  const focused = () => groups.find(g => g.id === focusId);
+  const currentSquad = () => squadById(focused()?.squadId);
+  const activeSquad = () => assembly ? squadById(assembly) : currentSquad();
+  const equipping = () => !assembly && cameraMode === 'formation' && currentSquad() && ['equip','catalog','item'].includes(page);
+  const free = () => state.soldiers.filter(s => !state.squads.some(q => q.members.includes(s.id))).sort((a, b) => a.rank - b.rank || a.id - b.id);
+  const color = id => ['#aacbe9','#b6d09c','#d4b1e2','#e6ba8e','#9ed7d2'][id % 5];
+  const rankColor = r => ['#e6ca7a','#bfa4dc','#a4c7dc','#91b29a'][r];
+  const save = () => { try { localStorage.setItem(key, JSON.stringify(state)); } catch { /* Session-only fallback. */ } };
+  function toast(message) { $('toast').textContent = message; $('toast').style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').style.display = 'none', 2500); }
+  function layout() {
+    groups = state.squads.slice().sort((a,b)=>b.members.length-a.members.length||a.id-b.id).map(q => ({ id:`s${q.id}`, squadId:q.id, name:q.name || 'New squad', roster:M.members(state,q), color:color(q.id) }));
+    // One row-major formation: highest ranks first, with stable ordering within ranks.
+    groups.push({ id:'free', name:'Unassigned', roster:free(), color:'#94a6b9' });
+    if (!groups.some(g => g.id === focusId)) focusId = groups[0].id;
+    let x = 70; const live = new Set();
+    for (const g of groups) {
+      const columns = Math.max(4, Math.ceil(Math.sqrt(g.roster.length)));
+      Object.assign(g,{ x,y:150,w:columns*42+30,h:columns*42+30 }); live.add(g.id);
+      let box = boxes.get(g.id);
+      if (!box) { box=document.createElement('div'); boxes.set(g.id,box); $('formations').append(box); }
+      box.className=`formation ${g.squadId?'squad':''} ${g.id===focusId?'focus':''}`;
+      Object.assign(box.style,{left:`${x}px`,top:`${g.y}px`,width:`${g.w}px`,height:`${g.h}px`}); box.style.setProperty('--color',g.color);
+      box.innerHTML=`<button class="label" aria-label="Focus ${esc(g.name)}">${esc(g.name)}<small>${g.roster.length} soldiers</small></button>${!g.roster.length?'<div class="empty">'+(g.squadId?'New squad':'0 soldiers')+'</div>':''}`;
+      box.onclick=()=>{ if(!equipping()) visit(g.id); };
+      g.roster.forEach((s,i)=>{
+        let node=nodes.get(s.id);
+        if(!node){node=document.createElement('button');nodes.set(s.id,node);$('soldiers').append(node);node.onclick=e=>{e.stopPropagation();pickSoldier(s.id);};}
+        const leader=state.squads.some(q=>q.leader===s.id);
+        node.className=`soldier ${leader?'leader':''} ${candidate===s.id?'candidate':''} ${Object.values(s.gear).some(Boolean)?'equipped':''}`;
+        node.style.setProperty('--color',g.squadId?g.color:rankColor(s.rank));
+        node.style.left=`${x+19+i%columns*42}px`;node.style.top=`${g.y+19+Math.floor(i/columns)*42}px`;
+        node.textContent=leader?'★':'•';node.title=`${s.name} · ${M.ranks[s.rank]}${leader?' · Leader':''}`;node.setAttribute('aria-label',node.title);
+      });x+=g.w+95;
+    }
+    for(const[id,box]of boxes)if(!live.has(id)){box.remove();boxes.delete(id);}
+    $('floor').style.width=`${Math.max(2200,x+100)}px`;
+  }
+  function aim(animate=true){
+    const v=$('viewport'),g=focused();if(!g)return;
+    const b=cameraMode==='army'?{x:35,y:75,w:groups.at(-1).x+groups.at(-1).w+50,h:Math.max(...groups.map(a=>a.h))+145}:{x:g.x-25,y:g.y-65,w:g.w+50,h:g.h+90};
+    const z=Math.max(.01,Math.min(cameraMode==='army'?1:1.3,(v.clientWidth-24)/b.w,(v.clientHeight-12)/b.h));
+    $('floor').style.transition=animate?'transform .45s ease':'none';
+    $('floor').style.transform=`translate(${(v.clientWidth-b.w*z)/2-b.x*z}px,${(v.clientHeight-b.h*z)/2-b.y*z}px) scale(${z})`;
+  }
+  function visit(id){if(suppressClick)return;focusId=id;cameraMode='formation';candidate=null;memberIndex=0;selectedIds.clear();page='home';render();}
+  function step(direction){const next=groups[groups.findIndex(g=>g.id===focusId)+direction];if(next){focusId=next.id;cameraMode='formation';candidate=null;memberIndex=0;selectedIds.clear();page='home';render();}}
+  function pickSoldier(id){
+    if(suppressClick)return;const g=groups.find(g=>g.roster.some(s=>s.id===id));
+    if(cameraMode==='army'){visit(g.id);return;}
+    if(equipping()){
+      if(g.squadId!==currentSquad().id)return;
+      if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
+      render();return;
+    }
+    if(assembly){
+      if(g.squadId)return;
+      const q=activeSquad();
+      if(!q.leader){candidate=id;memberIndex=g.roster.findIndex(s=>s.id===id);render();}
+      else{q.members.push(id);candidate=null;render();}
+    }else if(g.squadId)visit(g.id);else{candidate=id;render();}
+  }
+  function showArmy(){cameraMode='army';candidate=null;selectedIds.clear();page='home';render();}
+  function newSquad(){
+    if(!free().length){toast('No unassigned soldiers');return;}
+    const id=state.nextSquad++;state.squads.push({id,name:`Squad ${id}`,leader:null,members:[],plan:{sniper:0,rocket:0,jumpjet:0}});
+    assembly=id;newDraft=true;candidate=null;memberIndex=0;focusId=`s${id}`;cameraMode='army';page='home';render();
+  }
+  function finishAssembly(){const q=activeSquad();if(!q.leader)return;focusId=`s${q.id}`;assembly=null;newDraft=false;candidate=null;cameraMode='formation';page='home';render();}
+  function beginAdd(){if(!free().length){toast('No unassigned soldiers');return;}assembly=currentSquad().id;newDraft=false;visit('free');}
+  function addMany(count){const q=activeSquad();if(!q?.leader||focused().squadId)return;count=Math.max(0,Math.floor(Number(count)||0));q.members.push(...free().slice(0,count).map(s=>s.id));render();}
+  const button=(id,label,cls='',disabled=false)=>`<button id="${id}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`;
+  function title(text,extra='',back=false){$('panel-title').innerHTML=`${back?button('back','Back'):''}<div class="title"><h2>${esc(text)}</h2></div>${extra}`;}
+  function pager(roster,selecting=false){
+    memberIndex=Math.max(0,Math.min(memberIndex,roster.length-1));const s=roster[memberIndex];if(!s)return '<p>0 soldiers</p>';
+    return `<div class="pager">${button('member-prev','Previous','',memberIndex===0)}<${selecting?'button':'div'} ${selecting?'id="select-candidate"':''} class="item"><strong>${s.id===activeSquad()?.leader?'★ ':''}${esc(s.name)}</strong><small>${M.ranks[s.rank]} · ${memberIndex+1} / ${roster.length}</small></${selecting?'button':'div'}>${button('member-next','Next','',memberIndex===roster.length-1)}</div>`;
+  }
+  function ranks(){return `<div class="rank-counts">${M.ranks.map((rank,r)=>{const n=free().filter(s=>s.rank===r).length;return n?`<span style="--color:${rankColor(r)}">${rank} ${n}</span>`:'';}).join('')}</div>`;}
+  function render(){
+    layout();const g=focused(),q=activeSquad(),index=groups.findIndex(g=>g.id===focusId);
+    if(q&&!assembly)selectedIds=new Set([...selectedIds].filter(id=>q.members.includes(id)));
+    $('wallet').textContent=`${fmt(state.credits)} cr`;
+    $('view-mode').textContent=equipping()?`EQUIP · ${selectedIds.size} SELECTED`:cameraMode==='army'?'ENTIRE ARMY':g.squadId?'SQUAD VIEW':'UNASSIGNED';
+    $('formation-name').textContent=cameraMode==='army'?`${state.soldiers.length} soldiers`:g.name;
+    $('formation-info').textContent=cameraMode==='army'?`${state.squads.length} squads · ${free().length} unassigned`:`${g.roster.length} soldiers`;
+    $('army').textContent=cameraMode==='army'?'Squad view':'Whole army';
+    $('position').innerHTML=groups.map((g,i)=>`<span class="${i===index&&cameraMode!=='army'?'current':''}"></span>`).join('');
+    $('tabs').innerHTML='';$('panel').innerHTML='';$('actions').innerHTML='';
+    if(page==='wallet'||page==='reset'){renderWallet();}
+    else if(assembly){renderAssembly(q,g);}
+    else if(cameraMode==='army'){
+      title('Army',`<small>${state.squads.length} squads</small>`);$('panel').innerHTML=ranks();$('actions').innerHTML=button('create','Create squad','primary',!free().length)+button('return-focus','Squad view');
+    }else if(!g.squadId){
+      title('Unassigned',`<small>${g.roster.length} soldiers</small>`);$('panel').innerHTML=candidate?`<div class="row"><strong>${esc(soldier(candidate).name)}</strong><small>${M.ranks[soldier(candidate).rank]}</small></div>`:ranks();$('actions').innerHTML=button('create','Create squad','primary',!free().length)+button('army-bottom','Whole army');
+    }else renderSquad(q);
+    bind();updateHighlights();save();requestAnimationFrame(()=>aim());
+  }
+  function renderAssembly(q,g){
+    title(q.leader?'Add soldiers':'Choose leader',button('visit-assembly',`${q.members.length} in squad`));
+    if(cameraMode==='army'||g.squadId){$('panel').innerHTML=`<div class="row"><strong>${esc(q.name)}</strong>${button('go-free','Unassigned')}</div>`;}
+    else if(!q.leader){$('panel').innerHTML=pager(g.roster,true);}
+    else{$('panel').innerHTML=`<div class="row"><strong>${free().length} unassigned</strong>${button('add5','Add 5','primary',!free().length)}</div>`;}
+    $('actions').innerHTML=button('cancel-assembly',newDraft?'Cancel':'Back to squad')+(q.leader?button('finish','Done','primary'):button('assign-leader','Assign leader','primary',!candidate));
+  }
+  function renderSquad(q){
+    if(page==='home'){
+      title(q.name,`<small>${q.members.length} soldiers</small>`);$('panel').innerHTML=`<div class="menu">${button('equipment','Equip')}${button('members','Members')}${button('duplicate','Duplicate')}${button('manage','Manage')}</div>`;$('actions').innerHTML=button('create','New squad','',!free().length)+button('army-bottom','Done','primary');return;
+    }
+    if(page==='equip'){
+      title('Equip soldiers',`<small id="selection-count">${selectedIds.size} selected</small>`,true);
+      $('panel').innerHTML=`<div class="row selection-tools">${button('select-all','All')}${button('clear-selection','Clear','',!selectedIds.size)}<span class="detail">${q.members.length} in squad</span></div>`;
+      $('actions').innerHTML=button('catalog','Choose equipment','primary')+button('equipment-done','Done');return;
+    }
+    if(page==='catalog'){
+      title('Equipment',`<small>${selectedIds.size} selected</small>`,true);
+      $('panel').innerHTML=`<div class="catalog">${E.items.map(item=>`<button data-item="${item.id}"><span>${item.name}</span><small>${M.members(state,q).filter(s=>s.gear[item.id]).length} equipped</small></button>`).join('')}</div>`;
+      $('actions').innerHTML='';return;
+    }
+    if(page==='item'){
+      const result=E.preview(state,q,selectedIds,itemId),item=result.item;
+      const owners=M.members(state,q).filter(s=>s.gear[itemId]);
+      title(item.name,`<small>${item.price} cr each</small>`,true);
+      $('panel').innerHTML=`<div class="row"><span class="detail">${result.selected} selected · ${result.owned} equipped</span>${button('select-owners',`Select owners (${owners.length})`,'',!owners.length)}</div><div class="detail"><span class="give-key">${result.offered.length} to give</span> · <span class="shortfall">${result.unfilled.length} unfunded</span> · ${state.inventory?.[itemId]||0} in stock</div>`;
+      $('actions').innerHTML=button('give',result.offered.length?`Give ${result.offered.length} · ${fmt(result.cost)} cr`:result.selected&&result.owned===result.selected?'Already equipped':result.selected?'Insufficient credits':'Select soldiers','primary',!result.offered.length)+button('remove-gear',`Remove (${result.owned})`,'',!result.owned);return;
+    }
+    if(page==='members'){
+      title('Members',`<small>${q.members.length}</small>`,true);$('panel').innerHTML=pager(M.members(state,q));const s=M.members(state,q)[memberIndex];$('actions').innerHTML=button('add-members','Add soldiers','primary',!free().length)+button('remove-member','Remove','',!s||s.id===q.leader);return;
+    }
+    if(page==='manage'){
+      title(q.name,'',true);$('panel').innerHTML=`<div class="menu">${button('rename','Rename')}${button('delete','Delete','danger')}</div>`;$('actions').innerHTML=button('equipment-done','Done','primary');return;
+    }
+    if(page==='duplicate'){
+      const result=E.duplicatePreview(state,q);
+      title('Duplicate squad',`<small>${q.members.length} soldiers</small>`,true);
+      $('panel').innerHTML=`<div class="detail">${esc(q.name)} · ${result.affordable?'Same equipment assignments':'Soldiers only · No extra equipment'}</div><div class="detail ${result.missingSoldiers||!result.affordable?'shortfall':''}">${result.missingSoldiers?`Need ${result.missingSoldiers} more unassigned soldiers`:!result.affordable?`Equipment costs ${fmt(result.equipmentCost)} cr · Copying size only`:`${free().length} unassigned · Equipment: ${fmt(result.cost)} cr`}</div>`;
+      $('actions').innerHTML=button('confirm-duplicate',result.affordable?`Duplicate · ${fmt(result.cost)} cr`:'Duplicate soldiers · Free','primary',Boolean(result.missingSoldiers))+button('equipment-done','Cancel');return;
+    }
+    if(page==='rename'){
+      title('Squad name','',true);$('panel').innerHTML=`<input id="squad-name" aria-label="Squad name" maxlength="40" value="${esc(q.name)}">`;$('actions').innerHTML=button('save-name','Save','primary');return;
+    }
+    if(page==='delete'){
+      title(`Delete ${q.name}?`,'',true);$('panel').innerHTML=`<p>${q.members.length} soldiers and their gear return to Unassigned.</p>`;$('actions').innerHTML=button('confirm-delete','Delete squad','danger')+button('equipment-done','Cancel');return;
+    }
+  }
+  function updateHighlights(){
+    const enabled=equipping(),q=currentSquad();
+    const preview=enabled&&page==='item'?E.preview(state,q,selectedIds,itemId):null;
+    const offered=new Set(preview?.offered||[]),unfilled=new Set(preview?.unfilled||[]);
+    for(const [id,node] of nodes){
+      node.classList.toggle('selected',Boolean(enabled&&selectedIds.has(id)));
+      node.classList.toggle('owner',Boolean(enabled&&page==='item'&&q.members.includes(id)&&soldier(id).gear[itemId]));
+      node.classList.toggle('will-receive',offered.has(id));node.classList.toggle('unfunded',unfilled.has(id));
+      if(enabled&&q.members.includes(id))node.setAttribute('aria-pressed',String(selectedIds.has(id)));else node.removeAttribute('aria-pressed');
+    }
+    if($('selection-count'))$('selection-count').textContent=`${selectedIds.size} selected`;
+    if(enabled)$('view-mode').textContent=`EQUIP · ${selectedIds.size} SELECTED`;
+  }
+  function renderWallet(){
+    if(page==='reset'){title('Reset demo?','',true);$('panel').innerHTML='<p>Restore the starting squads and 7,600 credits.</p>';$('actions').innerHTML=button('confirm-reset','Reset','danger')+button('wallet-back','Cancel');return;}
+    title('Demo credits','',true);$('panel').innerHTML=`<div class="row"><input class="fill" id="demo-credits" aria-label="Credit balance" type="number" min="0" max="99999999" value="${state.credits}">${button('topup','+ 5,000')}</div>`;$('actions').innerHTML=button('save-credits','Save','primary')+button('reset-demo','Reset demo');
+  }
+  function on(id,fn){if($(id))$(id).onclick=fn;}
+  function go(next){page=next;memberIndex=0;render();}
+  function bind(){
+    on('back',()=>go(page==='reset'?'wallet':page==='wallet'?walletReturn:page==='item'?'catalog':page==='catalog'?'equip':['equip','members','manage','duplicate'].includes(page)?'home':'manage'));
+    on('create',newSquad);on('return-focus',()=>visit(focusId));on('army-bottom',showArmy);
+    on('equipment',()=>go('equip'));on('catalog',()=>go('catalog'));on('members',()=>go('members'));on('manage',()=>go('manage'));on('rename',()=>go('rename'));on('delete',()=>go('delete'));on('equipment-done',()=>go('home'));
+    on('duplicate',()=>go('duplicate'));
+    on('confirm-duplicate',()=>{const copy=E.duplicate(state,currentSquad());if(copy)visit(`s${copy.id}`);});
+    on('add-members',beginAdd);on('finish',finishAssembly);on('visit-assembly',()=>visit(`s${assembly}`));on('go-free',()=>visit('free'));
+    on('add5',()=>addMany(5));
+    on('member-prev',()=>{memberIndex--;candidate=null;render();});on('member-next',()=>{memberIndex++;candidate=null;render();});
+    on('select-candidate',()=>{candidate=focused().roster[memberIndex]?.id;render();});
+    on('assign-leader',()=>{const q=activeSquad();if(!candidate||!free().some(s=>s.id===candidate))return;q.leader=candidate;q.members.push(candidate);candidate=null;render();});
+    on('cancel-assembly',()=>{if(!newDraft){finishAssembly();return;}state.squads=state.squads.filter(s=>s.id!==assembly);assembly=null;newDraft=false;candidate=null;showArmy();});
+    on('remove-member',()=>{const q=currentSquad(),s=M.members(state,q)[memberIndex];if(s&&s.id!==q.leader){q.members=q.members.filter(id=>id!==s.id);render();}});
+    $('panel').querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>{itemId=b.dataset.item;go('item');});
+    on('select-all',()=>{selectedIds=new Set(currentSquad().members);render();});
+    on('clear-selection',()=>{selectedIds.clear();render();});
+    on('select-owners',()=>{selectedIds=new Set(M.members(state,currentSquad()).filter(s=>s.gear[itemId]).map(s=>s.id));render();});
+    on('give',()=>{const result=E.give(state,currentSquad(),selectedIds,itemId);render();toast(`${result.offered.length} equipped · ${fmt(result.cost)} cr`);});
+    on('remove-gear',()=>{const count=E.remove(state,currentSquad(),selectedIds,itemId);render();toast(`${count} returned to stock`);});
+    on('save-name',()=>{currentSquad().name=$('squad-name').value.trim()||'Unnamed squad';go('manage');});
+    on('confirm-delete',()=>{const id=currentSquad().id;state.squads=state.squads.filter(s=>s.id!==id);showArmy();});
+    on('save-credits',()=>{state.credits=Math.max(0,Math.min(99999999,Math.floor(Number($('demo-credits').value)||0)));go(walletReturn);});
+    on('topup',()=>{state.credits+=5000;render();});on('reset-demo',()=>go('reset'));on('wallet-back',()=>go('wallet'));
+    on('confirm-reset',()=>{state=M.seed();assembly=null;newDraft=false;candidate=null;selectedIds.clear();focusId='s1';cameraMode='formation';go('home');});
+  }
+  $('wallet').onclick=()=>{if(page==='wallet')go(walletReturn);else{walletReturn=page;go('wallet');}};
+  $('army').onclick=()=>cameraMode==='army'?visit(focusId):showArmy();
+  const viewport=$('viewport');
+  viewport.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();}},true);
+  viewport.onpointerdown=e=>{
+    if(e.isPrimary===false||e.button!==0)return;
+    swipe={x:e.clientX,y:e.clientY,dragging:false,selecting:Boolean(equipping()),initial:new Set(selectedIds)};suppressClick=false;
+  };
+  viewport.onpointermove=e=>{
+    if(!swipe)return;
+    const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+    if(swipe.selecting){
+      if(!swipe.dragging&&Math.hypot(dx,dy)<8)return;
+      swipe.dragging=true;suppressClick=true;viewport.setPointerCapture(e.pointerId);
+      const rect={x1:swipe.x,y1:swipe.y,x2:e.clientX,y2:e.clientY},bounds=viewport.getBoundingClientRect();
+      const box=$('selection-box');box.hidden=false;
+      Object.assign(box.style,{left:`${Math.min(rect.x1,rect.x2)-bounds.left}px`,top:`${Math.min(rect.y1,rect.y2)-bounds.top}px`,width:`${Math.abs(dx)}px`,height:`${Math.abs(dy)}px`});
+      const points=currentSquad().members.map(id=>{const r=nodes.get(id).getBoundingClientRect();return{id,x:r.left+r.width/2,y:r.top+r.height/2};});
+      selectedIds=new Set([...swipe.initial,...E.inRectangle(points,rect)]);updateHighlights();
+    }else if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)){
+      swipe.dragging=true;suppressClick=true;viewport.setPointerCapture(e.pointerId);
+    }
+  };
+  viewport.onpointerup=e=>{
+    if(!swipe)return;
+    const gesture=swipe;swipe=null;$('selection-box').hidden=true;
+    if(gesture.selecting&&gesture.dragging)render();
+    else if(gesture.dragging&&Math.abs(e.clientX-gesture.x)>40)step(e.clientX<gesture.x?1:-1);
+    setTimeout(()=>{suppressClick=false;},0);
+  };
+  viewport.onpointercancel=()=>{if(swipe?.selecting&&swipe.dragging)selectedIds=swipe.initial;swipe=null;suppressClick=false;$('selection-box').hidden=true;render();};
+  viewport.onkeydown=e=>{if(!equipping()&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();step(e.key==='ArrowRight'?1:-1);}};
+  new ResizeObserver(()=>aim(false)).observe(viewport);
+  const unfinished=state.squads.find(q=>!q.leader);if(unfinished){assembly=unfinished.id;newDraft=true;cameraMode='army';focusId=`s${unfinished.id}`;}
+  render();
+})();
+</script>
+</body>
+</html>
