@@ -124,7 +124,7 @@ export function unlockAbility(save: CampaignSave, id: AbilityId, prices?: Armory
 }
 
 export function battleUnlocks(save: CampaignSave) {
-  return new Set<UpgradeId>([...save.equipment, ...save.abilities]);
+  return new Set<UpgradeId>(['jumpjets', ...save.equipment, ...save.abilities]);
 }
 
 export function playerMission(level: Level, campaign: Campaign): Level {

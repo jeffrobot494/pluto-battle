@@ -15,6 +15,8 @@ import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
 import { Celebration, type CelebrationSound } from './celebration.ts';
+import { JUMPJET_BIT } from './equipment.ts';
+import { jumpjetGeometry } from './flight-models.ts';
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
 const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
@@ -23,7 +25,8 @@ const GUN_DEFAULT_COLOR = '#33343b';
 const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.sniper]: '#8a7318', [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
 const gunColors = WEAPONS.map((_, w) => new THREE.Color(GUN_WEAPON_COLORS[w] ?? GUN_DEFAULT_COLOR));
 const defaultGunColor = new THREE.Color(GUN_DEFAULT_COLOR);
-const upgradeColors = WEAPONS.map((_, w) => new THREE.Color(UPGRADES.find(u => u.kind === 'weapon' && u.weapon === w)?.color ?? '#ffffff'));
+const upgradeColors = Object.fromEntries(UPGRADES.flatMap(upgrade => upgrade.kind === 'weapon' || upgrade.kind === 'gear'
+  ? [[upgrade.weapon, new THREE.Color(upgrade.color)]] : []));
 const truckColors = [new THREE.Color('#95e8a1'), new THREE.Color('#ff9a83')];
 const PULSE_SECONDS = 0.7;
 // Ability zone mesh resolution: a polar grid draped over the terrain.
@@ -89,6 +92,8 @@ export class BattleRenderer {
   readonly selectionRing: THREE.Mesh;
   readonly upgradePulses: THREE.InstancedMesh;
   readonly trucks: THREE.InstancedMesh;
+  private readonly jetpacks: THREE.InstancedMesh;
+  private readonly jetFlames: THREE.InstancedMesh;
   readonly turrets: THREE.InstancedMesh;
   readonly zoneFill: THREE.Mesh;
   readonly zoneEdge: THREE.Mesh;
@@ -241,6 +246,12 @@ export class BattleRenderer {
     this.upgradePulses.renderOrder = 3;
     const truckMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.trucks = this.instances(truckGeometry(), truckMaterial, CONFIG.capacity);
+    const plasma = (color: string, opacity: number) => new THREE.MeshBasicMaterial({
+      color, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    });
+    this.jetpacks = this.instances(jumpjetGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), CONFIG.capacity);
+    this.jetFlames = this.instances(new THREE.SphereGeometry(1, 7, 5), plasma('#ff9a49', 0.94), CONFIG.capacity * 2);
+    this.jetFlames.renderOrder = 3;
     this.turrets = this.instances(turretGeometry(), truckMaterial, CONFIG.capacity);
     ({ fill: this.zoneFill, edge: this.zoneEdge } = makeZoneMeshes(this.scene));
     this.buildWorld();
@@ -553,7 +564,7 @@ export class BattleRenderer {
     }
     this.uniforms.time.value = visualTime;
     this.uniforms.duration.value = sim.tuning.flashDuration; this.uniforms.intensity.value = sim.tuning.flashIntensity;
-    let count = 0, gunCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, ranksChanged = false;
+    let count = 0, gunCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
     const f = sim.vehicles;
     const rankBatch = this.rankBatch;
     const ranks = this.rankSim === sim && this.maxRank > 0 ? this.rankBySlot : null;
@@ -607,6 +618,18 @@ export class BattleRenderer {
       }
 
       const size = radius / CONFIG.soldier.radius;
+      if (sim.inventory[i] & JUMPJET_BIT) {
+        this.dummy.scale.setScalar(size * fade);
+        this.dummy.updateMatrix();
+        this.jetpacks.setMatrixAt(packs++, this.dummy.matrix);
+        if (!dead && sim.jumpjets.flying.has(i)) for (const side of [-1, 1]) {
+          const flicker = 0.8 + 0.2 * Math.sin(visualTime * 75 + i + side);
+          this.dummy.position.set(side * 0.18, -0.39, -0.34).multiplyScalar(size).applyQuaternion(pose.rotation).add(pose.center);
+          this.dummy.scale.set(0.09 * size, 0.27 * size * flicker, 0.09 * size);
+          this.dummy.updateMatrix();
+          this.jetFlames.setMatrixAt(flames++, this.dummy.matrix);
+        }
+      }
       if (v < 0 || role === PASSENGER) {
         pose.gun(this.dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
         setGunScale(this.dummy.scale, sim.weapon[i], fade);
@@ -658,7 +681,8 @@ export class BattleRenderer {
       }
     }
     this.guns.count = gunCount; this.visors.count = count; this.shadows.count = shadowCount;
-    for (const mesh of [this.guns, this.visors, this.shadows]) if (mesh.count) this.upload(mesh);
+    this.jetpacks.count = packs; this.jetFlames.count = flames;
+    for (const mesh of [this.guns, this.visors, this.shadows, this.jetpacks, this.jetFlames]) if (mesh.count) this.upload(mesh);
     if (!this.corpseRenderer && sim.tuning.keepCorpses && sim.retiredCorpses.length) {
       this.corpseRenderer = new CorpseRenderer(this.scene, this, bodyColors, teamColors);
     }
@@ -736,7 +760,7 @@ export class BattleRenderer {
     if (puffs) { this.smokeTimes.clearUpdateRanges(); this.smokeTimes.addUpdateRange(0, puffs); this.smokeTimes.needsUpdate = true; this.upload(this.smokePuffs); }
     party?.update(now);
     const abilityEffects = this.abilityRenderer.update(sim, visualTime, this.quality === 'low');
-    this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects;
+    this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects + flames;
     this.twist.settings = sim.tuning; this.twist.update();
     this.controls.update();
     if (this.terrain && Math.abs(this.camera.position.x) <= this.worldHalfWidth && Math.abs(this.camera.position.z) <= this.worldHalfDepth) {
@@ -754,6 +778,7 @@ export class BattleRenderer {
     materials.add(this.rankSkin);
     this.rankBatch?.mesh.dispose();
     this.trucks.dispose(); this.turrets.dispose();
+    for (const mesh of [this.jetpacks, this.jetFlames]) mesh.dispose();
     this.scene.traverse(object => { const mesh = object as THREE.Mesh; if (mesh.geometry) geometries.add(mesh.geometry); if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m); });
     geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); this.shadowTexture.dispose(); this.webgl.dispose();
   }

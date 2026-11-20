@@ -292,7 +292,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       }
       const upgrade = player || deploy ? null : menu.selected;
       if (upgrade) {
-        if (sim.result === 'running' && upgrade.kind === 'weapon') {
+        if (sim.result === 'running' && (upgrade.kind === 'weapon' || upgrade.kind === 'gear')) {
           const slot = renderer.pickSoldier(x, y, sim);
           if (slot >= 0 && sim.team[slot] === 0) applyAim({ x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] }, 2.2);
         }

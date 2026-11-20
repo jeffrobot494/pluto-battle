@@ -1,9 +1,9 @@
-import { ARMY_ITEMS, defaultEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
+import { defaultEquipment, validArmyEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
 import { UPGRADES, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
 
 export const MAX_ARMY = 500;
-export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: 80 };
+export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: 80, jumpjets: 25 };
 export const ENEMY_REWARD = 4;
 export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
 export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number }
@@ -64,11 +64,10 @@ const integer = (value: unknown, min: number, max: number) => typeof value === '
 const name = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 60;
 const id = (value: unknown) => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
 const point = (value: unknown) => isRecord(value) && integer(value.x, 3, 97) && integer(value.z, 3, 97);
-const equipment = (value: unknown) => isRecord(value) && ARMY_ITEMS.every(item => validPercentage(value[item.id]));
 const army = (value: unknown) => isRecord(value) && integer(value.count, 1, MAX_ARMY) && integer(value.level, 1, 10)
-  && integer(value.credits, 0, 99999) && equipment(value.equipment) && validPercentage(value.trucks);
+  && integer(value.credits, 0, 99999) && validArmyEquipment(value.equipment) && validPercentage(value.trucks);
 const group = (value: unknown) => isRecord(value) && id(value.id) && name(value.name) && integer(value.count, 1, MAX_ARMY)
-  && point(value.position) && equipment(value.equipment) && validPercentage(value.trucks);
+  && point(value.position) && validArmyEquipment(value.equipment) && validPercentage(value.trucks);
 const unique = (values: unknown[]) => new Set(values).size === values.length;
 const color = (value: unknown) => typeof value === 'string' && /^#[a-f\d]{6}$/i.test(value);
 const appearance = (value: unknown) => isRecord(value) && color(value.ground) && color(value.rock) && color(value.sky);

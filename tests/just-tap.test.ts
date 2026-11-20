@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ABILITY } from '../src/abilities.ts';
+import { JUMPJET_BIT } from '../src/equipment.ts';
 import { WEAPON_ID } from '../src/config.ts';
 import { CAMPAIGN_PRICES, sampleLibrary } from '../src/content.ts';
 import type { JustTapAbilitySettings } from '../src/just-tap.ts';
@@ -177,4 +178,33 @@ test('configured Just Tap casts carry their own radius and strength through play
   manual.attempt.issue(smoke, point(0, 0), 2);
   assert.equal(manual.sim.abilities.radius[0], 2);
   assert.equal(manual.sim.abilities.endAt[0] - manual.sim.abilities.resolveAt[0], DEFAULT_TUNING.smokeDuration);
+});
+
+
+test('Jumpjets purchases preserve rifles, charge once, and survive mission reporting and replay', () => {
+  const upgrade = UPGRADES.find(u => u.id === 'jumpjets')!;
+  for (const aim of ['just-tap', 3] as const) {
+    const setup = () => {
+      const fixture = battle(CAMPAIGN_PRICES.jumpjets);
+      const id = fixture.spawn(0, 0);
+      fixture.spawn(15, 15, 1);
+      return { ...fixture, id };
+    };
+    const live = setup(), recorder = new ReplayRecorder({}, live.sim);
+    live.attempt.issue(upgrade, point(0, 0), aim);
+    const slot = live.sim.byId.get(live.id)!;
+    assert.equal(live.sim.inventory[slot], JUMPJET_BIT | (1 << WEAPON_ID.rifle));
+    assert.equal(live.attempt.available, 0);
+    live.attempt.issue(upgrade, point(0, 0), aim);
+    assert.equal(live.sim.totalUpgrades, 1);
+    const playback = setup(), player = new ReplayPlayer(recorder.finish(), playback.sim, () => {});
+    player.feed();
+    live.sim.result = playback.sim.result = 'plutonians';
+    const result = live.attempt.finish();
+    assert.deepEqual(playback.attempt.finish(), result);
+    assert.equal(result.army.soldiers[0].inventory, JUMPJET_BIT | (1 << WEAPON_ID.rifle));
+    assert.deepEqual(result.report!.gear.find(item => item.item === 'Jumpjets'), {
+      item: 'Jumpjets', bought: 1, retained: 1, consumed: 0, lost: 0,
+    });
+  }
 });

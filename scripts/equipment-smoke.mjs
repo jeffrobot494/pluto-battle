@@ -36,7 +36,7 @@ try {
   await page.evaluate(() => window.__battle.setPaused(true));
   assert.equal(await equipmentOpen(page), false);
   await openEquipment(page);
-  assert.equal(await page.locator('[data-equipment-item]').count(), 8);
+  assert.equal(await page.locator('[data-equipment-item]').count(), 10);
   await page.locator('#equip-0-sniper').fill('10');
   await page.locator('#equip-0-shotgun').fill('25');
   await page.locator('#equip-1-sniper').fill('100');

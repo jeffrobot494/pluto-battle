@@ -1,4 +1,5 @@
 import { WEAPONS } from './config.ts';
+import { JUMPJET_RANGE } from './equipment.ts';
 import { TURRET_RANGE_ERROR } from './tuning.ts';
 import { TARGET_KEY, UPGRADE_TARGETS, UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 
@@ -15,7 +16,8 @@ export class UpgradeMenu {
     private readonly allowed: (id: UpgradeId) => boolean = () => true, mission = false) {
     const tile = (u: Upgrade) => `<button class="upgrade-button" data-upgrade="${u.id}" aria-pressed="false" style="--upgrade: ${u.color}" title="${u.kind === 'weapon' ? `${u.name}: ${WEAPONS[u.weapon].range} range` : u.name} (${u.key})" ${allowed(u.id) ? '' : 'disabled'}>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${u.icon}</svg>
-      <span>${u.label}</span><small>${allowed(u.id) ? u.kind === 'weapon' ? `RNG ${WEAPONS[u.weapon].range}` : u.kind === 'ability' ? 'READY' : 'CREW 1–3' : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
+      <span>${u.label}</span><small>${allowed(u.id) ? u.kind === 'weapon' ? `RNG ${WEAPONS[u.weapon].range}` : u.kind === 'ability' ? 'READY'
+        : u.kind === 'gear' ? `JUMP ${JUMPJET_RANGE}` : 'CREW 1–3' : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
     host.insertAdjacentHTML('beforeend', `
       <div class="upgrade-controls">
         <div id="upgrade-menu" class="${mission ? 'mission-upgrades' : 'upgrade-menu'}">
@@ -24,7 +26,7 @@ export class UpgradeMenu {
           <div class="upgrade-target" role="radiogroup" aria-label="Zone upgrades (${TARGET_KEY})" title="Army a held zone upgrades (${TARGET_KEY})">
             ${UPGRADE_TARGETS.map(t => `<button role="radio" data-target="${t.id}" aria-checked="${t === this.currentTarget}" style="--target: ${t.color}" title="Zone upgrades ${t.name} (${TARGET_KEY})">${t.label}</button>`).join('')}
           </div>
-          ${UPGRADES.map(tile).join('')}`}
+          <div class="sandbox-upgrade-items">${UPGRADES.map(tile).join('')}</div>`}
         </div>
       </div>`);
     this.element = host.querySelector('#upgrade-menu')!;

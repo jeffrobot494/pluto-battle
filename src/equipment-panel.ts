@@ -1,5 +1,5 @@
 import { WEAPONS, type Weapon } from './config.ts';
-import { ARMY_ITEMS, copyEquipment, defaultEquipment, recipientCount, sameEquipment, validPercentage, type EquipmentSettings, type ItemId } from './equipment.ts';
+import { ARMY_ITEMS, JUMPJET_COOLDOWN, JUMPJET_RANGE, copyEquipment, defaultEquipment, equipmentPercent, recipientCount, sameEquipment, validPercentage, type EquipmentSettings, type ItemId } from './equipment.ts';
 import type { TuningPage } from './tuning-panel.ts';
 
 const teams = ['Plutonians', 'Sectoids'];
@@ -24,15 +24,17 @@ export class EquipmentTab implements TuningPage {
       <p class="equipment-intro tuning-page-note">Share of each army carrying an item, assigned at random with exact quantities. Soldiers can carry several weapons and switch automatically.</p>
       <div class="equipment-armies"><span>Ⅰ PLUTONIANS</span><span>Ⅲ SECTOIDS</span></div>
       ${ARMY_ITEMS.map(item => {
-        const gun = WEAPONS[item.weapon];
-        return `<section class="equipment-item" data-item="${item.id}" data-search-row="${item.name} equipment weapon ${item.id}"><h2>${item.name}<span id="equipment-stats-${item.id}">${gun.consumable ? `${gun.damage} BLAST DMG · ${gun.range} RANGE · 1 SHOT` : `${gun.damage} DMG · ${gun.range} RANGE · ${gun.interval}s / SHOT`}</span></h2><div class="equipment-columns">${teams.map((team, index) => `
+        const gun = WEAPONS[item.slot];
+        const stats = item.id === 'jumpjets' ? `${JUMPJET_RANGE} U JUMP · ${JUMPJET_COOLDOWN}s COOLDOWN`
+          : gun.consumable ? `${gun.damage} BLAST DMG · ${gun.range} RANGE · 1 SHOT` : `${gun.damage} DMG · ${gun.range} RANGE · ${gun.interval}s / SHOT`;
+        return `<section class="equipment-item" data-item="${item.id}" data-search-row="${item.name} equipment ${item.id}"><h2>${item.name}<span id="equipment-stats-${item.id}">${stats}</span></h2><div class="equipment-columns">${teams.map((team, index) => `
           <div class="equipment-control"><label class="sr-only" for="equip-${index}-${item.id}">${item.name} — ${team} percentage</label>
-            <div class="equipment-percent"><input id="equip-${index}-${item.id}" data-equipment-team="${index}" data-equipment-item="${item.id}" aria-describedby="equip-count-${index}-${item.id}" type="number" min="0" max="100" step="1" inputmode="numeric" value="${values[index][item.id]}"/><span>%</span></div>
-            <input type="range" data-equipment-range="${item.id}" data-team="${index}" aria-label="${item.name} — ${team} percentage slider" min="0" max="100" step="1" value="${values[index][item.id]}"/>
+            <div class="equipment-percent"><input id="equip-${index}-${item.id}" data-equipment-team="${index}" data-equipment-item="${item.id}" aria-describedby="equip-count-${index}-${item.id}" type="number" min="0" max="100" step="1" inputmode="numeric" value="${equipmentPercent(values[index], item.id)}"/><span>%</span></div>
+            <input type="range" data-equipment-range="${item.id}" data-team="${index}" aria-label="${item.name} — ${team} percentage slider" min="0" max="100" step="1" value="${equipmentPercent(values[index], item.id)}"/>
             <output id="equip-count-${index}-${item.id}"></output>
           </div>`).join('')}</div></section>`;
       }).join('')}
-      <p class="equipment-help tuning-page-note">Each item is assigned independently. At 100% for all three, every soldier carries all three. Soldiers assigned no weapons are unarmed. Equipment applies when a new battle starts. <button type="button" id="reset-equipment">Reset equipment</button></p>`;
+      <p class="equipment-help tuning-page-note">Each item is assigned independently when a new battle starts. Jumpjets activate automatically during movement. <button type="button" id="reset-equipment">Reset equipment</button></p>`;
     this.content.querySelector('#reset-equipment')!.addEventListener('click', () => this.reset());
     for (const input of this.content.querySelectorAll<HTMLInputElement>('[data-equipment-item], [data-equipment-range]')) {
       const item = (input.dataset.equipmentItem ?? input.dataset.equipmentRange) as ItemId;
@@ -68,10 +70,11 @@ export class EquipmentTab implements TuningPage {
   private refresh() {
     for (const team of [0, 1] as const) for (const item of ARMY_ITEMS) {
       const number = this.content.querySelector<HTMLInputElement>(`#equip-${team}-${item.id}`)!;
-      if (document.activeElement !== number && !number.hasAttribute('aria-invalid')) number.value = String(this.values[team][item.id]);
-      this.content.querySelector<HTMLInputElement>(`[data-equipment-range="${item.id}"][data-team="${team}"]`)!.value = String(this.values[team][item.id]);
-      this.content.querySelector(`#equip-count-${team}-${item.id}`)!.textContent = `${recipientCount(this.count, this.values[team][item.id])} / ${this.count} soldiers`;
-      number.closest('.equipment-control')!.classList.toggle('changed', this.values[team][item.id] !== this.active[team][item.id]);
+      const percent = equipmentPercent(this.values[team], item.id);
+      if (document.activeElement !== number && !number.hasAttribute('aria-invalid')) number.value = String(percent);
+      this.content.querySelector<HTMLInputElement>(`[data-equipment-range="${item.id}"][data-team="${team}"]`)!.value = String(percent);
+      this.content.querySelector(`#equip-count-${team}-${item.id}`)!.textContent = `${recipientCount(this.count, percent)} / ${this.count} soldiers`;
+      number.closest('.equipment-control')!.classList.toggle('changed', percent !== equipmentPercent(this.active[team], item.id));
     }
     this.onChange();
   }

@@ -1,5 +1,5 @@
 import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
-import { ARMY_ITEMS, type ArmyEquipment } from '../src/equipment.ts';
+import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
 import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
@@ -17,7 +17,7 @@ const number = (label: string, key: string, value: number, min: number, max: num
   `<label class="editor-field">${label}<input type="number" inputmode="numeric" data-field="${key}" value="${value}" min="${min}" max="${max}" step="1" required></label>`;
 const positionFields = (point: Position, key: string) => `<div class="editor-fields">${number('X from left (%)', key+'-x', point.x, 3, 97)}${number('Y from top (%)', key+'-z', point.z, 3, 97)}</div>`;
 function equipmentFields(equipment: ArmyEquipment, trucks: number, prefix: string) {
-  return `<div class="editor-fields">${ARMY_ITEMS.map(item => number(`${item.name} (%)`, `${prefix}-kit-${item.id}`, equipment[item.id], 0, 100)).join('')}
+  return `<div class="editor-fields">${ARMY_ITEMS.map(item => number(`${item.name} (%)`, `${prefix}-kit-${item.id}`, equipmentPercent(equipment, item.id), 0, 100)).join('')}
     ${number('Soldiers in trucks (%)', `${prefix}-trucks`, trucks, 0, 100)}</div>`;
 }
 function armyFields(army: ArmySetup, settings: GameSettings, showCredits = true) {

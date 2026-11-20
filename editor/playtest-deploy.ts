@@ -59,7 +59,7 @@ export class PlaytestDeployPhase {
     this.panel.innerHTML = `<h2>Deploy army</h2>
       <p>${soldiers.length} soldiers · ${credits} credits · ${enemyCount(level)} enemies</p>
       <p class="deploy-muted">${html(rank)} · ${crews.length} truck ${crews.length === 1 ? 'crew' : 'crews'}</p>
-      <div class="deploy-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.weapon)).length} ${html(item.name)}</span>`).join('')}</div>
+      <div class="deploy-kit">${ARMY_ITEMS.map(item => `<span>${soldiers.filter(soldier => soldier.inventory & (1 << item.slot)).length} ${html(item.name)}</span>`).join('')}</div>
       ${this.drawsGroups ? `<p data-reserve></p><p class="deploy-muted" data-hint aria-live="polite">${this.freeHint()}</p>
         <button type="button" data-clear aria-pressed="false">${this.justTap ? 'Remove group' : 'Clear zone'}</button>`
       : mode === 'choice' ? `<label class="deploy-field">Spawn zone<select data-zone>${level.zones.map((_, i) => `<option value="${i}" ${i === plan.zone ? 'selected' : ''}>Zone ${i + 1}</option>`).join('')}</select></label>

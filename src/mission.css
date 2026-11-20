@@ -59,12 +59,13 @@
 .mission-battle .upgrade-controls { display: contents; }
 .mission-upgrades { display: contents; }
 .mission-equipment-panel { position: absolute; left: var(--safe-left); right: var(--safe-right); bottom: var(--safe-bottom); z-index: 2; display: grid; justify-items: center; pointer-events: none; }
-.mission-equipment { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; width: 100%; pointer-events: auto; }
+.mission-equipment { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; width: 100%; pointer-events: auto; }
 .mission-battle .mission-pause { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 9px; pointer-events: auto; }
 .mission-pause svg { width: 24px; height: 24px; }
 .mission-battle > .mission-pause { position: absolute; bottom: calc(var(--safe-bottom) + 8px); left: 50%; transform: translateX(-50%); z-index: 2; }
 .mission-abilities { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 90px); z-index: 2; display: grid; gap: 5px; }
 .mission-battle .upgrade-button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 4px; min-height: 55px; background: #14242eef; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-size: .78rem; }
+.mission-battle .mission-equipment .upgrade-button { font-size: clamp(.58rem, 2.6vw, .78rem); }
 .mission-battle .upgrade-button[aria-pressed=true] { border-color: var(--accent); background: #254844; }
 .mission-battle .upgrade-button svg { color: var(--upgrade); }
 .mission-battle .upgrade-button small { color: var(--money); font-size: .68rem; }
@@ -155,7 +156,7 @@
 .mission-result .lost h2 { color: var(--threat); }
 .mission-result .result-panel :is(h2,p) { margin: 0; }
 @media (max-height: 540px) {
-  .mission-abilities { grid-template-columns: repeat(4, auto); bottom: calc(var(--safe-bottom) + 132px); }
+  .mission-abilities { grid-template-columns: repeat(5, auto); bottom: calc(var(--safe-bottom) + 132px); }
   .mission-hud { padding-block: 4px; gap: 4px; }
   .mission-hud button:not(.upgrade-button) { min-height: 36px; }
   .mission-hud-center { min-height: 36px; }

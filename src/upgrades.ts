@@ -1,4 +1,5 @@
 import { WEAPON_ID } from './config.ts';
+import { JUMPJET_SLOT } from './equipment.ts';
 import type { Team } from './simulation.ts';
 
 /**
@@ -24,10 +25,13 @@ export const UPGRADES = [
     icon: '<path d="M6 2v13M14 2v13M10 3.5v6M7.5 7 10 9.5 12.5 7"/><ellipse cx="10" cy="16" rx="6" ry="2"/>' },
   { id: 'reinforce', kind: 'ability', ability: 'reinforce', name: 'Reinforcements', label: 'Drop pod', color: '#c9ccd6', key: '8', cost: 0,
     icon: '<path d="M10 1.5c2.5 1.5 3.5 4 3.5 6.5v4h-7V8c0-2.5 1-5 3.5-6.5zM6.5 12l-2 3M13.5 12l2 3M8 15v2M12 15v2M10 15v3"/>' },
+  { id: 'jumpjets', kind: 'gear', name: 'Jumpjets', label: 'Jumpjets', weapon: JUMPJET_SLOT, color: '#ffbb83', key: '9', cost: 0,
+    icon: '<rect x="7" y="3" width="6" height="10" rx="1"/><path d="M7 6H4v8h3m6-8h3v8h-3M5 16v2m10-2v2"/>' },
 ] as const;
 export type Upgrade = typeof UPGRADES[number];
 export type UpgradeId = Upgrade['id'];
 export type AbilityUpgrade = Extract<Upgrade, { kind: 'ability' }>;
+export type InfantryUpgrade = Extract<Upgrade, { kind: 'weapon' | 'gear' }>;
 /** Upgrades bought at a fixed campaign price (abilities are priced by zone area instead). */
 export type PricedUpgradeId = Exclude<Upgrade, AbilityUpgrade>['id'];
 

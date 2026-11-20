@@ -10,7 +10,7 @@ import { TuningPanel } from './tuning-panel.ts';
 import { BattleAudio, SOUND_EFFECTS } from './audio.ts';
 import { music } from './music.ts';
 import { audioPreferences } from './audio-preferences.ts';
-import { ARMY_ITEMS, copyEquipment, loadEquipment, saveEquipment, validateEquipment, type EquipmentSettings } from './equipment.ts';
+import { ARMY_ITEMS, copyEquipment, equipmentPercent, loadEquipment, saveEquipment, validateEquipment, type EquipmentSettings } from './equipment.ts';
 import type { Command } from './simulation.ts';
 import { EquipmentTab } from './equipment-panel.ts';
 import { prepareTerrain } from './navigation.ts';
@@ -36,7 +36,7 @@ import { createFlag } from './ai/flag.ts';
 import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { ABILITY, reinforcementCount, type DropSoldier } from './abilities.ts';
-import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type AbilityUpgrade, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
+import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 
 const icons = {
   pause: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>',
@@ -54,7 +54,7 @@ interface SimulatorOptions { unlocks: ReadonlySet<UpgradeId>; back: () => void }
 export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptions) {
   const aiTools = !simulator && (await detectPlatform()) !== 'mobile';
   const allowed = (id: UpgradeId) => !simulator || simulator.unlocks.has(id);
-  const weaponAllowed = (weapon: number) => ARMY_ITEMS.some(item => item.weapon === weapon && (item.id === 'rifle' || allowed(item.id)));
+  const itemAllowed = (slot: number) => ARMY_ITEMS.some(item => item.slot === slot && (item.id === 'rifle' || allowed(item.id)));
   function effectiveEquipment(values: EquipmentSettings) {
     const equipment = copyEquipment(values);
     if (simulator) for (const army of equipment) for (const item of ARMY_ITEMS) {
@@ -66,16 +66,16 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (!simulator) { saveEquipment(values); return; }
     const preferences = loadEquipment();
     for (const team of [0, 1] as const) for (const item of ARMY_ITEMS) {
-      if (item.id === 'rifle' || allowed(item.id)) preferences[team][item.id] = values[team][item.id];
+      if (item.id === 'rifle' || allowed(item.id)) preferences[team][item.id] = equipmentPercent(values[team], item.id);
     }
     saveEquipment(preferences);
   }
   function commandAllowed(command: Command) {
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
-      !((drop.inventory ?? 1) & (1 << item.weapon)) || weaponAllowed(item.weapon)));
+      !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
     if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return allowed('truck');
     if (command.type === 'explode') return false;
-    return command.type === 'spawn' ? weaponAllowed(command.weapon ?? 0) : weaponAllowed(command.weapon);
+    return command.type === 'spawn' ? itemAllowed(command.weapon ?? 0) : itemAllowed(command.weapon);
   }
   host.innerHTML = `
     <main id="battle-app">
@@ -108,7 +108,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
         </nav>
         <button id="diagnostics-toggle" class="performance-badge" aria-expanded="false" aria-controls="diagnostics" title="Performance and battle settings (D)">${icons.stats}<strong id="fps-label">—</strong><span>FPS</span></button>
       </footer>
-      <div class="input-hint">TAP SELECT <span>·</span> HOLD ZONE <span>·</span> DRAG PAN <span>·</span> RIGHT-DRAG ORBIT <span>·</span> SCROLL / PINCH ZOOM <span>·</span> 1–4 UPGRADE <span>·</span> S ARMY</div>
+      <div class="input-hint">TAP SELECT <span>·</span> HOLD ZONE <span>·</span> DRAG PAN <span>·</span> RIGHT-DRAG ORBIT <span>·</span> SCROLL / PINCH ZOOM <span>·</span> 1–9 UPGRADES <span>·</span> S ARMY</div>
       <details id="sound-panel" class="sound-panel">
         <summary>${icons.sound}<span>Sound effects</span><span id="sound-state">TAP TO ENABLE</span><span class="sound-chevron" aria-hidden="true">⌃</span></summary>
         <div class="sound-settings">
@@ -263,8 +263,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     renderer.setZone(zone.point, zone.radius * (zone.released ? 1 + (1 - fade) * 0.06 : 1), zone.color, fade);
   }
 
-  /** Gives `upgrade` to the target army's soldiers in the zone; returns how many gained a new weapon. */
-  function upgradeArea(upgrade: Extract<Upgrade, { kind: 'weapon' }>, point: { x: number; z: number }, radius: number, target: UpgradeTarget = upgradeMenu.target) {
+  /** Gives `upgrade` to the target army's soldiers in the zone; returns how many gained the item. */
+  function upgradeArea(upgrade: InfantryUpgrade, point: { x: number; z: number }, radius: number, target: UpgradeTarget = upgradeMenu.target) {
     if (!allowed(upgrade.id) || sim.result !== 'running') return 0;
     let count = 0;
     for (const team of target.teams) {
@@ -274,7 +274,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (paused) { sim.flushCommands(); soldierCard.update(sim); }
     return count;
   }
-  function upgradeSoldier(upgrade: Extract<Upgrade, { kind: 'weapon' }>, id: number) {
+  function upgradeSoldier(upgrade: InfantryUpgrade, id: number) {
     const i = sim.byId.get(id);
     if (!allowed(upgrade.id) || i === undefined || sim.result !== 'running' || sim.hp[i] <= 0) return;
     sim.queue({ type: 'upgrade', ids: [id], weapon: upgrade.weapon });
@@ -320,7 +320,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     }
     const upgrade = upgradeMenu.selected;
     if (upgrade) {
-      if (upgrade.kind === 'weapon') {
+      if (upgrade.kind === 'weapon' || upgrade.kind === 'gear') {
         const slot = renderer.pickSoldier(clientX, clientY, sim);
         if (slot >= 0) upgradeSoldier(upgrade, sim.id[slot]);
       }

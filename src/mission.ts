@@ -2,7 +2,7 @@ import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
 import type { GroundPoint } from './battle-input.ts';
 import { CONFIG, NO_WEAPON } from './config.ts';
-import { ARMY_ITEMS, recipientCount, type ArmyEquipment } from './equipment.ts';
+import { ARMY_ITEMS, equipmentPercent, recipientCount, type ArmyEquipment } from './equipment.ts';
 import { type ArmySetup, type Level, type Position, missionIssue, spawnMargin } from './content.ts';
 import { clampRank, defaultGameSettings, profileById, rankCap, rankOf, type GameSettings } from './game-settings.ts';
 import { JUST_TAP } from './just-tap.ts';
@@ -39,8 +39,8 @@ function shuffled(count: number, rng: () => number) {
 function loadouts(count: number, equipment: ArmyEquipment, seed: number) {
   const inventories = new Uint32Array(count);
   for (const item of ARMY_ITEMS) {
-    const recipients = shuffled(count, random(seed ^ Math.imul(item.weapon + 1, 0x85ebca6b)));
-    for (let i = 0; i < recipientCount(count, equipment[item.id]); i++) inventories[recipients[i]] |= 1 << item.weapon;
+    const recipients = shuffled(count, random(seed ^ Math.imul(item.slot + 1, 0x85ebca6b)));
+    for (let i = 0; i < recipientCount(count, equipmentPercent(equipment, item.id)); i++) inventories[recipients[i]] |= 1 << item.slot;
   }
   return inventories;
 }

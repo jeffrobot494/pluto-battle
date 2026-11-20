@@ -1,12 +1,13 @@
 import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS, type Weapon } from './config.ts';
 import { DEFAULT_TUNING, TUNING, deploymentError, effectiveTurretRange, validValue, type TuningValues } from './tuning.ts';
-import { ARMY_ITEMS, copyEquipment, defaultEquipment, recipientCount, validateEquipment, type EquipmentSettings } from './equipment.ts';
+import { ARMY_ITEMS, JUMPJET_SLOT, copyEquipment, defaultEquipment, equipmentPercent, recipientCount, validateEquipment, type EquipmentSettings } from './equipment.ts';
 import { random } from './random.ts';
 import { Terrain } from './terrain.ts';
 import { Navigation } from './navigation.ts';
 import { rayCapsule, raySegmentCapsule } from './collision.ts';
 import { ExplosionEvents, validExplosion, type Explosion } from './explosions.ts';
 import { Rockets, SmokeEvents } from './rockets.ts';
+import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
@@ -59,7 +60,7 @@ export interface RetiredCorpse {
 export type Command =
   | { type: 'spawn'; team: Team; x: number; z: number; weapon?: number }
   | { type: 'equip'; ids: readonly number[]; weapon: number }
-  /** Adds a weapon to each listed soldier's inventory; existing weapons are kept. */
+  /** Adds an inventory item to each listed soldier. The slot can be a weapon or Jumpjets. */
   | { type: 'upgrade'; ids: readonly number[]; weapon: number }
   /** Adds a weapon to every living soldier of `team` within `radius` (ground distance) of x/z. */
   | { type: 'upgradeArea'; team: Team; x: number; z: number; radius: number; weapon: number }
@@ -215,6 +216,7 @@ export class BattleSimulation {
   readonly commands: Command[] = [];
   readonly grid: SpatialGrid;
   readonly vehicles: VehicleFleet;
+  readonly jumpjets: Jumpjets;
   readonly shots = new ShotEvents();
   readonly events = new CombatEvents();
   readonly explosions = new ExplosionEvents();
@@ -338,6 +340,7 @@ export class BattleSimulation {
     this.abilities = new AbilityZones(capacity);
     this.grid = new SpatialGrid(capacity, this.tuning.halfWidth, this.tuning.halfDepth, this.team); this.rng = random(seed);
     this.vehicles = new VehicleFleet(this);
+    this.jumpjets = new Jumpjets(this);
     // A separate stream preserves deployment/fire randomness. Handedness has no
     // relationship to unit IDs, team, column parity, or storage order.
     this.steeringRng = random(seed ^ 0x51ed270b);
@@ -387,13 +390,14 @@ export class BattleSimulation {
     this.inventory.fill(0, 0, this.used);
     for (const team of [0, 1] as const) for (const item of ARMY_ITEMS) {
       // Independent streams avoid changing formation, fire phases, or another item's recipients.
-      const rng = random(seed ^ Math.imul(team + 1, 0x9e3779b9) ^ Math.imul(item.weapon + 1, 0x85ebca6b));
+      const count = recipientCount(perTeam, equipmentPercent(this.equipment[team], item.id));
+      if (!count) continue;
+      const rng = random(seed ^ Math.imul(team + 1, 0x9e3779b9) ^ Math.imul(item.slot + 1, 0x85ebca6b));
       const slots = Array.from({ length: perTeam }, (_, n) => team * perTeam + n);
-      const count = recipientCount(perTeam, this.equipment[team][item.id]);
       for (let n = 0; n < count; n++) {
         const picked = n + Math.floor(rng() * (perTeam - n));
         [slots[n], slots[picked]] = [slots[picked], slots[n]];
-        this.inventory[slots[n]] |= 1 << item.weapon;
+        this.inventory[slots[n]] |= 1 << item.slot;
       }
     }
     for (let i = 0; i < this.used; i++) {
@@ -473,7 +477,7 @@ export class BattleSimulation {
   /** Living soldiers of `team` inside the zone who do not yet carry `weapon`. */
   upgradeCandidates(team: Team, x: number, z: number, radius: number, weapon: number) {
     let count = 0;
-    if (!WEAPONS[weapon]) return 0;
+    if (!WEAPONS[weapon] && weapon !== JUMPJET_SLOT) return 0;
     for (let i = 0; i < this.used; i++) if (this.inArea(i, team, x, z, radius) && !(this.inventory[i] & (1 << weapon))) count++;
     return count;
   }
@@ -517,6 +521,7 @@ export class BattleSimulation {
     this.facing[slot] = team === 0 ? Math.PI : 0;
     this.lastHit[slot] = this.lastFire[slot] = this.diedAt[slot] = -Infinity;
     this.pendingCorpse[slot] = 0; this.abilities.smoked[slot] = 0; this.abilities.slow[slot] = 1;
+    this.jumpjets.readyAt[slot] = 0;
     this.nextFire[slot] = this.time + this.rng() * this.weaponFor(weapon).interval;
     this.nextSearch[slot] = this.time + this.rng() * this.tuning.initialSearchDelay;
     this.controlled[slot] = (this.controlledTeams >> team) & 1; this.intents.clear(slot);
@@ -537,9 +542,9 @@ export class BattleSimulation {
     this.byId.delete(this.id[slot]); this.id[slot] = 0;
   }
 
-  clearPosition(ignore: number, x: number, z: number, radius: number): boolean {
+  clearPosition(ignore: number, x: number, z: number, radius: number,
+    base = ignore >= 0 ? this.y[ignore] : this.terrain.heightAt(x, z)): boolean {
     if (this.navigation && !this.terrain.canStand(x, z, radius)) return false;
-    const base = ignore >= 0 ? this.y[ignore] : this.terrain.heightAt(x, z);
     if (this.vehicles.count && this.vehicles.ground.blocksFoot(x, base, z, radius)) return false;
     const reach = radius + this.tuning.radius + 0.002;
     const minX = this.grid.column(x - reach), maxX = this.grid.column(x + reach);
@@ -1238,6 +1243,7 @@ export class BattleSimulation {
     for (let n = 0; n < this.used; n++) {
       const i = (this.tick + (this.tick % 2 ? n : this.used - 1 - n)) % this.used;
       if (!this.vehicles.onFoot(i)) continue;
+      if (this.jumpjets.flying.size && this.jumpjets.advance(i)) { this.lastProgress[i] = this.time; continue; }
       if (this.hp[i] <= 0 && this.time - this.diedAt[i] >= CONFIG.corpseLifetime) {
         this.archiveCorpse(i);
         continue;
@@ -1301,7 +1307,8 @@ export class BattleSimulation {
       const range = this.longestRange(i);
       const distance = target >= 0 ? Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]) : Infinity;
       const valid = target >= 0 && this.hp[target] > 0 && this.team[target] !== this.team[i] && !this.abilities.smoked[target];
-      const multipleWeapons = (this.inventory[i] & (this.inventory[i] - 1)) !== 0;
+      const weapons = this.inventory[i] & ((1 << WEAPONS.length) - 1);
+      const multipleWeapons = (weapons & (weapons - 1)) !== 0;
       // A shooter whose target just fell takes a moment to notice and pick another, instead of snapping on the next tick.
       if (!valid && this.target[i] !== 0 && this.engaged[i] && this.tuning.reactionDelay > 0) {
         this.target[i] = 0;
@@ -1344,6 +1351,7 @@ export class BattleSimulation {
       // Blocked with no sidestep committed: hold still rather than shove into the crowd (cheap, and the lane often clears).
       if (this.weaponsEnabled && inRange && this.flankState[i] !== 3) { this.holdFlank(i, 0); continue; }
       if (d < 0.001 || !this.alive[1 - this.team[i]]) { this.holdFlank(i, 0); continue; }
+      if (this.jumpjets.tryJump(i, tx, tz, d - (this.weaponsEnabled && target >= 0 ? gunRange : 0))) { this.holdFlank(i, 0); continue; }
       const stride = this.tuning.speed * this.abilities.slow[i] * CONFIG.step;
       let step = Math.min(stride, Math.max(0, this.weaponsEnabled && engage ? d - gunRange + 0.08 : d));
       if (step <= 0) { this.holdFlank(i, 0); continue; }
@@ -1463,6 +1471,7 @@ export class BattleSimulation {
     if (it.arrived[i] && it.mode[i] === MOVE && d > 0.4) { it.arrived[i] = 0; it.stall[i] = 0; it.best[i] = Infinity; }
     if (!this.grounded[i] || it.mode[i] !== MOVE || it.arrived[i]) { this.holdFlank(i, aiming); return; }
     if (d < 0.05) { it.arrived[i] = 1; observer?.event(this, i, 'arrived'); this.holdFlank(i, aiming); return; }
+    if (this.jumpjets.tryJump(i, it.x[i], it.z[i], d)) { this.holdFlank(i, 0); return; }
     if (target < 0) this.facing[i] = Math.atan2(dx, dz);
     this.engaged[i] = 0;
     const step = Math.min(this.tuning.speed * this.abilities.slow[i] * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
@@ -1649,7 +1658,7 @@ export class BattleSimulation {
         });
         this.vehicles.deployCrews([ids]);
       }
-      else if (!WEAPONS[command.weapon]) continue;
+      else if (!WEAPONS[command.weapon] && (command.weapon !== JUMPJET_SLOT || command.type === 'equip')) continue;
       else if (command.type === 'equip') for (const id of command.ids) {
         const i = this.byId.get(id);
         if (i !== undefined && this.hp[i] > 0) { this.inventory[i] = 1 << command.weapon; this.weapon[i] = command.weapon; }

@@ -45,8 +45,8 @@ export class MissionAttempt {
     sim.enableCasualtyTracking();
     sim.rocketSpent = id => { if (soldiers.has(id)) this.consumedRockets++; };
     sim.upgraded = (id, weapon) => {
-      const item = UPGRADES.find(item => item.kind === 'weapon' && item.weapon === weapon);
-      if (item?.kind === 'weapon' && soldiers.has(id)) this.charge(item.id, CAMPAIGN_PRICES[item.id]);
+      const item = UPGRADES.find(item => (item.kind === 'weapon' || item.kind === 'gear') && item.weapon === weapon);
+      if ((item?.kind === 'weapon' || item?.kind === 'gear') && soldiers.has(id)) this.charge(item.id, CAMPAIGN_PRICES[item.id]);
     };
     const mapTruck = sim.vehicles.onDeploy;
     sim.vehicles.onDeploy = (id, team, carriedId) => {
@@ -119,7 +119,7 @@ export class MissionAttempt {
     if (this.status(upgrade, justTap ? radius : undefined)) return;
     const price = this.quote(upgrade, radius);
     if (price > this.available) return;
-    if (upgrade.kind === 'weapon') {
+    if (upgrade.kind === 'weapon' || upgrade.kind === 'gear') {
       const limit = Math.floor(this.available / price);
       const ids = justTap ? this.nearestEligible(point, Math.min(limit, JUST_TAP.upgradeTargetCount), slot => sim.canUpgrade(slot, upgrade.weapon)) : [];
       if (!justTap) for (let slot = 0; slot < sim.used && ids.length < limit; slot++) {
@@ -197,8 +197,8 @@ export class MissionAttempt {
       else unattributed++;
     }
     const soldiers: MissionSoldier[] = [], soldierReport: SoldierReport[] = [];
-    const gear = ARMY_ITEMS.map(({ id, name, weapon }) => ({ item: name,
-      bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << weapon }));
+    const gear = ARMY_ITEMS.map(({ id, name, slot }) => ({ item: name,
+      bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << slot }));
     for (const [id, record] of records) {
       const slot = sim.byId.get(id), field = slot !== undefined && sim.hp[slot] > 0;
       const evacuated = evacuees.has(id), alive = field || evacuated;
