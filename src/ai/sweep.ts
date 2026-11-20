@@ -8,7 +8,8 @@ import { ScenarioRun, type Scenario, type Role, type WeaponName } from './scenar
 import { ModelController } from './model-controller.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import type { Model } from './model.ts';
-import { CONFIG, WEAPON_ID } from '../config.ts';
+import { CONFIG,  } from '../config.ts';
+import { INFANTRY_ITEM_ID } from '../equipment.ts';
 
 export const MAP_SETS: Record<string, [string, number][]> = {
   // The maps v3, v4 and both skills were tuned and reported on. craters:3 is left out: it is the validation army map.
@@ -85,7 +86,7 @@ export function runBattle(s: BattleSpec): RunResult {
   const sim = run.sim, roleOf = (slot: number) => run.roleOf.get(sim.id[slot])!;
 
   // Specialists: every nth army soldier per side gets the weapons, and training per `train`.
-  const mask = s.weapons.reduce((m, w) => m | (1 << WEAPON_ID[w]), 0);
+  const mask = s.weapons.reduce((m, w) => m | (1 << INFANTRY_ITEM_ID[w]), 0);
   const specialist = new Set<number>(), count = [0, 0];
   if (mask) for (let i = 0; i < sim.used; i++) {
     const role = roleOf(i);

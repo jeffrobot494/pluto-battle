@@ -6,6 +6,8 @@
 import type { BattleSimulation } from '../simulation.ts';
 import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
 import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
+import { JUMPJET_BIT } from '../equipment.ts';
+import { JUMPJET_FLIGHT_TIME, jumpPoint } from '../jumpjets.ts';
 import { MOVE } from './intent.ts';
 import { SpatialGrid } from '../spatial-grid.ts';
 import { Commander, type CommanderConfig } from './commander.ts';
@@ -266,8 +268,7 @@ export class Battlefield {
     }
 
     // ---- Exposure helpers ----
-    const dpsAtPoint = (px: number, pz: number, out: Float64Array, ignoreLos = false) => {
-      const py = sim.terrain.heightAt(px, pz);
+    const dpsAtPoint = (px: number, pz: number, out: Float64Array, ignoreLos = false, py = sim.terrain.heightAt(px, pz)) => {
       let lanes = 0, reachable = 0;
       for (let n = 0; n < enemies.length; n++) {
         const j = enemies[n], d = Math.hypot(sim.x[j] - px, sim.z[j] - pz, sim.y[j] - py);
@@ -345,6 +346,7 @@ export class Battlefield {
     const squad = this.commander?.squadFor(i) ?? null, aheadNow = squad ? this.commander!.lineAhead(i, x, z) : 0;
     const skilled = !!this.options.skillWeapons;
     const trainedMask = skilled ? sim.skills[i] & this.options.skillWeapons! & sim.inventory[i] : 0;
+    const trainedJets = !!(trainedMask & JUMPJET_BIT);
     const carriesRocket = (sim.inventory[i] & (1 << WEAPON_ID.rocket)) !== 0;
     // A rocket fired from (px, py, pz) at t bursts on the first soldier in its path (often an ally in front), else on t.
     // Returns the enemies caught beyond one, and the allies caught (the shooter included, standing at px, pz).
@@ -367,7 +369,8 @@ export class Battlefield {
     };
     const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string, weapon = NO_WEAPON): Candidate => {
       const raw = new Float64Array(FEATURE_COUNT);
-      const travel = move ? Math.hypot(px - x, pz - z) / speed : 0;
+      const jumping = kind === 'jump';
+      const travel = jumping ? JUMPJET_FLIGHT_TIME : move ? Math.hypot(px - x, pz - z) / speed : 0;
       const dest = move ? dpsAtPoint(px, pz, there) : { ...now };
       if (!move) there.set(here);
       const py = dest.py;
@@ -396,6 +399,14 @@ export class Battlefield {
         }
         route = lanes * travel / hp;
       }
+      if (jumping) {
+        const plan = sim.jumpjets.plan(i, px, pz)!;
+        route = 0;
+        for (const progress of [1 / 6, 0.5, 5 / 6]) {
+          const p = jumpPoint(plan, progress);
+          route += dpsAtPoint(p.x, p.z, mid, false, p.y).lanes * JUMPJET_FLIGHT_TIME / (3 * hp);
+        }
+      }
       const targetDps = tIndex >= 0 ? there[tIndex] : 0;
       const cut = tKill < Infinity ? targetDps * Math.max(0, HORIZON - Math.max(0, tKill - travel) - 0.1) / hp : 0;
       // Threat from enemies beyond the nearby set, from the shared map.
@@ -419,6 +430,12 @@ export class Battlefield {
       }
       let near = 0;
       for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 16) near++; }
+      if (trainedJets) raw[F('trainedJumpjets')] = 1;
+      if (jumping) {
+        raw[F('jumpEscapeGain')] = Math.max(0, exposureNow - dest.lanes * HORIZON / hp - route);
+        raw[F('jumpShotGain')] = !shotHere.shot && shotHere.d <= shotHere.range && shot.shot ? 1 : 0;
+        raw[F('jumpRouteSaved')] = !shotHere.shot && routeKnown && speed > 0 ? Math.max(0, (routeHere - routeDistance(px, pz)) / speed - JUMPJET_FLIGHT_TIME) : 0;
+      }
       raw[I.hp] = sim.hp[i]; raw[I.recentDamage] = recent; raw[I.cooldown] = cooldown; raw[I.outranged] = outranged;
       raw[I.enemyShare] = enemyShare; raw[I.alliesNear] = near;
       raw[FEATURE_INDEX.get(kindFeature(kind))!] = 1;
@@ -606,11 +623,28 @@ export class Battlefield {
       }
     }
 
+    // Jump destinations need a clear flight arc and landing, not a walkable straight line.
+    // Bound the search: two rings, eight directions, at most six complete jump candidates.
+    if (trainedJets && sim.grounded[i] && sim.jumpjets.readyAt[i] <= sim.time + 1e-9) {
+      const jumps: Candidate[] = [];
+      for (const radius of [5, 9]) for (let n = 0; n < 8; n++) {
+        const angle = n * Math.PI / 4, px = x + Math.cos(angle) * radius, pz = z + Math.sin(angle) * radius;
+        if (!sim.jumpjets.plan(i, px, pz)) continue;
+        jumps.push(build('jump', true, px, pz, true, `jump ${dirName(px - x, pz - z)} ${radius}u`));
+      }
+      const selected = new Set<Candidate>();
+      for (const feature of ['jumpEscapeGain', 'jumpShotGain', 'jumpRouteSaved']) {
+        const ranked = jumps.filter(c => c.raw[F(feature)] > 0).sort((a, b) => b.raw[F(feature)] - a.raw[F(feature)] || a.raw[I.exposureDest] - b.raw[I.exposureDest]);
+        for (const c of ranked.slice(0, 2)) selected.add(c);
+      }
+      for (const c of selected) candidates.push(c);
+    }
+
     // ---- Keep following the current waypoint (so a good plan is not dropped for a slightly shifted copy) ----
     if (executing && lastKind >= 0) {
       const kind = CANDIDATE_KIND_LIST[lastKind], px = it.x[i], pz = it.z[i];
       const duplicate = candidates.some(c => c.move && c.kind === kind && Math.hypot(c.x - px, c.z - pz) < 0.6);
-      if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot') {
+      if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot' && kind !== 'jump') {
         if (sim.terrain.canStand(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`, skilled ? it.weapon[i] : NO_WEAPON));
         else ruledOut.push({ kind, reason: 'current waypoint no longer standable', x: px, z: pz });
       }
@@ -622,8 +656,8 @@ export class Battlefield {
 
 const WEAPON_NAMES = Object.keys(WEAPON_ID);
 
-export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine'];
-export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6, toLine: 7 };
+export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine', 'jump'];
+export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6, toLine: 7, jump: 8 };
 
 /** Damage per second soldier `j` can put out at distance `d` with the weapon it would pick. */
 export function dpsFor(sim: BattleSimulation, j: number, d: number) {

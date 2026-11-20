@@ -35,7 +35,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { WeaponName } from '../src/ai/scenario.ts';
 import { loadModel, readJson } from '../src/ai/model-file.ts';
-import { WEAPON_ID } from '../src/config.ts';
+import { INFANTRY_ITEM_ID } from '../src/equipment.ts';
 import { maps, runBattle, tallyRuns, type RunResult } from '../src/ai/sweep.ts';
 
 interface Options {
@@ -72,7 +72,7 @@ function parse(argv: string[]): Options {
     else throw new Error(`Unknown flag ${a}`);
   }
   if (!o.weights) throw new Error('Pass --weights <path|legacy>.');
-  for (const w of o.weapons) if (!(w in WEAPON_ID)) throw new Error(`Unknown weapon ${w}`);
+  for (const w of o.weapons) if (!(w in INFANTRY_ITEM_ID)) throw new Error(`Unknown weapon ${w}`);
   if (!(o.every >= 1) || !Number.isInteger(o.every)) throw new Error('--every must be a positive integer');
   return o;
 }
@@ -87,7 +87,7 @@ async function main() {
   const mirror = o.opponent === 'self', opponentLegacy = o.opponent === 'legacy';
   const opponentModel = mirror || opponentLegacy ? null : await loadModel(o.opponent, o.opponentSkills);
   if (mirror && !candidateModel) throw new Error('--opponent self needs model weights (for legacy vs legacy use --weights legacy --opponent legacy).');
-  const mask = o.weapons.reduce((m, w) => m | (1 << WEAPON_ID[w]), 0);
+  const mask = o.weapons.reduce((m, w) => m | (1 << INFANTRY_ITEM_ID[w]), 0);
   const name = (m: typeof candidateModel) => m ? `${m.name} ${m.hash.slice(0, 8)}` : 'legacy'; // withSkills puts skill names in m.name
   const header = `${name(candidateModel)} vs ${mirror ? 'itself' : opponentLegacy ? 'legacy' : name(opponentModel)}, ${o.perTeam} v ${o.perTeam}, maps ${o.maps}` +
     (o.weapons.length ? `, every ${o.every === 1 ? '' : o.every + 'th '}soldier (${o.specialists}) carries ${o.weapons}, trained: ${o.train}` : '');

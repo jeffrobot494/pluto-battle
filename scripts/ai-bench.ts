@@ -2,6 +2,7 @@
 // shared summaries (threat map), per-soldier observation (candidates, raycasts), inference, and everything else
 // (navigation, steering, combat — the game itself).
 //   node --experimental-strip-types --no-warnings scripts/ai-bench.ts [--count 500] [--weights ai/weights/v4.json] [--ticks 900] [--seeds 3,11]
+import { INFANTRY_ITEM_ID } from '../src/equipment.ts';
 import { BattleSimulation } from '../src/simulation.ts';
 import { prepareTerrain } from '../src/navigation.ts';
 import { DEFAULT_TUNING } from '../src/tuning.ts';
@@ -11,7 +12,13 @@ import { ModelController } from '../src/ai/model-controller.ts';
 const arg = (name: string, fallback: string) => { const n = process.argv.indexOf(`--${name}`); return n > 0 ? process.argv[n + 1] : fallback; };
 const count = Number(arg('count', '500')), ticks = Number(arg('ticks', '900'));
 const seeds = arg('seeds', '3,11').split(',').map(Number), modes = arg('modes', '0,1,3').split(',').map(Number);
-const model = await loadModel(arg('weights', 'ai/weights/v4.json'));
+const model = await loadModel(arg('weights', 'ai/weights/v4.json'), arg('skills', '').split(',').filter(Boolean));
+const inventory = arg('weapons', '').split(',').filter(Boolean).reduce((mask, name) => {
+  if (!(name in INFANTRY_ITEM_ID)) throw new Error(`Unknown item ${name}`);
+  return mask | (1 << INFANTRY_ITEM_ID[name as keyof typeof INFANTRY_ITEM_ID]);
+}, 0);
+const every = Number(arg('every', '3'));
+if (!Number.isInteger(every) || every < 1) throw new Error('--every must be a positive integer');
 
 const stat = (a: number[]) => {
   const s = [...a].sort((x, y) => x - y), mean = s.reduce((x, y) => x + y, 0) / (s.length || 1);
@@ -26,6 +33,7 @@ function run(teams: number) {
     const tuning = { ...DEFAULT_TUNING, count, columns: Math.ceil(Math.sqrt(count)) };
     const { terrain, navigation } = prepareTerrain(tuning, seed);
     const sim = new BattleSimulation(count, seed, count * 2 + 64, tuning, terrain, navigation);
+    if (inventory) for (let i = 0; i < sim.used; i++) if (i % every === 0) { sim.inventory[i] |= inventory; sim.skills[i] |= inventory; }
     let controller: ModelController | null = null;
     if (teams) {
       controller = new ModelController(model);

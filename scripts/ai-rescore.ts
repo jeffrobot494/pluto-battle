@@ -26,7 +26,7 @@ async function main() {
   let trace = await readJson(tracePath) as any;
   if (trace.version === 2 && trace.trace) trace = trace.trace; // a replay.json with an embedded trace
   const t = trace as TraceExport;
-  const models = await Promise.all(weights.map(loadModel));
+  const models = await Promise.all(weights.map(path => loadModel(path)));
   const label = (n: number) => `${models[n].name}-${models[n].hash.slice(0, 6)}`;
   if (tick !== undefined) {
     const { decision } = findDecision(t, soldier, tick);

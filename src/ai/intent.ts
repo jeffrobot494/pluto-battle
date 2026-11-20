@@ -13,12 +13,12 @@
 import type { BattleSimulation } from '../simulation.ts';
 import { NO_WEAPON } from '../config.ts';
 
-export interface Intent { moveTo: { x: number; z: number } | null; aimAt: number; fire: boolean; weapon?: number }
+export interface Intent { moveTo: { x: number; z: number } | null; aimAt: number; fire: boolean; weapon?: number; jump?: boolean }
 
 /** What the simulation did with an intent; reported to the controller's observer for traces and checks. */
 export type IntentEventKind =
   | 'arrived' | 'blocked' | 'fired' | 'shotBlockedTerrain' | 'shotBlockedFriendly' | 'outOfRange' | 'holdFire'
-  | 'targetLost' | 'damaged' | 'died' | 'cleared';
+  | 'jumped' | 'targetLost' | 'damaged' | 'died' | 'cleared';
 
 export interface InfantryController {
   readonly name: string;
@@ -48,6 +48,8 @@ export class IntentBuffer {
   readonly fire: Uint8Array;
   /** Weapon the intent asks for (NO_WEAPON = the game chooses). */
   readonly weapon: Uint8Array;
+  /** 0 = legacy automatic hopping, 1 = walk/hold, 2 = explicit jump. */
+  readonly jump: Uint8Array;
   /** Tick of the decision that produced the current intent (-1 = none yet). */
   readonly decidedAt: Int32Array;
   /** Consecutive ticks the move got no closer to the waypoint than its best so far. */
@@ -59,13 +61,14 @@ export class IntentBuffer {
   /** Closest distance to the current waypoint reached so far. */
   readonly best: Float32Array;
   constructor(capacity: number) {
+    this.jump = new Uint8Array(capacity);
     this.mode = new Uint8Array(capacity); this.x = new Float64Array(capacity); this.z = new Float64Array(capacity);
     this.target = new Uint32Array(capacity); this.fire = new Uint8Array(capacity); this.weapon = new Uint8Array(capacity).fill(NO_WEAPON);
     this.decidedAt = new Int32Array(capacity).fill(-1); this.stall = new Uint8Array(capacity);
     this.redecide = new Uint8Array(capacity); this.arrived = new Uint8Array(capacity); this.best = new Float32Array(capacity).fill(Infinity);
   }
   clear(i: number) {
-    this.mode[i] = HOLD; this.target[i] = 0; this.fire[i] = 0; this.weapon[i] = NO_WEAPON; this.stall[i] = 0; this.redecide[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity;
+    this.jump[i] = 0; this.mode[i] = HOLD; this.target[i] = 0; this.fire[i] = 0; this.weapon[i] = NO_WEAPON; this.stall[i] = 0; this.redecide[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity;
     this.decidedAt[i] = -1;
   }
   set(i: number, intent: Intent, tick: number) {
@@ -75,6 +78,7 @@ export class IntentBuffer {
       if (this.mode[i] !== MOVE || Math.abs(this.x[i] - move.x) > 1e-6 || Math.abs(this.z[i] - move.z) > 1e-6) { this.stall[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity; }
       this.mode[i] = MOVE; this.x[i] = move.x; this.z[i] = move.z;
     } else { this.mode[i] = HOLD; this.stall[i] = 0; }
+    this.jump[i] = intent.jump === undefined ? 0 : intent.jump ? 2 : 1;
     this.target[i] = intent.aimAt > 0 ? intent.aimAt >>> 0 : 0;
     this.fire[i] = intent.fire ? 1 : 0;
     this.weapon[i] = intent.weapon !== undefined && intent.weapon >= 0 && intent.weapon < NO_WEAPON ? intent.weapon : NO_WEAPON;
@@ -83,6 +87,7 @@ export class IntentBuffer {
   read(i: number): Intent {
     const intent: Intent = { moveTo: this.mode[i] === MOVE ? { x: this.x[i], z: this.z[i] } : null, aimAt: this.target[i], fire: !!this.fire[i] };
     if (this.weapon[i] !== NO_WEAPON) intent.weapon = this.weapon[i];
+    if (this.jump[i]) intent.jump = this.jump[i] === 2;
     return intent;
   }
 }

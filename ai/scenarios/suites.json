@@ -1,5 +1,6 @@
 {
   "practice": ["wounded-shotgunner", "open-clear-shot", "kite-shotgunner", "blocked-shot", "canyon-route", "sniper-and-blast", "mirror-army", "rotate-wounded"],
   "validation": ["v-rock-heavy-west", "v-kite-heavy", "v-terraces-hill", "army-craters"],
-  "scale": ["army-500"]
+  "scale": ["army-500"],
+  "jumpjets": ["jumpjet-escape", "jumpjet-angle", "jumpjet-shortcut", "jumpjet-save", "jumpjet-trap"]
 }

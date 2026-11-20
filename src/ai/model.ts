@@ -18,7 +18,7 @@
  *   { format, version: 1, name, weapon, notes?, features, hidden: { units }, output: { danger?: {unit: w}, kill?: {unit: w} } }
  */
 import { FEATURE_INDEX } from './features.ts';
-import { WEAPON_ID } from '../config.ts';
+import { INFANTRY_ITEM_ID } from '../equipment.ts';
 import { sha256 } from './sha256.ts';
 import { commanderConfig, commanderHashed, type CommanderConfig } from './commander.ts';
 
@@ -36,7 +36,7 @@ export interface WeightFile {
   commander?: Partial<CommanderConfig>;
 }
 export interface SkillFile {
-  format: 'pluto-soldier-skill'; version: 1; name: string; weapon: keyof typeof WEAPON_ID; notes?: string | string[];
+  format: 'pluto-soldier-skill'; version: 1; name: string; weapon: keyof typeof INFANTRY_ITEM_ID; notes?: string | string[];
   features: WeightFile['features'];
   hidden: { units: { name: string; bias: number; weights: Record<string, number> }[] };
   output: { danger?: Record<string, number>; kill?: Record<string, number> };
@@ -55,7 +55,7 @@ export interface Model {
   readonly riskBands: number[];
   readonly rule: DecisionRule; readonly dangerWeight: number;
   readonly dangerOutput: number; readonly killOutput: number;
-  /** Weapons the attached skills cover (bit per WEAPON_ID); 0 without skills. */
+  /** Weapons the attached skills cover (bit per INFANTRY_ITEM_ID); 0 without skills. */
   readonly skillWeapons: number;
   /** Commander settings (defaults filled in), or null: no commander. */
   readonly commander: CommanderConfig | null;
@@ -114,7 +114,7 @@ export function parseModel(data: unknown, path?: string): Model {
   if (rule === 'net' && !(dangerWeight > 0 && Number.isFinite(dangerWeight))) fail('decision.dangerWeight must be a positive number');
   let skillWeapons = 0;
   for (const s of f.skills ?? []) {
-    const w = WEAPON_ID[s.weapon as keyof typeof WEAPON_ID];
+    const w = INFANTRY_ITEM_ID[s.weapon as keyof typeof INFANTRY_ITEM_ID];
     if (w === undefined) fail(`skill ${s.name}: unknown weapon "${s.weapon}"`);
     skillWeapons |= 1 << w;
   }
@@ -148,7 +148,7 @@ export function withSkills(base: WeightFile, skills: SkillFile[]): WeightFile {
   for (const s of skills) {
     const where = `skill ${s?.name ?? ''}`;
     if (!s || s.format !== 'pluto-soldier-skill' || s.version !== 1) throw new Error(`${where}: format must be "pluto-soldier-skill", version 1`);
-    if (!(s.weapon in WEAPON_ID)) throw new Error(`${where}: unknown weapon "${s.weapon}"`);
+    if (!(s.weapon in INFANTRY_ITEM_ID)) throw new Error(`${where}: unknown weapon "${s.weapon}"`);
     if (attached.some(a => a.name === s.name)) throw new Error(`${where}: attached twice`);
     for (const x of s.features) {
       const have = features.find(y => y.name === x.name);

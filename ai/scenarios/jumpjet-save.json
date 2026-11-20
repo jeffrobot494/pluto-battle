@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "seed": 31,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 20,
+    "halfDepth": 22,
+    "rocks": []
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "scripted"
+  },
+  "timeLimit": 6,
+  "watch": [
+    "subject"
+  ],
+  "name": "jumpjet-save",
+  "description": "Already has a safe productive shot; must save the cooldown.",
+  "soldiers": [
+    {
+      "name": "subject",
+      "team": 0,
+      "x": 0,
+      "z": 0,
+      "weapons": [
+        "rifle",
+        "jumpjets"
+      ],
+      "skills": [
+        "jumpjets"
+      ]
+    },
+    {
+      "name": "enemy",
+      "team": 1,
+      "x": 0,
+      "z": 8,
+      "script": [
+        {
+          "hold": true,
+          "aimAt": "subject",
+          "fire": false
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "takes the existing shot",
+      "type": "hits",
+      "soldier": "subject",
+      "min": 1,
+      "before": 60
+    },
+    {
+      "name": "saves the cooldown",
+      "type": "jumps",
+      "soldier": "subject",
+      "min": 0,
+      "max": 0
+    }
+  ]
+}

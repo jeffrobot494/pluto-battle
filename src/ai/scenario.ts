@@ -6,14 +6,15 @@ import { BattleSimulation } from '../simulation.ts';
 import { Terrain, type Rock } from '../terrain.ts';
 import { Navigation, prepareTerrain } from '../navigation.ts';
 import { DEFAULT_TUNING, type TuningValues } from '../tuning.ts';
-import { CONFIG, WEAPONS, WEAPON_ID, NO_WEAPON } from '../config.ts';
+import { CONFIG, WEAPONS, NO_WEAPON } from '../config.ts';
+import { INFANTRY_ITEM_ID } from '../equipment.ts';
 import { stateHash } from '../replay.ts';
 import { ControllerRouter, type InfantryController, type InfantryObserver, type Intent, type IntentEventKind } from './intent.ts';
 import { ScriptedController, evaluate, clearLine, slotOfName, type Condition, type NameTable, type ScriptStep } from './scripted.ts';
 
 export type Role = 'candidate' | 'opponent';
 export type ControllerKind = 'model' | 'legacy' | 'scripted';
-export type WeaponName = keyof typeof WEAPON_ID;
+export type WeaponName = keyof typeof INFANTRY_ITEM_ID;
 
 /** Extra weapons and training for every army soldier of a role (army soldiers start with the laser rifle). */
 export interface ArmyLoadout { weapons?: WeaponName[]; skills?: WeaponName[] }
@@ -37,6 +38,7 @@ export type ScenarioEvent =
   | { at: number; type: 'upgrade'; soldier: string; weapon: WeaponName };
 
 export type Check =
+  | { name: string; type: 'jumps'; soldier: string; min: number; max?: number; before?: number }
   | { name: string; type: 'survives'; soldier: string }
   /** Enemy fire only; damage from scripted events (blasts, `damage`) counts when `includeEvents` is set. */
   | { name: string; type: 'noDamageWhile'; soldier: string; while: Condition; includeEvents?: boolean }
@@ -57,7 +59,7 @@ export interface Scenario {
   description?: string;
   seed: number;
   terrain:
-    | { kind: 'flat'; halfWidth: number; halfDepth: number; rocks?: Rock[] }
+    | { kind: 'flat'; halfWidth: number; halfDepth: number; rocks?: Rock[]; navigation?: boolean }
     | { kind: 'generated'; seed: number; archetype?: string };
   tuning?: Partial<TuningValues>;
   /** Default controller per role; the runner's flags override these. */
@@ -118,9 +120,9 @@ export function validateScenario(data: unknown): asserts data is Scenario {
     if (!u.name || names.has(u.name)) fail(`duplicate or missing soldier name ${u.name}`);
     names.add(u.name);
     if (u.team !== 0 && u.team !== 1) fail(`${u.name}: team must be 0 or 1`);
-    for (const w of [...u.weapons ?? [], ...u.skills ?? []]) if (!(w in WEAPON_ID)) fail(`${u.name}: unknown weapon ${w}`);
+    for (const w of [...u.weapons ?? [], ...u.skills ?? []]) if (!(w in INFANTRY_ITEM_ID)) fail(`${u.name}: unknown weapon ${w}`);
   }
-  for (const [role, l] of Object.entries(s.army?.loadout ?? {})) for (const w of [...l?.weapons ?? [], ...l?.skills ?? []]) if (!(w in WEAPON_ID)) fail(`army ${role}: unknown weapon ${w}`);
+  for (const [role, l] of Object.entries(s.army?.loadout ?? {})) for (const w of [...l?.weapons ?? [], ...l?.skills ?? []]) if (!(w in INFANTRY_ITEM_ID)) fail(`army ${role}: unknown weapon ${w}`);
   if (!(s.timeLimit > 0)) fail('timeLimit must be positive seconds');
 }
 
@@ -161,6 +163,7 @@ export class ScenarioRun implements InfantryObserver {
       terrain = Terrain.flat(tuning.halfWidth, tuning.halfDepth);
       for (const r of scenario.terrain.rocks ?? []) terrain.rocks.push({ ...r });
       terrain.rebuild();
+      if (scenario.terrain.navigation) navigation = new Navigation(terrain, tuning.radius);
     } else {
       const prepared = prepareTerrain(tuning, scenario.terrain.seed, scenario.terrain.archetype);
       terrain = prepared.terrain; navigation = prepared.navigation;
@@ -192,17 +195,17 @@ export class ScenarioRun implements InfantryObserver {
     // Army soldiers deployed by the constructor take their side's role.
     if (scenario.army) for (let i = 0; i < sim.used; i++) {
       const role = scenario.army.roles[sim.team[i]], kit = scenario.army.loadout?.[role];
-      for (const w of kit?.weapons ?? []) sim.inventory[i] |= 1 << WEAPON_ID[w];
-      for (const w of kit?.skills ?? []) sim.skills[i] |= 1 << WEAPON_ID[w];
+      for (const w of kit?.weapons ?? []) sim.inventory[i] |= 1 << INFANTRY_ITEM_ID[w];
+      for (const w of kit?.skills ?? []) sim.skills[i] |= 1 << INFANTRY_ITEM_ID[w];
       this.register(i, `army${sim.team[i]}-${sim.id[i]}`, role, roleControllers, false);
     }
     for (const u of scenario.soldiers) {
       const weapons = u.weapons?.length ? u.weapons : ['rifle' as WeaponName];
-      const id = sim.spawn(u.team, u.x, u.z, WEAPON_ID[weapons[0]]);
+      const id = sim.spawn(u.team, u.x, u.z, INFANTRY_ITEM_ID[weapons.find(w => w !== 'jumpjets') ?? 'rifle']);
       if (id === null) throw new Error(`Scenario ${scenario.name}: cannot place ${u.name} at ${u.x}, ${u.z}`);
       const slot = sim.byId.get(id)!;
-      for (const w of weapons) sim.inventory[slot] |= 1 << WEAPON_ID[w];
-      for (const w of u.skills ?? []) sim.skills[slot] |= 1 << WEAPON_ID[w];
+      for (const w of weapons) sim.inventory[slot] |= 1 << INFANTRY_ITEM_ID[w];
+      for (const w of u.skills ?? []) sim.skills[slot] |= 1 << INFANTRY_ITEM_ID[w];
       if (u.hp !== undefined) sim.hp[slot] = u.hp;
       this.ids.set(u.name, id);
       const role = u.role ?? (u.team === 0 ? 'candidate' : 'opponent');
@@ -288,7 +291,7 @@ export class ScenarioRun implements InfantryObserver {
       if (e.type === 'explode') {
         sim.queue({ type: 'explode', x: e.x, z: e.z, y: e.y ?? sim.terrain.heightAt(e.x, e.z), radius: e.radius ?? sim.tuning.rocketRadius, damage: e.damage ?? sim.tuning.rocketDamage, impulse: e.impulse ?? sim.tuning.rocketImpulse });
       } else if (e.type === 'damage') { const id = this.ids.get(e.soldier); if (id !== undefined) { const s = sim.byId.get(id)!; this.lastShooter[s] = -1; sim.damage(id, e.amount); } }
-      else if (e.type === 'upgrade') { const id = this.ids.get(e.soldier); if (id !== undefined) sim.queue({ type: 'upgrade', ids: [id], weapon: WEAPON_ID[e.weapon] }); }
+      else if (e.type === 'upgrade') { const id = this.ids.get(e.soldier); if (id !== undefined) sim.queue({ type: 'upgrade', ids: [id], weapon: INFANTRY_ITEM_ID[e.weapon] }); }
     }
     this.conditionsBefore = this.checks.map(c => c.def.type === 'noDamageWhile' ? evaluate(sim, this.names, c.def.while) : false);
   }
@@ -305,6 +308,11 @@ export class ScenarioRun implements InfantryObserver {
         const now = evaluate(sim, this.names, def.while);
         if (this.conditionsBefore[n] && !now && c.state.closed === undefined) c.state.closed = sim.tick;
       } else if (def.type === 'takesSafeShot') this.trackSafeShot(c);
+      else if (def.type === 'jumps') {
+        const count = this.log.filter(e => e.kind === 'jumped' && e.id === this.ids.get(def.soldier) && (def.before === undefined || e.tick <= def.before)).length;
+        if (def.max !== undefined && count > def.max) this.settle(c.result, 'fail', `${count} jumps (maximum ${def.max})`);
+        else if (def.before !== undefined && sim.tick >= def.before) this.settle(c.result, count >= def.min ? 'pass' : 'fail', `${count} jumps by tick ${def.before}`);
+      }
       else if (def.type === 'noShuffle') {
         const id = this.ids.get(def.soldier), list = id === undefined ? [] : this.reversalTicks.get(id) ?? [];
         const window = def.windowTicks ?? 180, max = def.maxReversals ?? 2, recent = list.filter(t => t > sim.tick - window);
@@ -381,6 +389,10 @@ export class ScenarioRun implements InfantryObserver {
       else if (def.type === 'noDamageWhile') this.settle(r, 'pass', c.state.closed !== undefined ? `no damage while protected; window closed at tick ${c.state.closed}` : 'no damage while protected');
       else if (def.type === 'hits' || def.type === 'kills') this.settle(r, 'fail', def.type === 'hits' ? `${c.state.count ?? 0} hit(s)` : 'no kill');
       else if (def.type === 'takesSafeShot') this.settle(r, 'pass', `never passed up a ready shot (${c.state.offered ?? 0} ticks with one available)`);
+      else if (def.type === 'jumps') {
+        const count = this.log.filter(e => e.kind === 'jumped' && e.id === this.ids.get(def.soldier) && (def.before === undefined || e.tick <= def.before)).length;
+        this.settle(r, count >= def.min && (def.max === undefined || count <= def.max) ? 'pass' : 'fail', `${count} jumps`);
+      }
       else if (def.type === 'noShuffle') this.settle(r, 'pass', 'no repeated waypoint reversals');
       else if (def.type === 'teamSurvives') this.settle(r, sim.alive[def.team] >= def.min ? 'pass' : 'fail', `${sim.alive[def.team]} alive`);
       else if (def.type === 'casualties') this.settle(r, 'fail', `${c.state.count ?? 0} dead (needed ${def.min})`);
@@ -439,4 +451,4 @@ export function friendlyInLane(sim: BattleSimulation, i: number, j: number) {
   return false;
 }
 
-export const weaponNames = (inventory: number) => WEAPONS.map((w, n) => (inventory & (1 << n) ? Object.keys(WEAPON_ID)[n] : '')).filter(Boolean);
+export const weaponNames = (inventory: number) => Object.entries(INFANTRY_ITEM_ID).filter(([, slot]) => inventory & (1 << slot)).map(([name]) => name);
