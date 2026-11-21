@@ -7,7 +7,7 @@ import { Navigation } from './navigation.ts';
 import { rayCapsule, raySegmentCapsule } from './collision.ts';
 import { ExplosionEvents, validExplosion, type Explosion } from './explosions.ts';
 import { Rockets, SmokeEvents } from './rockets.ts';
-import { Projectiles, PROJECTILE_RADIUS, ballisticsFor, coneAngle, estimatedHitFraction, interceptTime, spreadDirection } from './projectiles.ts';
+import { Projectiles, PROJECTILE_RADIUS, ballisticsFor, coneAngle, estimatedHitFraction, interceptTime, projectileTravelRange, spreadDirection } from './projectiles.ts';
 import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
@@ -808,7 +808,7 @@ export class BattleSimulation {
     const angle = coneAngle(weapon, this.aimStill[i]), ordinal = this.shotOrdinal[i]++;
     for (let pellet = 0; pellet < profile.pellets; pellet++) {
       const dir = spreadDirection(this.shotDirection, dx, dy, dz, angle, this.tuning.seed, this.id[i], ordinal, weapon, pellet);
-      this.projectiles.add(mx, my, mz, dir.x, dir.y, dir.z, profile.speed, Math.max(0, range - muzzle), damage / profile.pellets, this.id[i], this.team[i], weapon, vehicle);
+      this.projectiles.add(mx, my, mz, dir.x, dir.y, dir.z, profile.speed, Math.max(0, projectileTravelRange(range) - muzzle), damage / profile.pellets, this.id[i], this.team[i], weapon, vehicle);
     }
     this.blockedUntil[i] = 0;
     if (this.flankState[i] === 3) this.flankState[i] = 0;
@@ -863,7 +863,7 @@ export class BattleSimulation {
           if (distance < travel) { travel = distance; hit = j; hull = -1; impact = true; }
         }
       }
-      p.x[n] = x + dx * travel; p.y[n] = y + dy * travel; p.z[n] = z + dz * travel; p.remaining[n] -= travel;
+      p.x[n] = x + dx * travel; p.y[n] = y + dy * travel; p.z[n] = z + dz * travel; p.remaining[n] -= travel; p.travelled[n] += travel;
       if (impact) {
         if (hit >= 0 && this.team[hit] !== p.team[n]) {
           this.queueDamage(hit, p.damage[n], p.owner[n]); this.totalProjectileHits++;

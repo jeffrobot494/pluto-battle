@@ -713,7 +713,14 @@ export class BattleRenderer {
       const x = THREE.MathUtils.lerp(bolts.previousX[n], bolts.x[n], alpha);
       const y = THREE.MathUtils.lerp(bolts.previousY[n], bolts.y[n], alpha);
       const z = THREE.MathUtils.lerp(bolts.previousZ[n], bolts.z[n], alpha);
-      const length = Math.min(0.65, bolts.speed[n] * 0.012), width = bolts.weapon[n] === WEAPON_ID.shotgun ? 0.025 : 0.045;
+      // Clip the streak to the path already flown, so it cannot extend behind the muzzle.
+      const sinceCurrent = Math.hypot(bolts.x[n] - x, bolts.y[n] - y, bolts.z[n] - z);
+      const shotgun = bolts.weapon[n] === WEAPON_ID.shotgun;
+      const length = Math.min(shotgun ? 1.2 : 2.4, bolts.speed[n] * 0.045, Math.max(0, bolts.travelled[n] - sinceCurrent));
+      // Preserve a readable core at battlefield zoom, independently of physical collision radius.
+      const distance = Math.hypot(this.camera.position.x - x, this.camera.position.y - y, this.camera.position.z - z);
+      const worldPerPixel = 2 * distance / (this.camera.projectionMatrix.elements[5] * Math.max(1, this.webgl.domElement.clientHeight));
+      const width = Math.max(shotgun ? 0.03 : 0.065, worldPerPixel * (shotgun ? 0.9 : 1.4));
       this.dummy.position.set(x - bolts.dx[n] * length / 2, y - bolts.dy[n] * length / 2, z - bolts.dz[n] * length / 2);
       this.beamDirection.set(bolts.dx[n], bolts.dy[n], bolts.dz[n]);
       this.dummy.quaternion.setFromUnitVectors(this.beamAxis, this.beamDirection);

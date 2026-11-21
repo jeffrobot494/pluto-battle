@@ -108,7 +108,7 @@ export class ReplayPlayer<R extends BattleReplay<unknown> = Replay> {
   private readonly onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void;
 
   constructor(replay: R, sim: BattleSimulation, onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void) {
-    if ((replay.header as { combatVersion?: number })?.combatVersion !== COMBAT_VERSION) throw new Error('This replay uses an incompatible combat version (before aimed projectiles).');
+    if ((replay.header as { combatVersion?: number })?.combatVersion !== COMBAT_VERSION) throw new Error('This replay uses an incompatible combat version. Record a new replay with current projectile rules.');
     this.replay = replay; this.sim = sim; this.onTap = onTap;
     this.queue = sim.queue.bind(sim); this.flush = sim.flushCommands.bind(sim); this.tune = sim.applyLiveTuning.bind(sim);
     // The viewer's own clicks must not change the recorded battle.

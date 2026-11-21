@@ -6,7 +6,7 @@ November 21, 2026. Branch: codex/aimed-projectiles. Base revision: fab571c.
 
 Rifle, heavy laser, sniper, shotgun and mounted truck fire use finite-speed energy projectiles. Aim leads observed target velocity and turns at a bounded rate. Independent seeded solid-angle spread produces real misses without changing deployment or steering random streams. Movement widens spread; stationary aim settles over time. Shotguns fire five independent pellets.
 
-A projectile follows its original direction until nearest physical contact, range expiry or map exit. Capsules use relative-motion sweeps; hull casts sweep translation with a conservative rotational envelope. A point-blank enemy does not stop the shooter firing. A muzzle check prevents starting a bolt beyond solid cover. Static terrain uses segment casts; the small projectile clearance includes a lower terrain sample. This is not full rigid-body ballistics or penetration.
+A projectile follows its original direction until nearest physical contact, travel expiry or map exit. Engagement range controls launch eligibility; ordinary bolts have a separate travel budget of three times that range. Capsules use relative-motion sweeps; hull casts sweep translation with a conservative rotational envelope. A point-blank enemy does not stop the shooter firing. A muzzle check prevents starting a bolt beyond solid cover. Static terrain uses segment casts; the small projectile clearance includes a lower terrain sample. This is not full rigid-body ballistics or penetration.
 
 Friendly launch lanes retain the existing configurable policy. Crossing allies absorb ordinary bolts without direct friendly damage when blocking is enabled. Smoke occludes aiming but does not absorb already-fired ordinary bolts. Existing straight rockets retain their separate smoke behavior in this slice.
 
@@ -18,19 +18,25 @@ Rifle spread was tuned from the proposal's 2/4.5-degree stationary/moving cones 
 
 ## Automated checks
 
-- Complete suite: npm test — 250 passed, zero failed.
+- Complete suite: npm test — 253 passed, zero failed.
 - Production: npm run build — TypeScript and Vite passed.
 - Browser: node scripts/projectile-smoke.mjs — passed desktop (1440 × 1000), phone viewport (390 × 844), delayed impact, five-pellet rendering, and a 1,000-soldier flat-map workload.
-- Browser workload: 600 ticks; 1,251 volleys, 884 enemy projectile contacts, 54 peak in-flight bolts, zero pool saturation, zero page errors.
+- Browser workload after the miss-visibility correction: 600 ticks; 1,244 volleys, 1,069 enemy projectile contacts, 60 peak in-flight bolts, zero pool saturation, zero page errors.
 - Whitespace check passed with CRLF allowed for the files that already use it.
 
 Focused tests cover real misses, dodging after launch, unchanged post-launch heading, interception by a different enemy, finite range, rocks, friendly blocking/pass-through, high-speed and crossing-target sweeps, moving hulls, per-pellet damage, atomic pool saturation, compaction, normalized uniform spread, aim settling, leading, posthumous attribution, slot reuse, smoke and replay compatibility.
 
 Legacy instant-hit assertions now distinguish launch from impact. The geometry-only cases use explicit straight projectiles so random aim error does not weaken collision checks. The steering-ID test isolates steering from the separate ID-seeded spread stream.
 
-AI skill comparison uses fixed practice seeds 31,43,7,17,23,29,37,41. Updated sniper skill: six survivors and 22 kills; untrained: five and 21. Separate held-out seeds 11,19,47,59,61,67,71,73: updated skill seven survivors and 23 kills; old skill six and 19; untrained four and 17. These are small scenario samples, not campaign-wide balance claims.
+Initial AI skill comparison, before the miss-visibility correction, used fixed practice seeds 31,43,7,17,23,29,37,41. Updated sniper skill: six survivors and 22 kills; untrained: five and 21. Separate held-out seeds 11,19,47,59,61,67,71,73: updated skill seven survivors and 23 kills; old skill six and 19; untrained four and 17. These are small scenario samples, not campaign-wide balance claims. The comparative skill regression still passes with the longer travel budget.
 
-## Desktop headless simulation cost
+## Miss visibility correction
+
+The initial slice incorrectly used engagement range as the full travel budget. In 80 fixed maximum-range rifle shots, 25 missed, but none remained rendered past the target. Travel is now independent of target acquisition. Seed 1's actual rifle miss remains visible beyond the target for 0.43 seconds; the production browser fixture uses seed 8 and checks a real launched bolt at z=19.63 while its intended target at z=10.4 remains unharmed. The entire 2.16 u streak is past that soldier. Desktop and phone screenshots are saved as artifacts/shooting-miss-desktop.png and artifacts/shooting-miss-phone.png.
+
+Streaks now represent up to 45 ms of actual flight, clipped to distance already traveled so they cannot extend behind the muzzle. A minimum screen width improves readability at battlefield zoom. Combat version 3 rejects earlier recordings whose projectile travel rules differ.
+
+## Initial desktop headless simulation cost
 
 Existing simulation benchmark: 600 warmup ticks followed by 1,200 measured ticks per workload, all soldiers retained with extra health. Repeated-blast workloads apply 180 explosions.
 
@@ -43,7 +49,7 @@ Existing simulation benchmark: 600 warmup ticks followed by 1,200 measured ticks
 | 1,000 | No | 2.349 | 3.717 | 4.559 |
 | 1,000 | Yes | 2.222 | 3.448 | 4.466 |
 
-These are desktop CPU observations from this run, with no before/after baseline. Explicit browser stepping and viewport emulation are correctness checks, not frame-rate measurements. Sustained 60 FPS acceptance on a physical Pixel 10, including GPU work and thermal behavior, remains pending.
+These are desktop CPU observations from the initial slice at 8e268dc, before the longer travel budget, with no before/after baseline. Explicit browser stepping and viewport emulation are correctness checks, not frame-rate measurements. Sustained 60 FPS acceptance on a physical Pixel 10, including GPU work and thermal behavior, remains pending.
 
 ## Reproduction and artifacts
 

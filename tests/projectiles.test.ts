@@ -48,6 +48,36 @@ test('range expiry cannot damage an enemy beyond maximum travel distance', () =>
   bolt(sim, sim.id[i], 0, 0.7, 0.44, 0, 0, 1, 90, 10);
   drain(sim); assert.equal(sim.hp[j], 100); assert.equal(sim.totalProjectileHits, 0);
 });
+
+test('a real maximum-range miss stays in flight visibly beyond its intended target', () => {
+  const { sim, i, j } = duel(10.4, WEAPON_ID.rifle, 1); sim.step(); sim.nextFire[i] = 1000;
+  let beyondTicks = 0, farthest = 0;
+  for (let n = 0; n < 180 && sim.projectiles.count; n++) {
+    sim.step();
+    if (sim.projectiles.count) {
+      farthest = Math.max(farthest, sim.projectiles.z[0]);
+      if (sim.projectiles.z[0] > sim.z[j] + 2) beyondTicks++;
+    }
+  }
+  assert.equal(sim.hp[j], 100, 'the seeded shot really misses');
+  assert.ok(farthest > 20, 'the missed bolt travels well beyond engagement range');
+  assert.ok(beyondTicks >= 12, 'the overrun lasts long enough to see at normal speed');
+  assert.equal(sim.projectiles.count, 0, 'it still has a finite travel limit');
+});
+
+test('a real aimed miss can strike an enemy beyond the original firing range', () => {
+  const { sim, j } = duel(10.4, WEAPON_ID.rifle, 8); sim.step();
+  const p = sim.projectiles, distance = (18 - p.z[0]) / p.dz[0];
+  const rear = sim.byId.get(sim.spawn(1, p.x[0] + p.dx[0] * distance, 18)!)!;
+  drain(sim);
+  assert.equal(sim.hp[j], 100);
+  assert.equal(sim.hp[rear], 91, 'overrun retains physical collision and damage');
+});
+
+test('longer projectile travel does not extend weapon engagement range', () => {
+  const { sim } = duel(12); sim.step();
+  assert.equal(sim.totalShots, 0); assert.equal(sim.projectiles.count, 0);
+});
 test('a rock intercepts bolts and produces impact effects', () => {
   const terrain = new Terrain(28, 34, 0, [{ x: 0, z: 3, radius: 0.7, base: 0, height: 2, angle: 0 }]); terrain.rebuild();
   const { sim, i, j } = duel(6, WEAPON_ID.rifle, 74319, terrain); sim.nextFire[i] = 1000;
@@ -97,8 +127,9 @@ test('pool saturation does not partially fire or consume cooldown or shot random
 });
 test('pool compaction retains the swapped bolt identity and trajectory', () => {
   const p = new Projectiles(2); p.add(0, 1, 2, 0, 0, 1, 48, 10, 9, 1, 0, 0);
-  p.add(3, 4, 5, 1, 0, 0, 90, 20, 60, 2, 1, 2, 33); p.remove(0);
+  p.add(3, 4, 5, 1, 0, 0, 90, 20, 60, 2, 1, 2, 33); p.travelled[1] = 7; p.remove(0);
   assert.equal(p.count, 1);
+  assert.equal(p.travelled[0], 7, 'visual flight history follows the swapped bolt');
   assert.deepEqual([p.x[0], p.y[0], p.z[0], p.dx[0], p.speed[0], p.remaining[0], p.damage[0], p.owner[0], p.team[0], p.weapon[0], p.ownerVehicle[0]], [3, 4, 5, 1, 90, 20, 60, 2, 1, 2, 33]);
 });
 test('spread is seeded, normalized, bounded and uniform in solid angle', () => {

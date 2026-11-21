@@ -106,7 +106,9 @@ With friendly blocking on, soldiers hold fire when the intended lane contains an
 
 Flight uses a separate pool of 2,048 ordinary projectiles. A saturated pool retries without firing a partial shotgun volley or spending its cooldown/randomness. Diagnostics snapshots include active bolts, high-water count, saturation, hits, and impacts. Battles wait for ordinary bolts and rockets in flight to settle before deciding the result. A projectile can still kill after its shooter dies.
 
-Combat replays now record combat version 2 and hash aiming/projectile state. Earlier hitscan recordings are rejected as incompatible. The existing firing-volume control covers every weapon; launch sounds occur before impact sounds.
+Engagement range controls when soldiers aim and fire. Ordinary bolts can travel up to three times that distance, stopping on physical contact or the map boundary, so missed shots visibly continue past their targets and can hit something farther away. Laser streaks follow the actual flight path and retain a readable width when zoomed out.
+
+Combat replays now record combat version 3 and hash aiming/projectile state. Earlier hitscan and short-travel projectile recordings are rejected as incompatible. The existing firing-volume control covers every weapon; launch sounds occur before impact sounds.
 
 Run the dedicated visual check with node scripts/projectile-smoke.mjs (preview on port 5193, or set BATTLE_URL). See [shooting validation](shooting-validation.md) for scope and evidence.
 

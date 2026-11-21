@@ -1,9 +1,11 @@
 import { CONFIG, WEAPON_ID } from './config.ts';
 
 /** Changes combat and replay compatibility whenever trajectory rules change. */
-export const COMBAT_VERSION = 2;
+export const COMBAT_VERSION = 3;
 export const PROJECTILE_CAPACITY = 2048;
 export const PROJECTILE_RADIUS = 0.01;
+/** Engagement range controls target selection; a missed bolt keeps flying beyond that distance. */
+export const projectileTravelRange = (engagementRange: number) => engagementRange * 3;
 
 export interface Ballistics { speed: number; settled: number; moving: number; settleTime: number; pellets: number }
 const profiles: readonly Ballistics[] = [
@@ -67,7 +69,7 @@ export class Projectiles {
   readonly x: Float64Array; readonly y: Float64Array; readonly z: Float64Array;
   readonly previousX: Float64Array; readonly previousY: Float64Array; readonly previousZ: Float64Array;
   readonly dx: Float64Array; readonly dy: Float64Array; readonly dz: Float64Array;
-  readonly speed: Float64Array; readonly remaining: Float64Array; readonly damage: Float64Array;
+  readonly speed: Float64Array; readonly remaining: Float64Array; readonly travelled: Float64Array; readonly damage: Float64Array;
   readonly owner: Uint32Array; readonly ownerVehicle: Uint32Array; readonly team: Uint8Array; readonly weapon: Uint8Array;
   count = 0; highWater = 0; saturated = 0;
   constructor(capacity = PROJECTILE_CAPACITY) {
@@ -75,7 +77,7 @@ export class Projectiles {
     this.x = new Float64Array(capacity); this.y = new Float64Array(capacity); this.z = new Float64Array(capacity);
     this.previousX = new Float64Array(capacity); this.previousY = new Float64Array(capacity); this.previousZ = new Float64Array(capacity);
     this.dx = new Float64Array(capacity); this.dy = new Float64Array(capacity); this.dz = new Float64Array(capacity);
-    this.speed = new Float64Array(capacity); this.remaining = new Float64Array(capacity); this.damage = new Float64Array(capacity);
+    this.speed = new Float64Array(capacity); this.remaining = new Float64Array(capacity); this.travelled = new Float64Array(capacity); this.damage = new Float64Array(capacity);
     this.owner = new Uint32Array(capacity); this.ownerVehicle = new Uint32Array(capacity); this.team = new Uint8Array(capacity); this.weapon = new Uint8Array(capacity);
   }
   reserve(count: number) {
@@ -86,7 +88,7 @@ export class Projectiles {
     if (this.count === this.capacity) return false;
     const n = this.count++;
     this.x[n] = this.previousX[n] = x; this.y[n] = this.previousY[n] = y; this.z[n] = this.previousZ[n] = z;
-    this.dx[n] = dx; this.dy[n] = dy; this.dz[n] = dz; this.speed[n] = speed; this.remaining[n] = range; this.damage[n] = damage;
+    this.dx[n] = dx; this.dy[n] = dy; this.dz[n] = dz; this.speed[n] = speed; this.remaining[n] = range; this.travelled[n] = 0; this.damage[n] = damage;
     this.owner[n] = owner; this.team[n] = team; this.weapon[n] = weapon; this.ownerVehicle[n] = ownerVehicle;
     this.highWater = Math.max(this.highWater, this.count);
     return true;
@@ -95,6 +97,6 @@ export class Projectiles {
     const last = --this.count;
     if (n === last) return;
     for (const a of [this.x, this.y, this.z, this.previousX, this.previousY, this.previousZ, this.dx, this.dy, this.dz,
-      this.speed, this.remaining, this.damage, this.owner, this.ownerVehicle, this.team, this.weapon]) a[n] = a[last];
+      this.speed, this.remaining, this.travelled, this.damage, this.owner, this.ownerVehicle, this.team, this.weapon]) a[n] = a[last];
   }
 }

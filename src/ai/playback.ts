@@ -157,7 +157,7 @@ export interface OpenedReplay { replay: ScenarioReplay; model: Model | null; opp
 
 /** Validates the replay's weights (content hash) and returns what is needed to build runs from it. */
 export function openScenarioReplay(replay: ScenarioReplay): OpenedReplay {
-  if (replay.combatVersion !== COMBAT_VERSION) throw new Error('This replay uses an incompatible combat version (before aimed projectiles).');
+  if (replay.combatVersion !== COMBAT_VERSION) throw new Error('This replay uses an incompatible combat version. Record a new replay with current projectile rules.');
   const warnings: string[] = [];
   let model: Model | null = null;
   if (replay.weights) {

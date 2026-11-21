@@ -46,6 +46,38 @@ try {
   report.mobile = await page.evaluate(() => ({ bolts: window.__battle.sim.projectiles.count, width: innerWidth }));
   assert.equal(report.mobile.bolts, 5);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  report.missedShot = await page.evaluate(() => {
+    const g = window.__battle; g.restart(1, 8); g.setPaused(true);
+    const s = g.sim;
+    // Use an actual seeded rifle launch at the edge of engagement range, not a manually inserted bolt.
+    s.setInfantryController(null); s.tuning.speed = 0;
+    for (let i = 0; i < 2; i++) {
+      s.grid.remove(i); s.x[i] = 0; s.z[i] = i ? 10.4 : 0; s.y[i] = 0;
+      s.grid.insert(i, s.x[i], s.z[i]);
+    }
+    s.inventory[0] = 1; s.inventory[1] = 0;
+    s.nextSearch.fill(10000); s.nextFire.fill(10000); s.target[0] = s.id[1]; s.nextFire[0] = 0;
+    g.renderer.camera.position.set(20, 28, 32); g.renderer.controls.target.set(0, 0, 12); g.renderer.controls.update();
+    g.step(1); s.nextFire[0] = 10000;
+    const launch = Array.from(g.renderer.beams.instanceMatrix.array.slice(0, 16));
+    const initialLength = Math.hypot(launch[8], launch[9], launch[10]);
+    g.step(24);
+    const m = g.renderer.beams.instanceMatrix.array;
+    return { targetHp: s.hp[1], targetZ: s.z[1], count: s.projectiles.count, projectileZ: s.projectiles.z[0],
+      initialLength, streakLength: Math.hypot(m[8], m[9], m[10]), streakWidth: Math.hypot(m[0], m[1], m[2]),
+      tailZ: m[14] - m[10] / 2, headZ: m[14] + m[10] / 2 };
+  });
+  assert.equal(report.missedShot.targetHp, 100);
+  assert.equal(report.missedShot.count, 1);
+  assert.equal(report.missedShot.initialLength, 0, 'streak cannot extend behind the launch muzzle');
+  assert.ok(report.missedShot.tailZ > report.missedShot.targetZ + 5, 'entire streak is beyond the missed soldier');
+  assert.ok(report.missedShot.streakLength > 2, 'readable laser streak at battlefield zoom');
+  assert.ok(report.missedShot.streakWidth >= 0.065);
+  assert.ok(Math.abs(report.missedShot.headZ - report.missedShot.projectileZ) < 0.0001);
+  await page.screenshot({ path: 'artifacts/shooting-miss-desktop.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'artifacts/shooting-miss-phone.png' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   report.stress = await page.evaluate(() => {
     const g = window.__battle; g.restart(500, 74319); g.setPaused(true);
     g.step(600);
