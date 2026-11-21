@@ -51,6 +51,8 @@ Existing simulation benchmark: 600 warmup ticks followed by 1,200 measured ticks
 
 These are desktop CPU observations from the initial slice at 8e268dc, before the longer travel budget, with no before/after baseline. Explicit browser stepping and viewport emulation are correctness checks, not frame-rate measurements. Sustained 60 FPS acceptance on a physical Pixel 10, including GPU work and thermal behavior, remains pending.
 
+The subsequent [hitscan/projectile CPU and frame-pacing comparison](shooting-performance.md) measures the visible-miss implementation against fab571c. At 1,000 rifle soldiers the median mean step cost rose from 4.513 to 5.632 ms. Browser frame-pacing results were variable in both revisions; the comparison does not establish stable 60 FPS.
+
 ## Reproduction and artifacts
 
 Start the dedicated preview:

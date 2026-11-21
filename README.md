@@ -112,6 +112,8 @@ Combat replays now record combat version 3 and hash aiming/projectile state. Ear
 
 Run the dedicated visual check with node scripts/projectile-smoke.mjs (preview on port 5193, or set BATTLE_URL). See [shooting validation](shooting-validation.md) for scope and evidence.
 
+The [shooting performance comparison](shooting-performance.md) records measured simulation overhead and browser frame pacing against the earlier hitscan implementation. Run node scripts/seed-smoke.mjs to check that Restart reproduces a battle while New Map and Play Again reroll combat and terrain seeds.
+
 ### Rocket launcher
 
 The rocket launcher carries one rocket. A soldier fires it at the first chance: as soon as a visible enemy is within rocket range he switches to it ahead of every other gun, and while he still carries it he advances only to rocket range. He aims at the lowest point of the target he can see (feet first, then waist, then chest), so near misses still land at the target's feet. Like a laser, he holds fire and sidesteps when an ally is in the flight path, but he does not check who is inside the blast radius, including himself. After firing, the launcher leaves his inventory and he switches to his best remaining gun; a soldier whose only weapon was the rocket becomes unarmed. Upgrades and equipment can give him another launcher.
