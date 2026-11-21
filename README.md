@@ -20,6 +20,7 @@ npm run preview  # production preview on port 4180
 npm run test:browser
 npm run build:browser-fixture
 npm run test:campaign:browser # builds with a test-only campaign library
+npm run test:frontend:browser # button menus, responsive/keyboard navigation and full campaign flow
 npm run test:tuning # all 29 controls, persistence, validation and responsive layout
 npm run test:equipment # army loadouts, exact counts, persistence and desktop/touch controls
 npm run test:balance # 100 deterministic seeds; report under artifacts/
@@ -41,9 +42,9 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 ## Play
 
-Open **Campaign** from the start screen to reach the Ship. Select a planet or mission site once to inspect it and again to proceed. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards. Campaign progress lasts for the current session and resets when the game reloads.
+The default frontend is a simple button menu. Open **Campaign**, choose a planet, and click the ready mission to open deployment. **Main menu**, **Campaign**, **Armory**, and **Simulator** provide navigation without a 3D scene. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards. Campaign progress lasts for the current session and resets when the game reloads.
 
-The Ship’s **Simulator** opens a paused sandbox using your campaign unlocks. **Back to Ship** returns to the previous station. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
+**Simulator** opens a paused sandbox using your campaign unlocks. **Back to menu** returns to the previous menu. The retained 3D frontend is available at **http://localhost:5181/?frontend=3d**; it uses the same controller and keeps the mission site's focus-then-select interaction. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
 
 ## Level editor
 
@@ -132,6 +133,12 @@ Crowd steering uses a separate seeded random stream to assign each soldier a sta
 Explosions use the full 3D distance from their center to each soldier capsule's center. Damage is applied once and is constant within the radius. Impulse points outward and falls linearly to zero at the edge. Overlapping blasts add, and a coincident body center receives an upward impulse. AI walking stops in the air; swept upright-capsule collision prevents tunneling, ground friction settles horizontal motion, and soldiers resume walking after landing. Dying bodies retain blast motion while fading. Combat stops at the result, while bodies and effects finish settling; the displayed battle duration stays fixed. Airborne bodies land on the terrain surface; boulders and unwalkable slopes stop their horizontal motion, so landed soldiers always remain on navigable ground.
 
 ## Architecture
+
+- `src/frontend-controller.ts`: DOM-independent navigation, campaign transactions, deployment checkpoints, retries, result acceptance and session ownership. Tests inject session mounts; the controller never imports a scene or writes HTML. `FRONTEND_DESTINATIONS` lists the menu destinations.
+- `src/frontend.ts`: browser integration, lazy battle/simulator mounts, cleanup, audio contexts and shared result/victory presentation.
+- `src/placeholder-frontend.ts`, `src/placeholder-frontend.css`: the default button frontend. `src/ship.ts` and `src/start-screen.ts` provide the optional 3D presentation. Both consume controller state and call the same actions. `src/frontend-menu.ts` supplies shared read-only campaign and Armory menu data.
+
+To add a screen, add its navigation/state and action in the controller, render it in the frontend adapter, and connect any session mount in `frontend.ts`. To replace the frontend, implement the `FrontendView` interface (`render`/`dispose`) and choose it in `mountFrontend`. Keep transactions in the controller and gameplay rules in the existing campaign/mission/simulation modules; scene objects and buttons should only invoke actions.
 
 - `src/terrain-archetypes.ts`, `src/terrain-shapes.ts`: the landscape types (layout plans of heights, spawn-pad levels, designed ramps, rock style and palette) and the noise, ridge and grading primitives they are built from.
 - `src/terrain.ts`: seeded generation from an archetype plan (mirrored for symmetric maps), spawn pads, graded ramps and convex boulders. Shared triangle heights/slopes, support checks, swept traversal, spatially indexed cover rays, protected formations, and bounded repairs.

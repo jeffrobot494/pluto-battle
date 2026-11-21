@@ -22,8 +22,24 @@ const browser = await launchBattleBrowser(['--autoplay-policy=document-user-acti
 const origin = 'http://localhost:5181', prefix = '/releases/music-v1/';
 const errors = [], requests = [], mediaRequests = [], report = {};
 
-async function makePage(options = {}, missingMenu = false, selectedBrowser = browser, sandboxed = false) {
+async function makePage(options = {}, missingMenu = false, selectedBrowser = browser, sandboxed = false, blockAutoplay = false) {
   const context = await selectedBrowser.newContext({ reducedMotion: 'reduce', ...options });
+  await context.addInitScript(blocked => {
+    try {
+      localStorage.setItem('pluto-battle-controls-mobile-v1', 'tap-to-scale');
+      localStorage.setItem('pluto-battle-controls-desktop-v1', 'tap-to-hold');
+    } catch { /* The opaque-origin hosting case cannot access browser storage. */ }
+    if (blocked) {
+      // Exercise recovery deterministically, regardless of the installed browser's autoplay heuristics.
+      let interacted = false;
+      for (const event of ['pointerdown', 'keydown']) document.addEventListener(event, input => { if (input.isTrusted) interacted = true; }, true);
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        return interacted ? play.call(this)
+          : Promise.reject(new DOMException('A user gesture is required.', 'NotAllowedError'));
+      };
+    }
+  }, blockAutoplay);
   await context.route(`${origin}/**`, async route => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('/audio/music/')) {
@@ -47,7 +63,7 @@ async function makePage(options = {}, missingMenu = false, selectedBrowser = bro
   });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(origin + prefix);
+  await page.goto(origin + prefix + '?frontend=3d');
   await page.waitForFunction(() => !!window.__music);
   return { context, page };
 }
@@ -113,7 +129,7 @@ try {
     assert.ok(report.autoplayRms > 0.0001, 'title music starts audibly without any interaction when autoplay is permitted');
     await allowed.context.close();
   } finally { await autoplayBrowser.close(); }
-  const { context, page } = await makePage({ viewport: { width: 1280, height: 900 } });
+  const { context, page } = await makePage({ viewport: { width: 1280, height: 900 } }, false, browser, false, true);
   await page.waitForFunction(() => window.__music.failure === 'blocked');
   assert.equal((await snapshot(page)).state, 'locked');
   await controls(page).locator('summary').click(); await playing(page, 'title');

@@ -37,8 +37,10 @@ async function context(options, fixturePrefix = prefix) {
 }
 
 const startControl = (page, name) => page.getByRole('navigation', { name: 'Start screen' }).getByRole('button', { name, exact: true });
+const legacyUrl = value => { const url = new URL(value); url.searchParams.set('frontend', '3d'); return url.href; };
 
 try {
+  if (!process.env.BATTLE_HOST_ONLY) {
   const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   await ctx.addInitScript(({ key, value }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, value);
@@ -80,7 +82,7 @@ try {
     await heading('Victory').waitFor();
   };
 
-  await page.goto(process.env.BATTLE_URL ?? origin + prefix);
+  await page.goto(legacyUrl(process.env.BATTLE_URL ?? origin + prefix));
   await heading('Plutonian Tactics').waitFor();
   await startControl(page, 'Campaign').tap();
   await heading('Choose a planet').waitFor();
@@ -264,7 +266,7 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }]) {
     const ctx = await context({ viewport });
     const page = await ctx.newPage();
-    await page.goto(process.env.BATTLE_URL ?? origin + prefix);
+    await page.goto(legacyUrl(process.env.BATTLE_URL ?? origin + prefix));
     const title = page.locator('.start-screen[data-live]');
     await title.waitFor();
     const controls = await title.locator('button').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
@@ -294,12 +296,13 @@ try {
     });
     const page = await ctx.newPage();
     const fallback = page.waitForEvent('console', { predicate: message => message.text().includes('Start scene could not render') });
-    await page.goto(process.env.BATTLE_URL ?? origin + prefix);
+    await page.goto(legacyUrl(process.env.BATTLE_URL ?? origin + prefix));
     await fallback;
     assert.equal(await page.locator('.start-screen[data-live]').count(), 0);
     await startControl(page, 'Campaign').click();
     await page.getByRole('heading', { name: 'Choose a planet' }).waitFor();
     await ctx.close();
+  }
   }
   for (const host of process.env.BATTLE_URL ? [] : ['native', 'web']) {
     const hostedPrefix = '/releases/test-game/v1/';
@@ -309,6 +312,8 @@ try {
     const toolbarHeight = host === 'web' ? 72 : 0;
     const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, hostedPrefix);
     const page = await ctx.newPage();
+    const hostErrors = [];
+    page.on('pageerror', error => hostErrors.push(error.message));
     const campaignStorageCalls = [];
     await page.exposeFunction('rundotTestHost', raw => {
       const { type, data } = JSON.parse(raw);
@@ -347,16 +352,18 @@ try {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <script>
           window.addEventListener('message', async event => {
+            const source = event.source;
+            if (!source) return;
             const reply = await window.rundotTestHost(event.data);
-            if (reply) event.source.postMessage(reply, event.origin);
+            if (reply) source.postMessage(reply, event.origin);
           });
         </script>
         <body style="margin: 0">
           <header style="height: ${toolbarHeight}px">RUN toolbar</header>
-          <iframe src="${gameUrl}?${mount}" style="display: block; border: 0; width: 100%; height: calc(100dvh - ${toolbarHeight}px)"></iframe>
+          <iframe src="${gameUrl}?${mount}&frontend=3d" style="display: block; border: 0; width: 100%; height: calc(100dvh - ${toolbarHeight}px)"></iframe>
         </body>` }));
     }
-    await page.goto(host === 'web' ? hostUrl : gameUrl);
+    await page.goto(host === 'web' ? hostUrl : legacyUrl(gameUrl));
     let landscapeTop = '72px';
     if (host === 'native') {
       const cdp = await ctx.newCDPSession(page);
@@ -370,32 +377,34 @@ try {
     }
     const game = host === 'web' ? page.frameLocator('iframe') : page;
     const heading = game.getByRole('heading', { name: 'Choose a planet', exact: true });
-    await startControl(game, 'Campaign').tap();
+    await game.locator('.start-screen[data-live]').waitFor();
+    await startControl(game, 'Campaign').focus(); await page.keyboard.press('Enter');
     await heading.waitFor();
     const ship = game.locator('.ship-app');
     assert.ok((await heading.boundingBox()).y - toolbarHeight < 35, `The ship heading should start just below the ${host} toolbar.`);
     assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingTop), '0px');
     assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
     const planet = game.getByRole('button', { name: `${primary.name}, Available`, exact: true });
-    await planet.tap();
+    await planet.press('Enter');
     const campaign = game.getByRole('heading', { name: primary.name, exact: true, level: 1 });
     await campaign.waitFor();
     assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
     await page.reload();
-    await startControl(game, 'Campaign').tap();
-    await planet.tap();
+    await game.locator('.start-screen[data-live]').waitFor();
+    await startControl(game, 'Campaign').focus(); await page.keyboard.press('Enter');
+    await planet.press('Enter');
     await campaign.waitFor();
     assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
 
     const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
-    await game.getByRole('button', { name: 'Simulator', exact: true }).tap();
+    await game.getByRole('button', { name: 'Simulator', exact: true }).press('Enter');
     await game.getByRole('button', { name: 'Start simulation', exact: true }).waitFor();
     assert.equal(await paddingTop('.simulator-shell'), '0px');
-    await game.getByRole('button', { name: 'Back to Ship', exact: true }).tap();
+    await game.getByRole('button', { name: 'Back to Ship', exact: true }).press('Enter');
 
     const site = game.getByRole('button', { name: `${first.name}, Ready`, exact: true });
-    await site.tap();
-    await site.tap();
+    await site.press('Enter');
+    await site.press('Enter');
     const mission = game.locator('.mission-battle');
     await mission.waitFor();
     assert.equal(await paddingTop('.mission-battle'), '0px');
@@ -403,7 +412,15 @@ try {
     await page.setViewportSize({ width: 915, height: 412 });
     assert.equal(await paddingTop('.mission-battle'), landscapeTop);
     assert.deepEqual(campaignStorageCalls, []);
+    assert.deepEqual(hostErrors, []);
     await ctx.close();
   }
-  console.log('Campaign browser smoke passed at 412×915, 320×568 and 915×412.');
+  console.log(process.env.BATTLE_HOST_ONLY ? 'Hosted native/web campaign browser smoke passed.' : 'Campaign browser smoke passed at 412×915, 320×568 and 915×412.');
+} catch (error) {
+  for (const context of browser.contexts()) for (const page of context.pages()) {
+    console.log('Campaign failure URL:', page.url());
+    for (const frame of page.frames()) console.log('Frame state:', await frame.locator('h1, [role="alert"]').allTextContents().catch(() => []));
+    await page.screenshot({ path: 'artifacts/campaign-failure.png' }).catch(() => {});
+  }
+  throw error;
 } finally { await browser.close(); }

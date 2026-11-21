@@ -49,7 +49,7 @@ const icons = {
   muted: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8h3l4-4v12l-4-4H3zM13 7l6 6m0-6-6 6"/></svg>',
 };
 
-interface SimulatorOptions { unlocks: ReadonlySet<UpgradeId>; back: () => void }
+interface SimulatorOptions { unlocks: ReadonlySet<UpgradeId>; back: () => void; backLabel?: string }
 
 export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptions) {
   const aiTools = !simulator && (await detectPlatform()) !== 'mobile';
@@ -931,6 +931,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     shell.className = 'simulator-shell';
     shell.innerHTML = `<header class="campaign-heading"><div><p>Sandbox</p><h1>Simulator</h1></div><button type="button" data-sim-back>Back to Ship</button></header>
       <div class="simulator-status"><span data-sim-status></span><div data-sim-tuning></div></div>`;
+    shell.querySelector('[data-sim-back]')!.textContent = simulator.backLabel ?? 'Back to Ship';
     shell.querySelector('[data-sim-back]')!.addEventListener('click', simulator.back);
     host.replaceChildren(shell);
     shell.append(battleApp);

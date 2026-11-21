@@ -37,7 +37,7 @@ try {
   if (await page.getByText('Select this planet again to begin the campaign.', { exact: true }).isVisible()) await planet.tap();
   await page.getByRole('heading', { name: campaign.name, exact: true }).waitFor();
   const ready = page.getByRole('button', { name: `${level.name}, Ready`, exact: true });
-  await ready.tap(); await ready.tap();
+  await ready.tap();
   await page.locator('[data-deploy]').waitFor();
   assert.ok((await names()).includes('deployment_viewed'));
   assert.ok(!(await names()).includes('mission_started'), 'Opening deployment is not combat entry.');

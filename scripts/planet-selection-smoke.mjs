@@ -30,7 +30,7 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     for (const [index, campaign] of fixture.campaigns.entries()) {
-      await page.goto(origin);
+      await page.goto(origin + '/?frontend=3d');
       await page.getByRole('navigation', { name: 'Start screen' }).getByRole('button', { name: 'Campaign', exact: true }).click();
       await page.getByRole('heading', { name: 'Choose a planet', exact: true }).waitFor();
       // Resize after mounting so picking must use the current canvas and camera.

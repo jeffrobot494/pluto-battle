@@ -1,0 +1,60 @@
+import { ARMORY } from './campaign.ts';
+import { credits, safe } from './campaign-views.ts';
+import { FRONTEND_DESTINATIONS, type FrontendController } from './frontend-controller.ts';
+import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
+import './placeholder-frontend.css';
+
+/** Deliberately plain: adding a destination does not require placing it in a 3D scene. */
+export function mountPlaceholder(host: HTMLElement, controller: FrontendController): FrontendView {
+  const element = document.createElement('main');
+  element.className = 'placeholder-app ship-app';
+  host.replaceChildren(element);
+  const events = new AbortController();
+  element.addEventListener('click', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled || controller.state.busy) return;
+    const destination = FRONTEND_DESTINATIONS.find(item => item.id === button.dataset.destination);
+    if (destination) void controller.navigate(destination.id);
+    else if (button.hasAttribute('data-home')) void controller.navigate('home');
+    else if (button.dataset.campaign) void controller.selectCampaign(button.dataset.campaign);
+    else if (button.hasAttribute('data-mission')) void controller.openMission();
+    else if (button.hasAttribute('data-abandon')) confirmAbandon(element.querySelector('dialog')!, controller);
+    else {
+      const offer = ARMORY.find(item => item.id === button.dataset.unlock);
+      if (offer) void controller.unlock(offer.id);
+    }
+  }, { signal: events.signal });
+  return {
+    render(state) {
+      if (!['home', 'campaign', 'armory'].includes(state.screen)) return;
+      // Keep the focused control when an asynchronous action only changes busy/error state.
+      const active = element.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : undefined;
+      const focusKey = active ? Object.entries(active).find(([key]) => ['destination', 'home', 'campaign', 'mission', 'unlock'].includes(key)) : undefined;
+      let title = 'Plutonian Tactics', body = '<p>Choose a screen.</p>';
+      if (state.screen === 'campaign') {
+        const menu = campaignMenu(controller, state);
+        title = menu.title;
+        body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
+          <button type="button" ${state.save.run ? 'data-mission' : `data-campaign="${safe(entry.id)}"`}
+            aria-label="${safe(entry.label)}, ${entry.status}" ${['Available', 'Ready'].includes(entry.status) ? '' : 'disabled'}>${safe(entry.label)} · ${entry.status}</button>
+          ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>
+          ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}`;
+      } else if (state.screen === 'armory') { title = 'Activated abilities'; body = armoryMenu(controller, state); }
+      element.innerHTML = `<header class="campaign-heading"><div><p>Main menu</p><h1>${safe(title)}</h1></div>
+        ${state.screen === 'home' ? '' : `<span class="campaign-money">${credits(state.save.army.credits)}</span>`}</header>
+        <nav class="placeholder-nav" aria-label="${state.screen === 'home' ? 'Start screen' : 'Screens'}">
+          ${state.screen === 'home' ? '' : '<button type="button" data-home>Main menu</button>'}
+          ${FRONTEND_DESTINATIONS.map(item => `<button type="button" data-destination="${item.id}" aria-pressed="${item.id === state.screen}">${item.label}</button>`).join('')}
+        </nav><p class="campaign-error" role="alert" ${state.error ? '' : 'hidden'}>${safe(state.error ?? '')}</p>
+        <div class="placeholder-content">${body}</div><dialog aria-label="Abandon campaign"></dialog>`;
+      element.setAttribute('aria-busy', String(state.busy));
+      if (state.busy) for (const button of element.querySelectorAll('button')) button.disabled = true;
+      if (focusKey) {
+        const [key, value] = focusKey;
+        const name = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+        [...element.querySelectorAll<HTMLButtonElement>(`button[data-${name}]`)].find(button => button.dataset[key] === value)?.focus({ preventScroll: true });
+      }
+    },
+    dispose() { events.abort(); element.remove(); },
+  };
+}

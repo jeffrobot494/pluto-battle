@@ -1,0 +1,84 @@
+import { CampaignStore, isHostedRundotGame, memoryCampaignStorage } from './campaign-storage.ts';
+import { reportView, victoryView } from './campaign-views.ts';
+import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
+import { FrontendController, type FrontendSessions } from './frontend-controller.ts';
+import type { FrontendView } from './frontend-menu.ts';
+import { CONTROL_STYLE_KEYS, isTouchControlStyle } from './game-settings.ts';
+import { detectPlatform } from './platform.ts';
+import { readSetting, writeSetting } from './settings-store.ts';
+import { music } from './music.ts';
+import { journey } from './analytics.ts';
+import './mission.css';
+import './ship.css';
+
+/** Browser integration only: attaches the same controller to either presentation. */
+export async function mountFrontend(root: HTMLElement, presentation: 'buttons' | '3d' = 'buttons') {
+  const hosted = isHostedRundotGame();
+  root.toggleAttribute('data-rundot-hosted', hosted);
+  if (hosted) await import('@series-inc/rundot-game-sdk/api').catch(reason => console.warn('RUN host layout unavailable', reason));
+  const content = { library: CONTENT, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS };
+  // Campaigns deliberately last for this app session, as they did in the ship frontend.
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  const menu = document.createElement('div'), session = document.createElement('div');
+  session.hidden = true; root.replaceChildren(menu, session);
+  let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
+  let generation = 0, disposed = false;
+  const sessions: FrontendSessions = {
+    close() {
+      generation++;
+      disposeSession?.(); disposeSession = undefined; results = undefined;
+      session.replaceChildren();
+    },
+    async mission(options) {
+      const current = generation;
+      const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform(), import('./rundot-storage.ts')]);
+      if (disposed || current !== generation) return;
+      const key = CONTROL_STYLE_KEYS[platform], preference = readSetting(key);
+      disposeSession = mountMissionBattle(session, { ...options,
+        controlStyle: isTouchControlStyle(preference) ? preference : GAME_SETTINGS.touchControlStyles[platform],
+        leaveLabel: presentation === 'buttons' ? 'Return to menu' : 'Return to ship',
+        onControlStyleChange: style => writeSetting(key, style),
+        finish(result, _replay, overlay) { results = overlay; options.finish(result); },
+      });
+      session.querySelector<HTMLButtonElement>('[data-deploy]')?.focus({ preventScroll: true });
+    },
+    async simulator(unlocks, back) {
+      const current = generation;
+      const { mountSandbox } = await import('./main.ts');
+      if (disposed || current !== generation) return;
+      disposeSession = await mountSandbox(session, { unlocks, back, backLabel: presentation === 'buttons' ? 'Back to menu' : 'Back to Ship' });
+      if (disposed || current !== generation) { disposeSession?.(); disposeSession = undefined; }
+    },
+  };
+  const controller = new FrontendController(content, store, sessions, journey);
+  let view: FrontendView;
+  if (presentation === '3d') { const { mountShip } = await import('./ship.ts'); view = mountShip(menu, controller); }
+  else { const { mountPlaceholder } = await import('./placeholder-frontend.ts'); view = mountPlaceholder(menu, controller); }
+  const unsubscribe = controller.subscribe(state => {
+    const inMenu = ['home', 'campaign', 'armory'].includes(state.screen);
+    menu.hidden = !inMenu; session.hidden = inMenu;
+    music.setContext(state.screen === 'home' ? 'title' : ['mission', 'simulator'].includes(state.screen) ? 'mission' : 'ui');
+    view.render(state);
+    if (state.screen === 'results' && state.report && results) {
+      results.innerHTML = reportView(state.report.result, state.report.heading, state.report.finale);
+      const error = results.querySelector<HTMLElement>('[data-report-error]')!;
+      error.textContent = state.error ?? ''; error.hidden = !state.error;
+      for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
+        button.disabled = state.busy;
+        button.onclick = () => { void (button.dataset.reportAction === 'retry' ? controller.retryMission() : controller.acceptResult()); };
+      }
+    } else if (state.screen === 'victory' && state.victory) {
+      session.innerHTML = victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === 'buttons' ? 'Return to menu' : 'Return to ship');
+      session.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
+    }
+  });
+  controller.start();
+  const events = new AbortController();
+  function dispose() {
+    if (disposed) return;
+    disposed = true; events.abort(); unsubscribe(); controller.dispose(); view.dispose();
+  }
+  window.addEventListener('pagehide', event => { if (!event.persisted) dispose(); }, { signal: events.signal });
+  if (import.meta.hot) import.meta.hot.dispose(dispose);
+  return dispose;
+}

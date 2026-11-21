@@ -1,0 +1,19 @@
+.placeholder-app {
+  display: block;
+  overflow: auto;
+  padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + 16px);
+}
+.placeholder-app .campaign-heading { display: grid; justify-content: start; gap: 8px; padding: 0 56px 16px 0; }
+.placeholder-app .campaign-money { justify-self: start; }
+.placeholder-app h1 { letter-spacing: 0; }
+.placeholder-nav { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 20px; }
+.placeholder-app button { min-width: 48px; min-height: 48px; }
+.placeholder-app button[aria-pressed=true] { border-color: var(--accent); }
+.placeholder-content, .placeholder-list { display: grid; align-content: start; gap: 12px; }
+.placeholder-content { max-width: 720px; }
+.placeholder-content > .danger { justify-self: start; }
+.placeholder-app .campaign-error { margin-bottom: 12px; }
+.placeholder-app .campaign-block > button { text-align: left; width: 100%; }
+.placeholder-app .campaign-block p { line-height: 1.5; }
+.placeholder-app .campaign-block { background: transparent; }
+.placeholder-app .armory-offer { flex-wrap: wrap; }

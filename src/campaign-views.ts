@@ -40,7 +40,7 @@ export function reportView(result: MissionResult, heading: string, finale: boole
       ${won ? `<button class="primary" data-report-action="continue">${finale ? 'Accept victory' : 'Continue'}</button>` : ''}</div></section>`;
 }
 
-export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number) {
+export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number, returnLabel = 'Return to ship') {
   const { campaign, accepted, armorySpent, promoted } = victory;
   const earned = accepted.reduce((total, level) => total + level.earned, 0), casualties = accepted.reduce((total, level) => total + level.casualties, 0);
   const spent = accepted.reduce((total, level) => total + level.spent, armorySpent);
@@ -49,5 +49,5 @@ export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission
     ${facts([['Levels won', accepted.length], ['Survivors', living], ['Casualties', casualties]])}
     <section class="campaign-block"><h2>Army carried forward</h2>${ledger([
       ['Soldiers promoted', promoted], ['Campaign earnings', credits(earned)], ['Campaign spending', credits(spent)], ['Credits carried forward', credits(balance)],
-    ])}</section><button class="primary" data-return>Return to ship</button></section>`;
+    ])}</section><button class="primary" data-return>${safe(returnLabel)}</button></section>`;
 }
