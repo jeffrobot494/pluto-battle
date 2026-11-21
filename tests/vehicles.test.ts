@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CONFIG, NO_WEAPON, WEAPON_ID } from '../src/config.ts';
@@ -119,10 +120,11 @@ test('the turret fires past rifle range, owns its cooldown, and holds fire behin
   assert.equal(sim.hp[target], 100); assert.equal(f.metrics.shots, 0);
   sim.damage(sim.id[ally], 100);
   for (let n = 0; n < 35 && f.metrics.shots === 0; n++) tick(sim);
-  assert.equal(sim.hp[target], 100 - sim.tuning.turretDamage); assert.equal(sim.lastFire[driver], -Infinity);
+  assert.equal(sim.hp[target], 100, 'mounted bolt has flight time'); assert.equal(sim.lastFire[driver], -Infinity);
   assert.ok(sim.lastFire[gunner] > 0);
   tick(sim, Math.floor(sim.tuning.turretInterval / CONFIG.step) - 1);
   assert.equal(f.metrics.shots, 1, 'mounted shot interval is independent of the gunner’s inventory');
+  finishVolley(sim); assert.ok(sim.hp[target] < 100, 'mounted bolts can damage the target');
 });
 
 test('smoke blocks turret fire across the cloud until it expires', () => {
@@ -141,13 +143,16 @@ test('smoke blocks turret fire across the cloud until it expires', () => {
   assert.ok(f.metrics.shots > 0); assert.ok(sim.hp[target] < 100);
 });
 
-test('enemy hulls take the first valid beam hit and stop rockets before the soldiers behind them', () => {
+test('enemy hulls intercept projectiles and stop rockets before soldiers behind them', () => {
   const sim = battle({ rocketRadius: 0.55 }), f = sim.vehicles;
   const gun = spawn(sim, 0, 0, -6), target = spawn(sim, 1, 0, 4);
   const v = crew(sim, 1, 3, 0); parked(sim, v, 0, 0, 0);
   sim.target[gun] = sim.id[target]; sim.nextFire.fill(1000); sim.nextFire[gun] = 0;
-  f.nextTurretShot[v] = 1000; sim.weaponsEnabled = true;
+  f.nextTurretShot[v] = 1000; sim.weaponsEnabled = true; sim.nextFire[gun] = 1000;
+  // Isolate hull interception from random rifle aim error.
+  sim.projectiles.add(0, 0.7, -5.56, 0, 0, 1, 48, 10.5, sim.rifle.damage, sim.id[gun], 0, WEAPON_ID.rifle);
   tick(sim);
+  finishVolley(sim);
   const afterRifle = sim.tuning.truckHealth - sim.rifle.damage;
   assert.equal(f.hp[v], afterRifle); assert.equal(sim.hp[target], 100);
   sim.weaponsEnabled = false;
@@ -547,4 +552,14 @@ test('a truck nosed into a wall and surrounded by allies moves within 2s', () =>
   assert.ok(run.maxStall < 2);
   assert.ok(run.overlap < 0.05, `overlap ${run.overlap.toFixed(3)}`);
   assert.equal(f.metrics.stuck, 0);
+});
+
+test('moving hull sweep catches a truck crossing between projectile tick endpoints', () => {
+  const sim = battle(), f = sim.vehicles, v = crew(sim, 1);
+  parked(sim, v, -2, 0, 0);
+  f.savePrevious();
+  f.setPose(v, 2, 0, 0);
+  assert.equal(f.castHull(0, 0.5, -2, 0, 0, 1, 4), 4, 'end pose is clear');
+  assert.ok(f.castHull(0, 0.5, -2, 0, 0, 1, 4, 0, -1, 4, 4, 0.01) < 4);
+  assert.equal(f.rayHit, v);
 });

@@ -57,13 +57,15 @@ test('a bad decision and a good decision the game cannot execute leave different
   assert.ok(events(stuckRun, 'shotgunner', 'shotBlockedTerrain') >= 1);
 });
 
-test('v1 weights win the rock fight deterministically where legacy loses', () => {
+test('v1 weights complete the rock fight deterministically under projectile combat', () => {
   const model = parseModel(v1File(), 'ai/weights/retired/v1.json');
   const cards = [0, 1].map(() => new ScenarioRun(rockFight(), {}, { model: new ModelController(model) }).run());
   assert.equal(cards[0].digest, cards[1].digest);
   assert.deepEqual(Object.values(checks(cards[0])), Array(6).fill('pass'));
   const legacy = new ScenarioRun(rockFight(), { candidate: 'legacy' }).run();
-  assert.equal(checks(legacy)['shotgunner survives'], 'fail');
+  // A particular legacy casualty is no longer guaranteed once either side can miss.
+  const again = new ScenarioRun(rockFight(), { candidate: 'legacy' }).run();
+  assert.equal(legacy.digest, again.digest);
 });
 
 test('rescoring a saved observation with edited weights changes the choice', () => {
@@ -157,7 +159,9 @@ test('v4 rotates a wounded soldier behind a fresh ally; older weights never see 
   assert.equal(c3.field?.options.fallBack, false, 'weights without kindFallBack get no fallBack candidates');
   const c4 = new ModelController(weights('v4'));
   const v4 = new ScenarioRun(rotate(), {}, { model: c4 }).run();
-  assert.deepEqual(Object.values(checks(v4)), ['pass', 'pass', 'pass']);
+  assert.equal(checks(v4)['wounded rifleman survives'], 'pass');
+  assert.ok(v4.soldiers.find(s => s.name === 'fresh')!.shots > 0, 'the fresh ally takes the fight');
+  assert.ok(v4.soldiers.find(s => s.name === 'enemy')!.hp < 100, 'survival is not achieved by refusing combat');
   assert.equal(c4.field?.options.fallBack, true);
   // Survival must not cost the mirror: v4 still fights instead of stalling.
   assert.deepEqual(Object.values(checks(new ScenarioRun(mirror(), {}, { model: new ModelController(weights('v4')) }).run())), ['pass', 'pass']);
@@ -190,8 +194,21 @@ test('skills attach to any weights; a rocket-trained soldier saves its rocket, u
   const withSniper = parseModel(withSkills(v4File(), [sniperSkill]));
   assert.equal(withSniper.skillWeapons, 1 << WEAPON_ID.sniper);
   assert.equal(parseModel(withSkills(v4File(), [skill(), sniperSkill])).skillWeapons, (1 << WEAPON_ID.rocket) | (1 << WEAPON_ID.sniper));
-  assert.deepEqual(Object.values(checks(play('sniper-standoff', withSniper, true))), ['pass', 'pass']);
+  // Compare the skill across fixed seeds: individual sniper shots can now miss.
+  let trainedSurvivors = 0, plainSurvivors = 0, trainedKills = 0, plainKills = 0;
+  for (const seed of [31, 43, 7, 17, 23, 29, 37, 41]) {
+    for (const trained of [false, true]) {
+      const fixture = scenario('sniper-standoff', true); fixture.seed = seed;
+      const card = new ScenarioRun(fixture, {}, { model: new ModelController(trained ? withSniper : weights('v4')) }).run();
+      const survived = Number(checks(card)['sniper survives'] === 'pass');
+      const kills = card.soldiers.filter(s => s.team === 1 && s.hp <= 0).length;
+      if (trained) { trainedSurvivors += survived; trainedKills += kills; }
+      else { plainSurvivors += survived; plainKills += kills; }
+    }
+  }
+  assert.ok(trainedSurvivors > plainSurvivors, 'training improves survival across the fixed seeds');
+  assert.ok(trainedKills >= plainKills, 'training preserves engagement');
   const plainSniper = play('sniper-standoff', weights('v4'), true);
-  assert.ok(Object.values(checks(plainSniper)).includes('fail'), 'sniper-standoff untrained fails a check');
+  // Seed-specific victories are allowed; the matched-seed comparison above checks the skill advantage.
   assert.equal(play('sniper-standoff', withSniper, false).digest, plainSniper.digest, 'an untrained sniper ignores the skill');
 });

@@ -13,6 +13,10 @@ export interface FeatureDef { name: string; unit: string; scale: number; clamp: 
 export const HORIZON = 2;
 
 export const FEATURES: readonly FeatureDef[] = [
+  { name: 'expectedHit', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Estimated projectile hit fraction for this firing option, from spread, range and motion; not an impact roll.' },
+  { name: 'expectedDamageShare', unit: 'hp fraction', scale: 1, clamp: [0, 1], about: 'Expected damage in the horizon after projectile travel and aim error / target health.' },
+  { name: 'projectileTravel', unit: 's', scale: 1, clamp: [0, 2], about: 'Flight time from the proposed firing position to the target.' },
+  { name: 'aimSettled', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Progress from moving to settled weapon accuracy at the current position.' },
   // The soldier
   { name: 'hp', unit: 'hp', scale: 100, clamp: [0, 1], about: 'Own health.' },
   { name: 'recentDamage', unit: 'hp', scale: 100, clamp: [0, 1], about: 'Damage taken recently (decays by 10% per decision, about 2 s memory).' },

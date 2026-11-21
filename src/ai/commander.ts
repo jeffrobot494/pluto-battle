@@ -25,7 +25,7 @@
  */
 import type { BattleSimulation } from '../simulation.ts';
 import { CONFIG } from '../config.ts';
-import { dpsFor } from './observation.ts';
+import { expectedDpsFor } from './observation.ts';
 
 export interface CommanderConfig {
   /** Soldiers per squad when squads form. */
@@ -143,7 +143,7 @@ export class Commander {
     for (let i = 0; i < sim.used; i++) {
       const alive = sim.hp[i] > 0;
       this.reach[i] = alive ? sim.longestRange(i) : 0;
-      this.dps[i] = alive ? dpsFor(sim, i, this.reach[i]) : 0;
+      this.dps[i] = alive ? expectedDpsFor(sim, i, this.reach[i]) : 0;
       this.maxReach = Math.max(this.maxReach, this.reach[i]);
     }
     this.form();

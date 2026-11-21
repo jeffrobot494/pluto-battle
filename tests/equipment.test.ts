@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleSimulation } from '../src/simulation.ts';
@@ -66,7 +67,12 @@ test('actual shots use the sniper at distance, shotgun up close, and rifle as a 
     const { sim, ai, bi } = duel(distance, inventory);
     sim.step();
     assert.equal(sim.weapon[ai], weapon === NO_WEAPON ? WEAPON_ID.sniper : weapon);
-    assert.equal(sim.hp[bi], 100 - (weapon === NO_WEAPON ? 0 : WEAPONS[weapon].damage));
+    assert.equal(sim.hp[bi], 100, 'launch is not an instant hit');
+    finishVolley(sim);
+    const damage = 100 - sim.hp[bi];
+    if (weapon === NO_WEAPON) assert.equal(damage, 0);
+    else if (weapon === WEAPON_ID.shotgun) assert.ok(damage > 0 && damage <= WEAPONS[weapon].damage && damage % 9 === 0);
+    else assert.equal(damage, WEAPONS[weapon].damage);
     assert.equal(sim.totalShots, weapon === NO_WEAPON ? 0 : 1);
     if (weapon !== NO_WEAPON) { assert.equal(sim.shots.weapon[0], weapon); assert.equal(sim.events.weapon[0], weapon); }
   }
@@ -75,14 +81,15 @@ test('actual shots use the sniper at distance, shotgun up close, and rifle as a 
 test('switching preserves cooldown, then fires the new weapon once ready', () => {
   const { sim, ai, bi } = duel(20, all);
   sim.step(); assert.equal(sim.weapon[ai], WEAPON_ID.sniper);
-  const deadline = sim.nextFire[ai]; sim.hp[bi] = 1000;
+  const deadline = sim.nextFire[ai]; finishVolley(sim); sim.hp[bi] = 1000;
   sim.grid.remove(bi); sim.z[bi] = 3; sim.grid.insert(bi, sim.x[bi], sim.z[bi]);
   sim.step();
   assert.equal(sim.weapon[ai], WEAPON_ID.shotgun); assert.equal(sim.nextFire[ai], deadline); assert.equal(sim.totalShots, 1);
   while (sim.time + CONFIG.step < deadline) sim.step();
   assert.equal(sim.totalShots, 1);
-  sim.step(); assert.equal(sim.totalShots, 2); assert.equal(sim.hp[bi], 955);
+  sim.step(); assert.equal(sim.totalShots, 2); assert.equal(sim.hp[bi], 1000);
   assert.ok(Math.abs(sim.nextFire[ai] - sim.time - WEAPONS[3].interval) < 1e-9);
+  finishVolley(sim); assert.ok(sim.hp[bi] >= 955 && sim.hp[bi] < 1000);
 });
 
 test('nearby enemies interrupt a long-range engagement at the next target search', () => {
@@ -90,7 +97,7 @@ test('nearby enemies interrupt a long-range engagement at the next target search
   const close = sim.spawn(1, 0, 3)!; sim.nextFire[sim.byId.get(close)!] = 100;
   sim.nextSearch[ai] = 0; sim.step();
   assert.equal(sim.target[ai], close); assert.equal(sim.weapon[ai], WEAPON_ID.shotgun);
-  assert.equal(sim.hp[sim.byId.get(close)!], 55);
+  finishVolley(sim); assert.ok(sim.hp[sim.byId.get(close)!] >= 55 && sim.hp[sim.byId.get(close)!] < 100);
 });
 
 test('soldiers carrying a shotgun advance while snipers hold at long range', () => {

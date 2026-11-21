@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ABILITY, AbilityZones, ZONE_ACTIVE, ZONE_DONE, abilityCost, reinforcementCount } from '../src/abilities.ts';
@@ -114,6 +115,7 @@ test('smoke leaves shots beside it and before it clear, and starts blocking only
     sim.target[a] = sim.id[b]; sim.visible[a] = 1; sim.nextFire[a] = 0;
     sim.step();
     assert.equal(sim.totalShots, expected);
+    finishVolley(sim);
     assert.equal(sim.hp[b], 100 - expected * sim.rifle.damage);
   }
 });

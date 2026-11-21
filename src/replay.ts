@@ -6,6 +6,7 @@
  * Prototype limits: same-device playback only (no det-math yet), battles only (no menus),
  * and inputs made while paused play back instantly.
  */
+import { COMBAT_VERSION } from './projectiles.ts';
 import type { BattleSimulation, Command } from './simulation.ts';
 import type { TuningValues } from './tuning.ts';
 import type { EquipmentSettings } from './equipment.ts';
@@ -13,6 +14,7 @@ import type { WeightFile } from './ai/model.ts';
 
 export interface ReplayHeader {
   version: 1;
+  combatVersion?: number;
   perTeam: number; seed: number; terrainSeed: number;
   flat: boolean; archetype?: string;
   tuning: TuningValues; equipment: EquipmentSettings; roster: string;
@@ -37,12 +39,18 @@ export interface BattleReplay<H> { header: H; events: ReplayEvent[]; endTick: nu
 export type Replay = BattleReplay<ReplayHeader>;
 
 const HASH_EVERY = 60;
-/** FNV-1a over positions and health, so the viewer can tell when playback drifts. */
+/** FNV-1a over positions, health, aim and in-flight combat, so playback detects trajectory drift. */
 export function stateHash(sim: BattleSimulation) {
   let h = 0x811c9dc5;
   const mix = (v: number) => { h = Math.imul(h ^ (Math.round(v * 1000) | 0), 0x01000193); };
-  for (let i = 0; i < sim.used; i++) { mix(sim.x[i]); mix(sim.z[i]); mix(sim.hp[i]); }
+  for (let i = 0; i < sim.used; i++) { mix(sim.id[i]); mix(sim.x[i]); mix(sim.y[i]); mix(sim.z[i]); mix(sim.hp[i]); mix(sim.aimYaw[i]); mix(sim.aimElevation[i]); mix(sim.aimStill[i]); mix(sim.aimTarget[i]); mix(sim.aimHeight[i]); mix(sim.aimTick[i]); mix(sim.shotOrdinal[i]); }
   mix(sim.alive[0]); mix(sim.alive[1]);
+  const p = sim.projectiles;
+  mix(p.count);
+  for (let n = 0; n < p.count; n++) for (const a of [p.x, p.y, p.z, p.dx, p.dy, p.dz, p.speed, p.remaining, p.damage, p.owner, p.ownerVehicle, p.team, p.weapon]) mix(a[n]);
+  const r = sim.rockets;
+  mix(r.count);
+  for (let n = 0; n < r.count; n++) for (const a of [r.x, r.y, r.z, r.dx, r.dy, r.dz, r.limit, r.travelled, r.owner, r.ownerVehicle, r.team]) mix(a[n]);
   return h >>> 0;
 }
 
@@ -57,7 +65,7 @@ export class ReplayRecorder<H = ReplayHeader> {
   readonly sim: BattleSimulation;
 
   constructor(header: H, sim: BattleSimulation) {
-    this.header = header; this.sim = sim;
+    this.header = { ...header, combatVersion: COMBAT_VERSION }; this.sim = sim;
     const queue = sim.queue.bind(sim), flush = sim.flushCommands.bind(sim), tune = sim.applyLiveTuning.bind(sim), step = sim.step.bind(sim);
     sim.queue = command => {
       const before = sim.commands.length;
@@ -100,6 +108,7 @@ export class ReplayPlayer<R extends BattleReplay<unknown> = Replay> {
   private readonly onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void;
 
   constructor(replay: R, sim: BattleSimulation, onTap: (tap: Extract<ReplayEvent, { kind: 'tap' }>) => void) {
+    if ((replay.header as { combatVersion?: number })?.combatVersion !== COMBAT_VERSION) throw new Error('This replay uses an incompatible combat version (before aimed projectiles).');
     this.replay = replay; this.sim = sim; this.onTap = onTap;
     this.queue = sim.queue.bind(sim); this.flush = sim.flushCommands.bind(sim); this.tune = sim.applyLiveTuning.bind(sim);
     // The viewer's own clicks must not change the recorded battle.
@@ -143,5 +152,5 @@ export class ReplayPlayer<R extends BattleReplay<unknown> = Replay> {
 
 export function validReplay(data: unknown): data is Replay {
   const r = data as Replay;
-  return !!r && r.header?.version === 1 && Number.isInteger(r.header.perTeam) && Array.isArray(r.events) && Number.isInteger(r.endTick);
+  return !!r && r.header?.version === 1 && r.header.combatVersion === COMBAT_VERSION && Number.isInteger(r.header.perTeam) && Array.isArray(r.events) && Number.isInteger(r.endTick);
 }

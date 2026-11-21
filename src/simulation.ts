@@ -7,6 +7,7 @@ import { Navigation } from './navigation.ts';
 import { rayCapsule, raySegmentCapsule } from './collision.ts';
 import { ExplosionEvents, validExplosion, type Explosion } from './explosions.ts';
 import { Rockets, SmokeEvents } from './rockets.ts';
+import { Projectiles, PROJECTILE_RADIUS, ballisticsFor, coneAngle, estimatedHitFraction, interceptTime, spreadDirection } from './projectiles.ts';
 import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
@@ -17,7 +18,7 @@ export { random } from './random.ts';
 export { rayCapsule, rayCircle } from './collision.ts';
 export { SpatialGrid } from './spatial-grid.ts';
 
-/** Cached line-of-sight refresh on a held target. Only guides movement; every shot casts its own ray. */
+/** Cached sight refresh guides movement. Every launch rechecks its lane; damage uses swept projectile contacts. */
 const SIGHT_INTERVAL = 0.12;
 const ROCKET_BIT = 1 << WEAPON_ID.rocket;
 const SNIPER_BIT = 1 << WEAPON_ID.sniper;
@@ -87,12 +88,13 @@ export class ShotEvents {
   readonly endY = new Float32Array(this.capacity);
   readonly team = new Uint8Array(this.capacity);
   readonly weapon = new Uint8Array(this.capacity);
+  readonly kind = new Uint8Array(this.capacity);
   readonly at = new Float64Array(this.capacity).fill(-Infinity);
   cursor = 0;
-  emit(x: number, z: number, endX: number, endZ: number, team: Team, at: number, y = 0.7, endY = y, weapon = 0) {
+  emit(x: number, z: number, endX: number, endZ: number, team: Team, at: number, y = 0.7, endY = y, weapon = 0, kind = 0) {
     const i = this.cursor++ % this.capacity;
     this.x[i] = x; this.z[i] = z; this.endX[i] = endX; this.endZ[i] = endZ; this.team[i] = team; this.at[i] = at;
-    this.y[i] = y; this.endY[i] = endY; this.weapon[i] = weapon;
+    this.y[i] = y; this.endY[i] = endY; this.weapon[i] = weapon; this.kind[i] = kind;
   }
 }
 
@@ -209,6 +211,17 @@ export class BattleSimulation {
   /** Live rocket launcher stats (range from tuning). Its damage is the blast damage, shown for reference. */
   readonly rocket: Weapon;
   readonly rockets = new Rockets();
+  readonly projectiles = new Projectiles();
+  readonly aimYaw: Float64Array;
+  readonly aimElevation: Float64Array;
+  readonly aimTarget: Uint32Array;
+  readonly aimHeight: Float64Array;
+  readonly aimTick: Int32Array;
+  readonly aimStill: Float64Array;
+  readonly shotOrdinal: Uint32Array;
+  totalProjectileHits = 0;
+  totalProjectileImpacts = 0;
+  private readonly shotDirection = { x: 0, y: 0, z: 1 };
   readonly smoke = new SmokeEvents();
   totalRockets = 0;
   droppedRockets = 0;
@@ -336,6 +349,9 @@ export class BattleSimulation {
     this.flankX = new Float32Array(capacity); this.flankZ = new Float32Array(capacity); this.flankUntil = new Float64Array(capacity);
     this.flankTries = new Uint8Array(capacity); this.flankState = new Uint8Array(capacity); this.engaged = new Uint8Array(capacity);
     this.blockedUntil = new Float64Array(capacity);
+    this.aimYaw = new Float64Array(capacity); this.aimElevation = new Float64Array(capacity);
+    this.aimHeight = new Float64Array(capacity).fill(0.7); this.aimTarget = new Uint32Array(capacity); this.aimTick = new Int32Array(capacity).fill(-1);
+    this.aimStill = new Float64Array(capacity).fill(1); this.shotOrdinal = new Uint32Array(capacity);
     this.controlled = new Uint8Array(capacity); this.intents = new IntentBuffer(capacity);
     this.abilities = new AbilityZones(capacity);
     this.grid = new SpatialGrid(capacity, this.tuning.halfWidth, this.tuning.halfDepth, this.team); this.rng = random(seed);
@@ -437,7 +453,7 @@ export class BattleSimulation {
     if ((this.inventory[i] & ROCKET_BIT) && distance <= this.rocket.range) return WEAPON_ID.rocket;
     let best = NO_WEAPON, longest = NO_WEAPON, score = -Infinity, range = -Infinity;
     for (let w = 0; w < WEAPONS.length; w++) if (this.inventory[i] & (1 << w)) {
-      const gun = this.weaponFor(w), dps = gun.damage / gun.interval;
+      const gun = this.weaponFor(w), dps = this.expectedDps(i, w, distance);
       if (gun.range > range) { range = gun.range; longest = w; }
       if (w !== WEAPON_ID.rocket && distance <= gun.range && dps > score) { score = dps; best = w; }
     }
@@ -516,6 +532,7 @@ export class BattleSimulation {
     this.hp[slot] = this.tuning.health; this.radius[slot] = r;
     this.detourSide[slot] = this.steeringRng() < 0.5 ? -1 : 1;
     this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = (this.skillTeams >> team) & 1 ? ALL_SKILLS : 0; this.target[slot] = 0; this.moving[slot] = 0;
+    this.aimHeight[slot] = 0.7; this.aimTarget[slot] = 0; this.aimTick[slot] = -1; this.aimStill[slot] = 1; this.shotOrdinal[slot] = 0;
     this.rebuildX[slot] = this.rebuildZ[slot] = Infinity;
     this.upgrades[slot] = 0; this.upgradeWeapon[slot] = NO_WEAPON;
     this.facing[slot] = team === 0 ? Math.PI : 0;
@@ -732,33 +749,132 @@ export class BattleSimulation {
     return this.abilities.raycastSmoke(x, z, dx, dz, this.terrain.raycast(x, y, z, dx, dy, dz, distance));
   }
 
-  private fire(i: number, target: number) {
-    if (this.weapon[i] === WEAPON_ID.rocket) return this.launch(i, target);
-    const gun = this.weaponFor(this.weapon[i]), x = this.x[i], z = this.z[i], y = this.y[i] + 0.7;
-    const distance = Math.hypot(this.x[target] - x, this.z[target] - z, this.y[target] - this.y[i]);
-    if (distance > gun.range || distance < 1e-8) return false;
-    const dx = (this.x[target] - x) / distance, dz = (this.z[target] - z) / distance, dy = (this.y[target] - this.y[i]) / distance;
-    // A hit before terrain is valid even when the intended target is behind cover.
-    const terrainHit = this.shotRaycast(x, y, z, dx, dy, dz, distance);
-    const closest = this.directLane(i, x, y, z, dx, dy, dz, terrainHit), hit = this.beamHit, hull = this.hullHit;
-    if (hit < 0 && hull < 0 && terrainHit < distance - 1e-5) {
-      this.visible[i] = 0;
-      this.nextSearch[i] = Math.min(this.nextSearch[i], this.time);
-      return false;
+  /** Planning only: collision, not this estimate, decides damage. */
+  expectedDps(i: number, weapon: number, distance: number) {
+    const gun = this.weaponFor(weapon);
+    return weapon === WEAPON_ID.rocket ? gun.damage : gun.damage / gun.interval * estimatedHitFraction(weapon, distance, this.aimStill[i]);
+  }
+
+  private trackAim(i: number, target: number, weapon: number, x: number, y: number, z: number) {
+    if (this.aimTick[i] === this.tick) return;
+    const elapsed = this.aimTick[i] < 0 ? CONFIG.step : (this.tick - this.aimTick[i]) * CONFIG.step;
+    this.aimTick[i] = this.tick;
+    const moving = Math.hypot(this.x[i] - this.previousX[i], this.y[i] - this.previousY[i], this.z[i] - this.previousZ[i]) > 0.002;
+    this.aimStill[i] = moving ? 0 : Math.min(1, this.aimStill[i] + elapsed);
+    const speed = ballisticsFor(weapon).speed;
+    const vx = (this.x[target] - this.previousX[target]) / CONFIG.step;
+    const vy = (this.y[target] - this.previousY[target]) / CONFIG.step;
+    const vz = (this.z[target] - this.previousZ[target]) / CONFIG.step;
+    const height = this.aimHeight[i];
+    const lead = interceptTime(this.x[target] - x, this.y[target] + height - y, this.z[target] - z, vx, vy, vz, speed, this.weaponFor(weapon < WEAPONS.length ? weapon : 0).range / speed);
+    const ax = this.x[target] + vx * lead - x, ay = this.y[target] + height + vy * lead - y, az = this.z[target] + vz * lead - z;
+    const yaw = Math.atan2(ax, az), elevation = Math.atan2(ay, Math.hypot(ax, az));
+    if (!this.aimTarget[i]) { this.aimYaw[i] = yaw; this.aimElevation[i] = elevation; }
+    else {
+      const turn = 8 * elapsed;
+      const delta = Math.atan2(Math.sin(yaw - this.aimYaw[i]), Math.cos(yaw - this.aimYaw[i]));
+      this.aimYaw[i] += Math.max(-turn, Math.min(turn, delta));
+      this.aimElevation[i] += Math.max(-turn, Math.min(turn, elevation - this.aimElevation[i]));
     }
-    if (hit >= 0 && this.team[hit] === this.team[i]) { this.blockShot(i, hit, dx, dz); return false; }
-    if (hull >= 0 && this.vehicles.team[hull] === this.team[i]) { this.totalBlockedShots++; return false; }
+    this.aimTarget[i] = this.id[target];
+    this.facing[i] = this.aimYaw[i]; this.aimPitch[i] = this.aimElevation[i];
+  }
+
+  /** Validate the intended lane, then launch; neither spread nor damage is corrected toward the target. */
+  private launchBolts(i: number, target: number, weapon: number, x: number, y: number, z: number, range: number, damage: number, barrel: number) {
+    const profile = ballisticsFor(weapon);
+    let height = 0.7, clear = false;
+    for (const h of [0.7, 0.95, 0.4]) if (this.sightClear(x, y, z, this.x[target], this.y[target] + h, this.z[target])) { height = h; clear = true; break; }
+    if (!clear) { this.visible[i] = 0; this.nextSearch[i] = Math.min(this.nextSearch[i], this.time); return false; }
+    const ax = this.x[target] - x, ay = this.y[target] + height - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
+    if (d < 1e-8 || d > range) return false;
+    this.directLane(i, x, y, z, ax / d, ay / d, az / d, d);
+    if (this.beamHit >= 0 && this.team[this.beamHit] === this.team[i]) { this.blockShot(i, this.beamHit, ax / d, az / d); return false; }
+    if (this.hullHit >= 0 && this.vehicles.team[this.hullHit] === this.team[i]) { this.totalBlockedShots++; return false; }
+    if (this.aimHeight[i] !== height) { this.aimHeight[i] = height; this.aimTick[i] = Math.min(this.aimTick[i], this.tick - 1); }
+    this.trackAim(i, target, weapon, x, y, z);
+    const cp = Math.cos(this.aimElevation[i]), dx = Math.sin(this.aimYaw[i]) * cp, dy = Math.sin(this.aimElevation[i]), dz = Math.cos(this.aimYaw[i]) * cp;
+    if (dx * ax / d + dy * ay / d + dz * az / d < Math.cos(0.18)) return false;
+    // Do not let the visual barrel place a projectile through a nearby rock or hull.
+    if (this.terrain.raycast(x, y, z, dx, dy, dz, barrel + PROJECTILE_RADIUS) < barrel) return false;
+    const muzzleContact = this.directLane(i, x, y, z, dx, dy, dz, barrel);
+    if (muzzleContact < barrel && (this.beamHit >= 0 && this.team[this.beamHit] === this.team[i]
+      || this.hullHit >= 0 && this.vehicles.team[this.hullHit] === this.team[i])) return false;
+    // A nearby enemy may occupy the barrel's visual extent. Start just before contact rather than holding fire forever.
+    const muzzle = muzzleContact < barrel ? Math.max(0, muzzleContact - PROJECTILE_RADIUS * 2) : barrel;
+    if (!this.projectiles.reserve(profile.pellets)) return false;
+    const ride = this.vehicles.ride[i], vehicle = ride >= 0 ? this.vehicles.id[ride] : 0;
+    const mx = x + dx * muzzle, my = y + dy * muzzle, mz = z + dz * muzzle;
+    const angle = coneAngle(weapon, this.aimStill[i]), ordinal = this.shotOrdinal[i]++;
+    for (let pellet = 0; pellet < profile.pellets; pellet++) {
+      const dir = spreadDirection(this.shotDirection, dx, dy, dz, angle, this.tuning.seed, this.id[i], ordinal, weapon, pellet);
+      this.projectiles.add(mx, my, mz, dir.x, dir.y, dir.z, profile.speed, Math.max(0, range - muzzle), damage / profile.pellets, this.id[i], this.team[i], weapon, vehicle);
+    }
     this.blockedUntil[i] = 0;
     if (this.flankState[i] === 3) this.flankState[i] = 0;
-    if (hit >= 0) { this.queueDamage(hit, gun.damage, this.id[i]); this.infantryObserver?.hit?.(this, i, hit, gun.damage, this.weapon[i]); }
-    else if (hull >= 0) this.vehicles.queueDamage(hull, gun.damage, this.id[i]);
-    this.lastFire[i] = this.time; this.nextFire[i] = this.time + gun.interval / this.abilities.slow[i];
-    this.facing[i] = Math.atan2(dx, dz); this.totalShots++;
-    this.aimPitch[i] = Math.atan2(dy, Math.hypot(dx, dz));
-    this.events.emit('shot', this.team[i] as Team, x, this.time, this.weapon[i]);
-    const muzzle = Math.min(0.44, closest);
-    this.shots.emit(x + dx * muzzle, z + dz * muzzle, x + dx * closest, z + dz * closest, this.team[i] as Team, this.time, y + dy * muzzle, y + dy * closest, this.weapon[i]);
+    this.shots.emit(mx, mz, mx, mz, this.team[i] as Team, this.time, my, my, weapon);
     return true;
+  }
+
+  private fire(i: number, target: number) {
+    if (this.weapon[i] === WEAPON_ID.rocket) return this.launch(i, target);
+    const weapon = this.weapon[i], gun = this.weaponFor(weapon);
+    if (!this.launchBolts(i, target, weapon, this.x[i], this.y[i] + 0.7, this.z[i], gun.range, gun.damage, 0.44)) return false;
+    this.lastFire[i] = this.time; this.nextFire[i] = this.time + gun.interval / this.abilities.slow[i];
+    this.totalShots++; this.events.emit('shot', this.team[i] as Team, this.x[i], this.time, weapon);
+    return true;
+  }
+
+  /** Segment sweeps against moving capsules and hulls. Existing bolts move before this tick's new launches. */
+  private advanceProjectiles() {
+    const p = this.projectiles, g = this.grid, f = this.vehicles;
+    if (!p.count) return;
+    let padding = this.tuning.radius + PROJECTILE_RADIUS, hullMotion = 0;
+    for (let i = 0; i < this.used; i++) if (this.hp[i] > 0) padding = Math.max(padding, this.radius[i] + PROJECTILE_RADIUS + Math.hypot(this.x[i] - this.previousX[i], this.z[i] - this.previousZ[i]));
+    for (let n = 0; n < f.count; n++) { const v = f.active[n]; hullMotion = Math.max(hullMotion, Math.hypot(f.x[v] - f.previousX[v], f.z[v] - f.previousZ[v])); }
+    for (let n = 0; n < p.count;) {
+      const x = p.x[n], y = p.y[n], z = p.z[n], dx = p.dx[n], dy = p.dy[n], dz = p.dz[n];
+      p.previousX[n] = x; p.previousY[n] = y; p.previousZ[n] = z;
+      const stride = p.speed[n] * CONFIG.step, full = Math.min(stride, p.remaining[n]);
+      const tickFraction = stride > 0 ? full / stride : 0;
+      const exitX = Math.abs(dx) > 1e-9 ? ((dx > 0 ? g.halfWidth : -g.halfWidth) - x) / dx : Infinity;
+      const exitZ = Math.abs(dz) > 1e-9 ? ((dz > 0 ? g.halfDepth : -g.halfDepth) - z) / dz : Infinity;
+      let travel = Math.max(0, Math.min(full, exitX, exitZ)), hit = -1, hull = -1;
+      // The tiny bolt radius is included in terrain clearance as well as dynamic contacts.
+      const terrain = Math.min(this.terrain.raycast(x, y, z, dx, dy, dz, travel), this.terrain.raycast(x, y - PROJECTILE_RADIUS, z, dx, dy, dz, travel));
+      let impact = terrain < travel;
+      travel = terrain;
+      if (full > 1e-10 && f.count) {
+        travel = f.castHull(x, y, z, dx, dy, dz, travel, p.ownerVehicle[n], this.friendlyBlocking ? -1 : p.team[n], stride, hullMotion, PROJECTILE_RADIUS);
+        hull = f.rayHit; impact ||= hull >= 0;
+      }
+      const endX = x + dx * travel, endZ = z + dz * travel;
+      const minX = g.column(Math.min(x, endX) - padding), maxX = g.column(Math.max(x, endX) + padding);
+      const minZ = g.row(Math.min(z, endZ) - padding), maxZ = g.row(Math.max(z, endZ) + padding);
+      for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
+        for (let j = g.heads[row * g.columns + col]; j >= 0; j = g.next[j]) {
+          const ride = f.ride[j];
+          if (this.id[j] === p.owner[n] || p.ownerVehicle[n] && ride >= 0 && f.id[ride] === p.ownerVehicle[n] || !this.friendlyBlocking && this.team[j] === p.team[n]) continue;
+          const rx = dx * full - (this.x[j] - this.previousX[j]) * tickFraction, ry = dy * full - (this.y[j] - this.previousY[j]) * tickFraction, rz = dz * full - (this.z[j] - this.previousZ[j]) * tickFraction;
+          const length = Math.hypot(rx, ry, rz);
+          const contact = raySegmentCapsule(x, y, z, length > 1e-10 ? rx / length : 0, length > 1e-10 ? ry / length : 1, length > 1e-10 ? rz / length : 0,
+            this.previousX[j], this.previousY[j] + this.radius[j], this.previousY[j] + CONFIG.soldier.height - this.radius[j], this.previousZ[j], this.radius[j] + PROJECTILE_RADIUS);
+          const distance = length > 1e-10 ? contact / length * full : contact === 0 ? 0 : Infinity;
+          if (distance < travel) { travel = distance; hit = j; hull = -1; impact = true; }
+        }
+      }
+      p.x[n] = x + dx * travel; p.y[n] = y + dy * travel; p.z[n] = z + dz * travel; p.remaining[n] -= travel;
+      if (impact) {
+        if (hit >= 0 && this.team[hit] !== p.team[n]) {
+          this.queueDamage(hit, p.damage[n], p.owner[n]); this.totalProjectileHits++;
+          this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit, p.damage[n], p.weapon[n]);
+        } else if (hull >= 0 && f.team[hull] !== p.team[n]) { f.queueDamage(hull, p.damage[n], p.owner[n]); this.totalProjectileHits++; }
+        this.totalProjectileImpacts++;
+        this.shots.emit(p.x[n], p.z[n], p.x[n], p.z[n], p.team[n] as Team, this.time, p.y[n], p.y[n], p.weapon[n], 1);
+      }
+      if (impact || p.remaining[n] <= 1e-6 || travel < full - 1e-8) { p.remove(n); continue; }
+      n++;
+    }
   }
 
   private beamHit = -1;
@@ -946,22 +1062,15 @@ export class BattleSimulation {
       if (j < 0) continue;
       const ax = this.x[j] - x, ay = this.y[j] + 0.7 - y, az = this.z[j] - z, d = Math.hypot(ax, ay, az);
       if (d <= 1e-6) continue;
-      f.turretYaw[v] = this.facing[i] = Math.atan2(ax, az); f.turretPitch[v] = Math.atan2(ay, Math.hypot(ax, az));
+      this.trackAim(i, j, gun.effect, x, y, z);
+      f.turretYaw[v] = this.aimYaw[i]; f.turretPitch[v] = this.aimElevation[i];
       if (d > range || f.nextTurretShot[v] > this.time) continue;
-      const dx = ax / d, dy = ay / d, dz = az / d, terrain = this.shotRaycast(x, y, z, dx, dy, dz, d);
-      const hitAt = this.directLane(i, x, y, z, dx, dy, dz, terrain), hit = this.beamHit, hull = this.hullHit;
-      if (hit >= 0 && this.team[hit] === this.team[i] || hull >= 0 && f.team[hull] === this.team[i]
-        || hit < 0 && hull < 0 && terrain < d - 1e-5) {
-        this.target[i] = 0; f.nextTurretShot[v] = this.time + Math.min(0.15, interval);
-        continue;
+      if (!this.launchBolts(i, j, gun.effect, x, y, z, range, this.tuning[gun.damage], gun.barrel)) {
+        f.nextTurretShot[v] = this.time + Math.min(0.05, interval); continue;
       }
-      const muzzle = Math.min(gun.barrel, hitAt);
-      if (hit >= 0) this.queueDamage(hit, this.tuning[gun.damage], this.id[i]);
-      else if (hull >= 0) f.queueDamage(hull, this.tuning[gun.damage], this.id[i]);
       this.lastFire[i] = this.time; f.nextTurretShot[v] = this.time + interval / this.abilities.slow[i];
       this.totalShots++; f.metrics.shots++;
       this.events.emit('shot', this.team[i] as Team, x, this.time, gun.effect);
-      this.shots.emit(x + dx * muzzle, z + dz * muzzle, x + dx * hitAt, z + dz * hitAt, this.team[i] as Team, this.time, y + dy * muzzle, y + dy * hitAt, gun.effect);
     }
     f.metrics.firingMs += performance.now() - started;
   }
@@ -1396,6 +1505,7 @@ export class BattleSimulation {
       else if (this.tuning.moveRetryDelay > 0) this.moveRetryAt[i] = this.time + this.tuning.moveRetryDelay * (0.5 + this.aiRng());
     }
     if (this.alive[0] && this.alive[1]) fleet.step();
+    this.advanceProjectiles();
     if (this.weaponsEnabled) for (let i = 0; i < this.used; i++) {
       if (this.hp[i] <= 0) continue;
       if (fleet.awaitingEjection[i] || fleet.ejected[i] || fleet.ride[i] >= 0 && fleet.role[i] !== PASSENGER) continue;
@@ -1403,6 +1513,8 @@ export class BattleSimulation {
       const target = this.byId.get(this.target[i]);
       // Re-evaluate after movement so the gun fired always matches the resolved range.
       this.weapon[i] = this.selectWeapon(i, target === undefined ? Infinity : Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]));
+      if (target !== undefined && this.hp[target] > 0 && this.weapon[i] !== NO_WEAPON && this.weapon[i] !== WEAPON_ID.rocket)
+        this.trackAim(i, target, this.weapon[i], this.x[i], this.y[i] + 0.7, this.z[i]);
       // Soldiers inside smoke cannot shoot out.
       if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time || this.abilities.smoked[i]) continue;
       if (target !== undefined && this.hp[target] > 0 && this.team[target] !== this.team[i] && !this.abilities.smoked[target]
@@ -1417,7 +1529,7 @@ export class BattleSimulation {
     // After firing, so a rocket that lands this tick adds its blast to the same simultaneous damage pass.
     this.advanceRockets();
     this.settleDamage();
-    if ((!this.alive[0] || !this.alive[1]) && !fleet.pendingDestructions) {
+    if ((!this.alive[0] || !this.alive[1]) && !fleet.pendingDestructions && !this.projectiles.count && !this.rockets.count) {
       this.result = !this.alive[0] && !this.alive[1] ? 'draw' : this.alive[0] ? 'plutonians' : 'sectoids';
       this.endedAt = this.time; fleet.place();
     }
@@ -1502,6 +1614,7 @@ export class BattleSimulation {
     if (target === undefined || this.hp[target] <= 0 || this.abilities.smoked[target] || this.abilities.smoked[i]) return;
     const distance = Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]);
     this.weapon[i] = this.intentWeapon(i, distance);
+    if (this.weapon[i] !== NO_WEAPON && this.weapon[i] !== WEAPON_ID.rocket) this.trackAim(i, target, this.weapon[i], this.x[i], this.y[i] + 0.7, this.z[i]);
     if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time) return;
     if (!it.fire[i]) { observer?.event(this, i, 'holdFire'); return; }
     if (distance > this.weaponFor(this.weapon[i]).range) { observer?.event(this, i, 'outOfRange'); return; }

@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleSimulation } from '../src/simulation.ts';
@@ -123,12 +124,15 @@ test('invalid explosion parameters are rejected without poisoning state', () => 
   sim.step(); assert.equal(sim.rejectedExplosions, 6); assert.equal(sim.totalExplosions, 0); assert.equal(sim.hp[i], 100);
 });
 
-test('3D lasers pass over low bodies and hit the first elevated capsule', () => {
+test('3D projectile sweeps pass over low bodies and hit the first elevated capsule', () => {
   const sim = new BattleSimulation(0); sim.tuning.gravity = 0; sim.tuning.speed = 0;
   const shooter = spawn(sim, 0, 0), low = spawn(sim, 0, 2, 0, 1), high = spawn(sim, 0, 6, 6, 1);
-  sim.target[shooter] = sim.id[high]; sim.nextFire.fill(1000); sim.nextFire[shooter] = 0; sim.step();
-  assert.equal(sim.hp[low], 100); assert.equal(sim.hp[high], 91); assert.ok(sim.aimPitch[shooter] > 0);
-  assert.ok(sim.shots.endY[0] > sim.shots.y[0]);
+  sim.nextFire.fill(1000);
+  const direction = Math.SQRT1_2;
+  sim.projectiles.add(0, 0.7, 0, 0, direction, direction, 48, 10.5, 9, sim.id[shooter], 0, 0);
+  finishVolley(sim);
+  assert.equal(sim.hp[low], 100); assert.equal(sim.hp[high], 91);
+  assert.ok(sim.totalProjectileHits > 0, 'the rising bolt reaches the elevated capsule');
   assert.ok(Math.abs(rayCapsule(0, 0.5, 0, 0, 1, 0, 0, 2, 0, 0.29) - 1.5) < 1e-9);
 });
 
@@ -137,7 +141,8 @@ test('laser and blast damage commit together so a lethally blasted soldier still
   const a = spawn(sim, 0, 2), b = spawn(sim, 0, -2, 0, 1);
   sim.hp[a] = sim.hp[b] = 10; sim.target[a] = sim.id[b]; sim.target[b] = sim.id[a]; sim.nextFire.fill(0);
   sim.queue({ type: 'explode', ...blast, damage: 1, impulse: 0 }); sim.step();
-  assert.equal(sim.result, 'draw'); assert.equal(sim.totalShots, 2);
+  assert.equal(sim.result, 'running'); assert.equal(sim.totalShots, 2);
+  finishVolley(sim); assert.equal(sim.result, 'draw');
 });
 
 test('dense maximum-strength repeated blasts remain separated and reproduce exactly', () => {

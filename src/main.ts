@@ -587,6 +587,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       rayQueries: sim.terrain.rayQueries, rayCells: sim.terrain.rayCells,
       renderScale: renderer.resolutionScale, simulationTick: sim.tick, droppedSimulationSeconds,
       blockedUnits: sim.blockedUnits,
+      projectiles: sim.projectiles.count, projectileHighWater: sim.projectiles.highWater,
+      projectileSaturation: sim.projectiles.saturated, projectileHits: sim.totalProjectileHits, projectileImpacts: sim.totalProjectileImpacts,
       simulationHz, tick: sim.tick, airborne: sim.airborne, activeBodies: sim.activeBodies,
       explosionCandidates: sim.explosionCandidates, collisionChecks: sim.collisionChecks,
       explosions: sim.totalExplosions, activeExplosions: renderer.activeExplosions, overwrittenExplosionEffects: sim.explosions.overwritten,
@@ -702,7 +704,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       const data: unknown = JSON.parse(await file.text());
       if (isScenarioReplay(data)) openScenario(data); else if (validReplay(data)) watchReplay(data);
       else if (isMissionReplay(data)) $('#replay-status').textContent = 'That is a mission replay. Open it from a level editor playtest (press D).';
-      else $('#replay-status').textContent = 'That file is not a Pluto Battle replay.';
+      else $('#replay-status').textContent = 'That replay is unsupported or uses older combat rules. Record a new replay with aimed projectiles.';
     } catch { $('#replay-status').textContent = 'That replay file could not be read.'; }
   });
   /** What a tap hit, in words a viewer can read. */

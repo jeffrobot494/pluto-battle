@@ -96,9 +96,19 @@ Each item goes to `round(army size × percentage / 100)` randomly selected soldi
 | Shotgun | 45 | 4 | 0.7 |
 | Rocket launcher | 35 (blast) | 16 | single use |
 
-Soldiers use the equipped weapon with the highest damage per second that can reach their target. With the default stats and all three weapons, they use a sniper at distance and a shotgun within 4 units. When nothing is in range they approach using their longest-range weapon; shotgun-only soldiers must move closer. Periodic target searches let soldiers notice closer threats. Switching retains the existing firing deadline, so it never grants a free shot. Live rifle tuning can change which weapon is preferred.
+Soldiers use the equipped weapon with the highest estimated damage per second that can reach their target, accounting for spread and aim settling. With the default stats and all three weapons, they use a sniper at distance and switch to a shotgun at very close range; spread affects the crossover. When nothing is in range they approach using their longest-range weapon; shotgun-only soldiers must move closer. Periodic target searches let soldiers notice closer threats. Switching retains the existing firing deadline, so it never grants a free shot. Live rifle tuning can change which weapon is preferred.
 
-All three weapons use single-target hitscan with the existing first-enemy-hit, friendly-fire and simultaneous-damage rules. Active guns have different barrel proportions, shot widths and firing pitches. The existing firing-volume control covers every weapon.
+Rifle, heavy laser, sniper, shotgun, and truck turret weapons fire aimed energy projectiles with finite flight time. Soldiers lead moving targets, turn their aim at a bounded rate, and become more accurate after standing still. Bolts travel straight after launch and may miss, strike cover, or hit another enemy beyond the original target. Hits use swept collision against moving soldier capsules and hulls. Damage is committed on impact, independently of visual effects. Shotguns launch five pellets at 9 damage each, so 45 is their maximum damage per volley.
+
+Rifle bolts travel at 48 u/s with a 3-degree settled / 5.5-degree moving cone half-angle; snipers travel at 90 u/s with 0.45 / 3 degrees and take 0.6 s to settle. Shotgun pellets travel at 36 u/s with 7.5 / 10 degrees. Truck turret bolts travel at 55 u/s with 2.5 / 4 degrees. Other weapons settle over 0.35 s. The heavy laser uses 44 u/s and 2.5 / 5 degrees.
+
+With friendly blocking on, soldiers hold fire when the intended lane contains an ally. An ally crossing an already-fired bolt absorbs it without ordinary direct friendly damage; with blocking off, bolts pass through allies. Smoke blocks new aiming but does not absorb ordinary bolts already in flight. Existing straight rockets keep their separate smoke-impact behavior for this shooting slice.
+
+Flight uses a separate pool of 2,048 ordinary projectiles. A saturated pool retries without firing a partial shotgun volley or spending its cooldown/randomness. Diagnostics snapshots include active bolts, high-water count, saturation, hits, and impacts. Battles wait for ordinary bolts and rockets in flight to settle before deciding the result. A projectile can still kill after its shooter dies.
+
+Combat replays now record combat version 2 and hash aiming/projectile state. Earlier hitscan recordings are rejected as incompatible. The existing firing-volume control covers every weapon; launch sounds occur before impact sounds.
+
+Run the dedicated visual check with node scripts/projectile-smoke.mjs (preview on port 5193, or set BATTLE_URL). See [shooting validation](shooting-validation.md) for scope and evidence.
 
 ### Rocket launcher
 

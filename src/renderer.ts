@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CONFIG, TEAM_COLORS, WEAPON_ID, WEAPONS } from './config.ts';
+import { PROJECTILE_CAPACITY } from './projectiles.ts';
 import { BattleSimulation } from './simulation.ts';
 import { CameraTwist } from './camera-twist.ts';
 import { DEFAULT_TUNING, type TuningValues } from './tuning.ts';
@@ -197,8 +198,8 @@ export class BattleRenderer {
     this.shadows.renderOrder = 1;
 
     const beamGeometry = new THREE.BoxGeometry(1, 1, 1);
-    this.beams = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
-    this.beamGlows = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
+    this.beams = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ depthWrite: false, toneMapped: false }), PROJECTILE_CAPACITY);
+    this.beamGlows = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), PROJECTILE_CAPACITY);
     this.sparks = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), CONFIG.maxEffects * 3);
     this.flashes = this.instances(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
     this.beams.renderOrder = this.beamGlows.renderOrder = this.flashes.renderOrder = 2;
@@ -694,26 +695,33 @@ export class BattleRenderer {
     const events = sim.shots;
     for (let i = 0; i < events.capacity; i++) {
       const age = visualTime - events.at[i]; if (age < 0 || age > 0.24) continue;
-      const dx = events.endX[i] - events.x[i], dz = events.endZ[i] - events.z[i], dy = events.endY[i] - events.y[i], length = Math.hypot(dx, dy, dz);
       const color = teamColors[events.team[i]];
-      const sniper = events.weapon[i] === WEAPON_ID.sniper, shotgun = events.weapon[i] === WEAPON_ID.shotgun, mounted = events.weapon[i] === TURRET_EFFECT;
-      const beamWidth = sniper ? 0.032 : shotgun ? 0.16 : mounted ? 0.085 : 0.055, beamLife = sniper ? 0.12 : shotgun ? 0.045 : 0.075;
-      if (age < beamLife) {
-        this.dummy.position.set((events.x[i] + events.endX[i]) / 2, (events.y[i] + events.endY[i]) / 2, (events.z[i] + events.endZ[i]) / 2);
-        this.beamDirection.set(dx, dy, dz).normalize(); this.dummy.quaternion.setFromUnitVectors(this.beamAxis, this.beamDirection); this.dummy.scale.set(beamWidth, beamWidth, length); this.dummy.updateMatrix();
-        this.beams.setMatrixAt(beams, this.dummy.matrix); this.beams.setColorAt(beams, this.fxColor.copy(color));
-        this.dummy.scale.set(beamWidth * 3, beamWidth * 3, length); this.dummy.updateMatrix(); this.beamGlows.setMatrixAt(beams, this.dummy.matrix); this.beamGlows.setColorAt(beams, color); beams++;
-      }
-      if (age < 0.07) {
+      const sniper = events.weapon[i] === WEAPON_ID.sniper, shotgun = events.weapon[i] === WEAPON_ID.shotgun;
+      if (events.kind[i] === 0 && age < 0.07) {
         this.dummy.position.set(events.x[i], events.y[i], events.z[i]); this.dummy.rotation.set(0, age * 30 + i, Math.PI / 4);
         this.dummy.scale.setScalar((shotgun ? 0.23 : sniper ? 0.16 : 0.13) * (1 - age / 0.07)); this.dummy.updateMatrix(); this.flashes.setMatrixAt(flashes, this.dummy.matrix); this.flashes.setColorAt(flashes++, color);
       }
-      if (this.quality !== 'low' && i % 3 === 0) for (let p = 0; p < 2; p++) {
+      if (events.kind[i] === 1 && this.quality !== 'low') for (let p = 0; p < 2; p++) {
         const angle = i * 2.399 + p * 2.094, speed = 1.8 + (i % 3) * 0.6;
         this.dummy.position.set(events.endX[i] + Math.cos(angle) * age * speed, events.endY[i] + age * 2 - age * age * 10, events.endZ[i] + Math.sin(angle) * age * speed);
         this.dummy.rotation.set(angle, angle, 0); this.dummy.scale.setScalar(0.045 * (1 - age / 0.24)); this.dummy.updateMatrix();
         this.sparks.setMatrixAt(sparks, this.dummy.matrix); this.sparks.setColorAt(sparks++, color);
       }
+    }
+    const bolts = sim.projectiles;
+    for (let n = 0; n < bolts.count; n++) {
+      const x = THREE.MathUtils.lerp(bolts.previousX[n], bolts.x[n], alpha);
+      const y = THREE.MathUtils.lerp(bolts.previousY[n], bolts.y[n], alpha);
+      const z = THREE.MathUtils.lerp(bolts.previousZ[n], bolts.z[n], alpha);
+      const length = Math.min(0.65, bolts.speed[n] * 0.012), width = bolts.weapon[n] === WEAPON_ID.shotgun ? 0.025 : 0.045;
+      this.dummy.position.set(x - bolts.dx[n] * length / 2, y - bolts.dy[n] * length / 2, z - bolts.dz[n] * length / 2);
+      this.beamDirection.set(bolts.dx[n], bolts.dy[n], bolts.dz[n]);
+      this.dummy.quaternion.setFromUnitVectors(this.beamAxis, this.beamDirection);
+      this.dummy.scale.set(width, width, length); this.dummy.updateMatrix();
+      const color = teamColors[bolts.team[n]];
+      this.beams.setMatrixAt(beams, this.dummy.matrix); this.beams.setColorAt(beams, color);
+      this.dummy.scale.set(width * 3, width * 3, length); this.dummy.updateMatrix();
+      this.beamGlows.setMatrixAt(beams, this.dummy.matrix); this.beamGlows.setColorAt(beams++, color);
     }
     this.beams.count = this.beamGlows.count = beams; this.sparks.count = sparks; this.flashes.count = flashes;
     for (const mesh of [this.beams, this.beamGlows, this.sparks, this.flashes]) if (mesh.count > 0) this.upload(mesh);

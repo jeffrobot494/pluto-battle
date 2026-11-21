@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleSimulation, rayCircle } from '../src/simulation.ts';
@@ -42,6 +43,7 @@ test('weapons respect range, friendly pass-through (blocking off) and first enem
   sim.nextFire[s] = 0; sim.nextFire[f] = sim.nextFire[r] = 1000;
   sim.nextFire[sim.byId.get(ally)!] = 1000;
   sim.step();
+  finishVolley(sim);
   assert.equal(sim.hp[f], CONFIG.soldier.health - WEAPONS[0].damage);
   assert.equal(sim.hp[r], CONFIG.soldier.health); assert.equal(sim.hp[sim.byId.get(ally)!], CONFIG.soldier.health);
   const far = new BattleSimulation(0); const a = far.spawn(0, 0, 15)!, b = far.spawn(1, 0, -15)!;
@@ -62,6 +64,10 @@ test('an ally in the line of fire blocks the shot; the shooter sidesteps, then f
   assert.ok(sim.totalShots > 0, 'shooter never found a clear lane');
   assert.ok(Math.abs(sim.x[s]) > 0.3, `shooter did not step aside (x=${sim.x[s]})`);
   assert.equal(sim.hp[a], CONFIG.soldier.health);
+  finishVolley(sim);
+  // The first moving shot may miss; a legal lane must still lead to effective fire.
+  for (let n = 0; n < 240 && sim.hp[e] === CONFIG.soldier.health; n++) sim.step();
+  assert.equal(sim.hp[a], CONFIG.soldier.health);
   assert.ok(sim.hp[e] < CONFIG.soldier.health);
 });
 
@@ -80,7 +86,8 @@ test('both teams can fire a lethal shot in the same step and produce a draw', ()
   const ai = sim.byId.get(a)!, bi = sim.byId.get(b)!;
   sim.hp[ai] = sim.hp[bi] = WEAPONS[0].damage;
   sim.target[ai] = b; sim.target[bi] = a; sim.nextFire.fill(0);
-  sim.step(); assert.equal(sim.totalShots, 2); assert.equal(sim.result, 'draw');
+  sim.step(); assert.equal(sim.totalShots, 2); assert.equal(sim.result, 'running');
+  finishVolley(sim); assert.equal(sim.result, 'draw');
   assert.equal(sim.lastHit[ai], sim.time); assert.equal(sim.lastHit[bi], sim.time);
   assert.equal(sim.grid.cell[ai], -1); assert.equal(sim.grid.cell[bi], -1);
 });
