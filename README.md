@@ -67,8 +67,8 @@ Generate terrain, place spawn points and enemy groups, and configure a test army
 The battle starts automatically on a newly generated map. Every map is one of eleven landscape types (canyon, terraces, craters, massif, valley, mesas, blades, ice, badlands, fortress, escarpment), each with its own palette and real cliffs, plateaus and gorges; some are mirrored and fair, others give one army the high ground. The header names the map, its region and, on asymmetric maps, which army holds the heights. Soldiers navigate around solid boulders and steep faces, cross ridge passes, and walk up accessible rock shoulders. They approach a visible enemy in 3D weapon range and reposition when terrain hides a target. Ground, rocks, and the first enemy capsule intercept lasers; shots from both teams resolve before damage is committed. Living soldiers block movement, while teammates allow friendly shots through.
 
 - **Pause / Space:** pause or resume.
-- **Restart / R:** replay the battle on the same map.
-- **New map / N / Play again:** a new battle on a fresh map, always of a different landscape type than the current one.
+- **Restart / R:** replay the battle with the same combat seed and terrain seed. The same settings and commands reproduce the same shots and outcome.
+- **New map / N / Play again:** reroll both the combat seed and terrain seed for a new battle. Normally the landscape type also changes; development URLs with flat=1 intentionally keep the terrain flat.
 - **Left-drag / one-finger drag:** pan. **Hold right-click and drag:** orbit the perspective camera.
 - **Tap / click a soldier:** select him. A ring marks him and a card above him shows his health and every gun he carries (the one in use is highlighted). Works for both armies; tap empty ground, × or Escape to deselect.
 - **Tap and hold (ground):** a circle grows from the held point, faster the longer you hold, with no size limit. Release to apply the armed action inside it. With nothing armed the circle is neutral white and does nothing. Moving more than a few pixels before the circle appears pans instead; a second finger cancels it.

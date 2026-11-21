@@ -186,17 +186,20 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   let perTeam = tuning.count, seed = tuning.seed;
   const parameters = new URLSearchParams(simulator ? '' : location.search);
   const flatFixture = parameters.get('flat') === '1';
-  function freshTerrainSeed() { return crypto.getRandomValues(new Uint32Array(1))[0]; }
+  function freshSeed(previous?: number) {
+    const next = crypto.getRandomValues(new Uint32Array(1))[0];
+    return next === previous ? (next + 1) >>> 0 : next;
+  }
   // `?map=<archetype>` pins every battle to one landscape type.
   const forcedArchetype = archetypeById(parameters.get('map') ?? '')?.id;
   /** A fresh seed whose landscape type differs from the current one, so rerolls always look new. */
   function freshMapSeed() {
     const current = prepared?.terrain.archetype;
-    let next = freshTerrainSeed();
-    for (let i = 0; !forcedArchetype && i < 24 && pickArchetype(next).id === current; i++) next = freshTerrainSeed();
+    let next = freshSeed(terrainSeed);
+    for (let i = 0; !forcedArchetype && i < 24 && pickArchetype(next).id === current; i++) next = freshSeed(terrainSeed);
     return next;
   }
-  let terrainSeed = parameters.has('terrain') ? Number(parameters.get('terrain')) >>> 0 : freshTerrainSeed();
+  let terrainSeed = parameters.has('terrain') ? Number(parameters.get('terrain')) >>> 0 : freshSeed();
   let prepared: ReturnType<typeof prepareTerrain> | null = null;
   prepared = flatFixture ? null : prepareTerrain(tuning, terrainSeed, forcedArchetype);
   let sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, tuning, prepared?.terrain, prepared?.navigation, equipment), paused = false, accumulator = 0, endAge = 0;
@@ -557,8 +560,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function closeScenario() { if (scenarioView) { scenarioView = null; inspector.hide(); } }
   /** Same map, fresh battle. */
   const restartMap = () => restart(undefined, undefined, terrainSeed);
-  /** New battle on a different landscape. */
-  const newMap = () => restart();
+  /** New battle randomness and terrain; Restart intentionally preserves both seeds. */
+  const newMap = () => restart(undefined, freshSeed(seed));
   function updateMapLabel() {
     const t = sim.terrain, holder = t.defender === 0 ? 'PLUTONIANS HOLD THE HEIGHTS' : t.defender === 1 ? 'SECTOIDS HOLD THE HEIGHTS' : '';
     $('#map-name').textContent = t.name.toUpperCase();
