@@ -1,0 +1,1 @@
+async function c(t,o){const n=URL.createObjectURL(new Blob([t],{type:"application/json"})),e=document.createElement("a");return e.href=n,e.download=o,e.click(),setTimeout(()=>URL.revokeObjectURL(n),1e3),`Downloads/${o}`}export{c as d};

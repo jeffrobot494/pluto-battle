@@ -164,7 +164,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     input.reset();
     finishScale(false);
     deploy?.dispose(); deploy = undefined;
-    renderer.idle = false; app.classList.remove('deploying');
+    renderer.idle = false; app.classList.remove('deploying', 'scene-only-deploy');
+    find('.mission-hud').hidden = false;
     inspect(0);
     audio.reset(sim);
     showRanks();
@@ -185,7 +186,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     catch (reason) { options.onStartFailed?.(); deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
     begin();
   }
-  if (deploy) { renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true; find('[data-back]').hidden = false; }
+  if (deploy) {
+    renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true;
+    if (options.createDeployment) find('[data-back]').hidden = false;
+    else { app.classList.add('scene-only-deploy'); find('.mission-hud').hidden = true; }
+  }
   const tiles = UPGRADES.map(upgrade => {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
     if (upgrade.kind !== 'ability') return { upgrade, button, fixedRadius: undefined, fixedQuote: '' };
@@ -204,6 +209,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
 
   function inspect(id: number, vehicleId = 0) {
+    if (deploy && !options.createDeployment) { id = 0; vehicleId = 0; }
     renderer.selectedId = id; renderer.selectedVehicleId = vehicleId;
     card.show(id, vehicleId); card.update(sim); card.position(sim, renderer);
   }
@@ -230,7 +236,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (point) applyAim(point, 'just-tap');
   }
   function canScale() {
-    return tapToScale && (deploy ? level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
+    return tapToScale && (deploy ? !deploy.tap && level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
   }
   function finishScale(commit: boolean) {
     if (!scale || (commit && deploy && !deploy.scaleCommit())) return;
@@ -266,7 +272,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !paused && !dialog.open && !justTap && !canScale(),
+    canHold: () => !paused && !dialog.open && !deploy?.tap && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {

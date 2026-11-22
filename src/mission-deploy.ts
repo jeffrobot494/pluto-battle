@@ -1,10 +1,9 @@
 import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
 import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
-import { JUST_TAP_DEPLOY_HINT } from './just-tap.ts';
-import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, presetDeployReach, startPositions, zoneCapacity,
+import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
   type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
-import type { BattleRenderer, GroundRing } from './renderer.ts';
+import type { BattleRenderer } from './renderer.ts';
 
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
@@ -12,12 +11,12 @@ export const SCALE_ZONE_HINT = 'Tap open ground to start a zone. Pinch or scroll
 
 export class DeployPhase {
   readonly preview: ArmyPreview;
-  tap?: (point: GroundPoint | null) => boolean;
+  readonly tap = (point: GroundPoint | null) => this.placeTapGroup(point);
   private readonly panel: HTMLElement;
   private readonly labels: HTMLElement;
+  private pins: { element: HTMLElement; point: GroundPoint }[] = [];
   private readonly starts: Position[];
   private readonly circles: ReturnType<typeof enemyClearance>;
-  private pins: { element: HTMLElement; point: GroundPoint }[] = [];
   private draft?: { point: GroundPoint; at?: number; limit: number; claimed: Set<number>; zone?: SpawnZone };
   private saving = false;
   private savingPlan?: Promise<boolean>;
@@ -26,47 +25,21 @@ export class DeployPhase {
   private disposed = false;
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
-    private plan: DeployPlan, private settings: GameSettings, private controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
+    private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
     private onPlan?: (plan: DeployPlan) => Promise<void>) {
     const { level } = mission;
     this.preview = new ArmyPreview(mission, army);
     this.starts = startPositions(level);
     this.circles = enemyClearance(level);
-    if (plan.counts?.length !== this.starts.length) {
-      plan.counts = this.starts.map(() => 0);
-      if (controlStyle !== 'just-tap' && this.starts.length && !plan.zones.length) {
-        const first = Math.min(this.starts.length - 1, Math.max(0, plan.zone));
-        const total = army.soldiers.length;
-        plan.counts[first] = this.starts.length === 1 ? total : Math.ceil(total * .60);
-        const second = this.starts.findIndex((_, index) => index !== first);
-        if (second >= 0) plan.counts[second] = Math.min(total - plan.counts[first], Math.floor(total * .26));
-        if (this.preview.show(this.spawn()) < deployedCount(this.spawn(), total)) {
-          plan.counts.fill(0);
-          for (const index of [first, ...this.starts.keys()].filter((value, i) => i === 0 || value !== first)) {
-            let count = total;
-            while (count > 0) {
-              plan.counts[index] = count;
-              const placed = this.preview.show(this.spawn());
-              if (placed === count) break;
-              count = placed;
-            }
-            plan.counts[index] = count;
-            if (count) break;
-          }
-        }
-      }
-    }
+    if (plan.counts?.length !== this.starts.length) plan.counts = this.starts.map(() => 0);
     this.labels = document.createElement('div');
     this.labels.className = 'deploy-labels';
     host.querySelector('#viewport')!.append(this.labels);
     this.panel = document.createElement('section');
     this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
-    this.panel.innerHTML = `<div class="deploy-heading"><h2>Starting positions</h2><span data-reserve></span></div>
-      <div class="deploy-rows" data-zones></div>
-      <p class="mission-muted" data-deploy-hint></p>
-      <p class="deploy-error" role="alert" data-error hidden></p>
-      <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy></button></div>`;
+    this.panel.innerHTML = `<p class="deploy-error" role="alert" data-error hidden></p>
+      <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
     this.panel.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
@@ -80,13 +53,7 @@ export class DeployPhase {
         void this.changed();
         return;
       }
-      if (button.dataset.zone !== undefined) {
-        const index = Number(button.dataset.zone), delta = Number(button.dataset.delta);
-        this.plan.counts![index] = Math.max(0, this.plan.counts![index] + (delta > 0 ? Math.min(delta, this.reserve()) : delta));
-        void this.changed().then(() => this.panel.querySelector<HTMLButtonElement>(`[data-zone="${index}"][data-delta="${delta}"]:enabled`)?.focus());
-      }
     });
-    this.configureControlStyle();
     this.show();
   }
 
@@ -103,83 +70,65 @@ export class DeployPhase {
       const soldier = this.preview.records.get(id);
       return soldier ? clampRank(this.settings, soldier.level) : 0;
     });
-    this.drawPins();
+    this.drawEnemyInfo();
     this.refresh();
   }
-  private refresh() {
-    const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
-    const locked = this.saving || (!!this.draft && this.draft.at === undefined);
-    this.find('[data-reserve]').textContent = `${reserve} in reserve`;
-    this.find('[data-zones]').innerHTML = this.controlStyle === 'just-tap' ? '' : this.plan.counts!.map((count, index) => {
-      const label = String.fromCharCode(65 + index);
-      return `<div class="deploy-row"><strong>Zone ${label}</strong><div class="deploy-stepper">
-        <button type="button" data-zone="${index}" data-delta="-5" aria-label="Remove soldiers from zone ${label}" ${!count || locked ? 'disabled' : ''}>−</button>
-        <output>${count}</output><button type="button" data-zone="${index}" data-delta="5" aria-label="Add soldiers to zone ${label}" ${reserve <= 0 || locked ? 'disabled' : ''}>+</button></div></div>`;
-    }).join('');
-    for (const button of this.labels.querySelectorAll<HTMLButtonElement>('.deploy-remove')) button.disabled = locked;
-    this.find<HTMLButtonElement>('[data-clear-all]').disabled = locked || (!this.plan.zones.length && !this.plan.counts!.some(count => count > 0));
-    const launch = this.find<HTMLButtonElement>('[data-deploy]');
-    launch.disabled = locked || count < 1 || !!this.preview.failure;
-    launch.textContent = this.saving ? 'Saving deployment…' : `Deploy ${count} ${count === 1 ? 'soldier' : 'soldiers'}`;
-    this.fail(this.preview.failure ?? '');
-  }
-  private drawPins() {
-    const { level } = this.mission, rings: GroundRing[] = [];
+  private drawEnemyInfo() {
+    this.renderer.setRings(this.circles.map(circle => ({
+      ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7,
+    })));
     this.labels.replaceChildren();
-    this.pins = [];
-    const addPin = (element: HTMLElement, point: Position) => {
+    this.pins = this.mission.level.groups.map(group => {
+      const element = document.createElement('span');
+      element.className = 'deploy-label enemy';
+      element.setAttribute('aria-hidden', 'true');
+      element.textContent = `${group.name} · ${group.count}`;
       element.hidden = true;
       this.labels.append(element);
-      this.pins.push({ element, point: this.world(point) });
-    };
-    const pin = (text: string, point: Position, kind: string) => {
-      const element = document.createElement('span');
-      element.className = `deploy-label ${kind}`;
-      element.textContent = text;
-      element.setAttribute('aria-hidden', 'true');
-      addPin(element, point);
-    };
-    // Repeated taps can put several groups at the same point. Give each its own button in the marker.
-    const removePins = new Map<string, HTMLElement>();
-    const removePin = (point: Position, label: string, aboveLabel: boolean, remove: () => void) => {
+      return { element, point: this.world(group.position) };
+    });
+    // Keep repeated placements at the same point individually removable.
+    const markers = new Map<string, HTMLElement>();
+    const addRemove = (point: Position, label: string, remove: () => void) => {
       const key = `${point.x},${point.z}`;
-      let marker = removePins.get(key);
+      let marker = markers.get(key);
       if (!marker) {
         marker = document.createElement('div');
         marker.className = 'deploy-remove-pins';
-        removePins.set(key, marker);
-        addPin(marker, point);
+        marker.hidden = true;
+        markers.set(key, marker);
+        this.labels.append(marker);
+        this.pins.push({ element: marker, point: this.world(point) });
       }
-      if (aboveLabel) marker.classList.add('above-label');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'deploy-remove';
       button.setAttribute('aria-label', label);
       button.innerHTML = '<span aria-hidden="true">×</span>';
       button.addEventListener('click', () => {
+        if (this.saving || this.launching) return;
         remove();
         void this.changed();
       });
       marker.append(button);
     };
-    for (const group of level.groups) pin(`${group.name} · ${group.count}`, group.position, 'enemy');
-    const justTap = this.controlStyle === 'just-tap';
-    if (level.spawnMode === 'free' || justTap) for (const circle of this.circles) rings.push({ ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7 });
     this.starts.forEach((point, index) => {
-      const count = this.plan.counts![index];
-      const label = String.fromCharCode(65 + index);
-      rings.push({ ...this.world(point), radius: justTap ? presetDeployReach(this.army.soldiers.length) : formationReach(count), color: '#c9ef97', fill: count ? 1.2 : .35 });
-      pin(`${label} · ${count}`, point, 'zone');
-      if (count) removePin(point, `Remove all soldiers from zone ${label}`, true, () => { this.plan.counts![index] = 0; });
+      if (this.plan.counts![index]) addRemove(point, `Remove all soldiers from zone ${String.fromCharCode(65 + index)}`, () => { this.plan.counts![index] = 0; });
     });
     this.plan.zones.forEach((zone, index) => {
-      if (!justTap) {
-        rings.push({ ...this.world(zone), radius: zone.radius, color: '#c9ef97', fill: 1.2 });
-        pin(`Field ${index + 1} · ${zone.count}`, zone, 'zone');
-      }
-      removePin(zone, `Remove ${justTap ? 'group' : 'field zone'} ${index + 1}`, !justTap, () => { this.plan.zones.splice(index, 1); });
+      addRemove(zone, `Remove group ${index + 1}`, () => { this.plan.zones.splice(index, 1); });
     });
-    this.renderer.setRings(rings);
+  }
+  private refresh() {
+    const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
+    const locked = this.saving || (!!this.draft && this.draft.at === undefined);
+    for (const button of this.labels.querySelectorAll<HTMLButtonElement>('.deploy-remove')) button.disabled = locked;
+    this.panel.hidden = count < 1;
+    this.find<HTMLButtonElement>('[data-clear-all]').disabled = locked || (!this.plan.zones.length && !this.plan.counts!.some(count => count > 0));
+    const launch = this.find<HTMLButtonElement>('[data-deploy]');
+    launch.disabled = locked || count < 1 || !!this.preview.failure;
+    launch.textContent = 'Deploy';
+    this.fail(this.preview.failure ?? '');
   }
 
   fail(message: string) {
@@ -187,17 +136,9 @@ export class DeployPhase {
     error.textContent = message;
     error.hidden = !message;
   }
-  setControlStyle(style: TouchControlStyle) {
-    this.controlStyle = style;
-    this.configureControlStyle();
-    this.drawPins();
+  setControlStyle(_style: TouchControlStyle) {
+    this.drawEnemyInfo();
     this.refresh();
-  }
-  private configureControlStyle() {
-    const justTap = this.controlStyle === 'just-tap';
-    this.tap = justTap ? point => this.placeTapGroup(point) : undefined;
-    this.find('[data-deploy-hint]').textContent = justTap ? JUST_TAP_DEPLOY_HINT : this.mission.level.spawnMode !== 'free'
-      ? 'The army assigns soldiers to each zone.' : this.controlStyle === 'tap-to-scale' ? SCALE_ZONE_HINT : 'Hold open ground to draw a deployment zone.';
   }
   private async changed() {
     this.show();

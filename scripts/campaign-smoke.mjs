@@ -55,8 +55,15 @@ try {
   const armoryBalance = () => page.locator('.campaign-money').textContent();
   const ready = name => page.getByRole('button', { name: `${name}, Ready`, exact: true });
   const confirm = async control => { await control.tap(); await control.tap(); };
-  const win = async (aim = false) => {
-    await page.getByRole('button', { name: /^Deploy \d+ soldiers$/ }).tap();
+  const win = async (aim = false, spawn = first.zones[0]) => {
+    await page.waitForFunction(() => window.__mission?.deploying);
+    for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
+      if (await page.evaluate(() => window.__mission.sim.alive[0]) >= 32) break;
+      const point = await fieldPoint({ x: spawn.x + dx, z: spawn.z + dz });
+      for (let i = 0; i < 3; i++) await page.touchscreen.tap(point.x, point.y);
+    }
+    await page.locator('[data-deploy]:enabled').waitFor();
+    await page.getByRole('button', { name: 'Deploy', exact: true }).tap();
     await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
     if (aim) {
       await page.locator('[data-upgrade="smoke"]').tap();
@@ -118,9 +125,8 @@ try {
   await ready(first.name).tap();
   await page.getByText('Select this site again to open deployment.').waitFor();
   await ready(first.name).tap();
-  await page.getByText('Starting positions', { exact: true }).waitFor();
-  assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
-  assert.equal(await page.locator('[data-deploy]').isDisabled(), true);
+  await page.waitForFunction(() => window.__mission?.deploying);
+  const battlefield = page.locator('#viewport');
   const fieldPoint = position => page.evaluate(position => {
     const { sim, renderer } = window.__mission;
     const x = sim.grid.halfWidth * (position.x / 50 - 1), z = sim.grid.halfDepth * (position.z / 50 - 1);
@@ -128,59 +134,48 @@ try {
     const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
     return { x: rect.left + screen.x, y: rect.top + screen.y };
   }, position);
+  const assertSceneOnly = async () => {
+    assert.equal(await page.locator('#battle-app button:visible').count(), 0, 'Empty deployment shows only the scene.');
+    assert.equal(await page.locator('.mission-hud').isVisible(), false);
+    assert.equal(await page.locator('.deploy-remove').count(), 0);
+    assert.deepEqual(await page.locator('.deploy-label.enemy').allTextContents(), first.groups.map(group => `${group.name} · ${group.count}`));
+    assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 0);
+  };
+  await assertSceneOnly();
+  const beforePlacement = await battlefield.boundingBox();
   const point = await fieldPoint(first.zones[0]);
   await page.touchscreen.tap(point.x, point.y);
-  await button('Cancel zone').waitFor();
-  await page.mouse.move(point.x, point.y);
-  await page.mouse.wheel(0, -330);
-  await page.locator('[data-scale-confirm]').waitFor();
-  const battlefield = page.locator('#viewport');
-  const beforePlacement = await battlefield.boundingBox();
+  await page.locator('[data-deploy]:enabled').waitFor();
+  assert.deepEqual(await page.locator('#battle-app button:visible:not(.deploy-remove)').allTextContents(), ['Clear All', 'Deploy']);
+  assert.equal(await page.getByRole('button', { name: 'Remove group 1', exact: true }).isVisible(), true);
+  assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'The buttons overlay the scene without shrinking it.');
+  assert.equal(await page.locator('.deploy-panel').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 5);
   await page.touchscreen.tap(point.x, point.y);
-  const removeFieldZone = battlefield.getByRole('button', { name: 'Remove field zone 1', exact: true });
-  await removeFieldZone.waitFor();
-  assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
-  assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'Placing a zone should keep the battlefield in place.');
-  const deploy = page.getByRole('button', { name: /^Deploy \d+ soldiers$/ });
-  await deploy.waitFor();
-  const deployLabel = await deploy.textContent();
-  await page.locator('[data-back]').tap();
+  await page.locator('[data-deploy]:enabled').waitFor();
+  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10);
+  const removeFirst = page.getByRole('button', { name: 'Remove group 1', exact: true });
+  const removeSecond = page.getByRole('button', { name: 'Remove group 2', exact: true });
+  const firstBox = await removeFirst.boundingBox(), secondBox = await removeSecond.boundingBox();
+  assert.ok(firstBox.x + firstBox.width <= secondBox.x, 'Groups at the same point have separate X buttons.');
+  await removeSecond.tap();
+  await page.locator('[data-deploy]:enabled').waitFor();
+  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 5, 'Removing one group leaves the other soldiers.');
+  await removeFirst.tap();
+  await assertSceneOnly();
+  await page.touchscreen.tap(point.x, point.y);
+  await page.touchscreen.tap(point.x, point.y);
+  await page.locator('[data-deploy]:enabled').waitFor();
+  // Escape retains the desktop exit path without displaying a menu button on the scene.
+  await page.keyboard.press('Escape');
   await page.getByRole('dialog').getByRole('button', { name: 'Return to ship' }).tap();
-  assert.equal(await ready(first.name).getAttribute('aria-pressed'), 'true');
   await confirm(ready(first.name));
-  await page.getByRole('button', { name: deployLabel }).waitFor();
-
-  // A draft is canceled by the menu, while the committed plan and the campaign remain in place.
-  await page.touchscreen.tap(point.x, point.y);
-  await button('Cancel zone').waitFor();
-  const reserve = page.locator('[data-reserve]'), previousReserve = parseInt(await reserve.textContent());
-  const missionMenu = page.getByRole('dialog', { name: 'Battle menu' });
-  await page.locator('[data-back]').tap();
-  await missionMenu.getByLabel('Control style').selectOption({ label: 'Just Tap' });
-  await missionMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
-  assert.equal(await button('Cancel zone').isVisible(), false);
-  assert.equal(parseInt(await reserve.textContent()), previousReserve);
-  const groupPoint = await fieldPoint(first.zones[1]);
-  await page.touchscreen.tap(groupPoint.x, groupPoint.y);
-  await page.touchscreen.tap(groupPoint.x, groupPoint.y);
-  assert.equal(parseInt(await reserve.textContent()), previousReserve - 10);
-  await page.locator('[data-deploy]').and(page.locator(':enabled')).waitFor();
-  await page.locator('[data-back]').tap();
-  await missionMenu.getByRole('button', { name: 'Return to ship' }).tap();
-  await confirm(ready(first.name));
-  const removeGroup = index => battlefield.getByRole('button', { name: `Remove group ${index}`, exact: true });
-  await removeGroup(3).waitFor();
-  assert.equal(await page.locator('[data-zones] .deploy-row').count(), 0);
-  assert.equal(parseInt(await reserve.textContent()), previousReserve - 10);
-  assert.equal(await page.evaluate(() => localStorage.getItem('pluto-battle-controls-mobile-v1')), 'just-tap');
-  await removeGroup(2).tap();
-  assert.equal(await removeGroup(3).count(), 0);
-  assert.equal(parseInt(await reserve.textContent()), previousReserve - 5);
-  await removeGroup(2).tap();
-  await page.locator('[data-back]').tap();
-  await missionMenu.getByLabel('Control style').selectOption({ label: 'Tap to Scale' });
-  await missionMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
-  assert.equal(parseInt(await reserve.textContent()), previousReserve);
+  await page.locator('[data-deploy]:enabled').waitFor();
+  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10, 'Resuming keeps committed soldiers.');
+  await button('Clear All').tap();
+  await assertSceneOnly();
+  await page.locator('.deploy-panel').waitFor({ state: 'hidden' });
+  const deployLabel = 'Deploy';
   await win();
   const overlay = page.locator('.mission-result');
   const report = overlay.locator('.report-page');
@@ -214,13 +209,20 @@ try {
   await button('Retry level').tap();
   await page.getByRole('button', { name: deployLabel }).waitFor();
   await win();
+  if (process.argv.includes('--deployment-only')) {
+    assert.deepEqual(errors, []);
+    await ctx.close();
+    await browser.close();
+    console.log('Deployment browser smoke passed: scene-only entry, tap placement, floating buttons, clear, resume, launch and retry.');
+    process.exit(0);
+  }
   await button('Continue').tap();
   await heading('Activated abilities').waitFor();
   await button(/Unlock Smokescreen/, false).tap();
   await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
   await button('Campaign').tap();
   await confirm(ready(finale.name));
-  await win(true);
+  await win(true, finale.spawn);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
   await button('Return to ship').tap();
@@ -408,9 +410,9 @@ try {
     const mission = game.locator('.mission-battle');
     await mission.waitFor();
     assert.equal(await paddingTop('.mission-battle'), '0px');
-    assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
+    assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '0px');
     await page.setViewportSize({ width: 915, height: 412 });
-    assert.equal(await paddingTop('.mission-battle'), landscapeTop);
+    assert.equal(await paddingTop('.mission-battle'), '0px');
     assert.deepEqual(campaignStorageCalls, []);
     assert.deepEqual(hostErrors, []);
     await ctx.close();

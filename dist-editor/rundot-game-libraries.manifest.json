@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "required": [
+    "three@0.170.0"
+  ],
+  "libraries": {
+    "three@0.170.0": {
+      "assetKey": "library:three@0.170.0",
+      "cdnPath": "three/r170/three.min.js",
+      "globalVar": "THREE",
+      "packageName": "three",
+      "version": "0.170.0",
+      "moduleSpecifiers": [
+        "three"
+      ]
+    }
+  },
+  "cdnBase": "https://venus-static-01293ak.web.app/libs",
+  "buildTime": "2026-11-19T16:41:32.702Z",
+  "plugin": "@series-inc/rundot-game-sdk/vite"
+}

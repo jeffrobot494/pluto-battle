@@ -38,7 +38,7 @@ try {
   await page.getByRole('heading', { name: campaign.name, exact: true }).waitFor();
   const ready = page.getByRole('button', { name: `${level.name}, Ready`, exact: true });
   await ready.tap();
-  await page.locator('[data-deploy]').waitFor();
+  await page.waitForFunction(() => window.__mission?.deploying);
   assert.ok((await names()).includes('deployment_viewed'));
   assert.ok(!(await names()).includes('mission_started'), 'Opening deployment is not combat entry.');
   // Background while stuck at deployment: duplicate lifecycle signals must produce one exit.
@@ -63,11 +63,8 @@ try {
     return { x: rect.left + screen.x, y: rect.top + screen.y };
   }, level.zones[0]);
   await page.touchscreen.tap(point.x, point.y);
-  await page.getByRole('button', { name: 'Cancel zone', exact: true }).waitFor();
-  await page.mouse.move(point.x, point.y); await page.mouse.wheel(0, -330);
-  await page.locator('[data-scale-confirm]').waitFor();
-  await page.touchscreen.tap(point.x, point.y);
-  await page.getByRole('button', { name: /^Deploy \d+ soldiers$/ }).tap();
+  await page.locator('[data-deploy]:enabled').waitFor();
+  await page.getByRole('button', { name: 'Deploy', exact: true }).tap();
   await page.waitForFunction(() => window.__journeyEvents.some(event => event.name === 'mission_started'));
   const checkpoints = ['game_loaded', 'start_screen_viewed', 'campaign_clicked', 'campaign_screen_viewed',
     'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started'];
