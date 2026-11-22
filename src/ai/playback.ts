@@ -8,6 +8,7 @@
  * - `DecisionLog` keeps every decision of the run with its candidates and both scores, plus execution events,
  *   indexed by soldier id and tick, and compares them with the trace embedded in the replay.
  */
+import { COMBAT_VERSION } from '../projectiles.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import { FEATURES } from './features.ts';
 import type { Intent, InfantryObserver, IntentEventKind } from './intent.ts';
@@ -156,6 +157,7 @@ export interface OpenedReplay { replay: ScenarioReplay; model: Model | null; opp
 
 /** Validates the replay's weights (content hash) and returns what is needed to build runs from it. */
 export function openScenarioReplay(replay: ScenarioReplay): OpenedReplay {
+  if (replay.combatVersion !== COMBAT_VERSION) throw new Error('This replay uses an incompatible combat version. Record a new replay with current projectile rules.');
   const warnings: string[] = [];
   let model: Model | null = null;
   if (replay.weights) {

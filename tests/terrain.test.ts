@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Terrain, generateTerrain } from '../src/terrain.ts';
@@ -127,8 +128,10 @@ test('capsule rays reject enemies behind the muzzle, including behind solid cove
   assert.ok(a && b && rear);
   const shooter = sim.byId.get(a)!, target = sim.byId.get(b)!, behind = sim.byId.get(rear)!;
   sim.target[shooter] = b; sim.visible[shooter] = 1; sim.nextSearch.fill(999); sim.nextFire.fill(999); sim.nextFire[shooter] = 0;
-  sim.step(); assert.equal(sim.hp[behind], 100); assert.equal(sim.hp[target], 91);
-  assert.ok(sim.shots.endX[0] > 2, 'beam and damage must travel forward to the visible enemy');
+  sim.step(); assert.equal(sim.hp[target], 100);
+  assert.ok(sim.projectiles.dx[0] > 0, 'bolt starts forward'); finishVolley(sim);
+  assert.equal(sim.hp[behind], 100); assert.equal(sim.hp[target], 91);
+  assert.ok(sim.totalProjectileHits > 0, 'the forward bolt reaches the visible enemy');
 });
 
 test('ridge cover blocks sight and direct fire from both sides even with stale visibility', () => {
@@ -155,7 +158,10 @@ test('cached hidden targets emit no lasers and a clear elevated firing line stil
     sim.step();
     const expectedShots = height < 0.7 ? 2 : 0;
     assert.equal(sim.totalShots, expectedShots); assert.equal(sim.shots.cursor, expectedShots);
-    assert.deepEqual(Array.from(sim.hp.slice(0, 2)), height < 0.7 ? [91, 91] : [100, 100]);
+    assert.deepEqual(Array.from(sim.hp.slice(0, 2)), [100, 100], 'no instant hit');
+    finishVolley(sim);
+    if (height < 0.7) assert.ok(sim.totalProjectileHits > 0, 'clear elevated lanes permit actual hits');
+    else assert.deepEqual(Array.from(sim.hp.slice(0, 2)), [100, 100]);
   }
 });
 

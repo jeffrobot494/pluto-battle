@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CONFIG, TEAM_COLORS, WEAPON_ID, WEAPONS } from './config.ts';
+import { PROJECTILE_CAPACITY } from './projectiles.ts';
+import { CoverRenderer } from './cover-renderer.ts';
+import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
 import { BattleSimulation } from './simulation.ts';
 import { CameraTwist } from './camera-twist.ts';
 import { DEFAULT_TUNING, type TuningValues } from './tuning.ts';
@@ -10,7 +13,7 @@ import type { GroundPoint } from './battle-input.ts';
 import { UPGRADES } from './upgrades.ts';
 import { AbilityRenderer } from './ability-renderer.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
-import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
 import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
@@ -72,7 +75,9 @@ export class BattleRenderer {
   readonly controls: OrbitControls;
   readonly twist: CameraTwist;
   readonly dummy = new THREE.Object3D();
+  private readonly soldierTarget = createSoldierPoseTarget();
   private readonly world = new THREE.Group();
+  readonly coverRenderer = new CoverRenderer();
   readonly bodies: THREE.InstancedMesh;
   readonly guns: THREE.InstancedMesh;
   readonly visors: THREE.InstancedMesh;
@@ -123,6 +128,10 @@ export class BattleRenderer {
   private height = 1;
   private cameraOffset = new THREE.Vector3();
   private readonly soldierPose = new SoldierPose();
+  private readonly groundCache = new GroundRenderCache(CONFIG.capacity);
+  private readonly bodyColorsCache: InstanceColorCache;
+  private readonly gunColorsCache: InstanceColorCache;
+  private readonly visorColorsCache: InstanceColorCache;
   private axis = new THREE.Vector3(1, 0, 0);
   private shadowTexture: THREE.CanvasTexture;
   private readonly bedrockDetail: ReturnType<typeof loadBedrockDetail>;
@@ -144,6 +153,7 @@ export class BattleRenderer {
   constructor(readonly host: HTMLElement, initial: TuningValues = DEFAULT_TUNING) {
     this.worldHalfWidth = initial.halfWidth; this.worldHalfDepth = initial.halfDepth; this.bodyRadius = initial.radius;
     this.scene.add(this.world);
+    this.scene.add(this.coverRenderer.group);
     this.webgl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
     this.bedrockDetail = loadBedrockDetail();
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
@@ -187,6 +197,9 @@ export class BattleRenderer {
     this.rankSkin.customProgramCacheKey = () => 'pluto-instanced-rank-v1';
     this.guns = this.instances(new THREE.BoxGeometry(0.11, 0.13, 0.68), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.64, metalness: 0.5 }), CONFIG.capacity);
     this.visors = this.instances(new THREE.BoxGeometry(0.25, 0.055, 0.045), new THREE.MeshBasicMaterial({ toneMapped: false }), CONFIG.capacity);
+    this.bodyColorsCache = new InstanceColorCache(this.bodies, CONFIG.capacity);
+    this.gunColorsCache = new InstanceColorCache(this.guns, CONFIG.capacity);
+    this.visorColorsCache = new InstanceColorCache(this.visors, CONFIG.capacity);
     const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 64;
     const context = shadowCanvas.getContext('2d')!;
     const gradient = context.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -197,8 +210,8 @@ export class BattleRenderer {
     this.shadows.renderOrder = 1;
 
     const beamGeometry = new THREE.BoxGeometry(1, 1, 1);
-    this.beams = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
-    this.beamGlows = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
+    this.beams = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ depthWrite: false, toneMapped: false }), PROJECTILE_CAPACITY);
+    this.beamGlows = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), PROJECTILE_CAPACITY);
     this.sparks = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), CONFIG.maxEffects * 3);
     this.flashes = this.instances(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
     this.beams.renderOrder = this.beamGlows.renderOrder = this.flashes.renderOrder = 2;
@@ -285,10 +298,10 @@ export class BattleRenderer {
     return mesh;
   }
 
-  private upload(mesh: THREE.InstancedMesh) {
+  private upload(mesh: THREE.InstancedMesh, colors = true) {
     // Upload occupied instances, rather than the entire reinforcement reserve.
     mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) {
+    if (colors && mesh.instanceColor) {
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, mesh.count * 3); mesh.instanceColor.needsUpdate = true;
     }
@@ -365,6 +378,11 @@ export class BattleRenderer {
   resetCamera() {
     // Flush orbit/pan inertia and any coasting twist before restoring the initial perspective view.
     this.twist.stop();
+    const distance = this.framingDistance(this.camera.aspect);
+    this.controls.maxDistance = Math.max(150, distance * 2);
+    this.camera.far = Math.max(350, this.controls.maxDistance + Math.hypot(this.worldHalfWidth, this.worldHalfDepth) * 2);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = Math.max(fog.near, distance * 1.5); fog.far = Math.max(fog.far, distance * 3);
     const damping = this.controls.enableDamping; this.controls.enableDamping = false; this.controls.update();
     this.controls.target.set(0, (this.terrain?.maxHeight ?? 0) * 0.3, 0);
     this.camera.position.set(11, 58, 40).setLength(this.framingDistance(this.camera.aspect)); this.camera.zoom = 1;
@@ -538,6 +556,7 @@ export class BattleRenderer {
   get resolutionScale() { return this.renderScale; }
 
   update(sim: BattleSimulation, alpha: number, visualTime: number) {
+    this.coverRenderer.update(sim.terrain, visualTime);
     if (this.pulseSim !== sim || this.bodyRadius !== sim.tuning.radius) {
       this.corpseRenderer?.dispose();
       this.corpseRenderer = null;
@@ -573,6 +592,8 @@ export class BattleRenderer {
     this.selectionRing.visible = false;
     const party = this.celebration?.sim === sim ? this.celebration : null;
     this.updateVehicles(sim, alpha, now);
+    this.groundCache.begin(sim.terrain);
+    const dummy = this.soldierTarget;
     for (let i = 0; i < sim.used; i++) {
       const upgraded = sim.upgrades[i];
       // Real time, not battle time, so feedback still plays when an upgrade lands while paused.
@@ -581,7 +602,8 @@ export class BattleRenderer {
       if (dead && age >= CONFIG.corpseLifetime) continue;
       const x = THREE.MathUtils.lerp(sim.previousX[i], sim.x[i], alpha), z = THREE.MathUtils.lerp(sim.previousZ[i], sim.z[i], alpha);
       const v = f.ride[i], role = f.role[i], selected = this.selectedId !== 0 && sim.id[i] === this.selectedId;
-      const surface = v < 0 || selected ? sim.terrain.heightAt(x, z) : 0;
+      if (v < 0 || selected) this.groundCache.sample(i, x, z);
+      const surface = v < 0 || selected ? this.groundCache.height[i] : 0;
       // Grounded soldiers follow the interpolated terrain; airborne bodies and corpses use simulated height.
       const lift = party && !dead ? v < 0 ? party.soldierLift(i, now) : party.vehicleLift(v, now) : 0;
       const groundY = (sim.hp[i] > 0 && sim.grounded[i] ? surface : THREE.MathUtils.lerp(sim.previousY[i], sim.y[i], alpha)) + lift;
@@ -597,14 +619,14 @@ export class BattleRenderer {
       const yaw = role === DRIVER ? f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha
         : role === GUNNER ? party?.turretAim(v, now)?.yaw ?? f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha : aim ? aim.yaw : sim.facing[i];
       pose.set(x, groundY + height + bob + breath, z, yaw + glance, fall, sim.deathFallOffset[i], sim.deathRoll[i]);
-      this.dummy.position.copy(pose.center);
-      this.dummy.quaternion.copy(pose.rotation);
-      this.dummy.scale.setScalar(fade);
-      this.dummy.updateMatrix();
+      dummy.position.copy(pose.center);
+      dummy.quaternion.copy(pose.rotation);
+      dummy.scale.setScalar(fade);
+      dummy.updateMatrix();
       const hitAt = Number.isFinite(sim.lastHit[i]) ? sim.lastHit[i] : -10000;
       const level = ranks?.[i] ?? 0;
       if (level && rankBatch && this.rankedIdBySlot[i] === sim.id[i]) {
-        rankBatch.mesh.setMatrixAt(rankedCount, this.dummy.matrix);
+        rankBatch.mesh.setMatrixAt(rankedCount, dummy.matrix);
         rankBatch.hitAttribute.setX(rankedCount, hitAt);
         if (rankBatch.rankAttribute.array[rankedCount] !== level) {
           rankBatch.rankAttribute.array[rankedCount] = level;
@@ -612,39 +634,37 @@ export class BattleRenderer {
         }
         rankedCount++;
       } else {
-        this.bodies.setMatrixAt(bodyCount, this.dummy.matrix);
-        this.bodies.setColorAt(bodyCount, bodyColors[sim.team[i]]);
+        this.bodies.setMatrixAt(bodyCount, dummy.matrix);
+        this.bodyColorsCache.set(bodyCount, sim.team[i], bodyColors[sim.team[i]]);
         this.hitAttribute.setX(bodyCount++, hitAt);
       }
 
       const size = radius / CONFIG.soldier.radius;
       if (sim.inventory[i] & JUMPJET_BIT) {
-        this.dummy.scale.setScalar(size * fade);
-        this.dummy.updateMatrix();
-        this.jetpacks.setMatrixAt(packs++, this.dummy.matrix);
+        dummy.scale.setScalar(size * fade);
+        dummy.updateMatrix();
+        this.jetpacks.setMatrixAt(packs++, dummy.matrix);
         if (!dead && sim.jumpjets.flying.has(i)) for (const side of [-1, 1]) {
           const flicker = 0.8 + 0.2 * Math.sin(visualTime * 75 + i + side);
-          this.dummy.position.set(side * 0.18, -0.39, -0.34).multiplyScalar(size).applyQuaternion(pose.rotation).add(pose.center);
-          this.dummy.scale.set(0.09 * size, 0.27 * size * flicker, 0.09 * size);
-          this.dummy.updateMatrix();
-          this.jetFlames.setMatrixAt(flames++, this.dummy.matrix);
+          dummy.position.set(side * 0.18, -0.39, -0.34).multiplyScalar(size).applyQuaternion(pose.rotation).add(pose.center);
+          dummy.scale.set(0.09 * size, 0.27 * size * flicker, 0.09 * size);
+          dummy.updateMatrix();
+          this.jetFlames.setMatrixAt(flames++, dummy.matrix);
         }
       }
       if (v < 0 || role === PASSENGER) {
-        pose.gun(this.dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
-        setGunScale(this.dummy.scale, sim.weapon[i], fade);
-        this.dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, this.dummy.matrix); this.guns.setColorAt(gunCount++, gunColors[sim.weapon[i]] ?? defaultGunColor);
+        pose.gun(dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
+        setGunScale(dummy.scale, sim.weapon[i], fade);
+        dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor);
       }
-      pose.visor(this.dummy, radius);
-      this.dummy.scale.setScalar(fade);
-      this.dummy.updateMatrix(); this.visors.setMatrixAt(count, this.dummy.matrix); this.visors.setColorAt(count, teamColors[sim.team[i]]);
+      pose.visor(dummy, radius);
+      dummy.scale.setScalar(fade);
+      dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, sim.team[i], teamColors[sim.team[i]]);
       if (v < 0) {
         const aboveGround = Math.max(0, groundY - surface);
-        this.dummy.position.set(x, surface + 0.025, z);
-        const gx = (sim.terrain.heightAt(x + 0.12, z) - sim.terrain.heightAt(x - 0.12, z)) / 0.24;
-        const gz = (sim.terrain.heightAt(x, z + 0.12) - sim.terrain.heightAt(x, z - 0.12)) / 0.24;
-        this.dummy.rotation.set(-Math.PI / 2 + Math.atan(gz), -Math.atan(gx), 0); this.dummy.scale.setScalar(fade * size / (1 + aboveGround * 0.35));
-        this.dummy.updateMatrix(); this.shadows.setMatrixAt(shadowCount++, this.dummy.matrix);
+        dummy.position.set(x, surface + 0.025, z);
+        dummy.rotation.set(this.groundCache.tiltX[i], this.groundCache.tiltY[i], 0); dummy.scale.setScalar(fade * size / (1 + aboveGround * 0.35));
+        dummy.updateMatrix(); this.shadows.setMatrixAt(shadowCount++, dummy.matrix);
       }
       if (selected) {
         this.selectionRing.visible = true; this.selectionRing.position.set(x, surface + 0.04, z); this.selectionRing.scale.setScalar(size * fade);
@@ -655,9 +675,9 @@ export class BattleRenderer {
         // Two rings sweep up the body in the new weapon's colour.
         for (let k = 0; k < 2; k++) {
           const p = (pulseAge - k * 0.12) / (PULSE_SECONDS - 0.12); if (p < 0 || p > 1) continue;
-          this.dummy.position.set(x, groundY + 0.05 + p * CONFIG.soldier.height, z); this.dummy.rotation.set(0, 0, 0);
-          this.dummy.scale.setScalar(size * (0.75 - p * 0.35) * (k ? 0.8 : 1)); this.dummy.updateMatrix();
-          this.upgradePulses.setMatrixAt(pulses, this.dummy.matrix);
+          dummy.position.set(x, groundY + 0.05 + p * CONFIG.soldier.height, z); dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(size * (0.75 - p * 0.35) * (k ? 0.8 : 1)); dummy.updateMatrix();
+          this.upgradePulses.setMatrixAt(pulses, dummy.matrix);
           this.upgradePulses.setColorAt(pulses++, this.fxColor.copy(upgradeColors[sim.upgradeWeapon[i]] ?? teamColors[sim.team[i]]).multiplyScalar(1 - p * 0.6));
         }
       }
@@ -665,7 +685,7 @@ export class BattleRenderer {
     }
     this.bodies.count = bodyCount;
     if (bodyCount) {
-      this.upload(this.bodies);
+      this.upload(this.bodies, false);
       this.hitAttribute.clearUpdateRanges(); this.hitAttribute.addUpdateRange(0, bodyCount); this.hitAttribute.needsUpdate = true;
     }
     if (rankBatch) {
@@ -682,7 +702,9 @@ export class BattleRenderer {
     }
     this.guns.count = gunCount; this.visors.count = count; this.shadows.count = shadowCount;
     this.jetpacks.count = packs; this.jetFlames.count = flames;
-    for (const mesh of [this.guns, this.visors, this.shadows, this.jetpacks, this.jetFlames]) if (mesh.count) this.upload(mesh);
+    for (const mesh of [this.guns, this.visors]) if (mesh.count) this.upload(mesh, false);
+    this.bodyColorsCache.upload(); this.gunColorsCache.upload(); this.visorColorsCache.upload();
+    for (const mesh of [this.shadows, this.jetpacks, this.jetFlames]) if (mesh.count) this.upload(mesh);
     if (!this.corpseRenderer && sim.tuning.keepCorpses && sim.retiredCorpses.length) {
       this.corpseRenderer = new CorpseRenderer(this.scene, this, bodyColors, teamColors);
     }
@@ -694,26 +716,40 @@ export class BattleRenderer {
     const events = sim.shots;
     for (let i = 0; i < events.capacity; i++) {
       const age = visualTime - events.at[i]; if (age < 0 || age > 0.24) continue;
-      const dx = events.endX[i] - events.x[i], dz = events.endZ[i] - events.z[i], dy = events.endY[i] - events.y[i], length = Math.hypot(dx, dy, dz);
       const color = teamColors[events.team[i]];
-      const sniper = events.weapon[i] === WEAPON_ID.sniper, shotgun = events.weapon[i] === WEAPON_ID.shotgun, mounted = events.weapon[i] === TURRET_EFFECT;
-      const beamWidth = sniper ? 0.032 : shotgun ? 0.16 : mounted ? 0.085 : 0.055, beamLife = sniper ? 0.12 : shotgun ? 0.045 : 0.075;
-      if (age < beamLife) {
-        this.dummy.position.set((events.x[i] + events.endX[i]) / 2, (events.y[i] + events.endY[i]) / 2, (events.z[i] + events.endZ[i]) / 2);
-        this.beamDirection.set(dx, dy, dz).normalize(); this.dummy.quaternion.setFromUnitVectors(this.beamAxis, this.beamDirection); this.dummy.scale.set(beamWidth, beamWidth, length); this.dummy.updateMatrix();
-        this.beams.setMatrixAt(beams, this.dummy.matrix); this.beams.setColorAt(beams, this.fxColor.copy(color));
-        this.dummy.scale.set(beamWidth * 3, beamWidth * 3, length); this.dummy.updateMatrix(); this.beamGlows.setMatrixAt(beams, this.dummy.matrix); this.beamGlows.setColorAt(beams, color); beams++;
-      }
-      if (age < 0.07) {
+      const sniper = events.weapon[i] === WEAPON_ID.sniper, shotgun = events.weapon[i] === WEAPON_ID.shotgun;
+      if (events.kind[i] === 0 && age < 0.07) {
         this.dummy.position.set(events.x[i], events.y[i], events.z[i]); this.dummy.rotation.set(0, age * 30 + i, Math.PI / 4);
         this.dummy.scale.setScalar((shotgun ? 0.23 : sniper ? 0.16 : 0.13) * (1 - age / 0.07)); this.dummy.updateMatrix(); this.flashes.setMatrixAt(flashes, this.dummy.matrix); this.flashes.setColorAt(flashes++, color);
       }
-      if (this.quality !== 'low' && i % 3 === 0) for (let p = 0; p < 2; p++) {
+      if (events.kind[i] === 1 && this.quality !== 'low') for (let p = 0; p < 2; p++) {
         const angle = i * 2.399 + p * 2.094, speed = 1.8 + (i % 3) * 0.6;
         this.dummy.position.set(events.endX[i] + Math.cos(angle) * age * speed, events.endY[i] + age * 2 - age * age * 10, events.endZ[i] + Math.sin(angle) * age * speed);
         this.dummy.rotation.set(angle, angle, 0); this.dummy.scale.setScalar(0.045 * (1 - age / 0.24)); this.dummy.updateMatrix();
         this.sparks.setMatrixAt(sparks, this.dummy.matrix); this.sparks.setColorAt(sparks++, color);
       }
+    }
+    const bolts = sim.projectiles;
+    for (let n = 0; n < bolts.count; n++) {
+      const x = THREE.MathUtils.lerp(bolts.previousX[n], bolts.x[n], alpha);
+      const y = THREE.MathUtils.lerp(bolts.previousY[n], bolts.y[n], alpha);
+      const z = THREE.MathUtils.lerp(bolts.previousZ[n], bolts.z[n], alpha);
+      // Clip the streak to the path already flown, so it cannot extend behind the muzzle.
+      const sinceCurrent = Math.hypot(bolts.x[n] - x, bolts.y[n] - y, bolts.z[n] - z);
+      const shotgun = bolts.weapon[n] === WEAPON_ID.shotgun;
+      const length = Math.min(shotgun ? 1.2 : 2.4, bolts.speed[n] * 0.045, Math.max(0, bolts.travelled[n] - sinceCurrent));
+      // Preserve a readable core at battlefield zoom, independently of physical collision radius.
+      const distance = Math.hypot(this.camera.position.x - x, this.camera.position.y - y, this.camera.position.z - z);
+      const worldPerPixel = 2 * distance / (this.camera.projectionMatrix.elements[5] * Math.max(1, this.webgl.domElement.clientHeight));
+      const width = Math.max(shotgun ? 0.03 : 0.065, worldPerPixel * (shotgun ? 0.9 : 1.4));
+      this.dummy.position.set(x - bolts.dx[n] * length / 2, y - bolts.dy[n] * length / 2, z - bolts.dz[n] * length / 2);
+      this.beamDirection.set(bolts.dx[n], bolts.dy[n], bolts.dz[n]);
+      this.dummy.quaternion.setFromUnitVectors(this.beamAxis, this.beamDirection);
+      this.dummy.scale.set(width, width, length); this.dummy.updateMatrix();
+      const color = teamColors[bolts.team[n]];
+      this.beams.setMatrixAt(beams, this.dummy.matrix); this.beams.setColorAt(beams, color);
+      this.dummy.scale.set(width * 3, width * 3, length); this.dummy.updateMatrix();
+      this.beamGlows.setMatrixAt(beams, this.dummy.matrix); this.beamGlows.setColorAt(beams++, color);
     }
     this.beams.count = this.beamGlows.count = beams; this.sparks.count = sparks; this.flashes.count = flashes;
     for (const mesh of [this.beams, this.beamGlows, this.sparks, this.flashes]) if (mesh.count > 0) this.upload(mesh);
@@ -771,6 +807,7 @@ export class BattleRenderer {
   }
 
   dispose() {
+    this.coverRenderer.dispose();
     this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null;
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();
     this.bedrockDetail.texture.dispose();

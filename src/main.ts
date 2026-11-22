@@ -5,7 +5,7 @@ import './style.css';
 import { CONFIG } from './config.ts';
 import { BattleSimulation } from './simulation.ts';
 import { BattleRenderer } from './renderer.ts';
-import { loadTuning, saveTuning, deploymentError, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
+import { loadTuning, saveTuning, deploymentError, expandDeployment, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
 import { TuningPanel } from './tuning-panel.ts';
 import { BattleAudio, SOUND_EFFECTS } from './audio.ts';
 import { music } from './music.ts';
@@ -186,17 +186,20 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   let perTeam = tuning.count, seed = tuning.seed;
   const parameters = new URLSearchParams(simulator ? '' : location.search);
   const flatFixture = parameters.get('flat') === '1';
-  function freshTerrainSeed() { return crypto.getRandomValues(new Uint32Array(1))[0]; }
+  function freshSeed(previous?: number) {
+    const next = crypto.getRandomValues(new Uint32Array(1))[0];
+    return next === previous ? (next + 1) >>> 0 : next;
+  }
   // `?map=<archetype>` pins every battle to one landscape type.
   const forcedArchetype = archetypeById(parameters.get('map') ?? '')?.id;
   /** A fresh seed whose landscape type differs from the current one, so rerolls always look new. */
   function freshMapSeed() {
     const current = prepared?.terrain.archetype;
-    let next = freshTerrainSeed();
-    for (let i = 0; !forcedArchetype && i < 24 && pickArchetype(next).id === current; i++) next = freshTerrainSeed();
+    let next = freshSeed(terrainSeed);
+    for (let i = 0; !forcedArchetype && i < 24 && pickArchetype(next).id === current; i++) next = freshSeed(terrainSeed);
     return next;
   }
-  let terrainSeed = parameters.has('terrain') ? Number(parameters.get('terrain')) >>> 0 : freshTerrainSeed();
+  let terrainSeed = parameters.has('terrain') ? Number(parameters.get('terrain')) >>> 0 : freshSeed();
   let prepared: ReturnType<typeof prepareTerrain> | null = null;
   prepared = flatFixture ? null : prepareTerrain(tuning, terrainSeed, forcedArchetype);
   let sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, tuning, prepared?.terrain, prepared?.navigation, equipment), paused = false, accumulator = 0, endAge = 0;
@@ -433,7 +436,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     }
     liftBenchmarkLimits(benchmark ? area : 1);
     const candidate = benchmark ? benchmarkTuning(tuning, benchmark, area) : { ...tuning };
-    if (count !== undefined) { candidate.count = count; candidate.columns = Math.ceil(Math.sqrt(count)); }
+    if (count !== undefined) { candidate.count = count; candidate.columns = Math.ceil(Math.sqrt(count)); Object.assign(candidate, expandDeployment(candidate)); }
     if (nextSeed !== undefined) candidate.seed = nextSeed;
     if (!benchmark) tuning = candidate;
     if (deploymentError(candidate)) { tuningPanel.sync(tuning, sim.tuning); tuningPanel.toggle(true); return false; }
@@ -557,8 +560,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function closeScenario() { if (scenarioView) { scenarioView = null; inspector.hide(); } }
   /** Same map, fresh battle. */
   const restartMap = () => restart(undefined, undefined, terrainSeed);
-  /** New battle on a different landscape. */
-  const newMap = () => restart();
+  /** New battle randomness and terrain; Restart intentionally preserves both seeds. */
+  const newMap = () => restart(undefined, freshSeed(seed));
   function updateMapLabel() {
     const t = sim.terrain, holder = t.defender === 0 ? 'PLUTONIANS HOLD THE HEIGHTS' : t.defender === 1 ? 'SECTOIDS HOLD THE HEIGHTS' : '';
     $('#map-name').textContent = t.name.toUpperCase();
@@ -587,6 +590,8 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       rayQueries: sim.terrain.rayQueries, rayCells: sim.terrain.rayCells,
       renderScale: renderer.resolutionScale, simulationTick: sim.tick, droppedSimulationSeconds,
       blockedUnits: sim.blockedUnits,
+      projectiles: sim.projectiles.count, projectileHighWater: sim.projectiles.highWater,
+      projectileSaturation: sim.projectiles.saturated, projectileHits: sim.totalProjectileHits, projectileImpacts: sim.totalProjectileImpacts,
       simulationHz, tick: sim.tick, airborne: sim.airborne, activeBodies: sim.activeBodies,
       explosionCandidates: sim.explosionCandidates, collisionChecks: sim.collisionChecks,
       explosions: sim.totalExplosions, activeExplosions: renderer.activeExplosions, overwrittenExplosionEffects: sim.explosions.overwritten,
@@ -702,7 +707,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       const data: unknown = JSON.parse(await file.text());
       if (isScenarioReplay(data)) openScenario(data); else if (validReplay(data)) watchReplay(data);
       else if (isMissionReplay(data)) $('#replay-status').textContent = 'That is a mission replay. Open it from a level editor playtest (press D).';
-      else $('#replay-status').textContent = 'That file is not a Pluto Battle replay.';
+      else $('#replay-status').textContent = 'That replay is unsupported or uses older combat rules. Record a new replay with aimed projectiles.';
     } catch { $('#replay-status').textContent = 'That replay file could not be read.'; }
   });
   /** What a tap hit, in words a viewer can read. */

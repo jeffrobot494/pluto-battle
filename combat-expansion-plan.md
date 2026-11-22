@@ -80,6 +80,8 @@ Use swept segments between old and new positions, inflated by a small fixed proj
 
 ## 2. More terrain cover
 
+Implementation status: the first pass is implemented for both human and Sectoid kits. Current rules, authoring controls and verification are recorded in [cover-validation.md](cover-validation.md). Deliberate cover selection and peeking remain step 3.
+
 **Player-visible result.** Maps offer distinct low cover, full-height cover, and safe routes between positions. Prop silhouettes make their protection clear at the normal camera distance.
 
 **Initial kit.** Low boulder, tall rock shard, armored barricade, cargo crates, broken wall, wrecked truck hull. Reuse planet palettes and shape variations. Low cover is roughly 0.65–0.75 u tall; full cover is at least 1.35 u, relative to the current 1.12 u standing soldier. Define dimensions, rotation, collision primitives, material, optional HP, and authored/generated cover anchors for every family. Protection comes from obstruction, never a global damage-reduction aura.

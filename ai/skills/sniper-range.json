@@ -9,19 +9,26 @@
     "Why kill and not danger: the base's danger is already near 1 when a sniper is caught inside rifle range; adding danger there pushes every option to 1 and erases the base's own escape signal (the trained sniper then stood and traded, and died faster than an untrained one). Lowering kill keeps danger readable.",
     "Weapon choice needs no help: the base already agrees with the game's pick for sniper options (8 overrides in 5,596 decisions), so unlike rocket-crowd there are no keep units.",
     "Results (v4, 16 mirror runs on 8 maps, 30 v 30, every 5th soldier rifle+sniper, only the candidate side trained): 14-2, snipers dead 41/96 vs 92/96. One side alone: 16-0, 1/96 dead (untrained 14-2, 27/96). Rifle+sniper+shotgun carriers: 14-2. Denser sniper squads (8 v 8 half snipers, 16 v 16 one in three) come out about even, 21/48 and 14/32 over replications: no gain, no harm.",
-    "Scenario sniper-standoff: one sniper 14 u from three riflemen. Untrained dies after two kills; trained wins with about a third of its health left."
+    "Scenario sniper-standoff: one sniper 14 u from three riflemen. Untrained dies after two kills; trained wins with about a third of its health left.",
+    "2026-11-21 projectile combat: reward accurate firing options and penalize moving when ready to fire. Practice fixed seeds: 6/8 survivors and 22 kills versus untrained 5/8 and 21; held-out seeds 11,19,47,59,61,67,71,73: 7/8 and 23 versus old skill 6/8 and 19, untrained 4/8 and 17. Historical hitscan results above do not establish projectile balance."
   ],
   "features": [
     { "name": "trainedSniper", "scale": 1, "clamp": [0, 1] },
     { "name": "exposureDest", "scale": 1, "clamp": [0, 3] },
-    { "name": "closingThreat", "scale": 1, "clamp": [0, 3] }
+    { "name": "closingThreat", "scale": 1, "clamp": [0, 3] },
+    {"name": "fires", "scale": 1, "clamp": [0, 1]},
+    {"name": "expectedHit", "scale": 1, "clamp": [0, 1]},
+    {"name": "travelTime", "scale": 2, "clamp": [0, 1]},
+    {"name": "cooldown", "scale": 1, "clamp": [0, 1]}
   ],
   "hidden": {
     "units": [
-      { "name": "exposed", "bias": -3, "weights": { "trainedSniper": 3, "exposureDest": 1, "closingThreat": 1 } }
+      { "name": "exposed", "bias": -3, "weights": { "trainedSniper": 3, "exposureDest": 1, "closingThreat": 1 } },
+      {"name": "accurate", "bias": -2, "weights": {"trainedSniper": 1, "fires": 1, "expectedHit": 1}},
+      {"name": "rushed", "bias": -4, "weights": {"trainedSniper": 3, "fires": 1, "travelTime": 1, "cooldown": -3}}
     ]
   },
   "output": {
-    "kill": { "exposed": -2 }
+    "kill": { "exposed": -2, "accurate": 1, "rushed": -1 }
   }
 }

@@ -1,3 +1,4 @@
+import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic } from '../src/audio.ts';
@@ -38,6 +39,8 @@ test('combat emits firing and the victim team for hits and deaths without duplic
   sim.nextFire[sim.byId.get(pluto)!] = 0;
   sim.nextFire[sim.byId.get(sectoid)!] = 100;
   sim.step();
+  assert.equal(sim.events.cursor, 1, 'launch sound precedes impact sound');
+  finishVolley(sim);
   assert.equal(sim.events.cursor, 2);
   assert.deepEqual(sim.events.kind.slice(0, 2), ['shot', 'hit']);
   assert.deepEqual(Array.from(sim.events.team.slice(0, 2)), [0, 1]);

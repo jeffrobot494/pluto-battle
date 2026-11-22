@@ -1,3 +1,4 @@
+import { ballisticsFor, estimatedHitFraction } from '../projectiles.ts';
 /**
  * The battlefield snapshot and per-soldier observation. The shared part (threat map, team counts) is rebuilt from
  * every living unit at decision time; each soldier then pulls exact details on nearby enemies and allies from the
@@ -426,6 +427,17 @@ export class Battlefield {
       raw[I.shotNow] = shotHere.shot ? 1 : 0; raw[I.shotFromDest] = shot.shot ? 1 : 0;
       raw[I.rangeRatio] = target >= 0 && shot.range > 0 ? shot.d / shot.range : 2;
       raw[I.damageShare] = Math.min(1, damage / targetHp);
+      const distanceToTarget = target >= 0 ? Math.hypot(sim.x[target] - px, sim.y[target] - py, sim.z[target] - pz) : 0;
+      const flight = gun ? distanceToTarget / ballisticsFor(shot.w).speed : 0;
+      const still = move ? 0 : sim.aimStill[i];
+      const chance = gun ? estimatedHitFraction(shot.w, distanceToTarget, still, target >= 0 ? sim.radius[target] : CONFIG.soldier.radius) : 0;
+      raw[F('expectedHit')] = chance;
+      raw[F('projectileTravel')] = flight;
+      raw[F('aimSettled')] = gun ? Math.min(1, still / (ballisticsFor(shot.w).settleTime || 1)) : 0;
+      const expectedShots = gun && fireable && shot.shot && timeToShot + flight <= HORIZON
+        ? (shot.w === WEAPON_ID.rocket ? 1 : 1 + Math.floor((HORIZON - timeToShot - flight) / gun.interval)) : 0;
+      raw[F('expectedDamageShare')] = gun ? Math.min(1, expectedShots * gun.damage * chance / targetHp) : 0;
+
       raw[I.timeToShot] = Math.min(timeToShot, HORIZON);
       raw[I.targetThreat] = targetDps * HORIZON / hp;
       raw[I.exposureNow] = exposureNow; raw[I.exposureDest] = dest.lanes * HORIZON / hp; raw[I.exposureRoute] = route; raw[I.threatCut] = cut;
@@ -624,6 +636,12 @@ const WEAPON_NAMES = Object.keys(WEAPON_ID);
 
 export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine'];
 export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6, toLine: 7 };
+
+/** Expected sustained firepower for commander planning; legacy model exposure inputs retain dpsFor below. */
+export function expectedDpsFor(sim: BattleSimulation, j: number, d: number) {
+  const w = sim.selectWeapon(j, d);
+  return w === NO_WEAPON || d > sim.weaponFor(w).range ? 0 : sim.expectedDps(j, w, d);
+}
 
 /** Damage per second soldier `j` can put out at distance `d` with the weapon it would pick. */
 export function dpsFor(sim: BattleSimulation, j: number, d: number) {

@@ -5,6 +5,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 const RIGHT = new THREE.Vector3(1, 0, 0);
 const HALF_HEIGHT = CONFIG.soldier.height / 2;
 
+/** Write-only pose scratch: matrices use the quaternion; no caller reads its Euler rotation.
+ * Full rotation.set(...) writes still update the quaternion for shadows and effects. */
+export function createSoldierPoseTarget() {
+  const target = new THREE.Object3D();
+  target.quaternion._onChange(() => {});
+  return target;
+}
+
 /** A body and its attachments share the same fall direction and roll. */
 export class SoldierPose {
   readonly center = new THREE.Vector3();

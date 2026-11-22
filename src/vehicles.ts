@@ -9,7 +9,7 @@ import { TruckTrace } from './truck-trace.ts';
 import { TruckRecovery } from './truck-recovery.ts';
 import { TruckFields, TruckGraph, needsTruckGraph } from './truck-navigation.ts';
 import type { Navigation } from './navigation.ts';
-import { DRIVER, GUNNER, Maneuver, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK, TRUCK_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
+import { angleDelta, DRIVER, GUNNER, Maneuver, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK, TRUCK_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
 
 const POSES_PER_CREW = 8, CREWS_PER_TICK = 16;
 const GROUP_DISTANCE = 2.6, REMAINDER_DISTANCE = 4.2;
@@ -618,11 +618,12 @@ export class VehicleFleet {
     }
   }
 
-  castHull(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number, ignoreId = 0, ignoreTeam = -1) {
+  castHull(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number, ignoreId = 0, ignoreTeam = -1, sweepLength = 0, motion = 0, radius = 0) {
     this.rayHit = -1;
     if (!this.count) return limit;
     if (++this.rayQuery === 0xffffffff) { this.rayStamp.fill(0); this.rayQuery = 1; }
     const g = this.grid, sx = dx >= 0 ? 1 : -1, sz = dz >= 0 ? 1 : -1;
+    const neighbors = 1 + Math.ceil((motion + radius) / g.cellSize);
     let col = g.column(x), row = g.row(z), t = 0;
     const ddx = Math.abs(dx) > 1e-9 ? g.cellSize / Math.abs(dx) : Infinity, ddz = Math.abs(dz) > 1e-9 ? g.cellSize / Math.abs(dz) : Infinity;
     let tx = ddx === Infinity ? Infinity : ((col + (sx > 0 ? 1 : 0)) * g.cellSize - g.halfWidth - x) / dx;
@@ -637,15 +638,21 @@ export class VehicleFleet {
       tz = ddz === Infinity ? Infinity : ((row + (sz > 0 ? 1 : 0)) * g.cellSize - g.halfDepth - z) / dz;
     }
     while (t <= limit && col >= 0 && col < g.columns && row >= 0 && row < g.rows) {
-      for (let r = Math.max(0, row - 1); r <= Math.min(g.rows - 1, row + 1); r++) for (let c = Math.max(0, col - 1); c <= Math.min(g.columns - 1, col + 1); c++) {
+      for (let r = Math.max(0, row - neighbors); r <= Math.min(g.rows - 1, row + neighbors); r++) for (let c = Math.max(0, col - neighbors); c <= Math.min(g.columns - 1, col + neighbors); c++) {
         for (let v = g.heads[r * g.columns + c]; v >= 0; v = g.next[v]) {
           if (this.id[v] === ignoreId || this.team[v] === ignoreTeam || this.rayStamp[v] === this.rayQuery) continue;
           this.rayStamp[v] = this.rayQuery;
-          const rx = x - this.x[v], ry = y - this.y[v], rz = z - this.z[v], sn = this.sin[v], cs = this.cos[v];
-          const lx = rx * cs - rz * sn, lz = rx * sn + rz * cs, ux = dx * cs - dz * sn, uz = dx * sn + dz * cs;
+          const swept = sweepLength > 0, sn = this.sin[v], cs = this.cos[v];
+          const rx = x - (swept ? this.previousX[v] : this.x[v]), ry = y - (swept ? this.previousY[v] : this.y[v]), rz = z - (swept ? this.previousZ[v] : this.z[v]);
+          const vx = dx - (swept ? (this.x[v] - this.previousX[v]) / sweepLength : 0);
+          const vy = dy - (swept ? (this.y[v] - this.previousY[v]) / sweepLength : 0);
+          const vz = dz - (swept ? (this.z[v] - this.previousZ[v]) / sweepLength : 0);
+          const lx = rx * cs - rz * sn, lz = rx * sn + rz * cs, ux = vx * cs - vz * sn, uz = vx * sn + vz * cs;
           const { hull: h, turret: gun } = VEHICLE_TYPES[this.type[v]];
-          const d = Math.min(boxRay(lx, ry, lz, ux, dy, uz, h.halfWidth, h.bottom, h.top, h.halfLength, limit),
-            boxRay(lx - gun.x, ry, lz - gun.z, ux, dy, uz, gun.radius, h.top, gun.y + 0.09, gun.radius, limit));
+          // Conservative angular envelope while the hull turns during this tick.
+          const pad = radius + (swept ? Math.hypot(h.halfWidth, h.halfLength) * Math.abs(angleDelta(this.yaw[v], this.previousYaw[v])) : 0);
+          const d = Math.min(boxRay(lx, ry, lz, ux, vy, uz, h.halfWidth + pad, h.bottom - pad, h.top + pad, h.halfLength + pad, limit),
+            boxRay(lx - gun.x, ry, lz - gun.z, ux, vy, uz, gun.radius + pad, h.top - pad, gun.y + 0.09 + pad, gun.radius + pad, limit));
           if (d < limit) { limit = d; this.rayHit = v; }
         }
       }

@@ -2,6 +2,7 @@
  * Replays of level-editor missions. A mission is built from its level, the army that deployed and where (createMission),
  * not from the sandbox's seed and tuning, so it needs its own header. Events are the same as sandbox replays.
  */
+import { COMBAT_VERSION } from './projectiles.ts';
 import type { Level } from './content.ts';
 import type { GameSettings } from './game-settings.ts';
 import type { MissionArmy, PlayerSpawn } from './mission.ts';
@@ -13,6 +14,7 @@ import { ReplayPlayer } from './replay.ts';
 import { parseModel, type Model, type WeightFile } from './ai/model.ts';
 
 export interface MissionReplayHeader {
+  combatVersion?: number;
   version: 1 | 2; kind: 'mission';
   rules?: AttemptRules;
   level: Level; army: MissionArmy; spawn: PlayerSpawn; settings: GameSettings; tuning: TuningDefaults;
@@ -24,7 +26,7 @@ export type MissionReplay = BattleReplay<MissionReplayHeader>;
 
 export function isMissionReplay(data: unknown): data is MissionReplay {
   const r = data as MissionReplay;
-  return !!r && r.header?.kind === 'mission' && (r.header.version === 1 || r.header.version === 2 && !!r.header.rules) && !!r.header.level && !!r.header.army
+  return !!r && r.header?.kind === 'mission' && r.header.combatVersion === COMBAT_VERSION && (r.header.version === 1 || r.header.version === 2 && !!r.header.rules) && !!r.header.level && !!r.header.army
     && Array.isArray(r.header.models) && Array.isArray(r.events) && Number.isInteger(r.endTick);
 }
 

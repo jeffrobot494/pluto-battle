@@ -56,6 +56,12 @@ npm run editor   # http://localhost:5182/ (localhost only)
 
 Generate terrain, place spawn points and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** sets the mission order and opening army. Campaign playtests carry their army and credits between missions for the current session.
 
+**Battlefield cover** mixes human and Sectoid props into generated maps. The level editor has cover density, a twelve-piece kit, map placement, movement, rotation and deletion. Placement snaps to support and checks clearance, protected positions and required routes. The preview outlines low cover in gold and full-height cover in white; dots show protected positions and lines show edge peeks. Authored placements override procedural scatter. Set generated density to zero for an authored-only map. See [cover rules and validation](cover-validation.md).
+
+The [before/after cover frame-rate report](cover-frame-rate.md) measures default-paced and uncapped desktop battles at 1,000 and 10,000 soldiers. Repeat it with `node scripts/benchmark-cover.mjs`.
+
+The [cover optimization validation](cover-optimization-validation.md) documents the subsequent collision, movement and rendering changes, their deterministic regression checks, and a matched performance comparison.
+
 **Game settings** has separate Mobile and Desktop control styles for deployment and area targeting in campaign missions and Editor playtests. Mobile defaults to **Tap to Scale**. Tap to position the circle, pinch or scroll to resize it, and tap inside it to confirm. Desktop defaults to **Tap to Hold**, which grows the circle while you press.
 
 **Save** writes `content/library.json` and `content/game-settings.json` (AI profiles, player ranks, and touch controls). Commit both files: the game bundles them through `src/content-library.ts`, and `npm test` checks that they are valid. Code shared by the game and the editor lives in `src/`; editor-only code lives in `editor/`.
@@ -67,15 +73,15 @@ Generate terrain, place spawn points and enemy groups, and configure a test army
 The battle starts automatically on a newly generated map. Every map is one of eleven landscape types (canyon, terraces, craters, massif, valley, mesas, blades, ice, badlands, fortress, escarpment), each with its own palette and real cliffs, plateaus and gorges; some are mirrored and fair, others give one army the high ground. The header names the map, its region and, on asymmetric maps, which army holds the heights. Soldiers navigate around solid boulders and steep faces, cross ridge passes, and walk up accessible rock shoulders. They approach a visible enemy in 3D weapon range and reposition when terrain hides a target. Ground, rocks, and the first enemy capsule intercept lasers; shots from both teams resolve before damage is committed. Living soldiers block movement, while teammates allow friendly shots through.
 
 - **Pause / Space:** pause or resume.
-- **Restart / R:** replay the battle on the same map.
-- **New map / N / Play again:** a new battle on a fresh map, always of a different landscape type than the current one.
+- **Restart / R:** replay the battle with the same combat seed and terrain seed. The same settings and commands reproduce the same shots and outcome.
+- **New map / N / Play again:** reroll both the combat seed and terrain seed for a new battle. Normally the landscape type also changes; development URLs with flat=1 intentionally keep the terrain flat.
 - **Left-drag / one-finger drag:** pan. **Hold right-click and drag:** orbit the perspective camera.
 - **Tap / click a soldier:** select him. A ring marks him and a card above him shows his health and every gun he carries (the one in use is highlighted). Works for both armies; tap empty ground, × or Escape to deselect.
 - **Tap and hold (ground):** a circle grows from the held point, faster the longer you hold, with no size limit. Release to apply the armed action inside it. With nothing armed the circle is neutral white and does nothing. Moving more than a few pixels before the circle appears pans instead; a second finger cancels it.
 - **Upgrade rail / 1–4:** arm **Sniper**, **Shotgun**, **Rocket**, or **Truck**. Hold the field and release to paint an area for the selected army. **PLU / SEC / BOTH** (or **S** to cycle) sets the army for painted zones. A quick tap upgrades an individual soldier when a weapon is armed; with Truck armed, hold to deploy. The upgrades are free, work while paused, and disarm on restart.
 - **Wheel / pinch / + / −:** zoom toward or away from the battlefield.
 - **Center view / C:** reset the camera.
-- **FPS badge / D:** diagnostics, adaptive quality controls, deployment presets through 500 vs 500, and the on-device performance capture.
+- **FPS badge / D:** diagnostics, adaptive quality controls, deployment presets through 500 vs 500, and the on-device performance capture. The tuning panel supports up to **5,000 soldiers per side**: increasing Soldiers per army automatically fits the formation and grows the battlefield, then **New battle** deploys it. You can also set battlefield half-width and half-depth up to 256 (a 512 × 512 level). Camera zoom and view distance scale with the level.
 - **Tuning / T:** open the grouped battle controls. Live controls affect both armies immediately; controls marked ↻ take effect in the next battle. Settings persist in this browser. Use **Reset all** or the reset button on an individual control. Invalid formations show an explanation before deployment.
 - **Equipment / E:** expand or collapse army equipment. Assign 0–100% of each item independently to Plutonians and Sectoids using sliders or whole-number inputs. The preview shows the exact number of recipients for the next deployment. Changes save on this device and apply on **New battle / Restart**.
 - **Test explosions:** enable the toggle beside Equipment (below Tuning on phones), then click or tap playable ground to detonate. A pointer hover shows the blast radius. Dragging still pans; right-drag and pinch keep their camera behavior. The tool works during active, unpaused combat and resets off on restart. Test explosions damage both armies.
@@ -96,9 +102,25 @@ Each item goes to `round(army size × percentage / 100)` randomly selected soldi
 | Shotgun | 45 | 4 | 0.7 |
 | Rocket launcher | 35 (blast) | 16 | single use |
 
-Soldiers use the equipped weapon with the highest damage per second that can reach their target. With the default stats and all three weapons, they use a sniper at distance and a shotgun within 4 units. When nothing is in range they approach using their longest-range weapon; shotgun-only soldiers must move closer. Periodic target searches let soldiers notice closer threats. Switching retains the existing firing deadline, so it never grants a free shot. Live rifle tuning can change which weapon is preferred.
+Soldiers use the equipped weapon with the highest estimated damage per second that can reach their target, accounting for spread and aim settling. With the default stats and all three weapons, they use a sniper at distance and switch to a shotgun at very close range; spread affects the crossover. When nothing is in range they approach using their longest-range weapon; shotgun-only soldiers must move closer. Periodic target searches let soldiers notice closer threats. Switching retains the existing firing deadline, so it never grants a free shot. Live rifle tuning can change which weapon is preferred.
 
-All three weapons use single-target hitscan with the existing first-enemy-hit, friendly-fire and simultaneous-damage rules. Active guns have different barrel proportions, shot widths and firing pitches. The existing firing-volume control covers every weapon.
+Rifle, heavy laser, sniper, shotgun, and truck turret weapons fire aimed energy projectiles with finite flight time. Soldiers lead moving targets, turn their aim at a bounded rate, and become more accurate after standing still. Bolts travel straight after launch and may miss, strike cover, or hit another enemy beyond the original target. Hits use swept collision against moving soldier capsules and hulls. Damage is committed on impact, independently of visual effects. Shotguns launch five pellets at 9 damage each, so 45 is their maximum damage per volley.
+
+Rifle bolts travel at 48 u/s with a 3-degree settled / 5.5-degree moving cone half-angle; snipers travel at 90 u/s with 0.45 / 3 degrees and take 0.6 s to settle. Shotgun pellets travel at 36 u/s with 7.5 / 10 degrees. Truck turret bolts travel at 55 u/s with 2.5 / 4 degrees. Other weapons settle over 0.35 s. The heavy laser uses 44 u/s and 2.5 / 5 degrees.
+
+With friendly blocking on, soldiers hold fire when the intended lane contains an ally. An ally crossing an already-fired bolt absorbs it without ordinary direct friendly damage; with blocking off, bolts pass through allies. Smoke blocks new aiming but does not absorb ordinary bolts already in flight. Existing straight rockets keep their separate smoke-impact behavior for this shooting slice.
+
+Flight uses a separate pool of 2,048 ordinary projectiles. A saturated pool retries without firing a partial shotgun volley or spending its cooldown/randomness. Diagnostics snapshots include active bolts, high-water count, saturation, hits, and impacts. Battles wait for ordinary bolts and rockets in flight to settle before deciding the result. A projectile can still kill after its shooter dies.
+
+Engagement range controls when soldiers aim and fire. Ordinary bolts can travel up to three times that distance, stopping on physical contact or the map boundary, so missed shots visibly continue past their targets and can hit something farther away. Laser streaks follow the actual flight path and retain a readable width when zoomed out.
+
+Combat replays now record combat version 3 and hash aiming/projectile state. Earlier hitscan and short-travel projectile recordings are rejected as incompatible. The existing firing-volume control covers every weapon; launch sounds occur before impact sounds.
+
+Run the dedicated visual check with node scripts/projectile-smoke.mjs (preview on port 5193, or set BATTLE_URL). See [shooting validation](shooting-validation.md) for scope and evidence.
+
+The [shooting performance comparison](shooting-performance.md) records measured simulation overhead and browser frame pacing against the earlier hitscan implementation. Run node scripts/seed-smoke.mjs to check that Restart reproduces a battle while New Map and Play Again reroll combat and terrain seeds.
+
+The [renderer caching validation](render-cache-validation.md) profiles large battles and records the first FPS optimizations: unchanged instance colors and stationary ground/shadow samples are cached, without reducing simulation or collision detail. It includes the paired benchmark, reproducible profiling commands, and current performance limits.
 
 ### Rocket launcher
 

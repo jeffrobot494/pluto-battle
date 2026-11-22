@@ -28,7 +28,7 @@ export function truckProfile(slope: number): NavigationProfile & { slope: number
 }
 
 /** Whether a battle needs a truck graph at all: on flat, rockless ground a straight line is already the best route. */
-export function needsTruckGraph(terrain: Terrain) { return terrain.maxHeight !== terrain.minHeight || terrain.rocks.length > 0; }
+export function needsTruckGraph(terrain: Terrain) { return terrain.maxHeight !== terrain.minHeight || terrain.rocks.length > 0 || terrain.cover.objects.length > 0; }
 
 /**
  * Owns the truck graph for one battle. The graph is built a slice per tick and only published when complete,
@@ -42,16 +42,20 @@ export class TruckGraph {
   slope = NaN;
   private build: NavigationBuild | null = null;
   builds = 0;
+  private coverRevision = -1;
+  private buildingRevision = -1;
   constructor(terrain: Terrain) { this.terrain = terrain; }
   /** True while a build for `slope` is still running, or the published graph is for another slope. */
-  stale(slope: number) { return this.slope !== slope; }
+  stale(slope: number) { return this.slope !== slope || this.coverRevision !== this.terrain.cover.collisionRevision; }
   /** Advances (or starts) the build for `slope` by `budget` cells, publishing it when it completes. */
   update(slope: number, budget = TRUCK_BUILD_CELLS_PER_TICK) {
     if (!this.stale(slope)) { this.build = null; return; }
-    if (!this.build || (this.build.profile as ReturnType<typeof truckProfile>).slope !== slope) this.build = new NavigationBuild(this.terrain, truckProfile(slope));
+    if (!this.build || (this.build.profile as ReturnType<typeof truckProfile>).slope !== slope || this.buildingRevision !== this.terrain.cover.collisionRevision) {
+      this.build = new NavigationBuild(this.terrain, truckProfile(slope)); this.buildingRevision = this.terrain.cover.collisionRevision;
+    }
     if (!this.build.step(budget)) return;
     this.navigation = new Navigation(this.terrain, this.build.profile, this.build);
-    this.slope = slope; this.build = null; this.builds++;
+    this.slope = slope; this.coverRevision = this.buildingRevision; this.build = null; this.builds++;
   }
   /** Runs any pending build to completion now (tests and tools). */
   finish(slope: number) { this.update(slope, Infinity); return this.navigation!; }

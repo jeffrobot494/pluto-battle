@@ -3,7 +3,7 @@ import { CONFIG } from './config.ts';
 /**
  * Rockets in flight: a dense, fixed-capacity pool (active rockets occupy 0..count-1, removal swaps the last in).
  * Each rocket flies a straight line; `limit` is the precomputed distance to the terrain (terrain is static,
- * so it is raycast once at launch) or to the fuse / field edge. Soldiers and hulls are tested while in flight.
+ * so it is raycast once at launch) or to the fuse / field edge. Destructible cover, soldiers and hulls are tested while in flight.
  */
 export class Rockets {
   readonly capacity = CONFIG.rocket.maxInFlight;

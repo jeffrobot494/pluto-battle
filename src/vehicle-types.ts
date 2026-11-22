@@ -27,7 +27,7 @@ export type Maneuver = typeof Maneuver[keyof typeof Maneuver];
 
 /** Optional output of a clearance check. A rock ID is its index in Terrain.rocks. */
 export interface TruckBlocker {
-  kind: 'map-edge' | 'rock' | 'slope' | 'infantry' | 'truck';
+  kind: 'map-edge' | 'rock' | 'cover' | 'slope' | 'infantry' | 'truck';
   id: number | null;
   x: number;
   z: number;

@@ -1,6 +1,7 @@
 import { defaultEquipment, validArmyEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
 import { UPGRADES, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
+import { validCoverSettings, type CoverSettings } from './cover.ts';
 
 export const MAX_ARMY = 500;
 export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: 80, jumpjets: 25 };
@@ -22,6 +23,8 @@ export interface Level {
   victoryPayout?: number;
   site?: Position;
   appearance?: PlanetAppearance;
+  /** Absent: seeded mixed cover, with no authored placements. Coordinates are world units. */
+  cover?: CoverSettings;
 }
 export const DEFAULT_SPAWN_MARGIN = 8, MAX_SPAWN_MARGIN = 40;
 export const spawnMargin = (level: Level) => level.spawnMargin ?? DEFAULT_SPAWN_MARGIN;
@@ -82,7 +85,8 @@ function level(value: unknown): value is Level {
     && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile))
     && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN))
     && (value.victoryPayout === undefined || integer(value.victoryPayout, 0, 99999))
-    && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance));
+    && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance))
+    && (value.cover === undefined || validCoverSettings(value.cover));
 }
 function campaign(value: unknown): value is Campaign {
   return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)

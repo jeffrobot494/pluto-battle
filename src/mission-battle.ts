@@ -400,7 +400,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     try {
       const data: unknown = JSON.parse(await file.text());
       if (isMissionReplay(data)) options.watch!(data);
-      else status('That file is not a mission replay. Sandbox replays open in the sandbox (D there).');
+      else status('Unsupported mission replay or older combat rules. Record a new mission replay; sandbox replays open in the sandbox.');
     } catch { status('That replay file could not be read.'); }
   }
 

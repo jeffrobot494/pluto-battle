@@ -6,6 +6,7 @@ import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
+import { COVER_KINDS, COVER_NAMES, type CoverKind, type CoverStyle } from '../src/cover.ts';
 
 export const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]!));
 export const button = (action: string, label: string, attrs = '') => `<button type="button" data-action="${action}" ${attrs}>${label}</button>`;
@@ -33,9 +34,11 @@ export function markersFor(level: Level, groupId?: string, zone?: number, intera
       id: String(i), action: interactive ? 'select-zone' : undefined, selected: zone === i })),
     ...level.groups.map((group, i) => ({ position: group.position, label: `G${i+1} · ${group.count}`,
       id: group.id, action: interactive ? 'select-group' : undefined, selected: group.id === groupId, enemy: true })),
+    ...(level.cover?.placements ?? []).map(p => ({ position: { x: (p.x / level.width + 0.5) * 100, z: (p.z / level.length + 0.5) * 100 }, label: `C${p.id}`,
+      id: String(p.id), action: interactive ? 'select-cover' : undefined })),
   ];
 }
-export function levelEditor(library: Library, settings: GameSettings, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group', open: Set<string>) {
+export function levelEditor(library: Library, settings: GameSettings, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group' | 'cover', open: Set<string>, coverTool: { id: number; kind: CoverKind; style: CoverStyle; angle: number } = { id: 0, kind: 'barricade', style: 'human', angle: 0 }) {
   if (!level) return `<div class="editor-heading"><h2>Saved levels</h2>${button('new-level', '+ New level', 'class="primary"')}</div>`;
   const fixed = level.spawnMode === 'fixed', free = level.spawnMode === 'free', point = fixed ? level.spawn : level.zones[zone];
   const group = level.groups.find(group => group.id === groupId);
@@ -57,7 +60,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
             ${number('Seed', 'seed', level.seed, 0, 0xffffffff)}
           </div>
         </div><div data-map></div>
-        <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'group' ? html(group?.name) : 'the selected spawn'}.` :
+        <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'cover' ? 'cover' : placing === 'group' ? html(group?.name) : 'the selected spawn'}.` :
           '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select a marker to edit it.</span>'}</div></section>
         <details class="editor-panel" ${detail('test-army')}><summary>Test army <small data-army-count>${level.testArmy.count} soldiers</small></summary>
           <div class="editor-section">${armyFields(level.testArmy, settings)}<p class="editor-muted">Equipment percentages are independent. A soldier can carry multiple weapons.</p></div>
@@ -65,6 +68,16 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         <p class="editor-error" data-mission-issue ${issue ? '' : 'hidden'}>${html(issue)}</p>
       </div>
       <aside class="editor-stack" aria-label="Level settings">
+        <section class="editor-panel editor-section">
+          <h3>Battlefield cover</h3>
+          ${number('Generated cover density (%)', 'cover-density', Math.round((level.cover?.density ?? 1) * 100), 0, 200)}
+          ${select('Cover style', 'cover-style', [['human', 'Human'], ['sectoid', 'Sectoid']], coverTool.style)}
+          ${select('Cover piece', 'cover-kind', COVER_KINDS.map((kind, i) => [kind, COVER_NAMES[coverTool.style][i]]), coverTool.kind)}
+          ${select('Authored cover', 'cover-active', [['0', 'New piece'], ...(level.cover?.placements ?? []).map(p => [String(p.id), `C${p.id} · ${COVER_NAMES[p.style][COVER_KINDS.indexOf(p.kind)]}`] as [string, string])], String(coverTool.id))}
+          <div class="editor-row">${button('place-cover', placing === 'cover' ? 'Cancel placement' : 'Add cover on map')}${button('move-cover', 'Move selected', coverTool.id ? '' : 'disabled')}</div>
+          <div class="editor-row">${button('rotate-cover', 'Rotate 45°')}${button('delete-cover', 'Delete selected', coverTool.id ? '' : 'disabled')}</div>
+          <p class="editor-muted">Rotation: ${Math.round(coverTool.angle * 180 / Math.PI)}°. Props snap to the ground. Low cover has a gold outline; full-height cover has a white outline. Dots and lines show protected positions and edge peeks. Placement checks support, spacing and routes. Authored cover takes priority over generated cover.</p>
+        </section>
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
           ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}

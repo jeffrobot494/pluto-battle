@@ -22,7 +22,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   // A cold server pre-bundles dependencies on first load, which can exceed Playwright's 30 s default.
-  await page.goto(server ? 'http://127.0.0.1:5192/?sandbox=1' : process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1', { waitUntil: 'commit', timeout: 120000 });
+  await page.goto(server ? 'http://127.0.0.1:5192/' + (process.env.BATTLE_QUERY ?? '?sandbox=1') : process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1', { waitUntil: 'commit', timeout: 120000 });
   await page.waitForFunction(() => window.__battle?.ready, null, { timeout: 120000 });
   if (fixedResolution) await page.evaluate(() => { const r = window.__battle.renderer; r.setQuality('low'); if (r.adapt) r.adapt = () => {}; });
   await page.evaluate(count => { const g = window.__battle; g.restart(count, 74319, 189423); g.setPaused(true); g.sim.hp.fill(1e8, 0, g.sim.used); g.step(480); g.setPaused(false); }, count);
