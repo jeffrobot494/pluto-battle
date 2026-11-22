@@ -91,15 +91,17 @@ export function coverExtent(kind: CoverKind) {
   extents.set(kind, radius); return radius;
 }
 
-/** Local convex ray: four tapered sides, bottom, top. Also returns the exact reflecting surface normal. */
-function pieceRay(p: CoverPiece, px: number, py: number, pz: number, dx: number, dy: number, dz: number, limit: number, padding: number, normal: Float64Array) {
+/** Local convex ray: four tapered sides, bottom, top. Also returns the exact reflecting surface normal.
+ * Piece k's side slopes and plane-normal lengths come from the cover cache (see PieceCache). */
+function pieceRay(p: CoverPiece, cache: PieceCache, k: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number, limit: number, padding: number, normal: Float64Array) {
   let enter = 0, leave = limit, nx = 0, ny = 0, nz = 0;
+  const slopeW = cache.slopeW[k], slopeD = cache.slopeD[k], lengthW = cache.lengthW[k], lengthD = cache.lengthD[k];
   for (let plane = 0; plane < 6; plane++) {
-    let a = 0, b = 0, c = 0, extent = 0;
-    if (plane < 2) { a = plane ? 1 : -1; b = p.width * (1 - p.taper) / (2 * p.height); extent = p.width / 2; }
-    else if (plane < 4) { c = plane === 3 ? 1 : -1; b = p.depth * (1 - p.taper) / (2 * p.height); extent = p.depth / 2; }
+    let a = 0, b = 0, c = 0, extent = 0, length = 1;
+    if (plane < 2) { a = plane ? 1 : -1; b = slopeW; extent = p.width / 2; length = lengthW; }
+    else if (plane < 4) { c = plane === 3 ? 1 : -1; b = slopeD; extent = p.depth / 2; length = lengthD; }
     else { b = plane === 5 ? 1 : -1; extent = plane === 5 ? p.height : 0; }
-    const length = Math.hypot(a, b, c), distance = a * px + b * py + c * pz - extent - padding * length, speed = a * dx + b * dy + c * dz;
+    const distance = a * px + b * py + c * pz - extent - padding * length, speed = a * dx + b * dy + c * dz;
     if (Math.abs(speed) < 1e-10) { if (distance > 0) return Infinity; }
     else if (speed < 0) {
       const t = -distance / speed;
@@ -109,6 +111,68 @@ function pieceRay(p: CoverPiece, px: number, py: number, pz: number, dx: number,
   }
   normal[0] = nx; normal[1] = ny; normal[2] = nz;
   return enter;
+}
+
+/**
+ * Per-piece constants of the current solid pieces, rebuilt whenever an object's pieces or placement change
+ * (reindex, and commit when a damage state swaps the pieces). Values come from exactly the expressions the
+ * queries used to evaluate per call, so cached and uncached queries are bit-identical.
+ */
+class PieceCache {
+  /** Solid pieces of object i are first[i] .. first[i + 1] - 1, in piece order. */
+  first = new Int32Array(1);
+  objectCos = new Float64Array(0); objectSin = new Float64Array(0);
+  pieces: CoverPiece[] = [];
+  /** World centre and cos/sin of the combined object + piece rotation (rays, blasts). */
+  worldX = new Float64Array(0); worldZ = new Float64Array(0); cos = new Float64Array(0); sin = new Float64Array(0);
+  /** cos/sin of the piece's own rotation inside the object frame (ground sweeps). */
+  pieceCos = new Float64Array(0); pieceSin = new Float64Array(0);
+  /** Tapered side slopes and the lengths of their (unnormalized) plane normals. */
+  slopeW = new Float64Array(0); slopeD = new Float64Array(0); lengthW = new Float64Array(0); lengthD = new Float64Array(0);
+  /** Times the cache was (re)computed, for diagnostics. */
+  builds = 0;
+
+  rebuild(objects: readonly CoverObject[]) {
+    let total = 0;
+    for (const o of objects) for (const p of o.pieces) if (p.solid) total++;
+    if (this.first.length < objects.length + 1) this.first = new Int32Array(objects.length + 1);
+    if (this.objectCos.length < objects.length) { this.objectCos = new Float64Array(objects.length); this.objectSin = new Float64Array(objects.length); }
+    if (this.worldX.length < total) this.grow(total);
+    this.pieces.length = total;
+    let k = 0;
+    for (let i = 0; i < objects.length; i++) {
+      const o = objects[i];
+      this.first[i] = k; this.objectCos[i] = Math.cos(o.angle); this.objectSin[i] = Math.sin(o.angle);
+      for (const p of o.pieces) if (p.solid) this.store(k++, o, p, i);
+    }
+    this.first[objects.length] = k;
+    this.builds++;
+  }
+  /** Refreshes object i after its pieces changed without a reindex; rebuilds if its solid-piece count changed. */
+  refresh(objects: readonly CoverObject[], i: number) {
+    const o = objects[i];
+    let count = 0;
+    for (const p of o.pieces) if (p.solid) count++;
+    if (count !== this.first[i + 1] - this.first[i]) { this.rebuild(objects); return; }
+    let k = this.first[i];
+    for (const p of o.pieces) if (p.solid) this.store(k++, o, p, i);
+    this.builds++;
+  }
+  private store(k: number, o: CoverObject, p: CoverPiece, i: number) {
+    const co = this.objectCos[i], so = this.objectSin[i];
+    this.pieces[k] = p;
+    this.worldX[k] = o.x + p.x * co + p.z * so; this.worldZ[k] = o.z - p.x * so + p.z * co;
+    this.cos[k] = Math.cos(o.angle + p.angle); this.sin[k] = Math.sin(o.angle + p.angle);
+    this.pieceCos[k] = Math.cos(p.angle); this.pieceSin[k] = Math.sin(p.angle);
+    const slopeW = p.width * (1 - p.taper) / (2 * p.height), slopeD = p.depth * (1 - p.taper) / (2 * p.height);
+    this.slopeW[k] = slopeW; this.slopeD[k] = slopeD;
+    this.lengthW[k] = Math.hypot(1, slopeW, 0); this.lengthD[k] = Math.hypot(0, slopeD, 1);
+  }
+  private grow(total: number) {
+    const size = Math.max(total, this.worldX.length * 2, 16), make = () => new Float64Array(size);
+    this.worldX = make(); this.worldZ = make(); this.cos = make(); this.sin = make(); this.pieceCos = make(); this.pieceSin = make();
+    this.slopeW = make(); this.slopeD = make(); this.lengthW = make(); this.lengthD = make();
+  }
 }
 
 /** Spatially indexed, simulation-owned cover. Pending damage is committed once at the tick boundary. */
@@ -131,6 +195,8 @@ export class CoverWorld {
   private readonly pending = new Float64Array(MAX_COVER);
   private readonly normal = new Float64Array(3);
   private stamp = 0;
+  /** Cached per-piece transforms and shape constants; internal to the collision queries. */
+  readonly cache = new PieceCache();
   constructor(ground: CoverGround) {
     this.ground = ground; this.columns = Math.ceil(ground.halfWidth * 2 / 4); this.rows = Math.ceil(ground.halfDepth * 2 / 4);
     this.buckets = Array.from({ length: this.columns * this.rows }, () => []);
@@ -150,6 +216,7 @@ export class CoverWorld {
   remove(id: number) { const n = this.objects.findIndex(p => p.id === id); if (n >= 0) { this.objects.splice(n, 1); this.pending.fill(0); this.reindex(); } }
   clear() { this.objects.length = 0; this.pending.fill(0); this.reindex(); }
   reindex() {
+    this.cache.rebuild(this.objects);
     for (const b of this.buckets) b.length = 0;
     this.solidObjects = 0; this.minY = Infinity; this.maxY = -Infinity;
     for (let i = 0; i < this.objects.length; i++) {
@@ -206,12 +273,13 @@ export class CoverWorld {
   clearSweep(x: number, z: number, tx: number, tz: number, radius: number) {
     this.blockerId = null;
     if (!this.solidObjects || !this.occupied(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius)) return true;
-    return this.each(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius, o => {
-      const co = Math.cos(o.angle), so = Math.sin(o.angle);
+    const cache = this.cache;
+    return this.each(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius, (o, i) => {
+      const co = cache.objectCos[i], so = cache.objectSin[i];
       const ox = (x - o.x) * co - (z - o.z) * so, oz = (x - o.x) * so + (z - o.z) * co;
       const vx = (tx - x) * co - (tz - z) * so, vz = (tx - x) * so + (tz - z) * co;
-      for (const p of o.pieces) if (p.solid) {
-        const c = Math.cos(p.angle), s = Math.sin(p.angle), px = (ox - p.x) * c - (oz - p.z) * s, pz = (ox - p.x) * s + (oz - p.z) * c;
+      for (let k = cache.first[i], end = cache.first[i + 1]; k < end; k++) {
+        const p = cache.pieces[k], c = cache.pieceCos[k], s = cache.pieceSin[k], px = (ox - p.x) * c - (oz - p.z) * s, pz = (ox - p.x) * s + (oz - p.z) * c;
         // Ground movers use a conservative expanded footprint, including the broad base of a tapered piece.
         let enter = 0, leave = 1;
         for (let axis = 0; axis < 2; axis++) {
@@ -229,13 +297,13 @@ export class CoverWorld {
     if (!this.solidObjects || Math.min(y, y + dy * limit) > this.maxY + padding || Math.max(y, y + dy * limit) < this.minY - padding
       || !this.occupied(Math.min(x, x + dx * limit) - padding, Math.min(z, z + dz * limit) - padding, Math.max(x, x + dx * limit) + padding, Math.max(z, z + dz * limit) + padding)) return limit;
     let closest = limit;
+    const cache = this.cache;
     // Crossed coarse cells only: a long diagonal sight ray never scans its whole bounding rectangle.
     this.rayCells(x, z, dx, dz, limit, padding, (o, i) => {
-        for (const p of o.pieces) if (p.solid) {
-          const co = Math.cos(o.angle), so = Math.sin(o.angle), c = Math.cos(o.angle + p.angle), s = Math.sin(o.angle + p.angle);
-          const wx = o.x + p.x * co + p.z * so, wz = o.z - p.x * so + p.z * co;
+        for (let k = cache.first[i], end = cache.first[i + 1]; k < end; k++) {
+          const p = cache.pieces[k], c = cache.cos[k], s = cache.sin[k], wx = cache.worldX[k], wz = cache.worldZ[k];
           const px = (x - wx) * c - (z - wz) * s, pz = (x - wx) * s + (z - wz) * c;
-          const t = pieceRay(p, px, y - o.base - p.y, pz, dx * c - dz * s, dy, dx * s + dz * c, closest, padding, this.normal);
+          const t = pieceRay(p, cache, k, px, y - o.base - p.y, pz, dx * c - dz * s, dy, dx * s + dz * c, closest, padding, this.normal);
           if (t < closest) {
             closest = t; this.hit = i; this.reflective = p.reflective;
             this.normalX = this.normal[0] * c + this.normal[2] * s; this.normalY = this.normal[1]; this.normalZ = -this.normal[0] * s + this.normal[2] * c;
@@ -246,11 +314,11 @@ export class CoverWorld {
   }
   damage(index: number, amount: number) { if (this.objects[index] && Number.isFinite(this.objects[index].hp) && amount > 0) this.pending[index] += amount; }
   /** Surface distance from (x, y, z) to object o's solid pieces. */
-  private blastDistance(o: CoverObject, x: number, y: number, z: number) {
+  private blastDistance(o: CoverObject, i: number, x: number, y: number, z: number) {
     let distance = Infinity;
-    for (const p of o.pieces) if (p.solid) {
-      const co = Math.cos(o.angle), so = Math.sin(o.angle), c = Math.cos(o.angle + p.angle), s = Math.sin(o.angle + p.angle);
-      const wx = o.x + p.x * co + p.z * so, wz = o.z - p.x * so + p.z * co;
+    const cache = this.cache;
+    for (let k = cache.first[i], end = cache.first[i + 1]; k < end; k++) {
+      const p = cache.pieces[k], c = cache.cos[k], s = cache.sin[k], wx = cache.worldX[k], wz = cache.worldZ[k];
       const px = (x - wx) * c - (z - wz) * s, pz = (x - wx) * s + (z - wz) * c;
       distance = Math.min(distance, Math.hypot(Math.max(0, Math.abs(px) - p.width / 2), Math.max(0, o.base + p.y - y, y - o.base - p.y - p.height), Math.max(0, Math.abs(pz) - p.depth / 2)));
     }
@@ -260,7 +328,7 @@ export class CoverWorld {
   blast(x: number, y: number, z: number, radius: number, damage: number) {
     this.each(x - radius, z - radius, x + radius, z + radius, (o, i) => {
       if (!Number.isFinite(o.hp) || o.state === 2) return true;
-      const distance = this.blastDistance(o, x, y, z);
+      const distance = this.blastDistance(o, i, x, y, z);
       if (distance < radius) this.damage(i, damage * (1 - distance / radius));
       return true;
     });
@@ -269,7 +337,7 @@ export class CoverWorld {
   blastContacts(x: number, y: number, z: number, radius: number, out: { push(kind: number, slot: number, distance: number): void }) {
     this.each(x - radius, z - radius, x + radius, z + radius, (o, i) => {
       if (!Number.isFinite(o.hp) || o.state === 2) return true;
-      const distance = this.blastDistance(o, x, y, z);
+      const distance = this.blastDistance(o, i, x, y, z);
       if (distance < radius) out.push(2, i, distance);
       return true;
     });
@@ -280,7 +348,7 @@ export class CoverWorld {
       const o = this.objects[i], state = o.state;
       o.hp = Math.max(0, o.hp - this.pending[i]); this.pending[i] = 0;
       o.state = o.hp <= 0 ? 2 : o.hp <= o.maxHp / 2 ? 1 : 0;
-      if (o.state !== state) { o.pieces = coverPieces(o.kind, o.style, o.state); changed = true; collision ||= o.state === 2; }
+      if (o.state !== state) { o.pieces = coverPieces(o.kind, o.style, o.state); changed = true; collision ||= o.state === 2; if (o.state !== 2) this.cache.refresh(this.objects, i); }
     }
     if (collision) this.reindex(); else if (changed) this.revision++;
     return collision;

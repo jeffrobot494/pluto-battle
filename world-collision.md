@@ -141,3 +141,31 @@ The benchmark is a 500-soldier canyon battle with 20 cover objects, measured in 
 The difference is +0.5%, and the ranges overlap almost completely. No repeatable regression shows up in simulation CPU time. This is Node CPU time only, not a browser frame-rate result. The first run's median alone said +23%, which shows why a single 3-pair run is not evidence.
 
 Not done: matched browser FPS captures at 1,000 and 10,000 soldiers, and a destruction-burst capture. Those need an idle machine and a real browser. The optimization candidates in the plan are separate follow-up experiments.
+
+## Optimization experiments
+
+The plan's candidates are tried one at a time, each behind the API. A candidate is kept only when it is exact and its measured gain justifies it.
+
+### 1. Cached cover transforms and shape constants (kept)
+
+`CoverWorld.cache` (`PieceCache` in [cover.ts](src/cover.ts)) stores, for every solid cover piece:
+
+- its world centre
+- the cos/sin of the object and piece rotations
+- its tapered side slopes and plane-normal lengths
+
+Before this, every ray, ground sweep and blast recomputed four trig calls per piece and six `Math.hypot` calls per piece ray.
+
+- **When it updates.** `reindex()` rebuilds the cache. Every add, remove, clear, reset and destruction already goes through `reindex()`. `commit()` refreshes one object when a damage state swaps its pieces without a reindex.
+- **Exactness.** The cached values come from exactly the expressions the queries used to evaluate, and the arithmetic order is unchanged, so answers are bit-identical. `verify-world-collision.mjs` against a snapshot of 0d3dbab matched on all 12 scenes and 480 checks, including the destruction scenes.
+- **Test.** A test in [tests/cover.test.ts](tests/cover.test.ts) compares 400 random rays, sweeps and blasts against a freshly indexed copy after add, remove, damage, destruction and reset. It fails if the rebuild is skipped.
+- **Query cost.** [scripts/benchmark-cover-queries.mjs](scripts/benchmark-cover-queries.mjs) replays 60,000 identical near-cover queries in 5 alternating process pairs (canyon, 20 objects). Every run gave identical answers.
+
+| Query | Before median (range) | After median (range) | Change |
+| --- | --- | --- | --- |
+| Rays | 205.5 ms (159.4–330.8) | 116.1 ms (99.9–131.4) | −43%; ranges separate |
+| Ground sweeps | 37.1 ms (23.5–56.3) | 23.1 ms (19.9–38.8) | −37%; ranges overlap |
+| Blasts (6,000) | 5.3 ms (3.9–7.4) | 5.1 ms (3.7–5.9) | none established |
+
+- **Whole battle.** With `benchmark-cover-cpu.mjs` (500 soldiers, canyon), 2 runs gave 6 pairs, and the cached version was faster in 5 of the 6. The before median was 8.54 ms/step and the after median 7.71 ms/step. The machine was busy (5.6–10.7 ms/step) and the ranges overlap, so the battle-level gain is likely modest and not established.
+- **Cost.** The cache holds ten Float64 values per solid piece, a few kB for a normal map.

@@ -1,6 +1,6 @@
 # World-collision API implementation plan
 
-Status: steps 1–7 implemented and step 8 partly validated (exact-state equivalence, tests, CPU benchmark); browser FPS captures and the optimization candidates remain. See [world-collision.md](world-collision.md).
+Status: steps 1–7 implemented and step 8 partly validated (exact-state equivalence, tests, CPU benchmark); browser FPS captures remain. Optimization candidate 1 (cached cover transforms) is done and kept; the rest remain. See [world-collision.md](world-collision.md).
 
 ## Goal
 

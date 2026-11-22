@@ -160,3 +160,42 @@ test('recorded destruction rebuilds cover and navigation identically during play
   assert.equal(copy.terrain.cover.objects[0].state, 2);
   assert.equal(stateHash(live), stateHash(copy));
 });
+
+test('cached piece transforms match a fresh build after add, remove, damage, destruction and reset', () => {
+  // Every query must answer exactly as a freshly indexed copy of the same objects would.
+  const a = Terrain.flat().cover, kinds = COVER_KINDS;
+  for (let n = 0; n < 24; n++) a.add({ id: n + 1, kind: kinds[n % kinds.length], style: n % 3 ? 'human' : 'sectoid', x: -20 + (n % 6) * 8, z: -24 + Math.floor(n / 6) * 12, angle: n * 0.7 - 3, version: 1 });
+  const fresh = () => {
+    const b = Terrain.flat().cover;
+    for (const o of a.objects) { const copy = b.add({ id: o.id, kind: o.kind, style: o.style, x: o.x, z: o.z, angle: o.angle, version: 1 }); copy.hp = o.hp; copy.state = o.state; copy.pieces = coverPieces(o.kind, o.style, o.state); }
+    b.reindex(); return b;
+  };
+  let seed = 7;
+  const rand = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+  const same = (label: string) => {
+    const b = fresh();
+    for (let n = 0; n < 400; n++) {
+      const x = rand() * 50 - 25, y = rand() * 2, z = rand() * 60 - 30, yaw = rand() * Math.PI * 2, pitch = rand() * 0.6 - 0.3, padding = n % 2 ? 0.025 : 0;
+      const dx = Math.cos(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.sin(yaw) * Math.cos(pitch);
+      assert.equal(a.raycast(x, y, z, dx, dy, dz, 30, padding), b.raycast(x, y, z, dx, dy, dz, 30, padding), `${label} ray ${n}`);
+      assert.equal(a.hit, b.hit, `${label} ray ${n} hit`); assert.equal(a.reflective, b.reflective);
+      if (a.hit >= 0) assert.deepEqual([a.normalX, a.normalY, a.normalZ], [b.normalX, b.normalY, b.normalZ], `${label} ray ${n} normal`);
+      const tx = x + rand() * 6 - 3, tz = z + rand() * 6 - 3;
+      assert.equal(a.clearSweep(x, z, tx, tz, 0.29), b.clearSweep(x, z, tx, tz, 0.29), `${label} sweep ${n}`);
+      assert.equal(a.blockerId, b.blockerId);
+      const blasts = [[], []] as [number, number, number][][];
+      a.blastContacts(x, y, z, 3, { push: (k, i, d) => blasts[0].push([k, i, d]) });
+      b.blastContacts(x, y, z, 3, { push: (k, i, d) => blasts[1].push([k, i, d]) });
+      assert.deepEqual(blasts[0], blasts[1], `${label} blast ${n}`);
+    }
+  };
+  same('initial');
+  a.remove(5); a.add({ id: 99, kind: 'wall', style: 'human', x: 3, z: 3, angle: 1.1, version: 1 });
+  same('after remove and add');
+  for (let i = 0; i < a.objects.length; i++) if (Number.isFinite(a.objects[i].hp)) a.damage(i, a.objects[i].maxHp * (i % 2 ? 0.6 : 1.2));
+  a.commit();
+  assert.ok(a.objects.some(o => o.state === 1) && a.objects.some(o => o.state === 2), 'damaged and destroyed cover');
+  same('after damage and destruction');
+  a.reset();
+  same('after reset');
+});
