@@ -4,6 +4,7 @@
  */
 import { BattleSimulation } from '../simulation.ts';
 import { Terrain, type Rock } from '../terrain.ts';
+import type { CoverKind, CoverStyle } from '../cover.ts';
 import { Navigation, prepareTerrain } from '../navigation.ts';
 import { DEFAULT_TUNING, type TuningValues } from '../tuning.ts';
 import { CONFIG, WEAPONS, WEAPON_ID, NO_WEAPON } from '../config.ts';
@@ -49,7 +50,17 @@ export type Check =
   | { name: string; type: 'noShuffle'; soldier: string; maxReversals?: number; windowTicks?: number }
   | { name: string; type: 'teamSurvives'; team: 0 | 1; min: number }
   /** At least `min` deaths (on `team`, or both sides when omitted) by tick `before` (or by the end of the run). */
-  | { name: string; type: 'casualties'; team?: 0 | 1; min: number; before?: number };
+  | { name: string; type: 'casualties'; team?: 0 | 1; min: number; before?: number }
+  /** Reaches a cover slot (hiding or peeking at it) by tick `before` (or by the end of the run). */
+  | { name: string; type: 'takesCover'; soldier: string; before?: number }
+  /** Every soldier listed takes a cover slot, and no two ever hold the same slot at once. */
+  | { name: string; type: 'separateSlots'; soldiers: string[] }
+  /** After tick `after`, leaves the cover slot it holds then (takes another, walks 2 u+ from where it stood, or stays out of any slot 1 s) by tick `before`. */
+  | { name: string; type: 'relocates'; soldier: string; after: number; before?: number }
+  /** Share of the soldier's alive time spent exposed (an enemy in weapon range with a clear line to its head) is at most `max`. */
+  | { name: string; type: 'maxExposure'; soldier: string; max: number };
+
+export interface ScenarioCover { kind: CoverKind; x: number; z: number; angle?: number; style?: CoverStyle; id?: number }
 
 export interface Scenario {
   version: 1;
@@ -57,7 +68,9 @@ export interface Scenario {
   description?: string;
   seed: number;
   terrain:
-    | { kind: 'flat'; halfWidth: number; halfDepth: number; rocks?: Rock[] }
+    /** `cover`: placed cover objects (cover.ts kinds; style defaults to human, angle to 0, id to its index + 1). Any cover or
+     * rocks give the flat map cover anchors for slot-taking models. */
+    | { kind: 'flat'; halfWidth: number; halfDepth: number; rocks?: Rock[]; cover?: ScenarioCover[] }
     | { kind: 'generated'; seed: number; archetype?: string };
   tuning?: Partial<TuningValues>;
   /** Default controller per role; the runner's flags override these. */
@@ -80,6 +93,10 @@ export interface SoldierMetrics {
   alive: boolean; hp: number; diedAt: number | null;
   damageTaken: number; damageDealt: number; hits: number; kills: number; shots: number;
   firstHitTick: number | null; decisions: number; blocked: number; holdFire: number; shotBlocked: number; reversals: number;
+  /** Named soldiers: seconds alive, and seconds exposed (an enemy in weapon range with a clear line to the head). */
+  aliveSeconds: number; exposedSeconds: number;
+  /** Cover plans: seconds hidden or peeking at a slot, peeks, slots taken (churn), and seconds in a slot 1.5 s+ after the last shot. */
+  coverSeconds: number; peeks: number; slotsTaken: number; coverIdleSeconds: number;
 }
 
 export interface LogEntry { tick: number; id: number; kind: IntentEventKind | 'hit' | 'decide' | 'scripted'; detail?: number | string; other?: number }
@@ -142,6 +159,9 @@ export class ScenarioRun implements InfantryObserver {
   readonly checkpoints: { tick: number; hash: number }[] = [];
   readonly limitTicks: number;
   private readonly metrics = new Map<number, SoldierMetrics>();
+  /** IDs of the scenario's named soldiers (exposure and cover time are measured for them only). */
+  private readonly named: number[] = [];
+  private readonly lastSlot = new Map<number, number>();
   private readonly lastShooter: Int32Array;
   private readonly checks: { def: Check; result: CheckResult; state: Record<string, number> }[] = [];
   private conditionsBefore: boolean[] = [];
@@ -161,6 +181,9 @@ export class ScenarioRun implements InfantryObserver {
       terrain = Terrain.flat(tuning.halfWidth, tuning.halfDepth);
       for (const r of scenario.terrain.rocks ?? []) terrain.rocks.push({ ...r });
       terrain.rebuild();
+      const cover = scenario.terrain.cover ?? [];
+      cover.forEach((c, n) => terrain.cover.add({ id: c.id ?? n + 1, kind: c.kind, style: c.style ?? 'human', x: c.x, z: c.z, angle: c.angle ?? 0, version: 1 }));
+      if (cover.length) terrain.cover.buildAnchors(tuning.radius);
     } else {
       const prepared = prepareTerrain(tuning, scenario.terrain.seed, scenario.terrain.archetype);
       terrain = prepared.terrain; navigation = prepared.navigation;
@@ -223,7 +246,9 @@ export class ScenarioRun implements InfantryObserver {
     this.metrics.set(id, {
       name, id, team: sim.team[slot], role, controller: controller ? controller.name : 'legacy', alive: true, hp: sim.hp[slot], diedAt: null,
       damageTaken: 0, damageDealt: 0, hits: 0, kills: 0, shots: 0, firstHitTick: null, decisions: 0, blocked: 0, holdFire: 0, shotBlocked: 0, reversals: 0,
+      aliveSeconds: 0, exposedSeconds: 0, coverSeconds: 0, peeks: 0, slotsTaken: 0, coverIdleSeconds: 0,
     });
+    if (named) this.named.push(id);
   }
 
   slot(name: string) { return slotOfName(this.sim, this.names, name); }
@@ -236,6 +261,7 @@ export class ScenarioRun implements InfantryObserver {
     if (m) {
       if (kind === 'blocked') m.blocked++;
       else if (kind === 'holdFire') m.holdFire++;
+      else if (kind === 'coverPeek') m.peeks++;
       else if (kind === 'shotBlockedFriendly' || kind === 'shotBlockedTerrain') m.shotBlocked++;
       else if (kind === 'damaged' || kind === 'died') {
         m.damageTaken += detail ?? 0;
@@ -295,8 +321,20 @@ export class ScenarioRun implements InfantryObserver {
 
   /** Call after every `sim.step()`. */
   afterStep() {
-    const sim = this.sim;
+    const sim = this.sim, it = sim.intents;
     if (sim.tick % 60 === 0) this.checkpoints.push({ tick: sim.tick, hash: stateHash(sim) });
+    for (const id of this.named) {
+      const i = sim.byId.get(id), m = this.metrics.get(id)!;
+      if (i === undefined || sim.hp[i] <= 0) continue;
+      m.aliveSeconds += CONFIG.step;
+      if (this.exposed(i)) m.exposedSeconds += CONFIG.step;
+      const a = it.coverAnchor[i];
+      if (a >= 0 && it.coverPhase[i] !== 0) {
+        m.coverSeconds += CONFIG.step;
+        if (sim.time - sim.lastFire[i] > 1.5) m.coverIdleSeconds += CONFIG.step;
+        if (this.lastSlot.get(id) !== a) { m.slotsTaken++; this.lastSlot.set(id, a); }
+      }
+    }
     for (let n = 0; n < this.checks.length; n++) {
       const c = this.checks[n], def = c.def, r = c.result;
       if (r.status !== 'pending') continue;
@@ -309,6 +347,34 @@ export class ScenarioRun implements InfantryObserver {
         const id = this.ids.get(def.soldier), list = id === undefined ? [] : this.reversalTicks.get(id) ?? [];
         const window = def.windowTicks ?? 180, max = def.maxReversals ?? 2, recent = list.filter(t => t > sim.tick - window);
         if (recent.length > max) this.settle(r, 'fail', `${recent.length} waypoint reversals within ${window} ticks`);
+      } else if (def.type === 'takesCover') {
+        const i = this.slot(def.soldier);
+        if (i >= 0 && sim.hp[i] > 0 && it.coverAnchor[i] >= 0 && it.coverPhase[i] !== 0) this.settle(r, 'pass', `in slot ${it.coverAnchor[i]} at ${(sim.tick * CONFIG.step).toFixed(1)} s`);
+        else if (def.before !== undefined && sim.tick >= def.before) this.settle(r, 'fail', `no cover slot by tick ${def.before}`);
+      } else if (def.type === 'separateSlots') {
+        const held = new Map<number, string>();
+        for (const name of def.soldiers) {
+          const i = this.slot(name);
+          if (i < 0 || sim.hp[i] <= 0 || it.coverAnchor[i] < 0 || it.coverPhase[i] === 0) continue;
+          c.state['took:' + name] = 1;
+          const other = held.get(it.coverAnchor[i]);
+          if (other) { this.settle(r, 'fail', `${other} and ${name} share slot ${it.coverAnchor[i]}`); break; }
+          held.set(it.coverAnchor[i], name);
+        }
+      } else if (def.type === 'relocates') {
+        const i = this.slot(def.soldier);
+        if (i >= 0 && sim.hp[i] > 0) {
+          const inSlot = it.coverAnchor[i] >= 0 && it.coverPhase[i] !== 0 ? it.coverAnchor[i] : -1;
+          if (sim.tick === def.after) { c.state.slot = inSlot; c.state.x = sim.x[i]; c.state.z = sim.z[i]; }
+          else if (sim.tick > def.after && c.state.slot !== undefined) {
+            if (c.state.slot < 0) this.settle(r, 'fail', `not in a cover slot at tick ${def.after}`);
+            else if (inSlot >= 0 && inSlot !== c.state.slot) this.settle(r, 'pass', `slot ${c.state.slot} -> ${inSlot}`);
+            else if (Math.hypot(sim.x[i] - c.state.x, sim.z[i] - c.state.z) > 2) this.settle(r, 'pass', `left slot ${c.state.slot}`);
+            else if (inSlot < 0 && (c.state.out = (c.state.out ?? 0) + 1) >= 60) this.settle(r, 'pass', `dropped slot ${c.state.slot} for 1 s`);
+            else if (def.before !== undefined && sim.tick >= def.before) this.settle(r, 'fail', `still at slot ${c.state.slot} by tick ${def.before}`);
+            if (inSlot >= 0) c.state.out = 0;
+          }
+        }
       } else if ((def.type === 'hits' || def.type === 'kills' || def.type === 'casualties') && def.before !== undefined && sim.tick >= def.before) {
         this.settle(r, 'fail', `none by tick ${def.before} (${c.state.count ?? 0})`);
       }
@@ -371,6 +437,18 @@ export class ScenarioRun implements InfantryObserver {
   }
   label(id: number) { return this.names.nameOf(id) ?? `#${id}`; }
 
+  /** An enemy has soldier i in weapon range and a clear line from its muzzle to i's head. */
+  private exposed(i: number) {
+    const sim = this.sim, top = sim.y[i] + 0.95 * sim.stature(i);
+    for (let j = 0; j < sim.used; j++) {
+      if (sim.hp[j] <= 0 || sim.team[j] === sim.team[i]) continue;
+      const w = sim.weapon[j];
+      if (w === NO_WEAPON || Math.hypot(sim.x[j] - sim.x[i], sim.z[j] - sim.z[i]) > sim.weaponFor(w).range) continue;
+      if (sim.collision.hasLineOfSight(sim.x[j], sim.y[j] + sim.muzzle(j), sim.z[j], sim.x[i], top, sim.z[i])) return true;
+    }
+    return false;
+  }
+
   /** Finishes pending checks at the end of the run and returns the scorecard. */
   scorecard(): Scorecard {
     const sim = this.sim;
@@ -384,10 +462,20 @@ export class ScenarioRun implements InfantryObserver {
       else if (def.type === 'noShuffle') this.settle(r, 'pass', 'no repeated waypoint reversals');
       else if (def.type === 'teamSurvives') this.settle(r, sim.alive[def.team] >= def.min ? 'pass' : 'fail', `${sim.alive[def.team]} alive`);
       else if (def.type === 'casualties') this.settle(r, 'fail', `${c.state.count ?? 0} dead (needed ${def.min})`);
+      else if (def.type === 'takesCover') this.settle(r, 'fail', 'never reached a cover slot');
+      else if (def.type === 'relocates') this.settle(r, 'fail', c.state.slot === undefined ? `dead or absent at tick ${def.after}` : `stayed at slot ${c.state.slot}`);
+      else if (def.type === 'separateSlots') {
+        const missing = def.soldiers.filter(n => !c.state['took:' + n]);
+        this.settle(r, missing.length ? 'fail' : 'pass', missing.length ? `never in a slot: ${missing.join(', ')}` : 'each took its own slot');
+      } else if (def.type === 'maxExposure') {
+        const m = this.metrics.get(this.ids.get(def.soldier) ?? -1), share = m && m.aliveSeconds > 0 ? m.exposedSeconds / m.aliveSeconds : 1;
+        this.settle(r, share <= def.max ? 'pass' : 'fail', `exposed ${(share * 100).toFixed(0)}% of ${(m?.aliveSeconds ?? 0).toFixed(1)} s (max ${(def.max * 100).toFixed(0)}%)`);
+      }
     }
     const soldiers = [...this.metrics.values()].map(m => {
       const s = sim.byId.get(m.id);
-      return { ...m, hp: s === undefined ? 0 : +sim.hp[s].toFixed(2), alive: s !== undefined && sim.hp[s] > 0, damageTaken: +m.damageTaken.toFixed(2), damageDealt: +m.damageDealt.toFixed(2) };
+      return { ...m, hp: s === undefined ? 0 : +sim.hp[s].toFixed(2), alive: s !== undefined && sim.hp[s] > 0, damageTaken: +m.damageTaken.toFixed(2), damageDealt: +m.damageDealt.toFixed(2),
+        aliveSeconds: +m.aliveSeconds.toFixed(2), exposedSeconds: +m.exposedSeconds.toFixed(2), coverSeconds: +m.coverSeconds.toFixed(2), coverIdleSeconds: +m.coverIdleSeconds.toFixed(2) };
     });
     for (const e of this.log) if (e.kind === 'fired') { const m = this.metrics.get(e.id); if (m) m.shots++; }
     const sides = {} as Scorecard['sides'];

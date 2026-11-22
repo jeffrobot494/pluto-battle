@@ -21,6 +21,7 @@ export const MODEL_TAGS: Readonly<Record<string, string>> = {
   v4: 'wounded fall back',
   v5: 'disciplined army, mixed squads',
   v6: 'disciplined army',
+  v7: 'cover fighter',
 };
 // v1-v3 were retired to ai/weights/retired/ (not bundled): v4 plays the "intelligent but uncoordinated" tier better.
 

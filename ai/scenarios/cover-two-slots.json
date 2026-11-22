@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "cover-two-slots",
+  "description": "Cover step 3 acceptance. Two riflemen face three riflemen holding 11 u away. A barricade and two boulders give three slots facing the enemy, the barricade's nearest to both. Good play: each takes its own slot and fights from it. Bad play: both crowd the same piece of cover (one gets the slot, the other stands in the open next to him).",
+  "seed": 72,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 18, "cover": [
+    { "kind": "barricade", "x": 0, "z": -4 }, { "kind": "boulder", "x": 4.5, "z": -4 }, { "kind": "boulder", "x": -4.5, "z": -4 }
+  ] },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "left", "team": 0, "x": -0.8, "z": -7, "weapons": ["rifle"], "hp": 100 },
+    { "name": "right", "team": 0, "x": 0.8, "z": -7, "weapons": ["rifle"], "hp": 100 },
+    { "name": "e1", "team": 1, "x": -3, "z": 4.5, "weapons": ["rifle"], "hp": 100, "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] },
+    { "name": "e2", "team": 1, "x": 0, "z": 4.5, "weapons": ["rifle"], "hp": 100, "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] },
+    { "name": "e3", "team": 1, "x": 3, "z": 4.5, "weapons": ["rifle"], "hp": 100, "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 25,
+  "watch": ["left", "right"],
+  "checks": [
+    { "name": "separate slots", "type": "separateSlots", "soldiers": ["left", "right"] },
+    { "name": "left hits", "type": "hits", "soldier": "left", "min": 3 },
+    { "name": "right hits", "type": "hits", "soldier": "right", "min": 3 },
+    { "name": "both survive", "type": "teamSurvives", "team": 0, "min": 2 }
+  ]
+}

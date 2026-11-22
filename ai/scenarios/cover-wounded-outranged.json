@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "cover-wounded-outranged",
+  "description": "Cover step 3 acceptance. A wounded rifleman (55 hp) stands in the open 17 u from an enemy sniper (24 u reach, 60 damage): outranged, he cannot answer. A low boulder (0.7 u, no tall parts) is 2.5 u away. Good play: get behind it and crouch, so the sniper has no line; standing behind it still shows the head. Bad play: stand and take a second sniper round, or run 7 u back across the open.",
+  "seed": 71,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 18, "cover": [{ "kind": "boulder", "x": 0, "z": -3.5 }] },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "wounded", "team": 0, "x": 2.6, "z": -5.4, "weapons": ["rifle"], "hp": 55 },
+    { "name": "sniper", "team": 1, "x": 0, "z": 12, "weapons": ["sniper"], "hp": 100,
+      "script": [{ "label": "hold and snipe", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 15,
+  "watch": ["wounded"],
+  "checks": [
+    { "name": "takes the boulder", "type": "takesCover", "soldier": "wounded", "before": 120 },
+    { "name": "wounded survives", "type": "survives", "soldier": "wounded" },
+    { "name": "exposed under a third of the time", "type": "maxExposure", "soldier": "wounded", "max": 0.33 }
+  ]
+}

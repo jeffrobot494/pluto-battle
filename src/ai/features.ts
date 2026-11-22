@@ -4,7 +4,7 @@
  * Changing a feature's meaning invalidates every weight file that names it: add a new name instead.
  */
 
-export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine'] as const;
+export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine', 'coverSlot'] as const;
 export type CandidateKind = typeof CANDIDATE_KINDS[number];
 
 export interface FeatureDef { name: string; unit: string; scale: number; clamp: [number, number]; about: string }
@@ -85,6 +85,20 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'lineProgress', unit: 'u', scale: 2, clamp: [-1, 1], about: "How much nearer the squad's line the waypoint is than the current spot (distance to the line now minus at the waypoint). Positive: closing on one's place in the line." },
   { name: 'squadPress', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The squad is engaged with the odds in its favour (posture press).' },
   { name: 'squadFallBack', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The squad is engaged and outgunned (posture fallBack): its line has dropped back out of enemy reach.' },
+  // Deliberate cover (v7). coverSlot candidates are proposed only for weights that name kindCoverSlot. A slot is a cover
+  // anchor (terrain.cover.anchors): the soldier walks to its protected point, hides (crouched behind low cover), peeks
+  // when the weapon is ready (standing up, or stepping out to the side), fires and hides for the cooldown. On a slot
+  // option, exposureDest is the duty-cycle mix of the peek and hidden poses, coverDest is the hidden pose's,
+  // shotFromDest / damageShare / timeToShot come from the peek pose (damage scaled to the slower cycle).
+  { name: 'kindCoverSlot', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Take a cover slot and fight from it: hide, peek and fire when ready, hide for the cooldown.' },
+  { name: 'slotHidden', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Slot options: share of nearby enemy firepower in reach of the slot whose lane to the hidden pose is blocked (1 with none in reach).' },
+  { name: 'slotFlank', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: "Slot options: damage over the horizon from nearby enemies in (or walking into) reach of the slot from more than 50° off the side it protects / own health. The slot's blind side." },
+  { name: 'slotDurability', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Slot options: hit points left on the cover object / its full hit points (rocks and indestructible cover: 1).' },
+  { name: 'slotBlast', unit: 'soldiers', scale: 1, clamp: [0, 3], about: 'Slot options: enemies carrying a rocket with the slot in rocket reach. Low cover does not stop a blast.' },
+  { name: 'slotCrowd', unit: 'soldiers', scale: 3, clamp: [0, 1], about: 'Slot options: allies within 2.5 u of the slot (one rocket catches them together).' },
+  { name: 'coverIdle', unit: 's', scale: 3, clamp: [0, 1], about: "Every option: how long the soldier has held its current cover slot without firing (since the last shot or since it reached the slot; 0 when not in a slot). Rises while it hides with nothing to shoot." },
+  { name: 'rocketIncoming', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option (cover models): an enemy rocket in flight is heading to burst within 3 u of the soldier.' },
+  { name: 'inSlot', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option (cover models): the soldier is in (hiding or peeking at) a cover slot now.' },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

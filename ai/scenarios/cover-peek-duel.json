@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "cover-peek-duel",
+  "description": "Cover step 3 acceptance. An even rifle duel (100 hp each, 9.5 u apart once he is in his slot) across open ground, but the model's rifleman has a low barricade 1 u in front of him. Good play: crouch behind it, step out to fire when the rifle is ready, drop back during the cooldown: a slower trade at well under half the exposure, so he wins the duel. Bad play: stand and trade (a coin flip), or hide and never shoot.",
+  "seed": 74,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 18, "cover": [{ "kind": "barricade", "x": 0, "z": -4 }] },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 0.4, "z": -6.2, "weapons": ["rifle"], "hp": 100 },
+    { "name": "enemy", "team": 1, "x": 0, "z": 4, "weapons": ["rifle"], "hp": 100, "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] }
+  ],
+  "timeLimit": 40,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "takes the barricade", "type": "takesCover", "soldier": "rifleman", "before": 120 },
+    { "name": "kills the enemy", "type": "kills", "soldier": "rifleman", "target": "enemy" },
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" },
+    { "name": "exposed at most 60% of the time", "type": "maxExposure", "soldier": "rifleman", "max": 0.6 },
+    { "name": "takes safe shots", "type": "takesSafeShot", "soldier": "rifleman", "graceTicks": 40 }
+  ]
+}

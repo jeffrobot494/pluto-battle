@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "cover-flanked",
+  "description": "Cover step 3 acceptance. A rifleman starts beside a barricade that protects him from a tough rifleman holding 9 u north. After 2 s a second rifleman walks round to his open east side. Good play: take the barricade, then, once flanked, leave it for a position that is not open to the flanker (or fight the flanker from new cover). Bad play: keep crouching behind cover that no longer protects him.",
+  "seed": 73,
+  "terrain": { "kind": "flat", "halfWidth": 12, "halfDepth": 18, "cover": [
+    { "kind": "barricade", "x": 0, "z": -4 }, { "kind": "wall", "x": -5, "z": -6, "angle": 1.5708 }
+  ] },
+  "controllers": { "candidate": "model", "opponent": "scripted" },
+  "soldiers": [
+    { "name": "rifleman", "team": 0, "x": 0.6, "z": -5.6, "weapons": ["rifle"], "hp": 100 },
+    { "name": "front", "team": 1, "x": 0, "z": 4, "weapons": ["rifle"], "hp": 300, "script": [{ "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }] },
+    { "name": "flanker", "team": 1, "x": 11, "z": 1, "weapons": ["rifle"], "hp": 100,
+      "script": [
+        { "label": "wait out of reach", "hold": true, "until": { "tick": 120 } },
+        { "label": "walk round the east side", "moveTo": [6, -5.5], "aimAt": "nearest", "fire": true, "until": { "arrived": true } },
+        { "label": "hold and shoot", "hold": true, "aimAt": "nearest", "fire": true }
+      ] }
+  ],
+  "timeLimit": 20,
+  "watch": ["rifleman"],
+  "checks": [
+    { "name": "takes the barricade", "type": "takesCover", "soldier": "rifleman", "before": 120 },
+    { "name": "relocates once flanked", "type": "relocates", "soldier": "rifleman", "after": 125, "before": 480 },
+    { "name": "rifleman survives", "type": "survives", "soldier": "rifleman" }
+  ]
+}

@@ -41,6 +41,19 @@ The model makes a decision for each soldier every `decisionInterval` ticks: 12 t
 
 The weight file format is `"pluto-soldier-mlp"`, with feature names stored next to their columns. `parseModel` validates the file and fails with the first problem it finds. Its SHA-256 hash identifies the weights in every scorecard and replay.
 
+## Cover slots: hide, peek, fire (v7)
+
+Weights that name `kindCoverSlot` (`ObservationOptions.coverSlots`) get **coverSlot** candidates: a plan to use one cover anchor (`terrain.cover.anchors`) deliberately, not just to stand next to it. The loop is seek, reserve, approach, hide, peek and fire, then hide again or relocate.
+
+- **Candidates.** Up to 6 free anchors within 8 u whose protected side faces the threat, nearest first, plus the slot the soldier already holds. A slot whose straight walk is blocked by its own cover gets a *via* point round the corner (the peek point, or 0.6 u past it). A side-peek slot hides up to 0.7 u short of its peek edge (`SIDE_HIDE`) when that spot is as hidden as the anchor, so the step out is short.
+- **Reservation.** One soldier per slot. A slot is reserved for 1.5 s, refreshed while the soldier makes progress, and released on death, boarding, knockback, cover destruction, two peeks without a shot, or a new plan.
+- **Plan hold.** The controller keeps a slot plan at least 0.8 s, unless the slot stops protecting (`slotHidden` < 0.5), a rocket is incoming, or damage spikes. After that it leaves only for a 0.05 score gain.
+- **Peek cycle** (`simulation.coverStep`). Behind low cover the soldier crouches to 0.65 u (0.15 s transition). It peeks once the weapon is within 0.15 s of ready, either standing up or stepping out to the side; on a side peek it stays crouched until a standing muzzle has a line to the target. It fires from the peek point, or from where it stopped short of it, but not on the move: a moving aim has about twice the spread, and the cover's edge clips it. Burst time counts from the first shot. It keeps firing while the next shot is under 0.5 s away and the peek is under 0.6 s old, hides by 0.9 s (plus 0.5 s for a side step), then stays hidden at least 0.3 s.
+- **Scoring.** Slot options reuse the v6 units through duty-cycle features: exposure = peek share × peek exposure + rest × hidden exposure, with damage scaled to the slower fire cycle. With `coverSlots` on, `dpsAtPoint` also counts enemies that can see the head, not just the muzzle point, for every candidate. New features (`src/ai/features.ts`): `slotHidden`, `slotFlank`, `slotDurability`, `slotBlast`, `slotCrowd`, `coverIdle`, `rocketIncoming` and `inSlot`. In v7 they feed hidden units for flank risk (→ danger), blast risk from rocket carriers in reach of a crowded slot (→ danger), fragile cover (→ danger), no shot from the peek pose (→ less kill), staleness (about 2.5 s+ in a slot without firing: the slot loses kill, and advance and reposition gain it) and rocket-stay (a rocket on the way: staying put → danger).
+- **Relocation** comes from those features: a flank, a rocket, repeated damage, a destroyed or blocked slot, an advance order (the commander layer), or about 3 s without progress.
+
+Cover checks for scenarios: `takesCover`, `separateSlots`, `relocates`, `maxExposure`. Scorecards also report seconds exposed, seconds in cover, peeks, slots taken (churn) and cover idle time (in a slot 1.5 s+ after the last shot) for named soldiers.
+
 ## Commander layer: squads, odds and a line
 
 `src/ai/commander.ts` adds coordination above the individual soldier. A weight file opts in with a `commander` block: any subset of `CommanderConfig`, with the rest defaulting. Weights without one never build a commander and play exactly as before. The block joins the weights' hash; settings added after v5 (`byWeapon`, `follow`, `supportSize`) join it only when switched on, so v5 keeps its hash.
@@ -222,6 +235,8 @@ The enemy AI comes in three tiers. Each new model should belong to one of them:
 2. **Intelligent but uncoordinated fighters** who retreat when wounded: v4.
 3. **A disciplined army**, which should be the strongest. It falls back when it lacks the advantage, presses when it has it, and works to create it: v6 (squads by weapon), which replaced v5, both built on the commander layer (see above). Many future models are expected to use that layer.
 
+v7 ("cover fighter") is v6 plus deliberate cover use (see *Cover slots* above). It's a disciplined-army model and a candidate to replace v6.
+
 v1–v3 are retired to `ai/weights/retired/`. They aren't bundled or in the results library; tests still use them as fixtures. Their final 30 v 30 records are in commit d4d0bd0's battery run: v2 was a weaker v1, and v4 superseded v3.
 
 ### Results library: `ai/results/` (read this before running a test)
@@ -251,6 +266,7 @@ The suites are defined in `ai/scenarios/suites.json`.
 
 - **practice**: hand-built situations, each with a few named checks. Iterate on these. `mirror-army` puts 30 v 30 on the model, both sides, on a crater field. Its `casualties` checks fail when the two lines stall out of reach, as v2 does. `rotate-wounded` checks that a wounded soldier gives the front to a fresh ally and lives; v3 and the built-in AI lose it.
 - **validation**: scenarios you **don't tune against**. Run them only to confirm that a change generalises. If you tune against them, they stop telling you anything.
+- **cover**: `cover-wounded-outranged`, `cover-two-slots`, `cover-flanked` and `cover-peek-duel`, the acceptance tests for cover slots (v7). Tune on these.
 - **scale**: `army-500`, used for performance and sanity checks.
 
 A scenario file (`ai/scenarios/*.json`) contains:
@@ -259,7 +275,7 @@ A scenario file (`ai/scenarios/*.json`) contains:
 - per-side controllers (`model` / `legacy` / `scripted`)
 - scripted behaviour
 - a `watch` list
-- `checks`: survives, kills, takes a safe shot, no waypoint shuffling, casualties (at least `min` deaths, optionally for one team and `before` a tick), and so on.
+- `checks`: survives, kills, takes a safe shot, no waypoint shuffling, casualties (at least `min` deaths, optionally for one team and `before` a tick), takes cover, separate slots, relocates, max exposure, and so on.
 
 ## Iteration loop
 

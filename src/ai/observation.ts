@@ -5,9 +5,10 @@ import { ballisticsFor, estimatedHitFraction } from '../projectiles.ts';
  * spatial grid and measures a bounded list of complete candidate actions. The model only scores what is listed here.
  */
 import type { BattleSimulation } from '../simulation.ts';
+import type { CoverObject } from '../cover.ts';
 import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
 import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
-import { MOVE } from './intent.ts';
+import { COVER_APPROACH, MOVE, type CoverIntent } from './intent.ts';
 import { SpatialGrid } from '../spatial-grid.ts';
 import { Commander, type CommanderConfig } from './commander.ts';
 
@@ -30,7 +31,16 @@ const I = {
   hpVsAllies: F('hpVsAllies'), screened: F('screened'),
   squadOdds: F('squadOdds'), lineOver: F('lineOver'), lineProgress: F('lineProgress'), squadPress: F('squadPress'), squadFallBack: F('squadFallBack'),
   autoWeapon: F('autoWeapon'), trained: F('trained'), blastExtra: F('blastExtra'), blastAllies: F('blastAllies'),
+  slotHidden: F('slotHidden'), slotFlank: F('slotFlank'), slotDurability: F('slotDurability'), slotBlast: F('slotBlast'), slotCrowd: F('slotCrowd'),
+  coverIdle: F('coverIdle'), rocketIncoming: F('rocketIncoming'), inSlot: F('inSlot'),
 };
+/** Cover slots (v7): at most SLOT_COUNT anchors within SLOT_RADIUS whose protected side faces the threat (within
+ * SLOT_FACING of it, as a cosine); anchors are indexed in SLOT_CELL buckets. */
+const SLOT_COUNT = 6, SLOT_RADIUS = 8, SLOT_CELL = 4, SLOT_FACING = 0.5, SLOT_FLANK = Math.cos(50 * Math.PI / 180);
+/** A side-peek slot hides this far (u) short of the peek point when that spot is as hidden as the anchor. */
+const SIDE_HIDE = 0.7;
+/** Highest point of a crouched body that a shooter aims at (the 0.95 aim point scaled by crouched stature). */
+const CROUCH_TOP = 0.95 * (CONFIG.soldier.height - 0.47) / CONFIG.soldier.height;
 const WEAPON_FEATURE = ['wpnRifle', 'wpnHeavy', 'wpnSniper', 'wpnShotgun', 'wpnRocket'].map(F);
 /** Per-soldier training flags, set on every option (by WEAPON_ID; the heavy laser is a developer fixture with no skill). */
 const TRAINED_FEATURE = [F('trainedRifle'), -1, F('trainedSniper'), F('trainedShotgun'), F('trainedRocket')];
@@ -45,6 +55,8 @@ export interface Candidate {
   raw: Float64Array;
   /** Short human note for traces, e.g. "cover W 1.8u". */
   note: string;
+  /** coverSlot options: the slot plan sent with the intent. */
+  cover?: CoverIntent;
 }
 export interface RuledOut { kind: CandidateKind; reason: string; x?: number; z?: number }
 export interface Observation {
@@ -68,6 +80,8 @@ export interface ObservationOptions {
   skillWeapons?: number;
   /** Commander layer settings (absent: none); `toLine` adds its candidates. */
   commander?: CommanderConfig | null; toLine?: boolean;
+  /** Propose coverSlot candidates and measure the cover features (weights naming kindCoverSlot). */
+  coverSlots?: boolean;
 }
 
 export class Battlefield {
@@ -92,6 +106,10 @@ export class Battlefield {
   private readonly reach = new Float64Array(LOCAL_ENEMIES);
   /** Where each soldier stood when the map was last built (so nearby enemies can be subtracted exactly). */
   private readonly snapX: Float64Array; private readonly snapZ: Float64Array; private readonly snapReach: Float64Array; private readonly mapped: Uint8Array;
+  /** Cover anchor buckets (SLOT_CELL grid), rebuilt when the anchors change. */
+  private anchorRevision = -1; private anchorBuckets: number[][] = []; private anchorColumns = 0; private anchorRows = 0;
+  /** Cover object by ID (rebuilt with the anchor buckets; objects are replaced only by a reindex, which rebuilds anchors). */
+  private coverById = new Map<number, CoverObject>();
 
   constructor(sim: BattleSimulation, options: ObservationOptions = {}) {
     this.sim = sim; this.options = options;
@@ -224,9 +242,32 @@ export class Battlefield {
     if (this.enemyDist[LOCAL_ENEMIES - 1] > LOCAL_RADIUS * LOCAL_RADIUS) this.cost.wideScans++;
   }
 
-  private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number, ha = MUZZLE, hb = MUZZLE) {
     this.cost.raycasts++;
-    return this.sim.collision.hasLineOfSight(ax, ay + MUZZLE, az, bx, by + MUZZLE, bz);
+    return this.sim.collision.hasLineOfSight(ax, ay + ha, az, bx, by + hb, bz);
+  }
+
+  /** Anchor indices within `radius` of (x, z), in index order. */
+  private anchorsNear(x: number, z: number, radius: number) {
+    const cover = this.sim.terrain.cover, anchors = cover.anchors, hw = this.sim.terrain.halfWidth, hd = this.sim.terrain.halfDepth;
+    if (this.anchorRevision !== cover.anchorRevision) {
+      this.anchorRevision = cover.anchorRevision;
+      this.anchorColumns = Math.max(1, Math.ceil(hw * 2 / SLOT_CELL)); this.anchorRows = Math.max(1, Math.ceil(hd * 2 / SLOT_CELL));
+      this.anchorBuckets = Array.from({ length: this.anchorColumns * this.anchorRows }, () => []);
+      for (let a = 0; a < anchors.length; a++) this.anchorBuckets[this.anchorCell(anchors[a].x, anchors[a].z)].push(a);
+      this.coverById = new Map(cover.objects.map(o => [o.id, o]));
+    }
+    const out: number[] = [], r2 = radius * radius;
+    const c0 = Math.max(0, Math.floor((x - radius + hw) / SLOT_CELL)), c1 = Math.min(this.anchorColumns - 1, Math.floor((x + radius + hw) / SLOT_CELL));
+    const r0 = Math.max(0, Math.floor((z - radius + hd) / SLOT_CELL)), r1 = Math.min(this.anchorRows - 1, Math.floor((z + radius + hd) / SLOT_CELL));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++)
+      for (const a of this.anchorBuckets[r * this.anchorColumns + c]) if ((anchors[a].x - x) ** 2 + (anchors[a].z - z) ** 2 <= r2) out.push(a);
+    return out.sort((a, b) => a - b);
+  }
+  private anchorCell(x: number, z: number) {
+    const c = Math.max(0, Math.min(this.anchorColumns - 1, Math.floor((x + this.sim.terrain.halfWidth) / SLOT_CELL)));
+    const r = Math.max(0, Math.min(this.anchorRows - 1, Math.floor((z + this.sim.terrain.halfDepth) / SLOT_CELL)));
+    return r * this.anchorColumns + c;
   }
 
   /** Ally standing in the lane from (px,pz) to slot t (local allies only). A 2D planning heuristic over the
@@ -268,7 +309,10 @@ export class Battlefield {
     }
 
     // ---- Exposure helpers ----
-    const dpsAtPoint = (px: number, pz: number, out: Float64Array, ignoreLos = false) => {
+    // Cover-aware models also count a lane to the head (shots aim at 0.7, 0.95 or 0.4 of stature), so low cover
+    // that hides only the chest of a standing soldier is not taken for full cover.
+    const head = this.options.coverSlots ? 0.95 : 0;
+    const dpsAtPoint = (px: number, pz: number, out: Float64Array, ignoreLos = false, height = MUZZLE) => {
       const py = sim.terrain.heightAt(px, pz);
       let lanes = 0, reachable = 0;
       for (let n = 0; n < enemies.length; n++) {
@@ -278,7 +322,8 @@ export class Battlefield {
         const dps = dpsFor(sim, j, d);
         if (dps <= 0) continue;
         reachable += dps;
-        if (ignoreLos || this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz)) { out[n] = dps; lanes += dps; }
+        if (ignoreLos || this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz, sim.muzzle(j), height)
+          || head && height === MUZZLE && this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz, sim.muzzle(j), head)) { out[n] = dps; lanes += dps; }
       }
       return { lanes, reachable, py };
     };
@@ -289,7 +334,7 @@ export class Battlefield {
       const d = Math.hypot(sim.x[target] - px, sim.z[target] - pz, sim.y[target] - py), w = weapon !== NO_WEAPON ? weapon : sim.selectWeapon(i, d);
       if (w === NO_WEAPON) return { shot: false, w, d, range: 0 };
       const range = sim.weaponFor(w).range;
-      const shot = d <= range && this.visible(px, py, pz, sim.x[target], sim.y[target], sim.z[target]) && !this.laneBlocked(px, pz, target);
+      const shot = d <= range && this.visible(px, py, pz, sim.x[target], sim.y[target], sim.z[target], MUZZLE, sim.muzzle(target)) && !this.laneBlocked(px, pz, target);
       return { shot, w, d, range };
     };
 
@@ -619,24 +664,154 @@ export class Battlefield {
       }
     }
 
+    // ---- Cover slots (v7): hide at an anchor's protected point, peek and fire when ready ----
+    if (this.options.coverSlots) this.coverSlots(i, enemies, build, candidates, ruledOut, reachable, hp, (px, pz, h) => dpsAtPoint(px, pz, mid, false, h));
+
     // ---- Keep following the current waypoint (so a good plan is not dropped for a slightly shifted copy) ----
     if (executing && lastKind >= 0) {
       const kind = CANDIDATE_KIND_LIST[lastKind], px = it.x[i], pz = it.z[i];
       const duplicate = candidates.some(c => c.move && c.kind === kind && Math.hypot(c.x - px, c.z - pz) < 0.6);
-      if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot') {
+      if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot' && kind !== 'coverSlot') {
         if (sim.collision.static.canOccupy(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`, skilled ? it.weapon[i] : NO_WEAPON));
         else ruledOut.push({ kind, reason: 'current waypoint no longer standable', x: px, z: pz });
       }
     }
+    if (this.options.coverSlots) {
+      // Soldier-level cover state, on every option.
+      const inSlot = it.coverAnchor[i] >= 0 && it.coverPhase[i] !== COVER_APPROACH;
+      const idle = inSlot ? Math.max(0, sim.time - Math.max(sim.lastFire[i], it.coverSince[i] * CONFIG.step)) : 0;
+      const incoming = this.rocketIncoming(i);
+      for (const c of candidates) { c.raw[I.inSlot] = inSlot ? 1 : 0; c.raw[I.coverIdle] = idle; c.raw[I.rocketIncoming] = incoming; }
+    }
     if (this.profile) this.cost.candidates += performance.now() - start;
     return { tick: sim.tick, slot: i, id: sim.id[i], team, x, z, hp: sim.hp[i], target, targetId: target >= 0 ? sim.id[target] : 0, enemies, allies, candidates, ruledOut };
+  }
+
+  /** An enemy rocket in flight is on course to burst within 3 u of soldier i. */
+  private rocketIncoming(i: number) {
+    const sim = this.sim, r = sim.rockets, x = sim.x[i], z = sim.z[i];
+    for (let n = 0; n < r.count; n++) {
+      if (r.team[n] === sim.team[i]) continue;
+      const dl = Math.hypot(r.dx[n], r.dz[n]);
+      if (dl < 1e-6) continue;
+      const ux = r.dx[n] / dl, uz = r.dz[n] / dl, ox = x - r.x[n], oz = z - r.z[n], along = ox * ux + oz * uz;
+      const left = (r.limit[n] - r.travelled[n]) * dl + 3;
+      if (along > -1 && along < left && Math.abs(ox * uz - oz * ux) < 3) return 1;
+    }
+    return 0;
+  }
+
+  /**
+   * coverSlot candidates: up to SLOT_COUNT free, reachable anchors near the soldier whose protected side faces the
+   * threat (plus the slot it holds). Each is measured at its protected point (travel, route, line) and at its peek pose
+   * (shot, damage); exposure mixes the peek and hidden poses by the share of the fire cycle spent peeking.
+   */
+  private coverSlots(i: number, enemies: number[], build: (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string) => Candidate,
+    candidates: Candidate[], ruledOut: RuledOut[], reachable: (px: number, pz: number) => boolean, hp: number,
+    lanesAt: (px: number, pz: number, height: number) => { lanes: number; reachable: number }) {
+    const sim = this.sim, it = sim.intents, x = sim.x[i], z = sim.z[i], speed = sim.tuning.speed;
+    const anchors = sim.terrain.cover.anchors, mine = it.coverAnchor[i] < anchors.length ? it.coverAnchor[i] : -1;
+    if (!enemies.length) { ruledOut.push({ kind: 'coverSlot', reason: 'no enemy nearby' }); return; }
+    // Threat bearing: nearby enemies in (or walking into) reach, weighted by firepower; else the nearest enemy.
+    let tx = 0, tz = 0;
+    for (let n = 0; n < enemies.length; n++) {
+      const j = enemies[n], d = Math.hypot(sim.x[j] - x, sim.z[j] - z);
+      if (d < 1e-6 || d > this.reach[n] + speed * HORIZON) continue;
+      const w = dpsFor(sim, j, Math.min(d, this.reach[n])) + 1e-3;
+      tx += (sim.x[j] - x) / d * w; tz += (sim.z[j] - z) / d * w;
+    }
+    if (Math.hypot(tx, tz) < 1e-6) { tx = sim.x[enemies[0]] - x; tz = sim.z[enemies[0]] - z; }
+    const tl = Math.hypot(tx, tz) || 1, ux = tx / tl, uz = tz / tl;
+    const picks: { a: number; d: number; vx: number; vz: number }[] = [];
+    const r = sim.tuning.radius, statics = sim.collision.static;
+    let held = 0, facing = 0;
+    for (const a of this.anchorsNear(x, z, SLOT_RADIUS)) {
+      const A = anchors[a];
+      if (a !== mine) {
+        if (-(A.nx * ux + A.nz * uz) < SLOT_FACING) continue;
+        facing++;
+        if (it.holderOf(a, sim.hp, sim.tick) >= 0) { held++; continue; }
+        if (!statics.canOccupy(A.x, A.z, r)) continue;
+        if (!statics.checkMovement(x, z, A.x, A.z, r)) {
+          // The cover itself is in the way: walk round the corner on the slot's side (its peek point, or 0.6 u past it).
+          for (const k of [1, 1.6]) {
+            const vx = A.x + (A.peekX - A.x) * k, vz = A.z + (A.peekZ - A.z) * k;
+            if (statics.canOccupy(vx, vz, r) && statics.checkMovement(x, z, vx, vz, r) && statics.checkMovement(vx, vz, A.x, A.z, r)) {
+              picks.push({ a, d: Math.hypot(vx - x, vz - z) + Math.hypot(A.x - vx, A.z - vz), vx, vz }); break;
+            }
+          }
+          continue;
+        }
+      }
+      picks.push({ a, d: a === mine ? -1 : Math.hypot(A.x - x, A.z - z), vx: NaN, vz: NaN });
+    }
+    picks.sort((p, q) => p.d - q.d || p.a - q.a);
+    if (!picks.length) { ruledOut.push({ kind: 'coverSlot', reason: facing ? (held === facing ? 'every slot facing the threat is taken' : 'no reachable slot facing the threat') : 'no cover slot facing the threat nearby' }); return; }
+    for (const { a, vx, vz } of picks.slice(0, SLOT_COUNT)) {
+      const A = anchors[a], crouch = A.stance === 'crouch', note = `slot ${a} ${dirName(A.x - x, A.z - z)} ${Math.hypot(A.x - x, A.z - z).toFixed(1)}u${crouch ? ' low' : ''}`;
+      let hx = A.x, hz = A.z, hide = build('coverSlot', true, hx, hz, true, note);
+      const peekStand = crouch && hide.raw[I.shotFromDest] > 0;
+      const peek = crouch && peekStand ? hide : build('coverSlot', true, A.peekX, A.peekZ, true, note);
+      // Hidden pose: crouched behind low cover (lanes to the top of the crouched body), else standing at the protected point.
+      let hidden = crouch ? lanesAt(hx, hz, CROUCH_TOP) : null;
+      const reach = Math.hypot(A.peekX - A.x, A.peekZ - A.z);
+      if (!peekStand && reach > SIDE_HIDE + 0.1) {
+        // A side peek hides SIDE_HIDE short of the edge it steps round, when that spot is as hidden as the slot's centre:
+        // a short step out and back instead of a walk along the whole cover.
+        const k = SIDE_HIDE / reach, sx = A.peekX + (A.x - A.peekX) * k, sz = A.peekZ + (A.z - A.peekZ) * k;
+        if (statics.canOccupy(sx, sz, r) && statics.checkMovement(sx, sz, A.peekX, A.peekZ, r)) {
+          const at = lanesAt(sx, sz, crouch ? CROUCH_TOP : MUZZLE), base = hidden ?? lanesAt(hx, hz, MUZZLE);
+          if (at.lanes <= base.lanes + 1e-9) { hx = sx; hz = sz; hide = build('coverSlot', true, hx, hz, true, note); if (crouch) hidden = at; }
+        }
+      }
+      const hiddenExposure = hidden ? hidden.lanes * HORIZON / hp : hide.raw[I.exposureDest];
+      const hiddenShare = hidden ? (hidden.reachable > 0 ? 1 - hidden.lanes / hidden.reachable : 1) : hide.raw[I.coverDest];
+      // Fire cycle (simulation.coverStep): stand up / step out, fire when ready, keep firing while the next shot is under
+      // 0.5 s away and the peek is under 0.6 s old, then hide at least 0.3 s. No shot from the peek pose: hide throughout.
+      const shoots = peek.raw[I.shotFromDest] > 0 && peek.fire, step = peekStand ? 0 : Math.hypot(A.peekX - hx, A.peekZ - hz) / speed;
+      const gun = shoots ? sim.weaponFor(peek.weapon) : null, interval = gun ? gun.interval / sim.abilities.slow[i] : 1;
+      const burst = interval > 0.5 ? 1 : 1 + Math.ceil(0.45 / interval), rise = crouch ? 0.15 : 0;
+      const exposed = rise + 0.15 + (burst - 1) * interval + 2 * step, cycle = Math.max(burst * interval, exposed + 0.3 + rise);
+      const share = gun ? Math.min(1, exposed / cycle) : 0, rate = gun ? Math.min(1, burst * interval / cycle) : 0;
+      const p = peek.raw, raw = hide.raw === p ? Float64Array.from(p) : hide.raw;
+      raw[I.exposureDest] = share * p[I.exposureDest] + (1 - share) * hiddenExposure;
+      raw[I.targetThreat] = share * p[I.targetThreat];
+      raw[I.coverDest] = hiddenShare;
+      raw[I.closingThreat] = hide.raw[I.closingThreat] * (1 - hiddenShare * (1 - share));
+      for (const f of [I.shotFromDest, I.fires, I.rangeRatio, I.friendlyInLane, I.shotLead, I.timeToShot]) raw[f] = p[f];
+      raw[I.timeToShot] = Math.min(HORIZON, p[I.timeToShot] + (crouch ? 0.15 : 0));
+      raw[I.damageShare] = p[I.damageShare] * rate; raw[F('expectedDamageShare')] = p[F('expectedDamageShare')] * rate; raw[I.threatCut] = p[I.threatCut] * rate;
+      raw[I.isCurrent] = a === mine ? 1 : 0;
+      raw[I.stalled] = a === mine && it.redecide[i] === 1 ? 1 : 0;
+      if (Number.isFinite(vx)) {
+        // Round the corner: the walk is longer, and the corner is sampled as the route's exposed point.
+        const travel = (Math.hypot(vx - x, vz - z) + Math.hypot(A.x - vx, A.z - vz)) / speed, v = lanesAt(vx, vz, MUZZLE);
+        raw[I.travelTime] = travel; raw[I.exposureRoute] = Math.max(raw[I.exposureRoute], v.lanes * travel / hp);
+      }
+      // The blind side: enemies in (or walking into) reach of the slot from more than 50° off the side it protects.
+      let flank = 0, blast = 0, crowd = 0;
+      for (let n = 0; n < enemies.length; n++) {
+        const j = enemies[n], ex = sim.x[j] - A.x, ez = sim.z[j] - A.z, d = Math.hypot(ex, ez), gap = d - this.reach[n];
+        if (sim.inventory[j] & (1 << WEAPON_ID.rocket) && d <= sim.rocket.range + speed) blast++;
+        if (d < 1e-6 || gap >= speed * HORIZON) continue;
+        if (-(A.nx * ex + A.nz * ez) / d >= SLOT_FLANK) continue;
+        flank += dpsFor(sim, j, Math.min(d, this.reach[n])) * (gap > 0 ? HORIZON - gap / speed : HORIZON);
+      }
+      for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - A.x) ** 2 + (sim.z[k] - A.z) ** 2 < 2.5 * 2.5) crowd++; }
+      const object = A.object > 0 ? this.coverById.get(A.object) : undefined;
+      raw[I.slotHidden] = hiddenShare; raw[I.slotFlank] = flank / hp; raw[I.slotBlast] = blast; raw[I.slotCrowd] = crowd;
+      raw[I.slotDurability] = object && object.maxHp > 0 && Number.isFinite(object.maxHp) ? Math.max(0, object.hp / object.maxHp) : 1;
+      const fire = shoots;
+      candidates.push({ kind: 'coverSlot', move: true, x: hx, z: hz, fire, weapon: fire ? peek.weapon : NO_WEAPON, auto: true, raw, note,
+        cover: { anchor: a, peekX: peekStand ? A.x : A.peekX, peekZ: peekStand ? A.z : A.peekZ, crouch, peekStand, ...(Number.isFinite(vx) ? { viaX: vx, viaZ: vz } : {}) } });
+    }
   }
 }
 
 const WEAPON_NAMES = Object.keys(WEAPON_ID);
 
-export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine'];
-export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6, toLine: 7 };
+export const CANDIDATE_KIND_LIST: CandidateKind[] = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine', 'coverSlot'];
+export const KIND_CODE: Record<CandidateKind, number> = { holdIdle: 0, holdShoot: 1, cover: 2, backAway: 3, reposition: 4, advance: 5, fallBack: 6, toLine: 7, coverSlot: 8 };
 
 /** Expected sustained firepower for commander planning; legacy model exposure inputs retain dpsFor below. */
 export function expectedDpsFor(sim: BattleSimulation, j: number, d: number) {

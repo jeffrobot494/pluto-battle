@@ -9,6 +9,13 @@ import { NO_WEAPON } from '../config.ts';
 import type { InfantryController, Intent } from './intent.ts';
 import { decisionScore, evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
 import { Battlefield, KIND_CODE, type Candidate, type Observation, type SoldierMemory } from './observation.ts';
+import { FEATURE_INDEX } from './features.ts';
+const SLOT_HIDDEN = FEATURE_INDEX.get('slotHidden')!, ROCKET_INCOMING = FEATURE_INDEX.get('rocketIncoming')!;
+
+/** Cover-plan stability (models with coverSlot): keep a slot plan at least PLAN_HOLD ticks (0.8 s) unless a trigger
+ * fires (slot no longer protects, a damage spike, a rocket on the way); after that leave it only for a score gain
+ * above PLAN_GAIN. */
+const PLAN_HOLD = 48, PLAN_GAIN = 0.05, SPIKE = 0.2;
 
 export interface Evaluation { danger: number; kill: number; band: number; score: number; hidden: Float64Array; inputs: Float64Array }
 export interface DecisionRecord { sim: BattleSimulation; observation: Observation; evaluations: Evaluation[]; chosen: number; model: Model }
@@ -48,7 +55,7 @@ export class ModelController implements InfantryController {
     if (!this.field || this.field.sim !== sim) {
       const names = this.model.inputNames;
       this.field = new Battlefield(sim, { strength: names.includes('strengthShare'), fallBack: names.includes('kindFallBack'), skillWeapons: this.model.skillWeapons,
-        commander: this.model.commander, toLine: !!this.model.commander && names.includes('kindToLine') });
+        commander: this.model.commander, toLine: !!this.model.commander && names.includes('kindToLine'), coverSlots: names.includes('kindCoverSlot') });
       const n = sim.hp.length;
       this.memory = { recentDamage: new Float64Array(n), lastHp: new Float64Array(n), lastKind: new Int8Array(n).fill(-1) };
     }
@@ -64,12 +71,24 @@ export class ModelController implements InfantryController {
     m.recentDamage[i] = m.recentDamage[i] * 0.9 + Math.max(0, m.lastHp[i] - sim.hp[i]);
     m.lastHp[i] = sim.hp[i];
     const observation = this.field!.observe(i, m);
-    const { evaluations, chosen } = choose(this.model, observation.candidates);
+    const choice = choose(this.model, observation.candidates), evaluations = choice.evaluations;
+    let chosen = choice.chosen;
+    const anchor = sim.intents.coverAnchor[i];
+    if (anchor >= 0 && this.field!.options.coverSlots) {
+      // Plan stability: stay on the held slot unless it has gone bad or something clearly better has turned up.
+      const held = observation.candidates.findIndex(k => k.cover?.anchor === anchor);
+      if (held >= 0 && held !== chosen) {
+        const k = observation.candidates[held].raw, age = sim.tick - sim.intents.coverSince[i];
+        const trigger = k[SLOT_HIDDEN] < 0.5 || k[ROCKET_INCOMING] > 0 || m.recentDamage[i] > SPIKE * sim.tuning.health;
+        if (!trigger && (age < PLAN_HOLD || evaluations[chosen].score < evaluations[held].score + PLAN_GAIN)) chosen = held;
+      }
+    }
     const c: Candidate = observation.candidates[chosen];
     m.lastKind[i] = KIND_CODE[c.kind];
     this.recorder?.record({ sim, observation, evaluations, chosen, model: this.model });
     const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: observation.targetId, fire: c.fire };
     if (!c.auto && c.weapon !== NO_WEAPON) intent.weapon = c.weapon;
+    if (c.cover) intent.cover = c.cover;
     return intent;
   }
 }

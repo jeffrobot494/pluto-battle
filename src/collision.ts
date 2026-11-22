@@ -27,8 +27,8 @@ export function raySegmentCapsule(x: number, y: number, z: number, dx: number, d
 
 /** Shared shape convention with the terrain prototype: Y is the capsule's feet. */
 export function rayCapsule(x: number, y: number, z: number, dx: number, dy: number, dz: number,
-  cx: number, base: number, cz: number, radius: number) {
-  return raySegmentCapsule(x, y, z, dx, dy, dz, cx, base + radius, base + CONFIG.soldier.height - radius, cz, radius);
+  cx: number, base: number, cz: number, radius: number, height: number = CONFIG.soldier.height) {
+  return raySegmentCapsule(x, y, z, dx, dy, dz, cx, base + radius, base + height - radius, cz, radius);
 }
 
 /** First distance along a unit direction to a circle. */

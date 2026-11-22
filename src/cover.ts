@@ -353,8 +353,10 @@ export class CoverWorld {
     if (collision) this.reindex(); else if (changed) this.revision++;
     return collision;
   }
+  /** Bumped whenever `anchors` is rebuilt (planners cache spatial indexes of the anchors against it). */
+  anchorRevision = 0;
   buildAnchors(radius = 0.29) {
-    this.anchors.length = 0;
+    this.anchors.length = 0; this.anchorRevision++;
     const add = (object: number, x: number, z: number, reachX: number, reachZ: number, angle: number, low: boolean) => {
       const c = Math.cos(angle), s = Math.sin(angle);
       for (let side = 0; side < 4; side++) {

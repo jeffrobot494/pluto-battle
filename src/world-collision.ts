@@ -223,7 +223,7 @@ export class BattleCollision {
             if (j === i || own >= 0 && ride[j] === own || (!blocking && s.team[j] === s.team[i])) continue;
             if (this.beamStamp[j] === this.beamQuery) continue;
             this.beamStamp[j] = this.beamQuery;
-            const d = rayCapsule(x, y, z, dx, dy, dz, s.x[j], s.y[j], s.z[j], s.radius[j]);
+            const d = rayCapsule(x, y, z, dx, dy, dz, s.x[j], s.y[j], s.z[j], s.radius[j], s.bodyHeight(j));
             if (d < closest) { closest = d; hit = j; }
           }
         }
@@ -278,7 +278,7 @@ export class BattleCollision {
         const rx = dx * full - (s.x[j] - s.previousX[j]) * tickFraction, ry = dy * full - (s.y[j] - s.previousY[j]) * tickFraction, rz = dz * full - (s.z[j] - s.previousZ[j]) * tickFraction;
         const length = Math.hypot(rx, ry, rz);
         const contact = raySegmentCapsule(x, y, z, length > 1e-10 ? rx / length : 0, length > 1e-10 ? ry / length : 1, length > 1e-10 ? rz / length : 0,
-          s.previousX[j], s.previousY[j] + s.radius[j], s.previousY[j] + CONFIG.soldier.height - s.radius[j], s.previousZ[j], s.radius[j] + PROJECTILE_RADIUS);
+          s.previousX[j], s.previousY[j] + s.radius[j], s.previousY[j] + s.bodyHeight(j) - s.radius[j], s.previousZ[j], s.radius[j] + PROJECTILE_RADIUS);
         const distance = length > 1e-10 ? contact / length * full : contact === 0 ? 0 : Infinity;
         if (distance < travel) { travel = distance; hit.kind = SOLDIER; hit.slot = j; hit.id = s.id[j]; }
       }
@@ -310,7 +310,7 @@ export class BattleCollision {
     for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
       for (let j = grid.heads[row * grid.columns + col]; j >= 0; j = grid.next[j]) {
         if (s.id[j] === r.owner[n] || owner && f.ride[j] >= 0 && f.id[f.ride[j]] === owner) continue;
-        const t = rayCapsule(x, y, z, dx, dy, dz, s.x[j], s.y[j], s.z[j], s.radius[j]);
+        const t = rayCapsule(x, y, z, dx, dy, dz, s.x[j], s.y[j], s.z[j], s.radius[j], s.bodyHeight(j));
         if (t <= travel) { travel = t; hit.kind = SOLDIER; hit.slot = j; hit.id = s.id[j]; }
       }
     }
