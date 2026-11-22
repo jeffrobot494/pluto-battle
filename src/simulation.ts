@@ -309,6 +309,19 @@ export class BattleSimulation {
   private nearestVisible = false;
   private readonly candidates = new Int32Array(4);
   private readonly candidateDistances = new Float64Array(4);
+  private readonly moveNeighbors: Int32Array;
+  private readonly moveMinimum: Float64Array;
+  private readonly moveOffsetX: Float64Array;
+  private readonly moveOffsetZ: Float64Array;
+  private moveNeighborCount = 0;
+  private moveCacheOwner = -1;
+  private moveCacheTick = -1;
+  private moveCacheRevision = -1;
+  private moveCacheFirst = -1;
+  private moveCacheLast = -1;
+  private moveCacheX = NaN;
+  private moveCacheZ = NaN;
+  private moveCacheRadius = NaN;
 
   constructor(perTeam = CONFIG.defaultPerTeam as number, seed = CONFIG.seed as number, capacity = CONFIG.capacity as number, tuning?: TuningValues, terrain?: Terrain, navigation?: Navigation, equipment: EquipmentSettings = defaultEquipment()) {
     if (!validateEquipment(equipment)) throw new Error('Equipment percentages must be whole numbers from 0 to 100 for both armies.');
@@ -319,6 +332,8 @@ export class BattleSimulation {
     this.rifle = { ...WEAPONS[0], range: this.tuning.range, damage: this.tuning.damage, interval: this.tuning.fireInterval };
     this.rocket = { ...WEAPONS[WEAPON_ID.rocket], range: this.tuning.rocketRange, damage: this.tuning.rocketDamage };
     this.capacity = capacity;
+    this.moveNeighbors = new Int32Array(capacity); this.moveMinimum = new Float64Array(capacity);
+    this.moveOffsetX = new Float64Array(capacity); this.moveOffsetZ = new Float64Array(capacity);
     this.terrain = terrain?.cover.objects.length ? terrain.forkCover(this.tuning.radius) : terrain ?? Terrain.flat(this.tuning.halfWidth, this.tuning.halfDepth);
     this.navigation = terrain ? this.terrain !== terrain ? new Navigation(this.terrain, this.tuning.radius) : navigation ?? new Navigation(terrain, this.tuning.radius) : null;
     this.y = new Float64Array(capacity); this.previousY = new Float64Array(capacity); this.aimPitch = new Float32Array(capacity); this.visible = new Uint8Array(capacity);
@@ -585,6 +600,24 @@ export class BattleSimulation {
     return (it.x[j] - this.x[j]) * ux + (it.z[j] - this.z[j]) * uz < 0;
   }
 
+  /** Alternatives for one mover share a neighborhood until a body moves or the queried cells change. */
+  private gatherMoveNeighbors(i: number, minX: number, maxX: number, minZ: number, maxZ: number) {
+    const first = minZ * this.grid.columns + minX, last = maxZ * this.grid.columns + maxX;
+    if (this.moveCacheOwner === i && this.moveCacheTick === this.tick && this.moveCacheRevision === this.grid.revision
+      && this.moveCacheFirst === first && this.moveCacheLast === last && this.moveCacheX === this.x[i] && this.moveCacheZ === this.z[i] && this.moveCacheRadius === this.radius[i]) return;
+    this.moveCacheOwner = i; this.moveCacheTick = this.tick; this.moveCacheRevision = this.grid.revision;
+    this.moveCacheFirst = first; this.moveCacheLast = last; this.moveCacheX = this.x[i]; this.moveCacheZ = this.z[i]; this.moveCacheRadius = this.radius[i];
+    let n = 0;
+    for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
+      for (let j = this.grid.heads[cz * this.grid.columns + cx]; j >= 0; j = this.grid.next[j]) {
+        if (j === i || !this.vehicles.onFoot(j)) continue;
+        this.moveNeighbors[n] = j; this.moveMinimum[n] = this.radius[i] + this.radius[j] + 0.001;
+        this.moveOffsetX[n] = this.x[j] - this.x[i]; this.moveOffsetZ[n] = this.z[j] - this.z[i]; n++;
+      }
+    }
+    this.moveNeighborCount = n;
+  }
+
   private safeMove(i: number, x: number, z: number, squeeze = false): boolean {
     const r = this.radius[i];
     if (Math.abs(x) > this.grid.halfWidth - r || Math.abs(z) > this.grid.halfDepth - r) return false;
@@ -595,24 +628,22 @@ export class BattleSimulation {
     const midX = ox + dx * 0.5, midZ = oz + dz * 0.5, halfX = Math.abs(dx) * 0.5, halfZ = Math.abs(dz) * 0.5;
     const minX = this.grid.column(Math.min(ox, x) - r * 2 - 0.01), maxX = this.grid.column(Math.max(ox, x) + r * 2 + 0.01);
     const minZ = this.grid.row(Math.min(oz, z) - r * 2 - 0.01), maxZ = this.grid.row(Math.max(oz, z) + r * 2 + 0.01);
-    for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
-      for (let j = this.grid.heads[cz * this.grid.columns + cx]; j >= 0; j = this.grid.next[j]) {
-        if (j === i || !this.vehicles.onFoot(j)) continue;
-        const minimum = r + this.radius[j] + 0.001;
-        if (Math.abs(this.x[j] - midX) > minimum + halfX || Math.abs(this.z[j] - midZ) > minimum + halfZ) continue;
-        if (squeeze && this.squeezesPast(i, j, ux, uz)) continue;
-        if (!this.grounded[j]) {
-          // Airborne bodies block only where their upright capsule overlaps the walker's.
-          if (Math.abs(this.y[i] - this.y[j]) >= CONFIG.soldier.height + 0.002) continue;
-          const axial = CONFIG.soldier.height - r - this.radius[j];
-          if (raySegmentCapsule(ox, this.y[i], oz, ux, 0, uz, this.x[j], this.y[j] - axial, this.y[j] + axial, this.z[j], minimum) < length + 1e-9) return false;
-          continue;
-        }
-        const jx = this.x[j] - ox, jz = this.z[j] - oz, along = Math.max(0, Math.min(length, jx * ux + jz * uz));
-        const cx = jx - ux * along, cz = jz - uz * along, limit = minimum * minimum - 1e-10;
-        // A model soldier left overlapping a body (after squeezing past it) may step away from it, never closer.
-        if (cx * cx + cz * cz < limit && !(this.controlled[i] && jx * jx + jz * jz < limit && (x - this.x[j]) ** 2 + (z - this.z[j]) ** 2 >= jx * jx + jz * jz)) return false;
+    this.gatherMoveNeighbors(i, minX, maxX, minZ, maxZ);
+    for (let n = 0; n < this.moveNeighborCount; n++) {
+      const j = this.moveNeighbors[n], minimum = this.moveMinimum[n];
+      if (Math.abs(this.x[j] - midX) > minimum + halfX || Math.abs(this.z[j] - midZ) > minimum + halfZ) continue;
+      if (squeeze && this.squeezesPast(i, j, ux, uz)) continue;
+      if (!this.grounded[j]) {
+        // Airborne bodies block only where their upright capsule overlaps the walker's.
+        if (Math.abs(this.y[i] - this.y[j]) >= CONFIG.soldier.height + 0.002) continue;
+        const axial = CONFIG.soldier.height - r - this.radius[j];
+        if (raySegmentCapsule(ox, this.y[i], oz, ux, 0, uz, this.x[j], this.y[j] - axial, this.y[j] + axial, this.z[j], minimum) < length + 1e-9) return false;
+        continue;
       }
+      const jx = this.moveOffsetX[n], jz = this.moveOffsetZ[n], along = Math.max(0, Math.min(length, jx * ux + jz * uz));
+      const cx = jx - ux * along, cz = jz - uz * along, limit = minimum * minimum - 1e-10;
+      // A model soldier left overlapping a body (after squeezing past it) may step away from it, never closer.
+      if (cx * cx + cz * cz < limit && !(this.controlled[i] && jx * jx + jz * jz < limit && (x - this.x[j]) ** 2 + (z - this.z[j]) ** 2 >= jx * jx + jz * jz)) return false;
     }
     if (this.navigation && !this.terrain.canTraverse(ox, oz, x, z, r)) return false;
     let groundY = this.terrain.heightAt(x, z);

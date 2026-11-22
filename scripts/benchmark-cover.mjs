@@ -103,11 +103,12 @@ if (process.argv[2] === '--worker') {
   const reportName = process.env.COVER_REPORT_NAME ?? 'comparison.json';
   if (!/^[\w.-]+\.json$/.test(reportName)) throw new Error('COVER_REPORT_NAME must be a JSON filename');
   const reportFile = join(output, reportName);
+  const capturePrefix = reportName.replace(/\.json$/, '');
   const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
   for (const scene of scenes.filter(s => selected.includes(s.id))) {
     console.log(`Starting ${scene.id}: ${runs} pairs`);
     for (let pair = 0; pair < runs; pair++) for (const side of pair % 2 ? [1, 0] : [0, 1]) {
-      const file = join(output, `${scene.id}-${side ? 'after' : 'before'}-${pair}.json`);
+      const file = join(output, `${capturePrefix}-${scene.id}-${side ? 'after' : 'before'}-${pair}.json`);
       execFileSync(process.execPath, [import.meta.filename, '--worker', sources[side].source, JSON.stringify(scene), file],
         { cwd: project, stdio: ['ignore', 'ignore', 'inherit'], timeout: 240000 });
       const result = JSON.parse(readFileSync(file, 'utf8'));

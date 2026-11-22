@@ -2,6 +2,8 @@ import { CONFIG } from './config.ts';
 
 /** Intrusive fixed grid. Movement updates membership immediately. No per-query allocations. */
 export class SpatialGrid {
+  /** Changes even for moves within a cell, so per-mover collision candidates can be reused safely. */
+  revision = 0;
   readonly columns: number;
   readonly rows: number;
   readonly heads: Int32Array;
@@ -39,6 +41,7 @@ export class SpatialGrid {
   remove(slot: number) {
     const cell = this.cell[slot];
     if (cell < 0) return;
+    this.revision++;
     this.teamCounts[this.teams[slot]][cell]--; this.blockCounts[this.teams[slot]][this.blockOf(cell)]--;
     const p = this.previous[slot], n = this.next[slot];
     if (p < 0) this.heads[cell] = n; else this.next[p] = n;
@@ -46,6 +49,7 @@ export class SpatialGrid {
     this.cell[slot] = this.next[slot] = this.previous[slot] = -1;
   }
   insert(slot: number, x: number, z: number) {
+    this.revision++;
     const cell = this.row(z) * this.columns + this.column(x);
     if (this.cell[slot] === cell) return;
     this.remove(slot);

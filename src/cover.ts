@@ -83,10 +83,12 @@ export function coverPieces(kind: CoverKind, style: CoverStyle, state: number): 
 }
 
 export const coverHp = (kind: CoverKind) => kind === 'cargo' ? 60 : kind === 'barricade' ? 150 : kind === 'wall' ? 180 : Infinity;
+const extents = new Map<CoverKind, number>();
 export function coverExtent(kind: CoverKind) {
+  const cached = extents.get(kind); if (cached !== undefined) return cached;
   let radius = 0;
   for (const p of coverPieces(kind, 'human', 0)) radius = Math.max(radius, Math.hypot(p.x, p.z) + Math.hypot(p.width, p.depth) / 2);
-  return radius;
+  extents.set(kind, radius); return radius;
 }
 
 /** Local convex ray: four tapered sides, bottom, top. Also returns the exact reflecting surface normal. */
@@ -121,6 +123,10 @@ export class CoverWorld {
   private readonly columns: number;
   private readonly rows: number;
   private readonly buckets: number[][];
+  private readonly occupiedSum: Int32Array;
+  private solidObjects = 0;
+  private minY = Infinity;
+  private maxY = -Infinity;
   private readonly seen = new Uint32Array(MAX_COVER);
   private readonly pending = new Float64Array(MAX_COVER);
   private readonly normal = new Float64Array(3);
@@ -128,6 +134,7 @@ export class CoverWorld {
   constructor(ground: CoverGround) {
     this.ground = ground; this.columns = Math.ceil(ground.halfWidth * 2 / 4); this.rows = Math.ceil(ground.halfDepth * 2 / 4);
     this.buckets = Array.from({ length: this.columns * this.rows }, () => []);
+    this.occupiedSum = new Int32Array((this.columns + 1) * (this.rows + 1));
   }
   private col(x: number) { return Math.max(0, Math.min(this.columns - 1, Math.floor((x + this.ground.halfWidth) / 4))); }
   private row(z: number) { return Math.max(0, Math.min(this.rows - 1, Math.floor((z + this.ground.halfDepth) / 4))); }
@@ -144,11 +151,25 @@ export class CoverWorld {
   clear() { this.objects.length = 0; this.pending.fill(0); this.reindex(); }
   reindex() {
     for (const b of this.buckets) b.length = 0;
+    this.solidObjects = 0; this.minY = Infinity; this.maxY = -Infinity;
     for (let i = 0; i < this.objects.length; i++) {
       const o = this.objects[i], radius = coverExtent(o.kind);
+      if (!o.pieces.some(p => p.solid)) continue;
+      this.solidObjects++;
+      for (const p of o.pieces) if (p.solid) { this.minY = Math.min(this.minY, o.base + p.y); this.maxY = Math.max(this.maxY, o.base + p.y + p.height); }
       for (let r = this.row(o.z - radius); r <= this.row(o.z + radius); r++) for (let c = this.col(o.x - radius); c <= this.col(o.x + radius); c++) this.buckets[r * this.columns + c].push(i);
     }
+    const stride = this.columns + 1, sum = this.occupiedSum;
+    for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.columns; c++) {
+      sum[(r + 1) * stride + c + 1] = (this.buckets[r * this.columns + c].length ? 1 : 0)
+        + sum[r * stride + c + 1] + sum[(r + 1) * stride + c] - sum[r * stride + c];
+    }
     this.revision++; this.collisionRevision++; this.anchors.length = 0;
+  }
+  /** Exact empty-region rejection, before allocating a visitor or testing any convex pieces. */
+  private occupied(left: number, near: number, right: number, far: number) {
+    const c0 = this.col(left), c1 = this.col(right) + 1, r0 = this.row(near), r1 = this.row(far) + 1, stride = this.columns + 1, s = this.occupiedSum;
+    return s[r1 * stride + c1] - s[r0 * stride + c1] - s[r1 * stride + c0] + s[r0 * stride + c0] !== 0;
   }
   private each(left: number, near: number, right: number, far: number, visit: (o: CoverObject, i: number) => boolean) {
     if (++this.stamp === 0xffffffff) { this.seen.fill(0); this.stamp = 1; }
@@ -184,7 +205,7 @@ export class CoverWorld {
   clearDisk(x: number, z: number, radius: number) { return this.clearSweep(x, z, x, z, radius); }
   clearSweep(x: number, z: number, tx: number, tz: number, radius: number) {
     this.blockerId = null;
-    if (!this.objects.length) return true;
+    if (!this.solidObjects || !this.occupied(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius)) return true;
     return this.each(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius, o => {
       const co = Math.cos(o.angle), so = Math.sin(o.angle);
       const ox = (x - o.x) * co - (z - o.z) * so, oz = (x - o.x) * so + (z - o.z) * co;
@@ -205,7 +226,8 @@ export class CoverWorld {
   }
   raycast(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number, padding = 0) {
     this.hit = -1; this.reflective = false;
-    if (!this.objects.length) return limit;
+    if (!this.solidObjects || Math.min(y, y + dy * limit) > this.maxY + padding || Math.max(y, y + dy * limit) < this.minY - padding
+      || !this.occupied(Math.min(x, x + dx * limit) - padding, Math.min(z, z + dz * limit) - padding, Math.max(x, x + dx * limit) + padding, Math.max(z, z + dz * limit) + padding)) return limit;
     let closest = limit;
     // Crossed coarse cells only: a long diagonal sight ray never scans its whole bounding rectangle.
     this.rayCells(x, z, dx, dz, limit, padding, (o, i) => {

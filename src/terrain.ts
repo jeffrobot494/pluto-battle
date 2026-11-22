@@ -121,8 +121,11 @@ export class Terrain {
       && this.slopeAt(x, z - radius) <= slope && this.slopeAt(x, z + radius) <= slope;
   }
   canStand(x: number, z: number, radius: number) {
+    return this.canStandAt(x, z, radius, false);
+  }
+  private canStandAt(x: number, z: number, radius: number, coverChecked: boolean) {
     if (Math.abs(x) > this.halfWidth - radius || Math.abs(z) > this.halfDepth - radius) return false;
-    if (!this.cover.clearDisk(x, z, radius)) return false;
+    if (!coverChecked && !this.cover.clearDisk(x, z, radius)) return false;
     if (this.gentle(x - radius, z - radius, x + radius, z + radius)) return true;
     if (!this.supports(x, z, radius, MAX_SLOPE)) return false;
     for (let r = this.row(z - radius); r <= this.row(z + radius); r++) for (let c = this.column(x - radius); c <= this.column(x + radius); c++) {
@@ -206,7 +209,8 @@ export class Terrain {
     let py = this.heightAt(x, z);
     for (let i = 1; i <= count; i++) {
       const qx = x + (tx - x) * i / count, qz = z + (tz - z) * i / count;
-      if (!this.canStand(qx, qz, radius)) return false;
+      // The full expanded cover footprint was already swept, including every support sample.
+      if (!this.canStandAt(qx, qz, radius, true)) return false;
       const y = this.heightAt(qx, qz);
       if (Math.abs(y - py) > MAX_SLOPE * length / count + 1e-5) return false;
       py = y;
