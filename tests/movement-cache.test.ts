@@ -35,6 +35,17 @@ test('a neighboring soldier moving within its cell invalidates movement candidat
   assert.equal(move(i, 0.1, 0), true);
 });
 
+test('a longer fallback includes bodies excluded by the shorter movement radius', () => {
+  const s = new BattleSimulation(0, 74319, 8);
+  const id = s.spawn(0, 0.3, 0)!; s.spawn(0, -0.29, 0); s.spawn(0, 1, 0);
+  const i = s.byId.get(id)!;
+  const move = (s as unknown as { safeMove(i: number, x: number, z: number): boolean }).safeMove.bind(s);
+  // Same coarse search rectangle, different segment lengths, with a blocker on either side.
+  assert.equal(move(i, 0.26, 0), false);
+  assert.equal(move(i, 0.45, 0), false);
+  assert.equal(s.x[i], 0.3);
+});
+
 test('empty-region cover rejection updates after additions, destruction, reset and deletion', () => {
   const t = Terrain.flat(16, 16); t.rebuild();
   const cast = () => t.cover.raycast(4, 0.5, -4, 0, 0, 1, 8, 0.01);

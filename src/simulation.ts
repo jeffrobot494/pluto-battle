@@ -322,6 +322,7 @@ export class BattleSimulation {
   private moveCacheX = NaN;
   private moveCacheZ = NaN;
   private moveCacheRadius = NaN;
+  private moveCacheTravel = 0;
 
   constructor(perTeam = CONFIG.defaultPerTeam as number, seed = CONFIG.seed as number, capacity = CONFIG.capacity as number, tuning?: TuningValues, terrain?: Terrain, navigation?: Navigation, equipment: EquipmentSettings = defaultEquipment()) {
     if (!validateEquipment(equipment)) throw new Error('Equipment percentages must be whole numbers from 0 to 100 for both armies.');
@@ -601,18 +602,25 @@ export class BattleSimulation {
   }
 
   /** Alternatives for one mover share a neighborhood until a body moves or the queried cells change. */
-  private gatherMoveNeighbors(i: number, minX: number, maxX: number, minZ: number, maxZ: number) {
+  private gatherMoveNeighbors(i: number, minX: number, maxX: number, minZ: number, maxZ: number, length: number) {
     const first = minZ * this.grid.columns + minX, last = maxZ * this.grid.columns + maxX;
     if (this.moveCacheOwner === i && this.moveCacheTick === this.tick && this.moveCacheRevision === this.grid.revision
-      && this.moveCacheFirst === first && this.moveCacheLast === last && this.moveCacheX === this.x[i] && this.moveCacheZ === this.z[i] && this.moveCacheRadius === this.radius[i]) return;
+      && this.moveCacheFirst === first && this.moveCacheLast === last && this.moveCacheX === this.x[i] && this.moveCacheZ === this.z[i]
+      && this.moveCacheRadius === this.radius[i] && length <= this.moveCacheTravel) return;
     this.moveCacheOwner = i; this.moveCacheTick = this.tick; this.moveCacheRevision = this.grid.revision;
     this.moveCacheFirst = first; this.moveCacheLast = last; this.moveCacheX = this.x[i]; this.moveCacheZ = this.z[i]; this.moveCacheRadius = this.radius[i];
+    // The margin only widens the candidate set and absorbs tiny length differences between rotated detours.
+    this.moveCacheTravel = length + 1e-6;
     let n = 0;
     for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
       for (let j = this.grid.heads[cz * this.grid.columns + cx]; j >= 0; j = this.grid.next[j]) {
         if (j === i || !this.vehicles.onFoot(j)) continue;
-        this.moveNeighbors[n] = j; this.moveMinimum[n] = this.radius[i] + this.radius[j] + 0.001;
-        this.moveOffsetX[n] = this.x[j] - this.x[i]; this.moveOffsetZ[n] = this.z[j] - this.z[i]; n++;
+        const minimum = this.radius[i] + this.radius[j] + 0.001, jx = this.x[j] - this.x[i], jz = this.z[j] - this.z[i];
+        const reach = minimum + this.moveCacheTravel;
+        // No proposed segment this short can reach a body outside this circle.
+        if (jx * jx + jz * jz > reach * reach) continue;
+        this.moveNeighbors[n] = j; this.moveMinimum[n] = minimum;
+        this.moveOffsetX[n] = jx; this.moveOffsetZ[n] = jz; n++;
       }
     }
     this.moveNeighborCount = n;
@@ -628,7 +636,7 @@ export class BattleSimulation {
     const midX = ox + dx * 0.5, midZ = oz + dz * 0.5, halfX = Math.abs(dx) * 0.5, halfZ = Math.abs(dz) * 0.5;
     const minX = this.grid.column(Math.min(ox, x) - r * 2 - 0.01), maxX = this.grid.column(Math.max(ox, x) + r * 2 + 0.01);
     const minZ = this.grid.row(Math.min(oz, z) - r * 2 - 0.01), maxZ = this.grid.row(Math.max(oz, z) + r * 2 + 0.01);
-    this.gatherMoveNeighbors(i, minX, maxX, minZ, maxZ);
+    this.gatherMoveNeighbors(i, minX, maxX, minZ, maxZ, length);
     for (let n = 0; n < this.moveNeighborCount; n++) {
       const j = this.moveNeighbors[n], minimum = this.moveMinimum[n];
       if (Math.abs(this.x[j] - midX) > minimum + halfX || Math.abs(this.z[j] - midZ) > minimum + halfZ) continue;
@@ -1532,7 +1540,10 @@ export class BattleSimulation {
           for (let j = this.grid.heads[row * this.grid.columns + column]; j >= 0; j = this.grid.next[j]) {
             if (j === i || !fleet.onFoot(j)) continue;
             if (!this.grounded[j] && Math.abs(this.y[i] - this.y[j]) >= CONFIG.soldier.height) continue;
-            const ox = this.x[i] - this.x[j], oz = this.z[i] - this.z[j], dd = Math.hypot(ox, oz);
+            const ox = this.x[i] - this.x[j], oz = this.z[i] - this.z[j];
+            // An axis alone outside the avoidance radius cannot contribute a force.
+            if (Math.abs(ox) >= reach || Math.abs(oz) >= reach) continue;
+            const dd = Math.hypot(ox, oz);
             if (dd > 1e-6 && dd < reach) { const force = (reach - dd) / reach * this.tuning.avoidanceStrength; separationX += ox / dd * force; separationZ += oz / dd * force; }
           }
         }

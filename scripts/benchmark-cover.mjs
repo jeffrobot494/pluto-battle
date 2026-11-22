@@ -12,6 +12,7 @@ const scenes = [
   { id: 'canyon-10000-roomy', count: 5000, halfSize: 128, map: 'canyon', terrainSeed: 2, uncapped: true, requireCover: true },
 ];
 if (process.argv[2] === '--worker') {
+  if (existsSync(join(output, '.stop'))) throw new Error('Benchmark stopped before starting the next capture');
   const { createServer } = await import('vite');
   const { launchBattleBrowser } = await import('./battle-browser.mjs');
   const source = process.argv[3], scene = JSON.parse(process.argv[4]), file = process.argv[5];
@@ -105,7 +106,7 @@ if (process.argv[2] === '--worker') {
   const reportFile = join(output, reportName);
   const capturePrefix = reportName.replace(/\.json$/, '');
   const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-  for (const scene of scenes.filter(s => selected.includes(s.id))) {
+  for (const scene of selected.map(id => scenes.find(s => s.id === id))) {
     console.log(`Starting ${scene.id}: ${runs} pairs`);
     for (let pair = 0; pair < runs; pair++) for (const side of pair % 2 ? [1, 0] : [0, 1]) {
       const file = join(output, `${capturePrefix}-${scene.id}-${side ? 'after' : 'before'}-${pair}.json`);
