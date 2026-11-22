@@ -60,6 +60,8 @@ Generate terrain, place spawn points and enemy groups, and configure a test army
 
 The [before/after cover frame-rate report](cover-frame-rate.md) measures default-paced and uncapped desktop battles at 1,000 and 10,000 soldiers. Repeat it with `node scripts/benchmark-cover.mjs`.
 
+The [cover optimization validation](cover-optimization-validation.md) documents the subsequent collision, movement and rendering changes, their deterministic regression checks, and a matched performance comparison.
+
 **Game settings** has separate Mobile and Desktop control styles for deployment and area targeting in campaign missions and Editor playtests. Mobile defaults to **Tap to Scale**. Tap to position the circle, pinch or scroll to resize it, and tap inside it to confirm. Desktop defaults to **Tap to Hold**, which grows the circle while you press.
 
 **Save** writes `content/library.json` and `content/game-settings.json` (AI profiles, player ranks, and touch controls). Commit both files: the game bundles them through `src/content-library.ts`, and `npm test` checks that they are valid. Code shared by the game and the editor lives in `src/`; editor-only code lives in `editor/`.

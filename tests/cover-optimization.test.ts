@@ -14,7 +14,7 @@ test('a neighboring soldier moving within its cell is respected by the next move
   assert.equal(move(i, 0.1, 0), true);
 });
 
-test('a longer fallback includes bodies excluded by the shorter movement radius', () => {
+test('short and long fallback moves both respect nearby blockers', () => {
   const s = new BattleSimulation(0, 74319, 8);
   const id = s.spawn(0, 0.3, 0)!; s.spawn(0, -0.29, 0); s.spawn(0, 1, 0);
   const i = s.byId.get(id)!;

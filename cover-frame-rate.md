@@ -1,5 +1,7 @@
 # Cover: measured frame-rate impact
 
+This report records the original cover regression. See [the subsequent optimization comparison](cover-optimization-validation.md) for the collision, movement and rendering changes and their measurements.
+
 The cover feature causes a measurable regression in the matched 1,000-soldier desktop workload. Under default browser frame pacing, median FPS fell **6.1%**, from **54.6 to 51.3**. More noticeably, p95 frame time nearly doubled, from **18.4 to 35.6 ms**. All three pairs had lower average FPS with cover, and the before/after FPS and p95 ranges did not overlap.
 
 This compares `854b940` (immediately before cover) with `4230626` (the implemented cover kits). Both already include the projectile, renderer-cache, army-capacity and larger-level changes. It measures cover as a whole, including changed movement and firing opportunities, rather than isolating one collision function.
