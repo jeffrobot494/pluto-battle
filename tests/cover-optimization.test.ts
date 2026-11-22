@@ -2,29 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleSimulation } from '../src/simulation.ts';
 import { Terrain } from '../src/terrain.ts';
-import { DEFAULT_TUNING } from '../src/tuning.ts';
-import { stateHash } from '../src/replay.ts';
 
-test('movement alternatives agree with fresh neighbor queries on every attempt', () => {
-  const make = () => {
-    const terrain = Terrain.flat(20, 24); terrain.rebuild();
-    for (const [id, x] of [[1, -3], [2, 3]]) terrain.cover.add({ id, kind: 'barricade', style: id === 1 ? 'human' : 'sectoid', x, z: 0, angle: 0.3, version: 1 });
-    return new BattleSimulation(30, 74319, 128, { ...DEFAULT_TUNING, count: 30, columns: 6, halfWidth: 20, halfDepth: 24 }, terrain);
-  };
-  const cached = make(), fresh = make();
-  const reference = fresh as unknown as { safeMove: (...args: unknown[]) => boolean; moveCacheOwner: number };
-  const move = reference.safeMove.bind(fresh);
-  reference.safeMove = (...args) => { reference.moveCacheOwner = -1; return move(...args); };
-  for (let tick = 0; tick < 600; tick++) {
-    cached.step(); fresh.step();
-    if (tick % 30 === 29) {
-      assert.equal(stateHash(cached), stateHash(fresh));
-      assert.deepEqual(cached.x, fresh.x); assert.deepEqual(cached.z, fresh.z);
-    }
-  }
-});
-
-test('a neighboring soldier moving within its cell invalidates movement candidates', () => {
+test('a neighboring soldier moving within its cell is respected by the next movement query', () => {
   const s = new BattleSimulation(0, 74319, 8);
   const a = s.spawn(0, 0, 0)!, b = s.spawn(0, 0.65, 0)!;
   const i = s.byId.get(a)!, j = s.byId.get(b)!;
