@@ -39,6 +39,8 @@ Cover anchors already describe direction, stance, protected position and edge pe
 
 ## Verification and performance
 
+The subsequent [matched frame-rate comparison](cover-frame-rate.md) measures the cover feature against the preceding build, including actual FPS, frame-time tails and simulation rate. Its default-paced 1,000-soldier workload showed a 6.1% median FPS reduction and nearly doubled p95 frame time; the earlier CPU-only observation below is not the frame-rate result.
+
 Verification passed: 269 automated tests, the production TypeScript/Vite build, the focused cover/editor browser check, the existing projectile browser check, and a 5,000-versus-5,000 browser deployment with generated cover. After the final authored-route guard was tightened, the 20 focused cover/mission/replay tests also passed. The cover/editor check uses desktop and phone-sized viewports, not a physical phone.
 
 The cover tests exercise all twelve variants, infantry/vehicle collision, above-cover shots, actual bolt absorption, exact reflected directions, shield states, blast destruction, fresh battle state, saved prefab versions, dynamic rocket openings, truck graph invalidation and deterministic route-preserving generation. An independent Three.js raycaster checks the rendered triangles against physical impacts at several rotations and shot heights.
