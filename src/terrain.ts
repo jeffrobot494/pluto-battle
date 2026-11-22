@@ -12,6 +12,8 @@ const SIDES = 8, APOTHEM = Math.cos(Math.PI / SIDES);
 /** One triangulated support surface; small rocks are separate convex solids.
  * No Three.js dependency. All geometry queries use the mesh's actual triangles. */
 export class Terrain {
+  /** Invalidates derived visual samples when the same terrain object is rebuilt. */
+  revision = 0;
   readonly columns: number;
   readonly rows: number;
   readonly dx: number;
@@ -77,6 +79,7 @@ export class Terrain {
   }
   /** Rebuild once after generation or explicit test-fixture changes. */
   rebuild() {
+    this.revision++;
     this.maxHeight = 0; this.minHeight = 0;
     for (const h of this.heights) { this.maxHeight = Math.max(this.maxHeight, h); this.minHeight = Math.min(this.minHeight, h); }
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.columns; c++) {
