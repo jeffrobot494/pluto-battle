@@ -41,6 +41,29 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
     context.fill();
   }
   // Free deployment: shade the no-deploy ground around each enemy group.
+  for (const o of terrain.cover.objects) {
+    const c = Math.cos(o.angle), s = Math.sin(o.angle);
+    const low = Math.max(...o.pieces.map(p => p.y + p.height)) < 1.12;
+    context.fillStyle = o.style === 'sectoid' ? '#bd5e59' : '#889d63';
+    context.strokeStyle = low ? '#ffd36f' : '#fff0db'; context.lineWidth = 1.5;
+    for (const p of o.pieces) if (p.solid) {
+      const pc = Math.cos(o.angle + p.angle), ps = Math.sin(o.angle + p.angle);
+      const x = o.x + p.x * c + p.z * s, z = o.z - p.x * s + p.z * c;
+      context.beginPath();
+      for (let corner = 0; corner < 4; corner++) {
+        const a = (corner === 0 || corner === 3 ? -1 : 1) * p.width / 2, b = (corner < 2 ? -1 : 1) * p.depth / 2;
+        const xx = ((x + a * pc + b * ps) / level.width + 0.5) * canvas.width, zz = ((z - a * ps + b * pc) / level.length + 0.5) * canvas.height;
+        if (!corner) context.moveTo(xx, zz); else context.lineTo(xx, zz);
+      }
+      context.closePath(); context.fill(); context.stroke();
+    }
+  }
+  context.strokeStyle = '#9fe8d3a0'; context.fillStyle = '#9fe8d3'; context.lineWidth = 1;
+  for (const a of terrain.cover.anchors) {
+    const x = (a.x / level.width + 0.5) * canvas.width, z = (a.z / level.length + 0.5) * canvas.height;
+    context.beginPath(); context.moveTo(x, z); context.lineTo((a.peekX / level.width + 0.5) * canvas.width, (a.peekZ / level.length + 0.5) * canvas.height); context.stroke();
+    context.beginPath(); context.arc(x, z, 1.5, 0, Math.PI * 2); context.fill();
+  }
   if (level.spawnMode === 'free') for (const circle of enemyClearance(level)) {
     context.beginPath();
     context.ellipse(circle.x / 100 * canvas.width, circle.z / 100 * canvas.height,

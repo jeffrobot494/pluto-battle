@@ -3,6 +3,7 @@ import type { TuningValues } from './tuning.ts';
 import { archetypeById, mirrored, pickArchetype, spires, type GenerationContext, type Landform, type TerrainPalette } from './terrain-archetypes.ts';
 import { Noise, clamp, gradeProfile, lerp, polylineDistance, smooth } from './terrain-shapes.ts';
 import type { TruckBlocker } from './vehicle-types.ts';
+import { CoverWorld } from './cover.ts';
 
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
 export interface Rock { x: number; z: number; radius: number; base: number; height: number; angle: number }
@@ -12,6 +13,7 @@ const SIDES = 8, APOTHEM = Math.cos(Math.PI / SIDES);
 /** One triangulated support surface; small rocks are separate convex solids.
  * No Three.js dependency. All geometry queries use the mesh's actual triangles. */
 export class Terrain {
+  readonly cover: CoverWorld;
   /** Invalidates derived visual samples when the same terrain object is rebuilt. */
   revision = 0;
   readonly columns: number;
@@ -62,8 +64,17 @@ export class Terrain {
     this.buckets = Array.from({ length: this.columns * this.rows }, () => []);
     this.hardSum = new Int32Array((this.columns + 1) * (this.rows + 1));
     this.rockStamp = new Uint32Array(256);
+    this.cover = new CoverWorld(this);
   }
   static flat(halfWidth = 28, halfDepth = 34) { return new Terrain(halfWidth, halfDepth); }
+  /** Static support data is shared; each battle owns fresh destructible scenery and query scratch. */
+  forkCover(radius = 0.29) {
+    const copy: Terrain = Object.assign(Object.create(Terrain.prototype), this);
+    Object.assign(copy, { rockStamp: new Uint32Array(this.rockStamp.length), stamp: 0, rayQueries: 0, rayCells: 0, cover: new CoverWorld(copy) });
+    for (const p of this.cover.objects) copy.cover.add(p);
+    copy.cover.buildAnchors(radius);
+    return copy;
+  }
   column(x: number) { return Math.max(0, Math.min(this.columns - 1, Math.floor((x + this.halfWidth) / this.dx))); }
   row(z: number) { return Math.max(0, Math.min(this.rows - 1, Math.floor((z + this.halfDepth) / this.dz))); }
   cell(x: number, z: number) { return this.row(z) * this.columns + this.column(x); }
@@ -111,6 +122,7 @@ export class Terrain {
   }
   canStand(x: number, z: number, radius: number) {
     if (Math.abs(x) > this.halfWidth - radius || Math.abs(z) > this.halfDepth - radius) return false;
+    if (!this.cover.clearDisk(x, z, radius)) return false;
     if (this.gentle(x - radius, z - radius, x + radius, z + radius)) return true;
     if (!this.supports(x, z, radius, MAX_SLOPE)) return false;
     for (let r = this.row(z - radius); r <= this.row(z + radius); r++) for (let c = this.column(x - radius); c <= this.column(x + radius); c++) {
@@ -137,6 +149,10 @@ export class Terrain {
         blocker.kind = 'map-edge'; blocker.id = null; blocker.atStart = atStart;
         blocker.x = atStart ? x : tx; blocker.z = atStart ? z : tz;
       }
+      return false;
+    }
+    if (!this.cover.clearSweep(x, z, tx, tz, radius)) {
+      if (blocker) { blocker.kind = 'cover'; blocker.id = this.cover.blockerId; blocker.x = tx; blocker.z = tz; blocker.atStart = !this.cover.clearDisk(x, z, radius); }
       return false;
     }
     if (this.maxHeight === this.minHeight && !this.rocks.length) return true;
@@ -181,6 +197,7 @@ export class Terrain {
     return true;
   }
   canTraverse(x: number, z: number, tx: number, tz: number, radius: number) {
+    if (!this.cover.clearSweep(x, z, tx, tz, radius)) return false;
     // Fast path (exact): inside the field and over gentle, rock-free cells every sample stands, and no step can
     // climb more than MAX_SLOPE per unit because no triangle is steeper than that.
     if (Math.abs(x) <= this.halfWidth - radius && Math.abs(z) <= this.halfDepth - radius && Math.abs(tx) <= this.halfWidth - radius && Math.abs(tz) <= this.halfDepth - radius
@@ -216,8 +233,9 @@ export class Terrain {
     return near;
   }
   /** Exact segment/triangle-height crossing, split at grid and triangle edges. */
-  raycast(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number) {
+  raycast(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number, includeCover = true) {
     this.rayQueries++;
+    if (includeCover) limit = this.cover.raycast(x, y, z, dx, dy, dz, limit);
     if (Math.min(y, y + dy * limit) > this.maxHeight + 1e-7) return limit;
     let closest = limit, c = this.column(x), r = this.row(z), t = 0;
     const sx = dx >= 0 ? 1 : -1, sz = dz >= 0 ? 1 : -1;

@@ -56,6 +56,8 @@ npm run editor   # http://localhost:5182/ (localhost only)
 
 Generate terrain, place spawn points and enemy groups, and configure a test army. Use **Test level** to deploy the current draft. The **Campaign Editor** sets the mission order and opening army. Campaign playtests carry their army and credits between missions for the current session.
 
+**Battlefield cover** mixes human and Sectoid props into generated maps. The level editor has cover density, a twelve-piece kit, map placement, movement, rotation and deletion. Placement snaps to support and checks clearance, protected positions and required routes. The preview outlines low cover in gold and full-height cover in white; dots show protected positions and lines show edge peeks. Authored placements override procedural scatter. Set generated density to zero for an authored-only map. See [cover rules and validation](cover-validation.md).
+
 **Game settings** has separate Mobile and Desktop control styles for deployment and area targeting in campaign missions and Editor playtests. Mobile defaults to **Tap to Scale**. Tap to position the circle, pinch or scroll to resize it, and tap inside it to confirm. Desktop defaults to **Tap to Hold**, which grows the circle while you press.
 
 **Save** writes `content/library.json` and `content/game-settings.json` (AI profiles, player ranks, and touch controls). Commit both files: the game bundles them through `src/content-library.ts`, and `npm test` checks that they are valid. Code shared by the game and the editor lives in `src/`; editor-only code lives in `editor/`.

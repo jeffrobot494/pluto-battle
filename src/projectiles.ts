@@ -1,7 +1,7 @@
 import { CONFIG, WEAPON_ID } from './config.ts';
 
 /** Changes combat and replay compatibility whenever trajectory rules change. */
-export const COMBAT_VERSION = 3;
+export const COMBAT_VERSION = 4;
 // Allow a full 10,000-soldier battle to sustain overlapping volleys.
 export const PROJECTILE_CAPACITY = 32768;
 export const PROJECTILE_RADIUS = 0.01;
@@ -72,6 +72,7 @@ export class Projectiles {
   readonly dx: Float64Array; readonly dy: Float64Array; readonly dz: Float64Array;
   readonly speed: Float64Array; readonly remaining: Float64Array; readonly travelled: Float64Array; readonly damage: Float64Array;
   readonly owner: Uint32Array; readonly ownerVehicle: Uint32Array; readonly team: Uint8Array; readonly weapon: Uint8Array;
+  readonly bounces: Uint8Array;
   count = 0; highWater = 0; saturated = 0;
   constructor(capacity = PROJECTILE_CAPACITY) {
     this.capacity = capacity;
@@ -80,6 +81,7 @@ export class Projectiles {
     this.dx = new Float64Array(capacity); this.dy = new Float64Array(capacity); this.dz = new Float64Array(capacity);
     this.speed = new Float64Array(capacity); this.remaining = new Float64Array(capacity); this.travelled = new Float64Array(capacity); this.damage = new Float64Array(capacity);
     this.owner = new Uint32Array(capacity); this.ownerVehicle = new Uint32Array(capacity); this.team = new Uint8Array(capacity); this.weapon = new Uint8Array(capacity);
+    this.bounces = new Uint8Array(capacity);
   }
   reserve(count: number) {
     if (this.count + count <= this.capacity) return true;
@@ -91,6 +93,7 @@ export class Projectiles {
     this.x[n] = this.previousX[n] = x; this.y[n] = this.previousY[n] = y; this.z[n] = this.previousZ[n] = z;
     this.dx[n] = dx; this.dy[n] = dy; this.dz[n] = dz; this.speed[n] = speed; this.remaining[n] = range; this.travelled[n] = 0; this.damage[n] = damage;
     this.owner[n] = owner; this.team[n] = team; this.weapon[n] = weapon; this.ownerVehicle[n] = ownerVehicle;
+    this.bounces[n] = 0;
     this.highWater = Math.max(this.highWater, this.count);
     return true;
   }
@@ -98,6 +101,6 @@ export class Projectiles {
     const last = --this.count;
     if (n === last) return;
     for (const a of [this.x, this.y, this.z, this.previousX, this.previousY, this.previousZ, this.dx, this.dy, this.dz,
-      this.speed, this.remaining, this.travelled, this.damage, this.owner, this.ownerVehicle, this.team, this.weapon]) a[n] = a[last];
+      this.speed, this.remaining, this.travelled, this.damage, this.owner, this.ownerVehicle, this.team, this.weapon, this.bounces]) a[n] = a[last];
   }
 }

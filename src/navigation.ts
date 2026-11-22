@@ -1,6 +1,7 @@
 import { Terrain, carveRamp, deploymentBounds, generateTerrain, padClearance, padGuard, type DeploymentBounds } from './terrain.ts';
 import { clamp, polylineDistance } from './terrain-shapes.ts';
 import type { TuningValues } from './tuning.ts';
+import { COVER_KINDS, MAX_COVER, coverExtent, coverRandom, type CoverPlacement, type CoverSettings } from './cover.ts';
 
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1];
 /** Indexed decrease-key heap: fixed capacity and no allocations while searching. */
@@ -704,7 +705,7 @@ function connectIslands(terrain: Terrain, navigation: Navigation, points: [numbe
 /** Connectivity repair that keeps relief: carve graded ramps where the map is cut off,
  * then re-roll the layout (same seed and archetype) and only flatten as a last resort.
  * Once the requirements hold, other cut-off ground gets ramps too (connectIslands). */
-export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string) {
+function prepareBareTerrain(tuning: TuningValues, seed: number, archetypeId?: string) {
   const halfWidth = Math.max(1.6, tuning.radius * 5), attempts = 6, bounds = deploymentBounds(tuning), guard = padGuard(bounds);
   for (let variant = 0; variant < 4; variant++) {
     const terrain = generateTerrain(tuning, seed, archetypeId, variant), points = requirements(terrain, tuning);
@@ -740,5 +741,74 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
   terrain.repairs = 99; terrain.fallback = true; terrain.rebuild();
   const navigation = new Navigation(terrain, tuning.radius);
   if (missing(navigation, requirements(terrain, tuning))?.gaps.length !== 0) throw new Error('Terrain could not produce connected infantry approaches.');
+  return { terrain, navigation };
+}
+
+export interface CoverExclusion { x: number; z: number; radius: number }
+/** Authoring validation uses actual support and collision, before committing an object to the level. */
+export function coverPlacementIssue(terrain: Terrain, p: CoverPlacement): string | null {
+  const radius = coverExtent(p.kind);
+  if (!terrain.canStand(p.x, p.z, radius + 0.2)) return 'Cover needs clear, walkable ground and room around its footprint.';
+  const base = terrain.heightAt(p.x, p.z);
+  for (let side = 0; side < 8; side++) {
+    const x = p.x + Math.cos(side * Math.PI / 4) * radius, z = p.z + Math.sin(side * Math.PI / 4) * radius;
+    if (Math.abs(terrain.heightAt(x, z) - base) > 0.28) return 'Cover needs a flatter support surface.';
+  }
+  return null;
+}
+
+/** Add cover after terrain repairs. Reserved routes and generous gaps keep props out of existing choke points. */
+export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = []) {
+  const prepared = prepareBareTerrain(tuning, seed, archetypeId), { terrain } = prepared;
+  let navigation = prepared.navigation;
+  const authored = settings?.placements ?? [], density = settings?.density ?? 1, bounds = deploymentBounds(tuning);
+  const routes: { x: number; z: number }[] = [];
+  const points = requirements(terrain, tuning);
+  const origin = navigation.nodeAt(points[0][0], points[0][1]), mainRegion = origin >= 0 ? navigation.regions[origin] : -1;
+  for (const target of points.slice(1)) {
+    const path = navigation.findPath(points[0][0], points[0][1], target[0], target[1], navigation.walkable.length);
+    for (const node of path ?? []) routes.push({ x: navigation.x(node), z: navigation.z(node) });
+  }
+  // A second approach where the original terrain permits one.
+  for (const x of [-Math.min(bounds.spawnX + 3, terrain.halfWidth * 0.55), Math.min(bounds.spawnX + 3, terrain.halfWidth * 0.55)]) {
+    const path = navigation.findPath(x, tuning.frontline, x, -tuning.frontline, navigation.walkable.length);
+    for (const node of path ?? []) routes.push({ x: navigation.x(node), z: navigation.z(node) });
+  }
+  for (const p of authored) {
+    if (exclusions.some(e => Math.hypot(p.x - e.x, p.z - e.z) < e.radius + coverExtent(p.kind))) throw new Error(`Cover ${p.id}: keep deployment areas clear.`);
+    const issue = coverPlacementIssue(terrain, p);
+    if (issue) throw new Error(`Cover ${p.id}: ${issue}`);
+    terrain.cover.add(p);
+  }
+  const authoredCount = terrain.cover.objects.length;
+  const rng = coverRandom(seed), target = Math.min(MAX_COVER - authoredCount, Math.round(32 * terrain.halfWidth * terrain.halfDepth / (28 * 34) * density));
+  let nextId = Math.max(0, ...authored.map(p => p.id)) + 1, generated = 0;
+  const allowed = (p: CoverPlacement) => {
+    const radius = coverExtent(p.kind), clearance = radius + 2.6;
+    if (padClearance(p.x, p.z, bounds) < radius + 1 || exclusions.some(e => Math.hypot(p.x - e.x, p.z - e.z) < e.radius + clearance)) return false;
+    if (routes.some(q => Math.hypot(p.x - q.x, p.z - q.z) < clearance)) return false;
+    if (terrain.cover.objects.some(o => Math.hypot(p.x - o.x, p.z - o.z) < radius + coverExtent(o.kind) + 2.5)) return false;
+    const node = navigation.nodeAt(p.x, p.z);
+    return node >= 0 && navigation.regions[node] === mainRegion && navigation.clearance[node] > radius + 1.4 && !coverPlacementIssue(terrain, p);
+  };
+  for (let attempt = 0; generated + 1 < target && attempt < target * 80; attempt++) {
+    const kind = COVER_KINDS[Math.floor(attempt / 8) % COVER_KINDS.length], x = (rng() * 2 - 1) * (terrain.halfWidth - 3), z = (rng() * 2 - 1) * (terrain.halfDepth - 3), angle = rng() * Math.PI;
+    const first: CoverPlacement = { id: nextId, kind, style: 'human', x, z, angle, version: 1 };
+    const second: CoverPlacement = { id: nextId + 1, kind, style: 'sectoid', x: -x, z: -z, angle: angle + Math.PI, version: 1 };
+    if (Math.hypot(x * 2, z * 2) < coverExtent(kind) * 2 + 2.5 || !allowed(first) || !allowed(second)) continue;
+    terrain.cover.add(first); terrain.cover.add(second); nextId += 2; generated += 2;
+  }
+  if (terrain.cover.objects.length) {
+    const before = missing(navigation, points), other = navigation.nodeAt(points[1][0], points[1][1]);
+    const wide = !!before && other >= 0 && wideReach(navigation, before.origin, other) === null;
+    navigation = new Navigation(terrain, tuning.radius);
+    // Never keep procedural cover that breaks an established connection or wide approach.
+    while (!intact(navigation, points, wide) && terrain.cover.objects.length > authoredCount) {
+      terrain.cover.objects.splice(-2); terrain.cover.reindex(); navigation = new Navigation(terrain, tuning.radius);
+    }
+    if (!intact(navigation, points, wide)) throw new Error('Authored cover blocks a required infantry or wide vehicle route. Move or remove the obstructing props.');
+    terrain.cover.buildAnchors(tuning.radius);
+    for (const p of authored) if (!terrain.cover.anchors.some(a => a.object === p.id)) throw new Error(`Cover ${p.id}: no usable protected position with a clear exit.`);
+  }
   return { terrain, navigation };
 }

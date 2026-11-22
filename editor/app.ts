@@ -3,6 +3,8 @@ import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIs
 import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
+import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement } from '../src/cover.ts';
+import { levelTerrain } from '../src/mission.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
 import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary } from './storage.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
@@ -55,7 +57,8 @@ export async function mountEditors(root: HTMLElement) {
   let editor: Editor = 'level-editor';
   let levelId = library.levels[0]?.id ?? '', campaignId = library.campaigns[0]?.id ?? '';
   let groupId = library.levels[0]?.groups[0]?.id ?? '', zone = 0, previewId = '';
-  let placing: '' | 'spawn' | 'group' = '', pendingDelete = false;
+  let placing: '' | 'spawn' | 'group' | 'cover' = '', pendingDelete = false;
+  const coverTool: { id: number; kind: CoverKind; style: CoverStyle; angle: number } = { id: 0, kind: 'barricade', style: 'human', angle: 0 };
   let dirty = false, saving = false, revision = 0, status = '', error = false;
   let run: Playtest | undefined;
   let mapHost: HTMLElement;
@@ -72,7 +75,7 @@ export async function mountEditors(root: HTMLElement) {
   const activeStage = () => root.querySelector<HTMLElement>('.editor-scroll');
 
   function chooseLevel(id = '') {
-    levelId = id; groupId = level()?.groups[0]?.id ?? ''; zone = 0; placing = '';
+    levelId = id; groupId = level()?.groups[0]?.id ?? ''; zone = 0; placing = ''; coverTool.id = 0;
   }
   function changed() {
     dirty = true; revision++; status = ''; error = false;
@@ -107,7 +110,13 @@ export async function mountEditors(root: HTMLElement) {
     try {
       if (editor === 'campaign-editor') terrainMap(mapHost, target, markersFor(target));
       else terrainMap(mapHost, target, markersFor(target, groupId, zone, true), placing ? point => {
-        if (placing === 'group') group()!.position = point;
+        if (placing === 'cover') {
+          const id = coverTool.id || Math.max(0, ...(target.cover?.placements ?? []).map(p => p.id)) + 1;
+          const prop: CoverPlacement = { id, kind: coverTool.kind, style: coverTool.style, angle: coverTool.angle, version: 1,
+            x: Math.round((point.x / 100 - 0.5) * target.width * 10) / 10, z: Math.round((point.z / 100 - 0.5) * target.length * 10) / 10 };
+          if (!editCover(target, [...(target.cover?.placements ?? []).filter(p => p.id !== id), prop])) return;
+          coverTool.id = id;
+        } else if (placing === 'group') group()!.position = point;
         else Object.assign(spawn(target), point);
         placing = ''; changed(); renderEditor();
       } : undefined);
@@ -154,7 +163,7 @@ export async function mountEditors(root: HTMLElement) {
         ${editor === 'game-settings' ? profileDeleteNote() : ''}
         <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
       </section>` : ''}
-      ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details)
+      ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details, coverTool)
         : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'))
         : gameSettingsEditor(settings, library, models, settingsTab, profileId)}
       <p class="editor-status" data-editor-status aria-live="polite"></p>
@@ -229,11 +238,33 @@ export async function mountEditors(root: HTMLElement) {
     else if (key === 'army-credits') army.credits = value;
     else if (key === 'army-trucks') army.trucks = value;
   }
+  function editCover(target: Level, placements: CoverPlacement[]) {
+    const settings = { density: target.cover?.density ?? 1, placements };
+    try { levelTerrain({ ...target, cover: settings }); }
+    catch (reason) { setStatus(reason instanceof Error ? reason.message : 'Cover placement is not valid.', true); return false; }
+    target.cover = settings; changed(); return true;
+  }
   function editorChange(event: Event) {
     const field = event.target as HTMLInputElement | HTMLSelectElement, key = field.dataset.field;
     if (!key || key === 'add-level') return;
     if (editor === 'game-settings') { settingsChange(field, key); return; }
     const current = level(), item = group(), planet = campaign();
+    if (current && key.startsWith('cover-')) {
+      if (key === 'cover-active') {
+        coverTool.id = Number(field.value);
+        const p = current.cover?.placements.find(p => p.id === coverTool.id);
+        if (p) Object.assign(coverTool, { kind: p.kind, style: p.style, angle: p.angle });
+      } else if (key === 'cover-density') {
+        const density = Number(field.value) / 100;
+        if (!Number.isFinite(density) || density < 0 || density > 2) return;
+        current.cover = { density, placements: current.cover?.placements ?? [] }; changed();
+      } else {
+        if (key === 'cover-style' && (field.value === 'human' || field.value === 'sectoid')) coverTool.style = field.value;
+        if (key === 'cover-kind' && COVER_KINDS.includes(field.value as CoverKind)) coverTool.kind = field.value as CoverKind;
+        if (coverTool.id && !editCover(current, (current.cover?.placements ?? []).map(p => p.id === coverTool.id ? { ...p, kind: coverTool.kind, style: coverTool.style } : p))) return;
+      }
+      placing = ''; renderEditor(`[data-field="${key}"]`); return;
+    }
     if (field instanceof HTMLSelectElement) {
       placing = ''; pendingDelete = false;
       if (key === 'active-level') chooseLevel(field.value);
@@ -303,6 +334,21 @@ export async function mountEditors(root: HTMLElement) {
     const current = level(), planet = campaign();
     let focus: string | undefined;
     switch (action) {
+      case 'place-cover': coverTool.id = 0; placing = placing === 'cover' ? '' : 'cover'; break;
+      case 'move-cover': if (coverTool.id) placing = 'cover'; break;
+      case 'select-cover': {
+        const p = current?.cover?.placements.find(p => p.id === Number(id));
+        if (p) Object.assign(coverTool, { id: p.id, kind: p.kind, style: p.style, angle: p.angle });
+        placing = ''; break;
+      }
+      case 'rotate-cover': {
+        const angle = (coverTool.angle + Math.PI / 4) % (Math.PI * 2);
+        if (coverTool.id && current && !editCover(current, (current.cover?.placements ?? []).map(p => p.id === coverTool.id ? { ...p, angle } : p))) return;
+        coverTool.angle = angle; break;
+      }
+      case 'delete-cover':
+        if (current) editCover(current, (current.cover?.placements ?? []).filter(p => p.id !== coverTool.id));
+        coverTool.id = 0; placing = ''; break;
       case 'show-levels': case 'show-campaigns': case 'show-settings':
         editor = action === 'show-levels' ? 'level-editor' : action === 'show-campaigns' ? 'campaign-editor' : 'game-settings';
         pendingDelete = false; placing = ''; showEditor(`[data-action=${action}]`); return;

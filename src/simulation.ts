@@ -123,7 +123,7 @@ export class BattleSimulation {
   readonly aimPitch: Float32Array;
   readonly visible: Uint8Array;
   readonly terrain: Terrain;
-  readonly navigation: Navigation | null;
+  navigation: Navigation | null;
   private readonly goals: Int32Array[];
   private readonly goalCounts = new Uint16Array(2);
   /** Cells of each team's soldiers that barely moved since the last field rebuild: the piles the field should route around. */
@@ -319,8 +319,8 @@ export class BattleSimulation {
     this.rifle = { ...WEAPONS[0], range: this.tuning.range, damage: this.tuning.damage, interval: this.tuning.fireInterval };
     this.rocket = { ...WEAPONS[WEAPON_ID.rocket], range: this.tuning.rocketRange, damage: this.tuning.rocketDamage };
     this.capacity = capacity;
-    this.terrain = terrain ?? Terrain.flat(this.tuning.halfWidth, this.tuning.halfDepth);
-    this.navigation = terrain ? navigation ?? new Navigation(terrain, this.tuning.radius) : null;
+    this.terrain = terrain?.cover.objects.length ? terrain.forkCover(this.tuning.radius) : terrain ?? Terrain.flat(this.tuning.halfWidth, this.tuning.halfDepth);
+    this.navigation = terrain ? this.terrain !== terrain ? new Navigation(this.terrain, this.tuning.radius) : navigation ?? new Navigation(terrain, this.tuning.radius) : null;
     this.y = new Float64Array(capacity); this.previousY = new Float64Array(capacity); this.aimPitch = new Float32Array(capacity); this.visible = new Uint8Array(capacity);
     this.goals = [new Int32Array(capacity), new Int32Array(capacity)];
     this.congested = [new Int32Array(capacity), new Int32Array(capacity)];
@@ -841,12 +841,17 @@ export class BattleSimulation {
       const exitZ = Math.abs(dz) > 1e-9 ? ((dz > 0 ? g.halfDepth : -g.halfDepth) - z) / dz : Infinity;
       let travel = Math.max(0, Math.min(full, exitX, exitZ)), hit = -1, hull = -1;
       // The tiny bolt radius is included in terrain clearance as well as dynamic contacts.
-      const terrain = Math.min(this.terrain.raycast(x, y, z, dx, dy, dz, travel), this.terrain.raycast(x, y - PROJECTILE_RADIUS, z, dx, dy, dz, travel));
+      const terrain = Math.min(this.terrain.raycast(x, y, z, dx, dy, dz, travel, false), this.terrain.raycast(x, y - PROJECTILE_RADIUS, z, dx, dy, dz, travel, false));
       let impact = terrain < travel;
       travel = terrain;
+      const coverWorld = this.terrain.cover;
+      const coverDistance = coverWorld.raycast(x, y, z, dx, dy, dz, travel, PROJECTILE_RADIUS);
+      let coverHit = coverWorld.hit;
+      const reflective = coverWorld.reflective, nx = coverWorld.normalX, ny = coverWorld.normalY, nz = coverWorld.normalZ;
+      if (coverHit >= 0) { travel = coverDistance; impact = true; }
       if (full > 1e-10 && f.count) {
         travel = f.castHull(x, y, z, dx, dy, dz, travel, p.ownerVehicle[n], this.friendlyBlocking ? -1 : p.team[n], stride, hullMotion, PROJECTILE_RADIUS);
-        hull = f.rayHit; impact ||= hull >= 0;
+        hull = f.rayHit; impact ||= hull >= 0; if (hull >= 0) coverHit = -1;
       }
       const endX = x + dx * travel, endZ = z + dz * travel;
       const minX = g.column(Math.min(x, endX) - padding), maxX = g.column(Math.max(x, endX) + padding);
@@ -860,17 +865,27 @@ export class BattleSimulation {
           const contact = raySegmentCapsule(x, y, z, length > 1e-10 ? rx / length : 0, length > 1e-10 ? ry / length : 1, length > 1e-10 ? rz / length : 0,
             this.previousX[j], this.previousY[j] + this.radius[j], this.previousY[j] + CONFIG.soldier.height - this.radius[j], this.previousZ[j], this.radius[j] + PROJECTILE_RADIUS);
           const distance = length > 1e-10 ? contact / length * full : contact === 0 ? 0 : Infinity;
-          if (distance < travel) { travel = distance; hit = j; hull = -1; impact = true; }
+          if (distance < travel) { travel = distance; hit = j; hull = -1; coverHit = -1; impact = true; }
         }
       }
       p.x[n] = x + dx * travel; p.y[n] = y + dy * travel; p.z[n] = z + dz * travel; p.remaining[n] -= travel; p.travelled[n] += travel;
       if (impact) {
+        if (coverHit >= 0) coverWorld.damage(coverHit, p.damage[n]);
         if (hit >= 0 && this.team[hit] !== p.team[n]) {
           this.queueDamage(hit, p.damage[n], p.owner[n]); this.totalProjectileHits++;
           this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit, p.damage[n], p.weapon[n]);
         } else if (hull >= 0 && f.team[hull] !== p.team[n]) { f.queueDamage(hull, p.damage[n], p.owner[n]); this.totalProjectileHits++; }
         this.totalProjectileImpacts++;
         this.shots.emit(p.x[n], p.z[n], p.x[n], p.z[n], p.team[n] as Team, this.time, p.y[n], p.y[n], p.weapon[n], 1);
+        const dot = dx * nx + dy * ny + dz * nz;
+        if (coverHit >= 0 && reflective && p.bounces[n] === 0 && dot < -0.01 && p.remaining[n] > 0.02) {
+          // One physical bounce; retain attribution and the normal friendly-blocking policy.
+          p.dx[n] = dx - 2 * dot * nx; p.dy[n] = dy - 2 * dot * ny; p.dz[n] = dz - 2 * dot * nz;
+          p.damage[n] *= 0.65; p.bounces[n] = 1;
+          p.x[n] += nx * 0.025; p.y[n] += ny * 0.025; p.z[n] += nz * 0.025;
+          p.previousX[n] = p.x[n]; p.previousY[n] = p.y[n]; p.previousZ[n] = p.z[n]; p.travelled[n] = 0;
+          n++; continue;
+        }
       }
       if (impact || p.remaining[n] <= 1e-6 || travel < full - 1e-8) { p.remove(n); continue; }
       n++;
@@ -954,9 +969,9 @@ export class BattleSimulation {
     this.blockedUntil[i] = 0;
     if (this.flankState[i] === 3) this.flankState[i] = 0;
     const muzzle = 0.44, mx = x + dx * muzzle, my = y + dy * muzzle, mz = z + dz * muzzle;
-    // Terrain is static: one raycast now gives the impact distance, so flight only tests soldiers.
+    // Ground and rocks are static. Destructible cover is tested during flight, so a newly opened gap stays open.
     const fuse = this.rocket.range * ROCKET_FUSE + 2;
-    let limit = this.terrain.raycast(mx, my, mz, dx, dy, dz, fuse), detonate = true;
+    let limit = this.terrain.raycast(mx, my, mz, dx, dy, dz, fuse, false), detonate = true;
     const hw = this.grid.halfWidth, hd = this.grid.halfDepth;
     const exitX = Math.abs(dx) > 1e-9 ? ((dx > 0 ? hw : -hw) - mx) / dx : Infinity;
     const exitZ = Math.abs(dz) > 1e-9 ? ((dz > 0 ? hd : -hd) - mz) / dz : Infinity;
@@ -973,7 +988,7 @@ export class BattleSimulation {
     return true;
   }
 
-  /** Moves every rocket one tick. Smoke, hulls and soldiers stop it; terrain, fuse and field edge were resolved at launch. */
+  /** Moves every rocket one tick. Cover, smoke, hulls and soldiers stop it; ground, fuse and field edge were resolved at launch. */
   private advanceRockets() {
     const r = this.rockets, stride = this.tuning.rocketSpeed * CONFIG.step, grid = this.grid, reach = this.tuning.radius + 0.01;
     for (let n = 0; n < r.count;) {
@@ -982,6 +997,8 @@ export class BattleSimulation {
       let travel = Math.max(0, Math.min(stride, r.limit[n] - r.travelled[n])), struck = false;
       const smokeHit = this.abilities.raycastSmoke(x, z, dx, dz, travel);
       if (smokeHit < travel) { travel = smokeHit; struck = true; }
+      const coverDistance = this.terrain.cover.raycast(x, y, z, dx, dy, dz, travel);
+      if (this.terrain.cover.hit >= 0) { travel = coverDistance; struck = true; }
       const f = this.vehicles, owner = r.ownerVehicle[n];
       if (f.count) {
         travel = f.castHull(x, y, z, dx, dy, dz, travel, owner);
@@ -1215,6 +1232,7 @@ export class BattleSimulation {
   /** Positions stay unchanged while commands accumulate, so simultaneous blasts add. Infantry mass = 1. */
   private explode(e: Explosion, formerCrew?: readonly number[]) {
     if (!validExplosion(e)) { this.rejectedExplosions++; return; }
+    this.terrain.cover.blast(e.x, e.y, e.z, e.radius, e.damage * 3);
     const minX = this.grid.column(e.x - e.radius), maxX = this.grid.column(e.x + e.radius);
     const minZ = this.grid.row(e.z - e.radius), maxZ = this.grid.row(e.z + e.radius);
     for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
@@ -1396,7 +1414,7 @@ export class BattleSimulation {
     fleet.updateNavigation();
     this.integrateBodies();
     // Rockets already in flight keep flying after the result; their blasts then only move bodies.
-    if (this.result !== 'running') { this.advanceRockets(); return; }
+    if (this.result !== 'running') { this.advanceRockets(); this.commitCover(); return; }
     for (let team = 0; team < 2; team++) if (this.alive[team]) { this.centerX[team] /= this.alive[team]; this.centerZ[team] /= this.alive[team]; }
     this.updateLines();
     // Caps waypoint selection so a sudden pile-up cannot spike a frame.
@@ -1529,9 +1547,19 @@ export class BattleSimulation {
     // After firing, so a rocket that lands this tick adds its blast to the same simultaneous damage pass.
     this.advanceRockets();
     this.settleDamage();
+    this.commitCover();
     if ((!this.alive[0] || !this.alive[1]) && !fleet.pendingDestructions && !this.projectiles.count && !this.rockets.count) {
       this.result = !this.alive[0] && !this.alive[1] ? 'draw' : this.alive[0] ? 'plutonians' : 'sectoids';
       this.endedAt = this.time; fleet.place();
+    }
+  }
+
+  /** Publish collision, anchors and navigation together, batching every impact from this tick. */
+  private commitCover() {
+    if (this.terrain.cover.commit()) {
+      if (this.navigation) this.navigation = new Navigation(this.terrain, this.tuning.radius);
+      this.terrain.cover.buildAnchors(this.tuning.radius);
+      this.rebuildX.fill(Infinity); this.rebuildZ.fill(Infinity);
     }
   }
 

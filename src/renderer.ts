@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CONFIG, TEAM_COLORS, WEAPON_ID, WEAPONS } from './config.ts';
 import { PROJECTILE_CAPACITY } from './projectiles.ts';
+import { CoverRenderer } from './cover-renderer.ts';
 import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
 import { BattleSimulation } from './simulation.ts';
 import { CameraTwist } from './camera-twist.ts';
@@ -75,6 +76,7 @@ export class BattleRenderer {
   readonly twist: CameraTwist;
   readonly dummy = new THREE.Object3D();
   private readonly world = new THREE.Group();
+  readonly coverRenderer = new CoverRenderer();
   readonly bodies: THREE.InstancedMesh;
   readonly guns: THREE.InstancedMesh;
   readonly visors: THREE.InstancedMesh;
@@ -150,6 +152,7 @@ export class BattleRenderer {
   constructor(readonly host: HTMLElement, initial: TuningValues = DEFAULT_TUNING) {
     this.worldHalfWidth = initial.halfWidth; this.worldHalfDepth = initial.halfDepth; this.bodyRadius = initial.radius;
     this.scene.add(this.world);
+    this.scene.add(this.coverRenderer.group);
     this.webgl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
     this.bedrockDetail = loadBedrockDetail();
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
@@ -552,6 +555,7 @@ export class BattleRenderer {
   get resolutionScale() { return this.renderScale; }
 
   update(sim: BattleSimulation, alpha: number, visualTime: number) {
+    this.coverRenderer.update(sim.terrain, visualTime);
     if (this.pulseSim !== sim || this.bodyRadius !== sim.tuning.radius) {
       this.corpseRenderer?.dispose();
       this.corpseRenderer = null;
@@ -801,6 +805,7 @@ export class BattleRenderer {
   }
 
   dispose() {
+    this.coverRenderer.dispose();
     this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null;
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();
     this.bedrockDetail.texture.dispose();

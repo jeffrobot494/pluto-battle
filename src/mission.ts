@@ -68,9 +68,13 @@ function missionTuning(level: Level, defaults: TuningDefaults) {
 }
 export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   // Soldier radius shapes navigation, so the saved defaults are part of the key.
-  const key = [level.terrain, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(defaults)].join(':');
+  const key = [level.terrain, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify(level.groups.map(g => [g.position, g.count])), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
   if (key !== terrainCache?.key) {
-    const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain);
+    const clear = [
+      ...level.groups.map(g => ({ x: (g.position.x / 100 - 0.5) * level.width, z: (g.position.z / 100 - 0.5) * level.length, radius: formationReach(g.count) })),
+      ...startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) })),
+    ];
+    const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear);
     const { terrain } = value, appearance = level.appearance;
     if (appearance && terrain.palette) terrain.palette = { ...terrain.palette,
       low: appearance.ground, high: appearance.ground, ramp: appearance.ground, cliff: appearance.rock,
