@@ -287,3 +287,18 @@ test('flow fields charge extra for narrow ground so armies prefer wide approache
   for (let n = 0; n < navigation.walkable.length; n++) if (navigation.walkable[n]) { if (navigation.clearance[n] > 3) open = navigation.crowding[n]; else if (navigation.clearance[n] < 0.7) slot = navigation.crowding[n]; }
   assert.equal(open, 1); assert.ok(slot > 3, `slot cost ${slot}`);
 });
+
+test('symmetric terrain mirrors fair maps and their cover; natural terrain (the default) rolls each half on its own', () => {
+  assert.equal(DEFAULT_TUNING.symmetricTerrain, 0);
+  // Mean height gap between each grid point and its point reflection (pad blending and repairs leave a little on mirrored maps).
+  const gap = (t: Terrain) => { let sum = 0; const n = t.heights.length; for (let i = 0; i < n; i++) sum += Math.abs(t.heights[i] - t.heights[n - 1 - i]); return sum / n; };
+  const mirroredCover = (t: Terrain) => t.cover.objects.every(o => t.cover.objects.some(p => p !== o && p.kind === o.kind && Math.hypot(p.x + o.x, p.z + o.z) < 1e-9));
+  for (const archetype of ['craters', 'mesas', 'blades', 'canyon']) for (const seed of [11, 4243]) {
+    const symmetric = prepareTerrain({ ...DEFAULT_TUNING, symmetricTerrain: 1 }, seed, archetype).terrain;
+    const natural = prepareTerrain(DEFAULT_TUNING, seed, archetype).terrain;
+    assert.ok(gap(symmetric) < 0.15, `${archetype} ${seed}: symmetric gap ${gap(symmetric)}`);
+    assert.ok(gap(natural) > 0.3, `${archetype} ${seed}: natural gap ${gap(natural)}`);
+    assert.ok(symmetric.cover.objects.length > 0 && mirroredCover(symmetric), `${archetype} ${seed}: symmetric cover pairs`);
+    assert.ok(natural.cover.objects.length > 0 && !mirroredCover(natural), `${archetype} ${seed}: natural cover is not mirrored`);
+  }
+});

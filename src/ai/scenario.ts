@@ -174,7 +174,8 @@ export class ScenarioRun implements InfantryObserver {
     validateScenario(scenario);
     this.scenario = scenario;
     this.kinds = { candidate: kinds.candidate ?? scenario.controllers?.candidate ?? 'model', opponent: kinds.opponent ?? scenario.controllers?.opponent ?? 'scripted' };
-    const tuning: TuningValues = { ...DEFAULT_TUNING, ...scenario.tuning };
+    // Scenarios compare models, so both sides get the same battlefield unless a scenario asks otherwise.
+    const tuning: TuningValues = { ...DEFAULT_TUNING, symmetricTerrain: 1, ...scenario.tuning };
     let terrain: Terrain, navigation: Navigation | undefined;
     if (scenario.terrain.kind === 'flat') {
       tuning.halfWidth = scenario.terrain.halfWidth; tuning.halfDepth = scenario.terrain.halfDepth;

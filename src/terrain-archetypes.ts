@@ -25,6 +25,8 @@ export interface MapPlan {
 export interface GenerationContext {
   w: number; d: number; H: number; rng: () => number; noise: Noise; detail: Noise;
   spawnX: number; spawnNear: number; spawnFar: number; radius: number;
+  /** Mirror fair (non-defender) maps point-symmetrically; otherwise each half rolls its own features. */
+  symmetric: boolean;
 }
 export interface Archetype {
   id: string; name: string; weight: number; regions: readonly string[]; palette: TerrainPalette;
@@ -44,6 +46,13 @@ function ramp(x: number, z: number, dx: number, dz: number, drop: number, halfWi
   return { points: Float64Array.of(x, z, ex, ez), halfWidth };
 }
 const mirrorRamp = (r: RampPlan): RampPlan => ({ points: r.points.map(v => -v), halfWidth: r.halfWidth });
+/** The far-half partner of `first`: its reflection on symmetric maps, otherwise the reflection of a fresh roll,
+ * so both halves get the same kinds and counts of features without matching. Symmetric maps draw no extra randoms. */
+const twin = <T>(ctx: GenerationContext, first: T, make: () => T, reflect: (item: T) => T) => reflect(ctx.symmetric ? first : make());
+/** Two broad noise layers: point reflections of each other on symmetric maps, independent samples otherwise. */
+const pairedFbm = (ctx: GenerationContext, noise: Noise, x: number, z: number, octaves: number) =>
+  noise.fbm(x, z, octaves) + (ctx.symmetric ? noise.fbm(-x, -z, octaves) : noise.fbm(x + 41.3, z - 23.9, octaves));
+const reflectTuple = <T extends number[]>(t: T) => [-t[0], -t[1], ...t.slice(2)] as unknown as T;
 const rampWidth = (ctx: GenerationContext) => Math.max(1.3, ctx.radius * 5.5);
 const ROCKS: RockStyle = { density: 1, radius: [0.42, 1.07], height: [0.95, 2.1], clusters: 0.3 };
 
@@ -60,10 +69,13 @@ const canyon: Archetype = {
       paths.push(meander(rng, -w - 2, offset, w + 2, -offset, wiggle));
     }
     const tributaries: Float64Array[] = [];
-    for (let i = 0, n = 1 + Math.floor(rng() * 3); i < n; i++) {
+    const tributary = () => {
       const x0 = range(rng, -0.6, 0.6) * w, z0 = along ? range(rng, -0.4, 0.4) * d : 0, dir = rng() < 0.5 ? -1 : 1;
-      const p = along ? meander(rng, x0 * 0.2, z0, dir * (w + 2), z0 + range(rng, -0.4, 0.4) * d, 3) : meander(rng, x0, z0, x0 + range(rng, -0.4, 0.4) * w, dir * range(rng, 0.25, 0.4) * d, 2.5, 24);
-      tributaries.push(p, p.map(v => -v));
+      return along ? meander(rng, x0 * 0.2, z0, dir * (w + 2), z0 + range(rng, -0.4, 0.4) * d, 3) : meander(rng, x0, z0, x0 + range(rng, -0.4, 0.4) * w, dir * range(rng, 0.25, 0.4) * d, 2.5, 24);
+    };
+    for (let i = 0, n = 1 + Math.floor(rng() * 3); i < n; i++) {
+      const p = tributary();
+      tributaries.push(p, twin(ctx, p, tributary, q => q.map(v => -v)));
     }
     const benches = rng() < 0.6 ? 2 + Math.floor(rng() * 2) : 0, tribHalf = half * 0.55;
     const height = (x: number, z: number) => {
@@ -76,13 +88,10 @@ const canyon: Archetype = {
       return h + ctx.detail.fbm(x * 0.4, z * 0.4, 2) * 0.12;
     };
     const ramps: RampPlan[] = [], hw = rampWidth(ctx);
-    if (!along) for (let i = 0, n = 1 + Math.floor(rng() * 2); i < n; i++) {
-      const x = range(rng, -0.75, 0.75) * w, r = ramp(x, ctx.spawnNear - 0.5, rng() < 0.5 ? -1 : 1, -0.4, top, hw, ctx);
-      ramps.push(r, mirrorRamp(r));
-    } else for (let i = 0, n = 1 + Math.floor(rng() * 2); i < n; i++) {
-      const z = range(rng, -0.5, 0.5) * d, r = ramp(half + 3.5, z, -0.6, rng() < 0.5 ? -1 : 1, top, hw, ctx);
-      ramps.push(r, mirrorRamp(r));
-    }
+    const descent = along
+      ? () => { const z = range(rng, -0.5, 0.5) * d; return ramp(half + 3.5, z, -0.6, rng() < 0.5 ? -1 : 1, top, hw, ctx); }
+      : () => { const x = range(rng, -0.75, 0.75) * w; return ramp(x, ctx.spawnNear - 0.5, rng() < 0.5 ? -1 : 1, -0.4, top, hw, ctx); };
+    for (let i = 0, n = 1 + Math.floor(rng() * 2); i < n; i++) { const r = descent(); ramps.push(r, twin(ctx, r, descent, mirrorRamp)); }
     const rimX = Math.min(w - 2, half + wall + 3.5), features: Landform[] = along && rimX > half + wall + 1 ? [{ kind: 'rim', x: rimX, z: 0, rx: 3, rz: 3, height: top, climbable: true }, { kind: 'rim', x: -rimX, z: 0, rx: 3, rz: 3, height: top, climbable: true }] : [];
     return { height, pads: along ? [0, 0] : [top, top], padBlend: 3, features, ramps, rocks: { ...ROCKS, density: 0.8, clusters: 0.6 }, defender: -1 };
   },
@@ -107,7 +116,8 @@ const terraces: Archetype = {
     const features: Landform[] = [], ramps: RampPlan[] = [], hw = rampWidth(ctx);
     if (mode === 'ziggurat') {
       features.push({ kind: 'summit', x: 0, z: 0, rx: 2, rz: 2, height: scale, climbable: true });
-      const a = rng() * Math.PI * 2, r = ramp(0, 0, Math.cos(a), Math.sin(a), scale, hw, ctx); ramps.push(r, mirrorRamp(r));
+      const stair = () => { const a = rng() * Math.PI * 2; return ramp(0, 0, Math.cos(a), Math.sin(a), scale, hw, ctx); };
+      const r = stair(); ramps.push(r, twin(ctx, r, stair, mirrorRamp));
     } else if (mode === 'amphitheatre') {
       const x = w * 0.8; features.push({ kind: 'tier', x, z: 0, rx: 2, rz: 2, height: scale * 0.8, climbable: true }, { kind: 'tier', x: -x, z: 0, rx: 2, rz: 2, height: scale * 0.8, climbable: true });
     }
@@ -121,13 +131,13 @@ const craters: Archetype = {
   build(ctx) {
     const { w, d, H, rng, noise } = ctx, span = Math.min(w, d), list: [number, number, number, number, number, number][] = [];
     if (rng() < 0.4) { const R = span * range(rng, 0.45, 0.7); list.push([0, 0, R, Math.min(H * 0.55, R * 0.3), Math.min(H * 0.35, R * 0.16), H * range(rng, 0.4, 0.8)]); }
-    for (let i = 0, n = 3 + Math.floor(rng() * 5); i < n; i++) {
+    const roll = () => {
       const R = span * range(rng, 0.1, 0.4), x = range(rng, -1, 1) * w, z = range(rng, -1, 1) * d;
-      const crater = [x, z, R, Math.min(H * 0.5, R * range(rng, 0.25, 0.45)), Math.min(H * 0.4, R * range(rng, 0.12, 0.22)), R > span * 0.28 && rng() < 0.6 ? R * 0.3 : 0] as [number, number, number, number, number, number];
-      list.push(crater, [-x, -z, ...crater.slice(2)] as typeof crater);
-    }
+      return [x, z, R, Math.min(H * 0.5, R * range(rng, 0.25, 0.45)), Math.min(H * 0.4, R * range(rng, 0.12, 0.22)), R > span * 0.28 && rng() < 0.6 ? R * 0.3 : 0] as [number, number, number, number, number, number];
+    };
+    for (let i = 0, n = 3 + Math.floor(rng() * 5); i < n; i++) { const c = roll(); list.push(c, twin(ctx, c, roll, reflectTuple)); }
     const height = (x: number, z: number) => {
-      let h = noise.fbm(x * 0.05, z * 0.05, 4) * H * 0.12 + noise.fbm(-x * 0.05, -z * 0.05, 4) * H * 0.12;
+      let h = pairedFbm(ctx, noise, x * 0.05, z * 0.05, 4) * H * 0.12;
       for (const [cx, cz, R, depth, rim, peak] of list) { const q = Math.hypot(x - cx, z - cz) / R; if (q < 2.2) h += crater(q, depth, rim, peak); }
       return h + ctx.detail.fbm(x * 0.6, z * 0.6, 2) * 0.1;
     };
@@ -143,8 +153,13 @@ const massif: Archetype = {
     const { w, d, H, rng, noise } = ctx, mode = pick(rng, ['central', 'twin', 'diagonal'] as const), peaks: [number, number, number, number, number][] = [];
     const tall = H * range(rng, 1, 1.2);
     if (mode === 'central') peaks.push([0, 0, Math.min(w * 0.75, Math.max(7, w * range(rng, 0.4, 0.65))), Math.max(4, ctx.spawnNear * range(rng, 0.9, 1.25)), rng() * 0.6 - 0.3]);
-    else if (mode === 'twin') { const x = w * range(rng, 0.35, 0.55), r = Math.max(4.5, Math.min(w * 0.4, ctx.spawnNear * 1.3)); peaks.push([x, 0, r, r * range(rng, 0.8, 1.2), rng() * 3], [-x, 0, r, r, rng() * 3]); }
-    else { const x = w * range(rng, 0.3, 0.55), z = ctx.spawnNear * range(rng, 0.2, 0.6), r = Math.max(4.5, Math.min(w * 0.4, ctx.spawnNear * 1.2)); peaks.push([x, z, r, r * 0.8, rng() * 3], [-x, -z, r, r * 0.8, rng() * 3]); }
+    else if (mode === 'twin') {
+      const x = w * range(rng, 0.35, 0.55), r = Math.max(4.5, Math.min(w * 0.4, ctx.spawnNear * 1.3));
+      peaks.push([x, 0, r, r * range(rng, 0.8, 1.2), rng() * 3], ctx.symmetric ? [-x, 0, r, r, rng() * 3] : [-w * range(rng, 0.35, 0.55), 0, r, r * range(rng, 0.8, 1.2), rng() * 3]);
+    } else {
+      const x = w * range(rng, 0.3, 0.55), z = ctx.spawnNear * range(rng, 0.2, 0.6), r = Math.max(4.5, Math.min(w * 0.4, ctx.spawnNear * 1.2));
+      peaks.push([x, z, r, r * 0.8, rng() * 3], ctx.symmetric ? [-x, -z, r, r * 0.8, rng() * 3] : [-w * range(rng, 0.3, 0.55), -ctx.spawnNear * range(rng, 0.2, 0.6), r, r * 0.8, rng() * 3]);
+    }
     const shoulder = tall * range(rng, 0.3, 0.45);
     const height = (x: number, z: number) => {
       let h = noise.fbm(x * 0.06, z * 0.06, 3) * H * 0.06;
@@ -198,12 +213,10 @@ const mesas: Archetype = {
   palette: { low: '#5e2f36', high: '#b06a55', cliff: '#7d3d3c', ramp: '#c58b6c', rocks: ['#743a3b', '#8b4c45', '#5c2e33', '#a0624f'], sky: '#a87a7e', hemiSky: '#f0d4d6', hemiGround: '#55262d', sun: '#ffcfa0', sunIntensity: 3.3, skirt: '#4b2429', backdrop: '#73403f', strata: 0.75 },
   build(ctx) {
     const { w, d, H, rng, noise } = ctx, list: [number, number, number, number, number, number, number][] = [], span = Math.min(w, d);
-    for (let i = 0, n = 3 + Math.floor(rng() * 4); i < n; i++) {
-      const m = [range(rng, -0.85, 0.85) * w, range(rng, -0.85, 0.85) * d, span * range(rng, 0.1, 0.28), span * range(rng, 0.1, 0.28), rng() * Math.PI, H * range(rng, 0.25, 0.75), range(rng, 2.5, 6)] as [number, number, number, number, number, number, number];
-      list.push(m, [-m[0], -m[1], ...m.slice(2)] as typeof m);
-    }
+    const roll = () => [range(rng, -0.85, 0.85) * w, range(rng, -0.85, 0.85) * d, span * range(rng, 0.1, 0.28), span * range(rng, 0.1, 0.28), rng() * Math.PI, H * range(rng, 0.25, 0.75), range(rng, 2.5, 6)] as [number, number, number, number, number, number, number];
+    for (let i = 0, n = 3 + Math.floor(rng() * 4); i < n; i++) { const m = roll(); list.push(m, twin(ctx, m, roll, reflectTuple)); }
     const height = (x: number, z: number) => {
-      let h = (noise.fbm(x * 0.05, z * 0.05, 3) + noise.fbm(-x * 0.05, -z * 0.05, 3)) * H * 0.05;
+      let h = pairedFbm(ctx, noise, x * 0.05, z * 0.05, 3) * H * 0.05;
       for (const [mx, mz, rx, rz, a, top, p] of list) {
         const q = superellipse(x - mx, z - mz, rx, rz, a, p) + noise.fbm(x * 0.2 + mx, z * 0.2 + mz, 2) * 0.12;
         if (q < 1.3) h = Math.max(h, top * smooth((1.05 - q) / 0.14) + (q < 1 ? noise.fbm(x * 0.3, z * 0.3, 2) * 0.15 : 0));
@@ -211,18 +224,21 @@ const mesas: Archetype = {
       return h + ctx.detail.fbm(x * 0.5, z * 0.5, 2) * 0.1;
     };
     const features: Landform[] = [], ramps: RampPlan[] = [], hw = rampWidth(ctx);
-    for (let i = 0; i < list.length; i += 2) {
-      const [mx, mz, rx, rz, , top] = list[i];
-      if (rng() < 0.55) {
-        features.push({ kind: 'mesa', x: mx, z: mz, rx, rz, height: top, climbable: true }, { kind: 'mesa', x: -mx, z: -mz, rx, rz, height: top, climbable: true });
-        const a = rng() * Math.PI * 2, edge = Math.min(rx, rz) * 0.8, r = ramp(mx + Math.cos(a) * edge * 0.5, mz + Math.sin(a) * edge * 0.5, Math.cos(a), Math.sin(a), top, hw, ctx);
-        ramps.push(r, mirrorRamp(r));
-      }
+    const access = ([mx, mz, rx, rz, , top]: typeof list[number]) => {
+      const a = rng() * Math.PI * 2, edge = Math.min(rx, rz) * 0.8;
+      return ramp(mx + Math.cos(a) * edge * 0.5, mz + Math.sin(a) * edge * 0.5, Math.cos(a), Math.sin(a), top, hw, ctx);
+    };
+    const mesa = ([x, z, rx, rz, , top]: typeof list[number]): Landform => ({ kind: 'mesa', x, z, rx, rz, height: top, climbable: true });
+    // Symmetric maps decide each mirrored pair together; natural maps decide every mesa on its own.
+    for (let i = 0; i < list.length; i += ctx.symmetric ? 2 : 1) if (rng() < 0.55) {
+      const r = access(list[i]);
+      if (ctx.symmetric) { features.push(mesa(list[i]), mesa(list[i + 1])); ramps.push(r, mirrorRamp(r)); }
+      else { features.push(mesa(list[i])); ramps.push(r); }
     }
-    // Causeways join some neighbouring tops into raised walkways.
-    for (let i = 0; i + 2 < list.length; i += 2) if (rng() < 0.35) {
+    // Causeways join some neighbouring tops (same half, consecutive rolls) into raised walkways.
+    for (let i = 0; i + 2 < list.length; i += ctx.symmetric ? 2 : 1) if (rng() < 0.35) {
       const a = list[i], b = list[i + 2];
-      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < span * 0.9) { const r = { points: Float64Array.of(a[0], a[1], b[0], b[1]), halfWidth: hw * 0.8 }; ramps.push(r, mirrorRamp(r)); }
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < span * 0.9) { const r = { points: Float64Array.of(a[0], a[1], b[0], b[1]), halfWidth: hw * 0.8 }; ramps.push(r); if (ctx.symmetric) ramps.push(mirrorRamp(r)); }
     }
     return { height, pads: [null, null], padBlend: 3, features, ramps, rocks: { ...ROCKS, density: 0.7, clusters: 0.8 }, defender: -1 };
   },
@@ -236,11 +252,13 @@ const blades: Archetype = {
     const sharp = range(rng, 2.5, 5), tall = H * range(rng, 0.35, 0.6), gaps = range(rng, 0.05, 0.12), cut = range(rng, 0.1, 0.45);
     const c = Math.cos(angle), s = Math.sin(angle);
     const height = (x: number, z: number) => {
-      const p = x * c + z * s, along = -x * s + z * c, k = Math.floor(p / spacing), key = k >= 0 ? k : -k - 1, a = k >= 0 ? along : -along;
+      const p = x * c + z * s, along = -x * s + z * c, k = Math.floor(p / spacing);
+      // Symmetric maps key blade k and its reflection (-k - 1) alike, running along them in opposite directions.
+      const flip = ctx.symmetric && k < 0, key = flip ? -k - 1 : k, a = flip ? -along : along;
       const f = p / spacing - k, tri = 1 - Math.abs(f - 0.5) * 2;
       const mask = smooth((noise.noise(a * gaps, key * 3.71 + 0.5) + cut) * 3);
       const blade = Math.pow(tri, sharp) * tall * mask * (0.7 + 0.3 * noise.noise(a * 0.3, key * 1.3));
-      const base = (noise.fbm(x * 0.05, z * 0.05, 3) + noise.fbm(-x * 0.05, -z * 0.05, 3)) * H * 0.06;
+      const base = pairedFbm(ctx, noise, x * 0.05, z * 0.05, 3) * H * 0.06;
       return base + blade + ctx.detail.fbm(x * 0.5, z * 0.5, 2) * 0.08;
     };
     return { height, pads: [null, null], padBlend: 2.5, features: [], ramps: [], rocks: { ...ROCKS, density: 0.5 }, defender: -1 };
@@ -253,10 +271,8 @@ const ice: Archetype = {
   build(ctx) {
     const { w, H, rng, noise } = ctx, cell = range(rng, 6.5, 11), seed = Math.floor(rng() * 1e9), out = new Float64Array(2), bergs: [number, number, number, number, number, number][] = [];
     const flanks = w > 16 && rng() < 0.7, span = Math.min(w, ctx.d);
-    for (let i = 0, n = 2 + Math.floor(rng() * 4); i < n; i++) {
-      const b = [range(rng, -0.8, 0.8) * w, range(rng, -0.8, 0.8) * ctx.d, span * range(rng, 0.05, 0.14), span * range(rng, 0.05, 0.14), rng() * 3, H * range(rng, 0.2, 0.45)] as [number, number, number, number, number, number];
-      bergs.push(b, [-b[0], -b[1], ...b.slice(2)] as typeof b);
-    }
+    const roll = () => [range(rng, -0.8, 0.8) * w, range(rng, -0.8, 0.8) * ctx.d, span * range(rng, 0.05, 0.14), span * range(rng, 0.05, 0.14), rng() * 3, H * range(rng, 0.2, 0.45)] as [number, number, number, number, number, number];
+    for (let i = 0, n = 2 + Math.floor(rng() * 4); i < n; i++) { const b = roll(); bergs.push(b, twin(ctx, b, roll, reflectTuple)); }
     const plains = (x: number, z: number) => {
       worley(x + noise.noise(x * 0.1, z * 0.1) * 1.5, z, cell, seed, out);
       const edge = out[1] - out[0];
@@ -346,10 +362,8 @@ export function pickArchetype(seed: number) {
 /** Optional scattered spires: tall, unclimbable sight blockers on any mirrored map. */
 export function spires(ctx: GenerationContext, count: number) {
   const list: [number, number, number, number][] = [];
-  for (let i = 0; i < count; i++) {
-    const s = [range(ctx.rng, -0.9, 0.9) * ctx.w, range(ctx.rng, -0.9, 0.9) * ctx.d, range(ctx.rng, 0.9, 1.7), ctx.H * range(ctx.rng, 0.35, 0.7)] as [number, number, number, number];
-    list.push(s, [-s[0], -s[1], s[2], s[3]]);
-  }
+  const roll = () => [range(ctx.rng, -0.9, 0.9) * ctx.w, range(ctx.rng, -0.9, 0.9) * ctx.d, range(ctx.rng, 0.9, 1.7), ctx.H * range(ctx.rng, 0.35, 0.7)] as [number, number, number, number];
+  for (let i = 0; i < count; i++) { const s = roll(); list.push(s, twin(ctx, s, roll, reflectTuple)); }
   return (x: number, z: number) => {
     let h = 0;
     for (const [sx, sz, r, top] of list) { const q = Math.hypot(x - sx, z - sz) / r; if (q < 1) h = Math.max(h, top * Math.pow(1 - q, 0.55)); }

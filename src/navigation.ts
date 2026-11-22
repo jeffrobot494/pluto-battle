@@ -758,23 +758,20 @@ export function coverPlacementIssue(terrain: Terrain, p: CoverPlacement): string
   return null;
 }
 
-/** Add cover after terrain repairs. Reserved routes and generous gaps keep props out of existing choke points. */
+/** Procedural cover: share of props placed in clusters (ruins, barricade lines); the rest are scattered singly. */
+const COVER_CLUSTERED = 0.7;
+/** Procedural cover: props per cluster on average, and how far a cluster spreads (world units, one standard deviation). */
+const COVER_PER_CLUSTER = 5, COVER_CLUSTER_SPREAD = 3.5;
+/** Procedural cover: minimum gap between neighbouring props, enough for a soldier to slip between them. */
+const COVER_GAP = 1.2;
+
+/** Add cover after terrain repairs. Props are scattered freely, mostly in random clusters; symmetric maps mirror each one. */
 export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = []) {
   const prepared = prepareBareTerrain(tuning, seed, archetypeId), { terrain } = prepared;
   let navigation = prepared.navigation;
   const authored = settings?.placements ?? [], density = settings?.density ?? 1, bounds = deploymentBounds(tuning);
-  const routes: { x: number; z: number }[] = [];
   const points = requirements(terrain, tuning);
   const origin = navigation.nodeAt(points[0][0], points[0][1]), mainRegion = origin >= 0 ? navigation.regions[origin] : -1;
-  for (const target of points.slice(1)) {
-    const path = navigation.findPath(points[0][0], points[0][1], target[0], target[1], navigation.walkable.length);
-    for (const node of path ?? []) routes.push({ x: navigation.x(node), z: navigation.z(node) });
-  }
-  // A second approach where the original terrain permits one.
-  for (const x of [-Math.min(bounds.spawnX + 3, terrain.halfWidth * 0.55), Math.min(bounds.spawnX + 3, terrain.halfWidth * 0.55)]) {
-    const path = navigation.findPath(x, tuning.frontline, x, -tuning.frontline, navigation.walkable.length);
-    for (const node of path ?? []) routes.push({ x: navigation.x(node), z: navigation.z(node) });
-  }
   for (const p of authored) {
     if (exclusions.some(e => Math.hypot(p.x - e.x, p.z - e.z) < e.radius + coverExtent(p.kind))) throw new Error(`Cover ${p.id}: keep deployment areas clear.`);
     const issue = coverPlacementIssue(terrain, p);
@@ -784,19 +781,36 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
   const authoredCount = terrain.cover.objects.length;
   const rng = coverRandom(seed), target = Math.min(MAX_COVER - authoredCount, Math.round(32 * terrain.halfWidth * terrain.halfDepth / (28 * 34) * density));
   let nextId = Math.max(0, ...authored.map(p => p.id)) + 1, generated = 0;
+  const symmetric = !!tuning.symmetricTerrain, step = symmetric ? 2 : 1;
   const allowed = (p: CoverPlacement) => {
     const radius = coverExtent(p.kind), clearance = radius + 2.6;
     if (padClearance(p.x, p.z, bounds) < radius + 1 || exclusions.some(e => Math.hypot(p.x - e.x, p.z - e.z) < e.radius + clearance)) return false;
-    if (routes.some(q => Math.hypot(p.x - q.x, p.z - q.z) < clearance)) return false;
-    if (terrain.cover.objects.some(o => Math.hypot(p.x - o.x, p.z - o.z) < radius + coverExtent(o.kind) + 2.5)) return false;
+    if (terrain.cover.objects.some(o => Math.hypot(p.x - o.x, p.z - o.z) < radius + coverExtent(o.kind) + COVER_GAP)) return false;
     const node = navigation.nodeAt(p.x, p.z);
     return node >= 0 && navigation.regions[node] === mainRegion && navigation.clearance[node] > radius + 1.4 && !coverPlacementIssue(terrain, p);
   };
-  for (let attempt = 0; generated + 1 < target && attempt < target * 80; attempt++) {
-    const kind = COVER_KINDS[Math.floor(attempt / 8) % COVER_KINDS.length], x = (rng() * 2 - 1) * (terrain.halfWidth - 3), z = (rng() * 2 - 1) * (terrain.halfDepth - 3), angle = rng() * Math.PI;
+  const limitX = terrain.halfWidth - 3, limitZ = terrain.halfDepth - 3;
+  const uniform = () => ({ x: (rng() * 2 - 1) * limitX, z: (rng() * 2 - 1) * limitZ });
+  // Cluster centres are drawn once per map; on symmetric maps each mirrors to the other half with its prop pairs.
+  const clusters = Array.from({ length: Math.max(1, Math.round(target / step * COVER_CLUSTERED / COVER_PER_CLUSTER)) }, uniform);
+  const gaussian = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+  for (let attempt = 0; generated + step <= target && attempt < target * 80; attempt++) {
+    const kind = COVER_KINDS[Math.floor(rng() * COVER_KINDS.length)];
+    let { x, z } = uniform();
+    if (rng() < COVER_CLUSTERED) {
+      const c = clusters[Math.floor(rng() * clusters.length)];
+      x = Math.max(-limitX, Math.min(limitX, c.x + gaussian() * COVER_CLUSTER_SPREAD));
+      z = Math.max(-limitZ, Math.min(limitZ, c.z + gaussian() * COVER_CLUSTER_SPREAD));
+    }
+    const angle = rng() * Math.PI;
+    if (!symmetric) {
+      const prop: CoverPlacement = { id: nextId, kind, style: rng() < 0.5 ? 'human' : 'sectoid', x, z, angle, version: 1 };
+      if (allowed(prop)) { terrain.cover.add(prop); nextId++; generated++; }
+      continue;
+    }
     const first: CoverPlacement = { id: nextId, kind, style: 'human', x, z, angle, version: 1 };
     const second: CoverPlacement = { id: nextId + 1, kind, style: 'sectoid', x: -x, z: -z, angle: angle + Math.PI, version: 1 };
-    if (Math.hypot(x * 2, z * 2) < coverExtent(kind) * 2 + 2.5 || !allowed(first) || !allowed(second)) continue;
+    if (Math.hypot(x * 2, z * 2) < coverExtent(kind) * 2 + COVER_GAP || !allowed(first) || !allowed(second)) continue;
     terrain.cover.add(first); terrain.cover.add(second); nextId += 2; generated += 2;
   }
   if (terrain.cover.objects.length) {
@@ -805,7 +819,7 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
     navigation = new Navigation(terrain, tuning.radius);
     // Never keep procedural cover that breaks an established connection or wide approach.
     while (!intact(navigation, points, wide) && terrain.cover.objects.length > authoredCount) {
-      terrain.cover.objects.splice(-2); terrain.cover.reindex(); navigation = new Navigation(terrain, tuning.radius);
+      terrain.cover.objects.splice(-step); terrain.cover.reindex(); navigation = new Navigation(terrain, tuning.radius);
     }
     if (!intact(navigation, points, wide)) throw new Error('Authored cover blocks a required infantry or wide vehicle route. Move or remove the obstructing props.');
     terrain.cover.buildAnchors(tuning.radius);
