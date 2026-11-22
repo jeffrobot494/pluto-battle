@@ -448,9 +448,7 @@ export class BattleRenderer {
     this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const { origin: o, direction: d } = this.raycaster.ray;
-    const ground = sim.terrain.raycast(o.x, o.y, o.z, d.x, d.y, d.z, this.camera.far);
-    sim.vehicles.castHull(o.x, o.y, o.z, d.x, d.y, d.z, ground);
-    return sim.vehicles.rayHit;
+    return sim.collision.pickVehicle(o.x, o.y, o.z, d.x, d.y, d.z, this.camera.far);
   }
   vehicleScreen(sim: BattleSimulation, slot: number, height = 1.75) {
     const f = sim.vehicles;

@@ -1,6 +1,7 @@
 import { Terrain, carveRamp, deploymentBounds, generateTerrain, padClearance, padGuard, type DeploymentBounds } from './terrain.ts';
 import { clamp, polylineDistance } from './terrain-shapes.ts';
 import type { TuningValues } from './tuning.ts';
+import { staticWorld } from './world-collision.ts';
 import { COVER_KINDS, MAX_COVER, coverExtent, coverRandom, type CoverPlacement, type CoverSettings } from './cover.ts';
 
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1];
@@ -71,9 +72,9 @@ export interface NavigationProfile {
 /** Soldiers: the predicates and constants infantry navigation has always used. */
 export function infantryProfile(radius: number): NavigationProfile {
   return {
-    stand: (terrain, x, z) => terrain.canStand(x, z, radius + 0.035),
-    traverse: (terrain, x, z, tx, tz) => terrain.canTraverse(x, z, tx, tz, radius + 0.02),
-    snap: (terrain, x, z, tx, tz) => terrain.canTraverse(x, z, tx, tz, radius),
+    stand: (terrain, x, z) => staticWorld(terrain).canOccupy(x, z, radius + 0.035),
+    traverse: (terrain, x, z, tx, tz) => staticWorld(terrain).checkMovement(x, z, tx, tz, radius + 0.02),
+    snap: (terrain, x, z, tx, tz) => staticWorld(terrain).checkMovement(x, z, tx, tz, radius),
     radius, openClearance: 2.6, narrowPenalty: 4, elevationCost: 0.25,
     fireEye: 0.7, fireRaysPerTick: 160, fireCellsPerTick: 1200,
   };
@@ -420,7 +421,7 @@ export class Navigation {
         // Standing behind our own firing line is no vantage point (shots there are blocked by friendlies).
         if (this.screened(f.screen, x, z, this.x(m), this.z(m))) continue;
         rays--; this.fireRays++;
-        if (t.visible(x, y + eye, z, this.x(m), this.elevation[m] + eye, this.z(m))) cost = Math.sqrt(d) + FIRE_SLACK;
+        if (staticWorld(t).hasLineOfSight(x, y + eye, z, this.x(m), this.elevation[m] + eye, this.z(m))) cost = Math.sqrt(d) + FIRE_SLACK;
       }
       if (cost < 0 || cost >= f.pending[n]) continue;
       f.pending[n] = cost; f.heap.push(n); f.firing[n] = f.build; f.firingSeeds++;
@@ -748,7 +749,7 @@ export interface CoverExclusion { x: number; z: number; radius: number }
 /** Authoring validation uses actual support and collision, before committing an object to the level. */
 export function coverPlacementIssue(terrain: Terrain, p: CoverPlacement): string | null {
   const radius = coverExtent(p.kind);
-  if (!terrain.canStand(p.x, p.z, radius + 0.2)) return 'Cover needs clear, walkable ground and room around its footprint.';
+  if (!staticWorld(terrain).canOccupy(p.x, p.z, radius + 0.2)) return 'Cover needs clear, walkable ground and room around its footprint.';
   const base = terrain.heightAt(p.x, p.z);
   for (let side = 0; side < 8; side++) {
     const x = p.x + Math.cos(side * Math.PI / 4) * radius, z = p.z + Math.sin(side * Math.PI / 4) * radius;

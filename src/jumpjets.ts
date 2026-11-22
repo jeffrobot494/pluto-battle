@@ -34,7 +34,7 @@ export class Jumpjets {
     if (distance < MIN_HOP) return false;
     const max = Math.min(JUMPJET_RANGE, distance), yaw = Math.atan2(tx - from.x, tz - from.z);
     const rises = sim.terrain.heightAt(from.x + Math.sin(yaw) * max, from.z + Math.cos(yaw) * max) > from.y + 0.7;
-    const blocked = !!sim.navigation && !sim.terrain.visible(from.x, from.y + 0.35, from.z,
+    const blocked = !!sim.navigation && !sim.collision.static.hasLineOfSight(from.x, from.y + 0.35, from.z,
       from.x + Math.sin(yaw) * max, sim.terrain.heightAt(from.x + Math.sin(yaw) * max, from.z + Math.cos(yaw) * max) + 0.35, from.z + Math.cos(yaw) * max);
     if (closingDistance < 5 && !rises && !blocked) return false;
     const hop = rises || blocked ? max : Math.min(max, closingDistance);
@@ -45,7 +45,7 @@ export class Jumpjets {
         const direction = yaw + offset, x = from.x + Math.sin(direction) * length, z = from.z + Math.cos(direction) * length;
         if (Math.abs(x) > sim.grid.halfWidth - radius || Math.abs(z) > sim.grid.halfDepth - radius) continue;
         const y = sim.terrain.heightAt(x, z);
-        if (y - from.y > 6 || !sim.clearPosition(i, x, z, radius, y)) continue;
+        if (y - from.y > 6 || !sim.collision.canOccupy(i, x, z, radius, y)) continue;
         if (Array.from(this.flying.values()).some(({ to }) => Math.hypot(to.x - x, to.z - z) < radius + sim.tuning.radius)) continue;
         const jump = { from, to: { x, y, z }, time: sim.time, lift: 2.4 + length * 0.17 };
         if (!this.clearsTerrain(jump)) continue;
@@ -60,11 +60,11 @@ export class Jumpjets {
   }
 
   private clearsTerrain(jump: Jump) {
-    const terrain = this.sim.terrain;
+    const world = this.sim.collision.static;
     let previous = jump.from;
     for (let n = 1; n <= 12; n++) {
       const next = at(jump, n / 12);
-      if (!terrain.visible(previous.x, previous.y + 0.09, previous.z, next.x, next.y + 0.09, next.z)) return false;
+      if (!world.hasLineOfSight(previous.x, previous.y + 0.09, previous.z, next.x, next.y + 0.09, next.z)) return false;
       previous = next;
     }
     return true;
@@ -81,7 +81,7 @@ export class Jumpjets {
     const next = at(jump, progress);
     if (progress === 1) {
       this.flying.delete(i);
-      if (!sim.clearPosition(i, next.x, next.z, sim.radius[i], next.y)) return false;
+      if (!sim.collision.canOccupy(i, next.x, next.z, sim.radius[i], next.y)) return false;
       sim.grounded[i] = 1;
     } else if ((sim.tick + i) % 4 === 0) {
       const yaw = Math.atan2(jump.to.x - jump.from.x, jump.to.z - jump.from.z);

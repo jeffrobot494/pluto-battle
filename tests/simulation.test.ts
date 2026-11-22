@@ -1,7 +1,8 @@
 import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleSimulation, rayCircle } from '../src/simulation.ts';
+import { BattleSimulation } from '../src/simulation.ts';
+import { rayCircle } from '../src/collision.ts';
 import { CONFIG, WEAPONS } from '../src/config.ts';
 
 function separation(sim: BattleSimulation) {

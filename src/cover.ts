@@ -245,17 +245,32 @@ export class CoverWorld {
     return closest;
   }
   damage(index: number, amount: number) { if (this.objects[index] && Number.isFinite(this.objects[index].hp) && amount > 0) this.pending[index] += amount; }
+  /** Surface distance from (x, y, z) to object o's solid pieces. */
+  private blastDistance(o: CoverObject, x: number, y: number, z: number) {
+    let distance = Infinity;
+    for (const p of o.pieces) if (p.solid) {
+      const co = Math.cos(o.angle), so = Math.sin(o.angle), c = Math.cos(o.angle + p.angle), s = Math.sin(o.angle + p.angle);
+      const wx = o.x + p.x * co + p.z * so, wz = o.z - p.x * so + p.z * co;
+      const px = (x - wx) * c - (z - wz) * s, pz = (x - wx) * s + (z - wz) * c;
+      distance = Math.min(distance, Math.hypot(Math.max(0, Math.abs(px) - p.width / 2), Math.max(0, o.base + p.y - y, y - o.base - p.y - p.height), Math.max(0, Math.abs(pz) - p.depth / 2)));
+    }
+    return distance;
+  }
+  /** Queue blast damage (`damage` scaled down linearly to the radius) on destructible objects within `radius`. */
   blast(x: number, y: number, z: number, radius: number, damage: number) {
     this.each(x - radius, z - radius, x + radius, z + radius, (o, i) => {
       if (!Number.isFinite(o.hp) || o.state === 2) return true;
-      let distance = Infinity;
-      for (const p of o.pieces) if (p.solid) {
-        const co = Math.cos(o.angle), so = Math.sin(o.angle), c = Math.cos(o.angle + p.angle), s = Math.sin(o.angle + p.angle);
-        const wx = o.x + p.x * co + p.z * so, wz = o.z - p.x * so + p.z * co;
-        const px = (x - wx) * c - (z - wz) * s, pz = (x - wx) * s + (z - wz) * c;
-        distance = Math.min(distance, Math.hypot(Math.max(0, Math.abs(px) - p.width / 2), Math.max(0, o.base + p.y - y, y - o.base - p.y - p.height), Math.max(0, Math.abs(pz) - p.depth / 2)));
-      }
+      const distance = this.blastDistance(o, x, y, z);
       if (distance < radius) this.damage(i, damage * (1 - distance / radius));
+      return true;
+    });
+  }
+  /** World-collision adapter: destructible objects within `radius` of a blast, as (COVER, index, surface distance). */
+  blastContacts(x: number, y: number, z: number, radius: number, out: { push(kind: number, slot: number, distance: number): void }) {
+    this.each(x - radius, z - radius, x + radius, z + radius, (o, i) => {
+      if (!Number.isFinite(o.hp) || o.state === 2) return true;
+      const distance = this.blastDistance(o, x, y, z);
+      if (distance < radius) out.push(2, i, distance);
       return true;
     });
   }

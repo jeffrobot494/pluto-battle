@@ -311,7 +311,7 @@ export class TruckRecovery {
       const distance = ring * SPOT_STEP, count = Math.max(8, Math.ceil(2 * Math.PI * distance / SPOT_STEP));
       for (let k = 0; k < count; k++) {
         const a = (k + 0.5 * (ring & 1)) * 2 * Math.PI / count, tx = x + Math.sin(a) * distance, tz = z + Math.cos(a) * distance;
-        if (Math.abs(tx) > hw || Math.abs(tz) > hd || !sim.clearPosition(i, tx, tz, r)) continue;
+        if (Math.abs(tx) > hw || Math.abs(tz) > hd || !sim.collision.canOccupy(i, tx, tz, r)) continue;
         sim.x[i] = sim.previousX[i] = tx; sim.z[i] = sim.previousZ[i] = tz; sim.y[i] = sim.previousY[i] = sim.terrain.heightAt(tx, tz);
         sim.velocityX[i] = sim.velocityZ[i] = 0;
         sim.grid.insert(i, tx, tz);

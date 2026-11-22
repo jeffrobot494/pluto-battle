@@ -77,12 +77,12 @@ export class TruckController {
       this.ax[k] = x + sin * d; this.az[k] = z + cos * d;
       this.bx[k] = tx + sn * d; this.bz[k] = tz + cs * d;
       const ax = this.ax[k], az = this.az[k], dx = this.bx[k] - ax, dz = this.bz[k] - az;
-      if (!sim.terrain.driveClear(ax, az, ax + dx * fraction, az + dz * fraction, radius, sim.tuning.truckSlope, blocker)) {
+      if (!sim.collision.static.checkDrive(ax, az, ax + dx * fraction, az + dz * fraction, radius, sim.tuning.truckSlope, blocker)) {
         if (!truncate) return 0;
         let lo = 0, hi = fraction;
         for (let n = 0; n < 5; n++) {
           const m = (lo + hi) * 0.5;
-          if (sim.terrain.driveClear(ax, az, ax + dx * m, az + dz * m, radius, sim.tuning.truckSlope)) lo = m;
+          if (sim.collision.static.checkDrive(ax, az, ax + dx * m, az + dz * m, radius, sim.tuning.truckSlope)) lo = m;
           else hi = m;
         }
         fraction = lo;

@@ -409,7 +409,7 @@ export class VehicleFleet {
       if (!this.ground.clear(-1, tx, tz, yaw, tx, tz, yaw, 0.025, 'all', slots)) continue;
       if (!this.ground.clear(-1, tx, tz, yaw, tx + Math.sin(yaw) * PULL_AWAY, tz + Math.cos(yaw) * PULL_AWAY, yaw, 0.025, 'all', slots)) continue;
       if (slots.some(i => Math.hypot(tx - sim.x[i], tz - sim.z[i]) > t.truckPlacementDistance + 1e-6
-        || (sim.navigation && !sim.terrain.canTraverse(sim.x[i], sim.z[i], tx, tz, sim.radius[i])))) continue;
+        || (sim.navigation && !sim.collision.static.checkMovement(sim.x[i], sim.z[i], tx, tz, sim.radius[i])))) continue;
       if (!this.reachesFight(sim.team[slots[0]], tx, tz)) { this.metrics.placementIsolated++; continue; }
       if (!this.spawn(tx, tz, yaw, slots, crew.carriedId)) return false;
       crew.job.boarded += slots.length; crew.job.trucks++; this.metrics.boarded += slots.length;
@@ -480,7 +480,7 @@ export class VehicleFleet {
           if (sim.team[i] !== this.team[v] || !this.onFoot(i) || this.paintFor[i] || !sim.grounded[i]
             || this.reservedVehicle[i] >= 0 && (role !== DRIVER || this.reservedRole[i] === DRIVER)) continue;
           const d = (sim.x[i] - x) ** 2 + (sim.z[i] - z) ** 2;
-          if (d < distance && (!sim.navigation || sim.terrain.canTraverse(sim.x[i], sim.z[i], x, z, sim.radius[i]))) { best = i; distance = d; }
+          if (d < distance && (!sim.navigation || sim.collision.static.checkMovement(sim.x[i], sim.z[i], x, z, sim.radius[i]))) { best = i; distance = d; }
         }
       }
       if (best < 0) continue;
@@ -605,15 +605,16 @@ export class VehicleFleet {
     return wreck;
   }
 
-  blast(e: Explosion, source = 0, resolution = this.sim.tick + 1) {
-    const grid = this.grid, radius = e.radius + TRUCK.reach;
-    for (let row = grid.row(e.z - radius); row <= grid.row(e.z + radius); row++) for (let col = grid.column(e.x - radius); col <= grid.column(e.x + radius); col++) {
+  /** World-collision adapter: hulls within `radius` of a blast point, as (VEHICLE, slot, distance), in grid order. */
+  blastContacts(x: number, y: number, z: number, blastRadius: number, out: { push(kind: number, slot: number, distance: number): void }) {
+    const grid = this.grid, radius = blastRadius + TRUCK.reach;
+    for (let row = grid.row(z - radius); row <= grid.row(z + radius); row++) for (let col = grid.column(x - radius); col <= grid.column(x + radius); col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
-        const rx = e.x - this.x[v], ry = e.y - this.y[v], rz = e.z - this.z[v], h = VEHICLE_TYPES[this.type[v]].hull;
+        const rx = x - this.x[v], ry = y - this.y[v], rz = z - this.z[v], h = VEHICLE_TYPES[this.type[v]].hull;
         const dx = Math.max(0, Math.abs(rx * this.cos[v] - rz * this.sin[v]) - h.halfWidth);
         const dz = Math.max(0, Math.abs(rx * this.sin[v] + rz * this.cos[v]) - h.halfLength);
         const dy = Math.max(0, h.bottom - ry, ry - h.top);
-        if (dx * dx + dy * dy + dz * dz <= e.radius * e.radius) this.queueDamage(v, e.damage, source, resolution);
+        if (dx * dx + dy * dy + dz * dz <= blastRadius * blastRadius) out.push(5, v, Math.sqrt(dx * dx + dy * dy + dz * dz));
       }
     }
   }

@@ -100,7 +100,7 @@ for (const weapon of Object.values(WEAPON_ID)) test(`smoke blocks weapon ${weapo
   assert.equal(sim.totalShots, 0); assert.equal(sim.totalRockets, 0);
   assert.equal(sim.shots.cursor, 0); assert.equal(sim.events.cursor, 0);
   assert.equal(sim.hp[a], 100); assert.equal(sim.hp[b], 100);
-  assert.equal(sim.sightClear(-1.5, 0.7, 0, 1.5, 0.7, 0), false);
+  assert.equal(sim.collision.hasLineOfSight(-1.5, 0.7, 0, 1.5, 0.7, 0), false);
   run(sim, 0.6);
   assert.ok(sim.totalShots > 0, 'firing resumes after expiration');
 });

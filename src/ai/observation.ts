@@ -226,10 +226,11 @@ export class Battlefield {
 
   private visible(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
     this.cost.raycasts++;
-    return this.sim.sightClear(ax, ay + MUZZLE, az, bx, by + MUZZLE, bz);
+    return this.sim.collision.hasLineOfSight(ax, ay + MUZZLE, az, bx, by + MUZZLE, bz);
   }
 
-  /** Ally standing in the lane from (px,pz) to slot t (local allies only). */
+  /** Ally standing in the lane from (px,pz) to slot t (local allies only). A 2D planning heuristic over the
+   * observation's ally list, not a collision query; real lanes use sim.collision.checkFireLane (see world-collision.md). */
   private laneBlocked(px: number, pz: number, t: number) {
     const sim = this.sim, dx = sim.x[t] - px, dz = sim.z[t] - pz, len2 = dx * dx + dz * dz, reach = sim.tuning.radius + 0.12;
     if (len2 < 1e-9) return false;
@@ -301,7 +302,7 @@ export class Battlefield {
     const recent = memory.recentDamage[i];
 
     const candidates: Candidate[] = [], ruledOut: RuledOut[] = [];
-    const reachable = (px: number, pz: number) => sim.terrain.canStand(px, pz, sim.tuning.radius) && sim.terrain.canTraverse(x, z, px, pz, sim.tuning.radius);
+    const reachable = (px: number, pz: number) => sim.collision.static.canOccupy(px, pz, sim.tuning.radius) && sim.collision.static.checkMovement(x, z, px, pz, sim.tuning.radius);
     const crowded = (px: number, pz: number) => {
       for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 0.6 * 0.6) return true; }
       return false;
@@ -585,7 +586,7 @@ export class Battlefield {
           const nx = px + nav.directionX / l * step, nz = pz + nav.directionZ / l * step;
           // The soldier walks straight to the waypoint, so stop extending it once that line would cut a bend in the
           // route over unwalkable ground (a mission replay: 37 soldiers jammed for 70 s on a ramp's S-bend).
-          if (ok && !sim.terrain.canTraverse(x, z, nx, nz, sim.tuning.radius)) break;
+          if (ok && !sim.collision.static.checkMovement(x, z, nx, nz, sim.tuning.radius)) break;
           px = nx; pz = nz; ok = true;
         }
       } else if (target >= 0) {
@@ -593,7 +594,7 @@ export class Battlefield {
         if (l > 0.5) { px = x + dx / l * Math.min(2.5, l - 0.5); pz = z + dz / l * Math.min(2.5, l - 0.5); ok = true; }
       }
       if (!ok) ruledOut.push({ kind: 'advance', reason: nav ? 'no route step (field not ready or at the goal)' : 'no target' });
-      else if (!sim.terrain.canStand(px, pz, sim.tuning.radius)) ruledOut.push({ kind: 'advance', reason: 'route step lands on blocked ground', x: px, z: pz });
+      else if (!sim.collision.static.canOccupy(px, pz, sim.tuning.radius)) ruledOut.push({ kind: 'advance', reason: 'route step lands on blocked ground', x: px, z: pz });
       else {
         const from = candidates.length;
         add('advance', true, px, pz, true, 'advance along route');
@@ -623,7 +624,7 @@ export class Battlefield {
       const kind = CANDIDATE_KIND_LIST[lastKind], px = it.x[i], pz = it.z[i];
       const duplicate = candidates.some(c => c.move && c.kind === kind && Math.hypot(c.x - px, c.z - pz) < 0.6);
       if (!duplicate && kind !== 'holdIdle' && kind !== 'holdShoot') {
-        if (sim.terrain.canStand(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`, skilled ? it.weapon[i] : NO_WEAPON));
+        if (sim.collision.static.canOccupy(px, pz, sim.tuning.radius)) candidates.push(build(kind, true, px, pz, !!it.fire[i], `continue ${kind}`, skilled ? it.weapon[i] : NO_WEAPON));
         else ruledOut.push({ kind, reason: 'current waypoint no longer standable', x: px, z: pz });
       }
     }

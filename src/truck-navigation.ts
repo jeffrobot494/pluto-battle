@@ -1,5 +1,6 @@
 import { Navigation, NavigationBuild, type NavigationProfile } from './navigation.ts';
 import type { Terrain } from './terrain.ts';
+import { staticWorld } from './world-collision.ts';
 import { DRIVER as DRIVER_SEAT, TRUCK } from './vehicle-types.ts';
 import type { VehicleFleet } from './vehicles.ts';
 
@@ -19,9 +20,9 @@ export function truckProfile(slope: number): NavigationProfile & { slope: number
   const radius = TRUCK_GRAPH_RADIUS;
   return {
     slope,
-    stand: (terrain, x, z) => terrain.driveClear(x, z, x, z, radius, slope),
-    traverse: (terrain, x, z, tx, tz) => terrain.driveClear(x, z, tx, tz, radius, slope),
-    snap: (terrain, x, z, tx, tz) => terrain.driveClear(x, z, tx, tz, TRUCK.radius, slope),
+    stand: (terrain, x, z) => staticWorld(terrain).checkDrive(x, z, x, z, radius, slope),
+    traverse: (terrain, x, z, tx, tz) => staticWorld(terrain).checkDrive(x, z, tx, tz, radius, slope),
+    snap: (terrain, x, z, tx, tz) => staticWorld(terrain).checkDrive(x, z, tx, tz, TRUCK.radius, slope),
     radius, openClearance: TRUCK.reach + 0.6, narrowPenalty: 8, elevationCost: 0.25,
     fireEye: TRUCK.turret.y, fireRaysPerTick: 160, fireCellsPerTick: 600,
   };

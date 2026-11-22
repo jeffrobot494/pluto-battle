@@ -1,6 +1,6 @@
 # World-collision API implementation plan
 
-Status: proposed implementation; no collision refactor is implemented by this document.
+Status: steps 1–7 implemented and step 8 partly validated (exact-state equivalence, tests, CPU benchmark); browser FPS captures and the optimization candidates remain. See [world-collision.md](world-collision.md).
 
 ## Goal
 

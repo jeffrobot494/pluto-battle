@@ -375,7 +375,7 @@ export class ArmyPreview {
     const previous = deployedCount(spawn, army.soldiers.length), count = Math.min(JUST_TAP.deploymentCount, army.soldiers.length - previous);
     if (count <= 0) return 'All soldiers are assigned.';
     if (this.failure) return this.failure;
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z) || !sim.terrain.canStand(point.x, point.z, sim.tuning.radius)) return 'Tap open ground to deploy.';
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z) || !sim.collision.static.canOccupy(point.x, point.z, sim.tuning.radius)) return 'Tap open ground to deploy.';
     if (insideClearance(level, point.x, point.z)) return 'Choose ground outside the enemy formations.';
     if (level.spawnMode !== 'free') {
       const nav = sim.navigation!, node = nav.nodeAt(point.x, point.z);

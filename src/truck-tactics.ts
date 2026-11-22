@@ -117,7 +117,7 @@ export class TruckTactics {
     }
     if (!length) return NaN;
     let pick = chain[0];
-    for (let k = length - 1; k > 0; k--) if (f.sim.terrain.driveClear(x, z, nav.x(chain[k]), nav.z(chain[k]), TRUCK.radius, t.truckSlope)) { pick = chain[k]; break; }
+    for (let k = length - 1; k > 0; k--) if (f.sim.collision.static.checkDrive(x, z, nav.x(chain[k]), nav.z(chain[k]), TRUCK.radius, t.truckSlope)) { pick = chain[k]; break; }
     if (record) { this.routeTargetX = nav.x(pick); this.routeTargetZ = nav.z(pick); }
     return Math.atan2(nav.x(pick) - x, nav.z(pick) - z);
   }
@@ -135,7 +135,7 @@ export class TruckTactics {
     const f = this.f, t = f.sim.tuning, x = f.x[v], z = f.z[v], goal = nav.nodeAt(tx, tz);
     const gx = goal >= 0 ? nav.x(goal) : tx, gz = goal >= 0 ? nav.z(goal) : tz, length = Math.hypot(gx - x, gz - z);
     const k = Math.min(1, 1.5 * t.truckRouteLookahead / Math.max(length, 1e-6));
-    if (f.sim.terrain.driveClear(x, z, x + (gx - x) * k, z + (gz - z) * k, TRUCK.radius, t.truckSlope)) return toward;
+    if (f.sim.collision.static.checkDrive(x, z, x + (gx - x) * k, z + (gz - z) * k, TRUCK.radius, t.truckSlope)) return toward;
     this.routeUsed = true;
     return this.routeYaw;
   }

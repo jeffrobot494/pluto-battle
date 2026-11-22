@@ -4,7 +4,7 @@ import { ARMY_ITEMS, JUMPJET_SLOT, copyEquipment, defaultEquipment, equipmentPer
 import { random } from './random.ts';
 import { Terrain } from './terrain.ts';
 import { Navigation } from './navigation.ts';
-import { rayCapsule, raySegmentCapsule } from './collision.ts';
+import { BattleCollision, BlastContacts, COVER, SOLDIER, VEHICLE, WALL, WorldHit } from './world-collision.ts';
 import { ExplosionEvents, validExplosion, type Explosion } from './explosions.ts';
 import { Rockets, SmokeEvents } from './rockets.ts';
 import { Projectiles, PROJECTILE_RADIUS, ballisticsFor, coneAngle, estimatedHitFraction, interceptTime, projectileTravelRange, spreadDirection } from './projectiles.ts';
@@ -15,7 +15,6 @@ import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import { IntentBuffer, MOVE, type InfantryController, type InfantryObserver } from './ai/intent.ts';
 export { random } from './random.ts';
-export { rayCapsule, rayCircle } from './collision.ts';
 export { SpatialGrid } from './spatial-grid.ts';
 
 /** Cached sight refresh guides movement. Every launch rechecks its lane; damage uses swept projectile contacts. */
@@ -133,8 +132,6 @@ export class BattleSimulation {
   private readonly rebuildX: Float64Array;
   private readonly rebuildZ: Float64Array;
   private readonly lastProgress: Float64Array;
-  private readonly beamStamp: Uint32Array;
-  private beamQuery = 0;
   private readonly avoidanceX: Float64Array;
   private readonly avoidanceZ: Float64Array;
   private readonly nextRetarget: Float64Array;
@@ -229,6 +226,8 @@ export class BattleSimulation {
   readonly commands: Command[] = [];
   readonly grid: SpatialGrid;
   readonly vehicles: VehicleFleet;
+  /** Every collision query of this battle (see world-collision.md). */
+  readonly collision: BattleCollision;
   readonly jumpjets: Jumpjets;
   readonly shots = new ShotEvents();
   readonly events = new CombatEvents();
@@ -324,7 +323,6 @@ export class BattleSimulation {
     this.goals = [new Int32Array(capacity), new Int32Array(capacity)];
     this.congested = [new Int32Array(capacity), new Int32Array(capacity)];
     this.rebuildX = new Float64Array(capacity).fill(Infinity); this.rebuildZ = new Float64Array(capacity).fill(Infinity); this.lastProgress = new Float64Array(capacity);
-    this.beamStamp = new Uint32Array(capacity);
     this.avoidanceX = new Float64Array(capacity); this.avoidanceZ = new Float64Array(capacity); this.nextRetarget = new Float64Array(capacity);
     this.nextSight = new Float64Array(capacity); this.reactUntil = new Float64Array(capacity); this.moveRetryAt = new Float64Array(capacity);
     this.updateDetourAngles();
@@ -355,6 +353,7 @@ export class BattleSimulation {
     this.abilities = new AbilityZones(capacity);
     this.grid = new SpatialGrid(capacity, this.tuning.halfWidth, this.tuning.halfDepth, this.team); this.rng = random(seed);
     this.vehicles = new VehicleFleet(this);
+    this.collision = new BattleCollision(this);
     this.jumpjets = new Jumpjets(this);
     // A separate stream preserves deployment/fire randomness. Handedness has no
     // relationship to unit IDs, team, column parity, or storage order.
@@ -513,7 +512,7 @@ export class BattleSimulation {
   spawn(team: Team, x: number, z: number, weapon = 0): number | null {
     if ((team !== 0 && team !== 1) || !Number.isFinite(x) || !Number.isFinite(z) || !WEAPONS[weapon]) return null;
     const r = this.tuning.radius;
-    if (Math.abs(x) > this.grid.halfWidth - r || Math.abs(z) > this.grid.halfDepth - r || !this.clearPosition(-1, x, z, r)) return null;
+    if (Math.abs(x) > this.grid.halfWidth - r || Math.abs(z) > this.grid.halfDepth - r || !this.collision.canOccupy(-1, x, z, r)) return null;
     let slot = -1;
     for (let i = 0; i < this.used; i++) if (this.hp[i] <= 0 && !this.vehicles.awaitingEjection[i] && this.time - this.diedAt[i] > CONFIG.corpseLifetime) { slot = i; break; }
     if (slot < 0) { if (this.used >= this.capacity) return null; slot = this.used++; }
@@ -558,62 +557,17 @@ export class BattleSimulation {
     this.byId.delete(this.id[slot]); this.id[slot] = 0;
   }
 
-  clearPosition(ignore: number, x: number, z: number, radius: number,
-    base = ignore >= 0 ? this.y[ignore] : this.terrain.heightAt(x, z)): boolean {
-    if (this.navigation && !this.terrain.canStand(x, z, radius)) return false;
-    if (this.vehicles.count && this.vehicles.ground.blocksFoot(x, base, z, radius)) return false;
-    const reach = radius + this.tuning.radius + 0.002;
-    const minX = this.grid.column(x - reach), maxX = this.grid.column(x + reach);
-    const minZ = this.grid.row(z - reach), maxZ = this.grid.row(z + reach);
-    for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
-      for (let j = this.grid.heads[cz * this.grid.columns + cx]; j >= 0; j = this.grid.next[j]) {
-        if (j === ignore || !this.vehicles.onFoot(j)) continue;
-        const verticalGap = Math.max(0, Math.abs(base - this.y[j]) - (CONFIG.soldier.height - radius - this.radius[j]));
-        const dx = x - this.x[j], dz = z - this.z[j], minimum = radius + this.radius[j] + 0.001;
-        if (dx * dx + dz * dz + verticalGap * verticalGap < minimum * minimum - 1e-10) return false;
-      }
-    }
-    return true;
-  }
-
   /** Whether model soldier `i`, stuck and stepping along (ux, uz), may pass through ally `j`: a model soldier
    * walking the opposite way. Two files meeting head-on in a gap a body or two wide otherwise deadlock for good. */
-  private squeezesPast(i: number, j: number, ux: number, uz: number) {
+  squeezesPast(i: number, j: number, ux: number, uz: number) {
     const it = this.intents;
     if (this.team[j] !== this.team[i] || !this.controlled[j] || it.mode[j] !== MOVE || it.arrived[j]) return false;
     return (it.x[j] - this.x[j]) * ux + (it.z[j] - this.z[j]) * uz < 0;
   }
 
   private safeMove(i: number, x: number, z: number, squeeze = false): boolean {
-    const r = this.radius[i];
-    if (Math.abs(x) > this.grid.halfWidth - r || Math.abs(z) > this.grid.halfDepth - r) return false;
-    const ox = this.x[i], oz = this.z[i], dx = x - ox, dz = z - oz, length = Math.hypot(dx, dz);
-    if (length < 1e-9) return false;
-    const ux = dx / length, uz = dz / length;
-    if (this.vehicles.count && this.vehicles.ground.sweepFoot(ox, this.y[i], oz, ux, 0, uz, length, r) < length) return false;
-    const midX = ox + dx * 0.5, midZ = oz + dz * 0.5, halfX = Math.abs(dx) * 0.5, halfZ = Math.abs(dz) * 0.5;
-    const minX = this.grid.column(Math.min(ox, x) - r * 2 - 0.01), maxX = this.grid.column(Math.max(ox, x) + r * 2 + 0.01);
-    const minZ = this.grid.row(Math.min(oz, z) - r * 2 - 0.01), maxZ = this.grid.row(Math.max(oz, z) + r * 2 + 0.01);
-    for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
-      for (let j = this.grid.heads[cz * this.grid.columns + cx]; j >= 0; j = this.grid.next[j]) {
-        if (j === i || !this.vehicles.onFoot(j)) continue;
-        const minimum = r + this.radius[j] + 0.001;
-        if (Math.abs(this.x[j] - midX) > minimum + halfX || Math.abs(this.z[j] - midZ) > minimum + halfZ) continue;
-        if (squeeze && this.squeezesPast(i, j, ux, uz)) continue;
-        if (!this.grounded[j]) {
-          // Airborne bodies block only where their upright capsule overlaps the walker's.
-          if (Math.abs(this.y[i] - this.y[j]) >= CONFIG.soldier.height + 0.002) continue;
-          const axial = CONFIG.soldier.height - r - this.radius[j];
-          if (raySegmentCapsule(ox, this.y[i], oz, ux, 0, uz, this.x[j], this.y[j] - axial, this.y[j] + axial, this.z[j], minimum) < length + 1e-9) return false;
-          continue;
-        }
-        const jx = this.x[j] - ox, jz = this.z[j] - oz, along = Math.max(0, Math.min(length, jx * ux + jz * uz));
-        const cx = jx - ux * along, cz = jz - uz * along, limit = minimum * minimum - 1e-10;
-        // A model soldier left overlapping a body (after squeezing past it) may step away from it, never closer.
-        if (cx * cx + cz * cz < limit && !(this.controlled[i] && jx * jx + jz * jz < limit && (x - this.x[j]) ** 2 + (z - this.z[j]) ** 2 >= jx * jx + jz * jz)) return false;
-      }
-    }
-    if (this.navigation && !this.terrain.canTraverse(ox, oz, x, z, r)) return false;
+    if (!this.collision.checkStep(i, x, z, squeeze)) return false;
+    const ox = this.x[i], oz = this.z[i];
     let groundY = this.terrain.heightAt(x, z);
     if (this.navigation) {
       const maximumTravel = this.tuning.speed * CONFIG.step;
@@ -626,7 +580,7 @@ export class BattleSimulation {
         shortened = true;
       }
       if (Math.hypot(x - ox, z - oz, groundY - this.y[i]) > maximumTravel + 1e-7) return false;
-      if (shortened && !this.terrain.canTraverse(ox, oz, x, z, r)) return false;
+      if (shortened && !this.collision.checkStaticStep(i, x, z)) return false;
     }
     this.x[i] = x; this.z[i] = z; this.y[i] = groundY; this.grid.insert(i, x, z); this.lastProgress[i] = this.time;
     return true;
@@ -659,7 +613,7 @@ export class BattleSimulation {
     }
     for (let n = 0; n < 4; n++) {
       const j = best[n];
-      if (j >= 0 && this.sightClear(x, y + 0.7, z, this.x[j], this.y[j] + 0.7, this.z[j])) return j;
+      if (j >= 0 && this.collision.hasLineOfSight(x, y + 0.7, z, this.x[j], this.y[j] + 0.7, this.z[j])) return j;
     }
     return -1;
   }
@@ -691,7 +645,7 @@ export class BattleSimulation {
     if (this.navigation) for (let n = 0; n < 4; n++) {
       const j = this.candidates[n];
       if (j >= 0 && this.candidateDistances[n] <= gunRange ** 2
-        && this.sightClear(x, muzzleY, z, this.x[j], this.y[j] + 0.7, this.z[j])) { this.nearestVisible = true; return j; }
+        && this.collision.hasLineOfSight(x, muzzleY, z, this.x[j], this.y[j] + 0.7, this.z[j])) { this.nearestVisible = true; return j; }
     }
     return this.nearestSlot;
   }
@@ -737,17 +691,6 @@ export class BattleSimulation {
     }
   }
 
-  /** Sight through terrain and temporary smoke, ignoring soldiers and vehicles. */
-  sightClear(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
-    const distance = Math.hypot(tx - x, ty - y, tz - z);
-    return this.terrain.visible(x, y, z, tx, ty, tz)
-      && (distance < 1e-8 || this.abilities.raycastSmoke(x, z, (tx - x) / distance, (tz - z) / distance, distance) >= distance - 1e-5);
-  }
-
-  private shotRaycast(x: number, y: number, z: number, dx: number, dy: number, dz: number, distance: number) {
-    return this.abilities.raycastSmoke(x, z, dx, dz, this.terrain.raycast(x, y, z, dx, dy, dz, distance));
-  }
-
   /** Planning only: collision, not this estimate, decides damage. */
   expectedDps(i: number, weapon: number, distance: number) {
     const gun = this.weaponFor(weapon);
@@ -783,22 +726,23 @@ export class BattleSimulation {
   private launchBolts(i: number, target: number, weapon: number, x: number, y: number, z: number, range: number, damage: number, barrel: number) {
     const profile = ballisticsFor(weapon);
     let height = 0.7, clear = false;
-    for (const h of [0.7, 0.95, 0.4]) if (this.sightClear(x, y, z, this.x[target], this.y[target] + h, this.z[target])) { height = h; clear = true; break; }
+    for (const h of [0.7, 0.95, 0.4]) if (this.collision.hasLineOfSight(x, y, z, this.x[target], this.y[target] + h, this.z[target])) { height = h; clear = true; break; }
     if (!clear) { this.visible[i] = 0; this.nextSearch[i] = Math.min(this.nextSearch[i], this.time); return false; }
     const ax = this.x[target] - x, ay = this.y[target] + height - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
     if (d < 1e-8 || d > range) return false;
-    this.directLane(i, x, y, z, ax / d, ay / d, az / d, d);
-    if (this.beamHit >= 0 && this.team[this.beamHit] === this.team[i]) { this.blockShot(i, this.beamHit, ax / d, az / d); return false; }
-    if (this.hullHit >= 0 && this.vehicles.team[this.hullHit] === this.team[i]) { this.totalBlockedShots++; return false; }
+    const lane = this.laneHit;
+    this.collision.checkFireLane(i, x, y, z, ax / d, ay / d, az / d, d, lane);
+    if (lane.kind === SOLDIER && this.team[lane.slot] === this.team[i]) { this.blockShot(i, lane.slot, ax / d, az / d); return false; }
+    if (lane.kind === VEHICLE && this.vehicles.team[lane.slot] === this.team[i]) { this.totalBlockedShots++; return false; }
     if (this.aimHeight[i] !== height) { this.aimHeight[i] = height; this.aimTick[i] = Math.min(this.aimTick[i], this.tick - 1); }
     this.trackAim(i, target, weapon, x, y, z);
     const cp = Math.cos(this.aimElevation[i]), dx = Math.sin(this.aimYaw[i]) * cp, dy = Math.sin(this.aimElevation[i]), dz = Math.cos(this.aimYaw[i]) * cp;
     if (dx * ax / d + dy * ay / d + dz * az / d < Math.cos(0.18)) return false;
     // Do not let the visual barrel place a projectile through a nearby rock or hull.
-    if (this.terrain.raycast(x, y, z, dx, dy, dz, barrel + PROJECTILE_RADIUS) < barrel) return false;
-    const muzzleContact = this.directLane(i, x, y, z, dx, dy, dz, barrel);
-    if (muzzleContact < barrel && (this.beamHit >= 0 && this.team[this.beamHit] === this.team[i]
-      || this.hullHit >= 0 && this.vehicles.team[this.hullHit] === this.team[i])) return false;
+    if (this.collision.traceStatic(x, y, z, dx, dy, dz, barrel + PROJECTILE_RADIUS) < barrel) return false;
+    const muzzleContact = this.collision.checkFireLane(i, x, y, z, dx, dy, dz, barrel, this.laneHit), m = this.laneHit;
+    if (muzzleContact < barrel && (m.kind === SOLDIER && this.team[m.slot] === this.team[i]
+      || m.kind === VEHICLE && this.vehicles.team[m.slot] === this.team[i])) return false;
     // A nearby enemy may occupy the barrel's visual extent. Start just before contact rather than holding fire forever.
     const muzzle = muzzleContact < barrel ? Math.max(0, muzzleContact - PROJECTILE_RADIUS * 2) : barrel;
     if (!this.projectiles.reserve(profile.pellets)) return false;
@@ -828,9 +772,8 @@ export class BattleSimulation {
   private advanceProjectiles() {
     const p = this.projectiles, g = this.grid, f = this.vehicles;
     if (!p.count) return;
-    let padding = this.tuning.radius + PROJECTILE_RADIUS, hullMotion = 0;
-    for (let i = 0; i < this.used; i++) if (this.hp[i] > 0) padding = Math.max(padding, this.radius[i] + PROJECTILE_RADIUS + Math.hypot(this.x[i] - this.previousX[i], this.z[i] - this.previousZ[i]));
-    for (let n = 0; n < f.count; n++) { const v = f.active[n]; hullMotion = Math.max(hullMotion, Math.hypot(f.x[v] - f.previousX[v], f.z[v] - f.previousZ[v])); }
+    this.collision.beginBoltFlight();
+    const hit = this.flightHit;
     for (let n = 0; n < p.count;) {
       const x = p.x[n], y = p.y[n], z = p.z[n], dx = p.dx[n], dy = p.dy[n], dz = p.dz[n];
       p.previousX[n] = x; p.previousY[n] = y; p.previousZ[n] = z;
@@ -838,46 +781,19 @@ export class BattleSimulation {
       const tickFraction = stride > 0 ? full / stride : 0;
       const exitX = Math.abs(dx) > 1e-9 ? ((dx > 0 ? g.halfWidth : -g.halfWidth) - x) / dx : Infinity;
       const exitZ = Math.abs(dz) > 1e-9 ? ((dz > 0 ? g.halfDepth : -g.halfDepth) - z) / dz : Infinity;
-      let travel = Math.max(0, Math.min(full, exitX, exitZ)), hit = -1, hull = -1;
-      // The tiny bolt radius is included in terrain clearance as well as dynamic contacts.
-      const terrain = Math.min(this.terrain.raycast(x, y, z, dx, dy, dz, travel, false), this.terrain.raycast(x, y - PROJECTILE_RADIUS, z, dx, dy, dz, travel, false));
-      let impact = terrain < travel;
-      travel = terrain;
-      const coverWorld = this.terrain.cover;
-      const coverDistance = coverWorld.raycast(x, y, z, dx, dy, dz, travel, PROJECTILE_RADIUS);
-      let coverHit = coverWorld.hit;
-      const reflective = coverWorld.reflective, nx = coverWorld.normalX, ny = coverWorld.normalY, nz = coverWorld.normalZ;
-      if (coverHit >= 0) { travel = coverDistance; impact = true; }
-      if (full > 1e-10 && f.count) {
-        travel = f.castHull(x, y, z, dx, dy, dz, travel, p.ownerVehicle[n], this.friendlyBlocking ? -1 : p.team[n], stride, hullMotion, PROJECTILE_RADIUS);
-        hull = f.rayHit; impact ||= hull >= 0; if (hull >= 0) coverHit = -1;
-      }
-      const endX = x + dx * travel, endZ = z + dz * travel;
-      const minX = g.column(Math.min(x, endX) - padding), maxX = g.column(Math.max(x, endX) + padding);
-      const minZ = g.row(Math.min(z, endZ) - padding), maxZ = g.row(Math.max(z, endZ) + padding);
-      for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
-        for (let j = g.heads[row * g.columns + col]; j >= 0; j = g.next[j]) {
-          const ride = f.ride[j];
-          if (this.id[j] === p.owner[n] || p.ownerVehicle[n] && ride >= 0 && f.id[ride] === p.ownerVehicle[n] || !this.friendlyBlocking && this.team[j] === p.team[n]) continue;
-          const rx = dx * full - (this.x[j] - this.previousX[j]) * tickFraction, ry = dy * full - (this.y[j] - this.previousY[j]) * tickFraction, rz = dz * full - (this.z[j] - this.previousZ[j]) * tickFraction;
-          const length = Math.hypot(rx, ry, rz);
-          const contact = raySegmentCapsule(x, y, z, length > 1e-10 ? rx / length : 0, length > 1e-10 ? ry / length : 1, length > 1e-10 ? rz / length : 0,
-            this.previousX[j], this.previousY[j] + this.radius[j], this.previousY[j] + CONFIG.soldier.height - this.radius[j], this.previousZ[j], this.radius[j] + PROJECTILE_RADIUS);
-          const distance = length > 1e-10 ? contact / length * full : contact === 0 ? 0 : Infinity;
-          if (distance < travel) { travel = distance; hit = j; hull = -1; coverHit = -1; impact = true; }
-        }
-      }
+      const travel = this.collision.traceBolt(n, x, y, z, dx, dy, dz, Math.max(0, Math.min(full, exitX, exitZ)), full, stride, hit);
+      const impact = hit.kind !== 0, coverHit = hit.kind === COVER ? hit.slot : -1, nx = hit.nx, ny = hit.ny, nz = hit.nz;
       p.x[n] = x + dx * travel; p.y[n] = y + dy * travel; p.z[n] = z + dz * travel; p.remaining[n] -= travel; p.travelled[n] += travel;
       if (impact) {
-        if (coverHit >= 0) coverWorld.damage(coverHit, p.damage[n]);
-        if (hit >= 0 && this.team[hit] !== p.team[n]) {
-          this.queueDamage(hit, p.damage[n], p.owner[n]); this.totalProjectileHits++;
-          this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit, p.damage[n], p.weapon[n]);
-        } else if (hull >= 0 && f.team[hull] !== p.team[n]) { f.queueDamage(hull, p.damage[n], p.owner[n]); this.totalProjectileHits++; }
+        if (coverHit >= 0) this.terrain.cover.damage(coverHit, p.damage[n]);
+        if (hit.kind === SOLDIER && this.team[hit.slot] !== p.team[n]) {
+          this.queueDamage(hit.slot, p.damage[n], p.owner[n]); this.totalProjectileHits++;
+          this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit.slot, p.damage[n], p.weapon[n]);
+        } else if (hit.kind === VEHICLE && f.team[hit.slot] !== p.team[n]) { f.queueDamage(hit.slot, p.damage[n], p.owner[n]); this.totalProjectileHits++; }
         this.totalProjectileImpacts++;
         this.shots.emit(p.x[n], p.z[n], p.x[n], p.z[n], p.team[n] as Team, this.time, p.y[n], p.y[n], p.weapon[n], 1);
         const dot = dx * nx + dy * ny + dz * nz;
-        if (coverHit >= 0 && reflective && p.bounces[n] === 0 && dot < -0.01 && p.remaining[n] > 0.02) {
+        if (coverHit >= 0 && hit.reflective && p.bounces[n] === 0 && dot < -0.01 && p.remaining[n] > 0.02) {
           // One physical bounce; retain attribution and the normal friendly-blocking policy.
           p.dx[n] = dx - 2 * dot * nx; p.dy[n] = dy - 2 * dot * ny; p.dz[n] = dz - 2 * dot * nz;
           p.damage[n] *= 0.65; p.bounces[n] = 1;
@@ -891,63 +807,22 @@ export class BattleSimulation {
     }
   }
 
-  private beamHit = -1;
-  private hullHit = -1;
-  private directLane(i: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, distance: number) {
-    const f = this.vehicles, v = f.ride[i];
-    this.hullHit = -1;
-    if (f.count) {
-      distance = f.castHull(x, y, z, dx, dy, dz, distance, v >= 0 ? f.id[v] : 0, this.friendlyBlocking ? -1 : this.team[i]);
-      this.hullHit = f.rayHit;
-    }
-    const closest = this.castBeam(i, x, y, z, dx, dy, dz, distance);
-    if (this.beamHit >= 0) this.hullHit = -1;
-    return closest;
-  }
-
+  /** Caller-owned results of this simulation's lane and flight queries (see world-collision.md). */
+  private readonly laneHit = new WorldHit();
+  private readonly flightHit = new WorldHit();
+  private readonly blastContacts = new BlastContacts();
+  private readonly bodyHit = new WorldHit();
   /** Checks a planned firing position without changing cooldowns, aim, or damage. */
   turretLane(i: number, x: number, y: number, z: number, target: number, range: number) {
     const ax = this.x[target] - x, ay = this.y[target] + 0.7 - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
     if (d < 1e-7 || d > range) return false;
     const dx = ax / d, dy = ay / d, dz = az / d;
-    const terrain = this.shotRaycast(x, y, z, dx, dy, dz, d);
+    const terrain = this.collision.traceSight(x, y, z, dx, dy, dz, d);
     if (terrain < d - 1e-5) return false;
-    this.directLane(i, x, y, z, dx, dy, dz, terrain);
-    return this.beamHit >= 0 ? this.team[this.beamHit] !== this.team[i] : this.hullHit < 0 || this.vehicles.team[this.hullHit] !== this.team[i];
+    const lane = this.laneHit;
+    this.collision.checkFireLane(i, x, y, z, dx, dy, dz, terrain, lane);
+    return lane.kind === SOLDIER ? this.team[lane.slot] !== this.team[i] : lane.kind !== VEHICLE || this.vehicles.team[lane.slot] !== this.team[i];
   }
-  /** First soldier (enemy, or ally while friendly blocking is on) along a ray from shooter i: slot in beamHit, distance returned. */
-  private castBeam(i: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, distance: number) {
-    let hit = -1, closest = distance;
-    const blocking = this.friendlyBlocking, ride = this.vehicles.ride, own = ride[i];
-    if (++this.beamQuery === 0xffffffff) { this.beamStamp.fill(0); this.beamQuery = 1; }
-    // Traverse just the cells crossed by the beam. Neighboring cells account for circle radius.
-    let cx = this.grid.column(x), cz = this.grid.row(z);
-    const sx = dx >= 0 ? 1 : -1, sz = dz >= 0 ? 1 : -1, cell = this.grid.cellSize;
-    const deltaX = Math.abs(dx) > 1e-9 ? cell / Math.abs(dx) : Infinity;
-    const deltaZ = Math.abs(dz) > 1e-9 ? cell / Math.abs(dz) : Infinity;
-    let tX = Math.abs(dx) > 1e-9 ? ((cx + (sx > 0 ? 1 : 0)) * cell - this.grid.halfWidth - x) / dx : Infinity;
-    let tZ = Math.abs(dz) > 1e-9 ? ((cz + (sz > 0 ? 1 : 0)) * cell - this.grid.halfDepth - z) / dz : Infinity;
-    let t = 0;
-    while (t <= closest && cx >= 0 && cx < this.grid.columns && cz >= 0 && cz < this.grid.rows) {
-      for (let row = Math.max(0, cz - 1); row <= Math.min(this.grid.rows - 1, cz + 1); row++) {
-        for (let column = Math.max(0, cx - 1); column <= Math.min(this.grid.columns - 1, cx + 1); column++) {
-          const cellIndex = row * this.grid.columns + column;
-          if (!this.grid.teamCounts[1 - this.team[i]][cellIndex] && !(blocking && this.grid.teamCounts[this.team[i]][cellIndex])) continue;
-          for (let j = this.grid.heads[cellIndex]; j >= 0; j = this.grid.next[j]) {
-            if (j === i || own >= 0 && ride[j] === own || (!blocking && this.team[j] === this.team[i])) continue;
-            if (this.beamStamp[j] === this.beamQuery) continue;
-            this.beamStamp[j] = this.beamQuery;
-            const d = rayCapsule(x, y, z, dx, dy, dz, this.x[j], this.y[j], this.z[j], this.radius[j]);
-            if (d < closest) { closest = d; hit = j; }
-          }
-        }
-      }
-      if (tX < tZ) { t = tX; tX += deltaX; cx += sx; } else { t = tZ; tZ += deltaZ; cz += sz; }
-    }
-    this.beamHit = hit;
-    return closest;
-  }
-
   /**
    * Launches the soldier's single rocket at the lowest point of the target he can see. The lane is checked for
    * allies exactly like a laser; allies (or the shooter) near the target are not considered. The launcher leaves his inventory.
@@ -959,18 +834,19 @@ export class BattleSimulation {
     for (let n = 0; n < ROCKET_AIM.length && !distance; n++) {
       const ax = this.x[target] - x, ay = this.y[target] + ROCKET_AIM[n] - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
       if (d < 1e-6) continue;
-      if (this.shotRaycast(x, y, z, ax / d, ay / d, az / d, d) >= d - 1e-5) { dx = ax / d; dy = ay / d; dz = az / d; distance = d; }
+      if (this.collision.traceSight(x, y, z, ax / d, ay / d, az / d, d) >= d - 1e-5) { dx = ax / d; dy = ay / d; dz = az / d; distance = d; }
     }
     if (!distance) { this.visible[i] = 0; this.nextSearch[i] = Math.min(this.nextSearch[i], this.time); return false; }
-    this.directLane(i, x, y, z, dx, dy, dz, distance);
-    if (this.beamHit >= 0 && this.team[this.beamHit] === this.team[i]) { this.blockShot(i, this.beamHit, dx, dz); return false; }
-    if (this.hullHit >= 0 && this.vehicles.team[this.hullHit] === this.team[i]) { this.totalBlockedShots++; return false; }
+    const lane = this.laneHit;
+    this.collision.checkFireLane(i, x, y, z, dx, dy, dz, distance, lane);
+    if (lane.kind === SOLDIER && this.team[lane.slot] === this.team[i]) { this.blockShot(i, lane.slot, dx, dz); return false; }
+    if (lane.kind === VEHICLE && this.vehicles.team[lane.slot] === this.team[i]) { this.totalBlockedShots++; return false; }
     this.blockedUntil[i] = 0;
     if (this.flankState[i] === 3) this.flankState[i] = 0;
     const muzzle = 0.44, mx = x + dx * muzzle, my = y + dy * muzzle, mz = z + dz * muzzle;
     // Ground and rocks are static. Destructible cover is tested during flight, so a newly opened gap stays open.
     const fuse = this.rocket.range * ROCKET_FUSE + 2;
-    let limit = this.terrain.raycast(mx, my, mz, dx, dy, dz, fuse, false), detonate = true;
+    let limit = this.collision.traceStatic(mx, my, mz, dx, dy, dz, fuse, false), detonate = true;
     const hw = this.grid.halfWidth, hd = this.grid.halfDepth;
     const exitX = Math.abs(dx) > 1e-9 ? ((dx > 0 ? hw : -hw) - mx) / dx : Infinity;
     const exitZ = Math.abs(dz) > 1e-9 ? ((dz > 0 ? hd : -hd) - mz) / dz : Infinity;
@@ -989,30 +865,11 @@ export class BattleSimulation {
 
   /** Moves every rocket one tick. Cover, smoke, hulls and soldiers stop it; ground, fuse and field edge were resolved at launch. */
   private advanceRockets() {
-    const r = this.rockets, stride = this.tuning.rocketSpeed * CONFIG.step, grid = this.grid, reach = this.tuning.radius + 0.01;
+    const r = this.rockets, stride = this.tuning.rocketSpeed * CONFIG.step, hit = this.flightHit;
     for (let n = 0; n < r.count;) {
       const x = r.x[n], y = r.y[n], z = r.z[n], dx = r.dx[n], dy = r.dy[n], dz = r.dz[n];
       r.previousX[n] = x; r.previousY[n] = y; r.previousZ[n] = z;
-      let travel = Math.max(0, Math.min(stride, r.limit[n] - r.travelled[n])), struck = false;
-      const smokeHit = this.abilities.raycastSmoke(x, z, dx, dz, travel);
-      if (smokeHit < travel) { travel = smokeHit; struck = true; }
-      const coverDistance = this.terrain.cover.raycast(x, y, z, dx, dy, dz, travel);
-      if (this.terrain.cover.hit >= 0) { travel = coverDistance; struck = true; }
-      const f = this.vehicles, owner = r.ownerVehicle[n];
-      if (f.count) {
-        travel = f.castHull(x, y, z, dx, dy, dz, travel, owner);
-        struck = struck || f.rayHit >= 0;
-      }
-      const ex = x + dx * travel, ez = z + dz * travel;
-      const minX = grid.column(Math.min(x, ex) - reach), maxX = grid.column(Math.max(x, ex) + reach);
-      const minZ = grid.row(Math.min(z, ez) - reach), maxZ = grid.row(Math.max(z, ez) + reach);
-      for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
-        for (let j = grid.heads[row * grid.columns + col]; j >= 0; j = grid.next[j]) {
-          if (this.id[j] === r.owner[n] || owner && f.ride[j] >= 0 && f.id[f.ride[j]] === owner) continue;
-          const t = rayCapsule(x, y, z, dx, dy, dz, this.x[j], this.y[j], this.z[j], this.radius[j]);
-          if (t <= travel) { travel = t; struck = true; }
-        }
-      }
+      const travel = this.collision.traceRocket(n, x, y, z, dx, dy, dz, Math.max(0, Math.min(stride, r.limit[n] - r.travelled[n])), hit), struck = hit.blocked;
       r.x[n] = x + dx * travel; r.y[n] = y + dy * travel; r.z[n] = z + dz * travel; r.travelled[n] += travel;
       if (struck || r.travelled[n] >= r.limit[n] - 1e-6) {
         this.blastOwner = this.byId.get(r.owner[n]) ?? -1;
@@ -1166,7 +1023,7 @@ export class BattleSimulation {
     const nav = this.navigation; if (!nav) return true;
     if (!nav.walkable[this.terrain.cell(wx, wz)]) return false;
     const dx = wx - this.x[i], dz = wz - this.z[i], length = Math.hypot(dx, dz), probe = Math.min(1, 4 / (length || 1));
-    return this.terrain.canTraverse(this.x[i], this.z[i], this.x[i] + dx * probe, this.z[i] + dz * probe, r);
+    return this.collision.static.checkMovement(this.x[i], this.z[i], this.x[i] + dx * probe, this.z[i] + dz * probe, r);
   }
 
   /** Commit a blocked soldier to a point just beyond the nearer edge of its own line, or back off when boxed in. */
@@ -1231,15 +1088,15 @@ export class BattleSimulation {
   /** Positions stay unchanged while commands accumulate, so simultaneous blasts add. Infantry mass = 1. */
   private explode(e: Explosion, formerCrew?: readonly number[]) {
     if (!validExplosion(e)) { this.rejectedExplosions++; return; }
-    this.terrain.cover.blast(e.x, e.y, e.z, e.radius, e.damage * 3);
-    const minX = this.grid.column(e.x - e.radius), maxX = this.grid.column(e.x + e.radius);
-    const minZ = this.grid.row(e.z - e.radius), maxZ = this.grid.row(e.z + e.radius);
-    for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
-      for (let i = this.grid.heads[row * this.grid.columns + col]; i >= 0; i = this.grid.next[i]) if (!formerCrew?.includes(this.id[i])) this.blastBody(i, e);
+    const contacts = this.blastContacts, cover = this.terrain.cover;
+    this.collision.queryBlast(e.x, e.y, e.z, e.radius, contacts, formerCrew);
+    const damage = e.damage * 3, vehicleDamage = this.result === 'running', resolution = this.damageResolution || this.tick + 1;
+    for (let n = 0; n < contacts.count; n++) {
+      const kind = contacts.kind[n], slot = contacts.slot[n];
+      if (kind === COVER) cover.damage(slot, damage * (1 - contacts.distance[n] / e.radius));
+      else if (kind === SOLDIER) this.blastBody(slot, e);
+      else if (kind === VEHICLE && vehicleDamage) this.vehicles.queueDamage(slot, e.damage, this.damageSource, resolution);
     }
-    // Corpses leave the combat grid immediately but retain their bounded physical lifetime.
-    for (let i = 0; i < this.used; i++) if (this.hp[i] <= 0 && this.time - this.diedAt[i] < CONFIG.corpseLifetime && !formerCrew?.includes(this.id[i])) this.blastBody(i, e);
-    if (this.vehicles.count && this.result === 'running') this.vehicles.blast(e, this.damageSource, this.damageResolution || this.tick + 1);
     this.explosions.emit(e, this.time); this.totalExplosions++;
   }
 
@@ -1295,50 +1152,16 @@ export class BattleSimulation {
   /** Swept upright capsules: their Minkowski sum is another vertical capsule. */
   private moveBody(i: number) {
     let remaining = CONFIG.step;
-    const r = this.radius[i], height = CONFIG.soldier.height;
     for (let attempt = 0; attempt < CONFIG.physics.contactIterations && remaining > 1e-8; attempt++) {
       const vx = this.velocityX[i], vy = this.velocityY[i], vz = this.velocityZ[i], speed = Math.hypot(vx, vy, vz);
       if (speed < 1e-8) break;
       const dx = vx / speed, dy = vy / speed, dz = vz / speed, length = speed * remaining;
       const x = this.x[i], y = this.y[i], z = this.z[i];
-      let distance = length, nx = 0, ny = 0, nz = 0;
-      const support = this.terrain.heightAt(x, z);
-      if (dy < 0) { const t = Math.max(0, (support - y) / dy); if (t <= distance) { distance = t; ny = 1; } }
-      const boundX = this.grid.halfWidth - r, boundZ = this.grid.halfDepth - r;
-      if (Math.abs(dx) > 1e-12) { const t = Math.max(0, ((dx > 0 ? boundX : -boundX) - x) / dx); if (t <= distance) { distance = t; nx = dx > 0 ? -1 : 1; ny = nz = 0; } }
-      if (Math.abs(dz) > 1e-12) { const t = Math.max(0, ((dz > 0 ? boundZ : -boundZ) - z) / dz); if (t <= distance) { distance = t; nz = dz > 0 ? -1 : 1; nx = ny = 0; } }
+      const support = this.terrain.heightAt(x, z), hit = this.bodyHit;
+      const distance = this.collision.sweepBody(i, dx, dy, dz, length, hit);
       // Rocks and unwalkable slopes act as walls, so landed soldiers always stay on navigable ground.
-      if (this.navigation && (dx || dz) && !this.terrain.canStand(x + dx * distance, z + dz * distance, r)) {
-        this.velocityX[i] = this.velocityZ[i] = 0;
-        continue;
-      }
-      const fleet = this.vehicles;
-      if (fleet.count && this.hp[i] > 0) {
-        const hull = fleet.ground.sweepFoot(x, y, z, dx, dy, dz, distance, r);
-        if (hull < distance) { distance = hull; nx = fleet.ground.footNX; ny = fleet.ground.footNY; nz = fleet.ground.footNZ; }
-      }
-      if (this.hp[i] > 0) {
-        const reach = r + this.tuning.radius + 0.002, ex = x + dx * distance, ez = z + dz * distance;
-        const minX = this.grid.column(Math.min(x, ex) - reach), maxX = this.grid.column(Math.max(x, ex) + reach);
-        const minZ = this.grid.row(Math.min(z, ez) - reach), maxZ = this.grid.row(Math.max(z, ez) + reach);
-        for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
-          for (let j = this.grid.heads[row * this.grid.columns + col]; j >= 0; j = this.grid.next[j]) {
-            if (j === i || !fleet.onFoot(j)) continue;
-            this.collisionChecks++;
-            const axial = height - r - this.radius[j], radius = r + this.radius[j] + 0.001;
-            const low = this.y[j] - axial, high = this.y[j] + axial;
-            const ox = x - this.x[j], oy = y - Math.max(low, Math.min(high, y)), oz = z - this.z[j];
-            // A touching body can move away or tangent; it must not glue to its neighbor.
-            if (ox * ox + oy * oy + oz * oz <= (radius + 1e-6) ** 2 && ox * dx + oy * dy + oz * dz >= -1e-9) continue;
-            const t = raySegmentCapsule(x, y, z, dx, dy, dz, this.x[j], low, high, this.z[j], radius);
-            if (t > distance) continue;
-            const tx = x + dx * t - this.x[j], ty = y + dy * t - Math.max(low, Math.min(high, y + dy * t)), tz = z + dz * t - this.z[j];
-            const norm = Math.hypot(tx, ty, tz);
-            if (norm < 1e-9) continue;
-            distance = t; nx = tx / norm; ny = ty / norm; nz = tz / norm;
-          }
-        }
-      }
+      if (hit.kind === WALL) { this.velocityX[i] = this.velocityZ[i] = 0; continue; }
+      const nx = hit.nx, ny = hit.ny, nz = hit.nz;
       const travel = Math.max(0, distance - (nx || ny || nz ? 1e-6 : 0));
       this.x[i] += dx * travel; this.y[i] += dy * travel; this.z[i] += dz * travel;
       if (this.hp[i] > 0) this.grid.insert(i, this.x[i], this.z[i]);
@@ -1454,7 +1277,7 @@ export class BattleSimulation {
           this.nextRetarget[i] = this.time + Math.max(0.48, this.tuning.searchInterval * 1.5);
         } else target = -1;
       } else if (this.navigation && this.time >= this.nextSight[i]) {
-        this.visible[i] = +this.sightClear(this.x[i], this.y[i] + 0.7, this.z[i], this.x[target], this.y[target] + 0.7, this.z[target]);
+        this.visible[i] = +this.collision.hasLineOfSight(this.x[i], this.y[i] + 0.7, this.z[i], this.x[target], this.y[target] + 0.7, this.z[target]);
         this.nextSight[i] = this.time + SIGHT_INTERVAL * (1 + (i % 5) * 0.05);
       }
       if (this.time < this.reactUntil[i]) { this.holdFlank(i, 1); continue; }
