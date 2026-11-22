@@ -1,6 +1,8 @@
 export const CONFIG = {
   step: 1 / 60,
-  capacity: 2048,
+  // Full 5,000 vs 5,000 deployment plus room for reinforcements.
+  capacity: 12288,
+  maxPerTeam: 5000,
   defaultPerTeam: 100,
   seed: 74319,
   field: { halfWidth: 28, halfDepth: 34, cellSize: 1.1 },

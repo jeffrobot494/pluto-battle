@@ -2,7 +2,8 @@ import { CONFIG, WEAPON_ID } from './config.ts';
 
 /** Changes combat and replay compatibility whenever trajectory rules change. */
 export const COMBAT_VERSION = 3;
-export const PROJECTILE_CAPACITY = 2048;
+// Allow a full 10,000-soldier battle to sustain overlapping volleys.
+export const PROJECTILE_CAPACITY = 32768;
 export const PROJECTILE_RADIUS = 0.01;
 /** Engagement range controls target selection; a missed bolt keeps flying beyond that distance. */
 export const projectileTravelRange = (engagementRange: number) => engagementRange * 3;

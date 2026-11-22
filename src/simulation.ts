@@ -362,11 +362,11 @@ export class BattleSimulation {
     this.steeringRng = random(seed ^ 0x51ed270b);
     this.aiRng = random(seed ^ 0x2c1b3c6d);
     this.corpseRng = random(seed ^ 0x5e2d58d1);
-    if (!Number.isInteger(perTeam) || perTeam < 0 || perTeam * 2 > capacity || perTeam > 500) throw new Error('Supported deployment: 0–500 per team within capacity.');
+    if (!Number.isInteger(perTeam) || perTeam < 0 || perTeam * 2 > capacity || perTeam > CONFIG.maxPerTeam) throw new Error(`Supported deployment: 0–${CONFIG.maxPerTeam} per team within capacity.`);
     const columns = Math.max(1, Math.min(perTeam, this.tuning.columns));
     for (let team = 0; team < 2; team++) for (let n = 0; n < perTeam; n++) {
       const column = n % columns, row = Math.floor(n / columns), sign = team === 0 ? 1 : -1;
-      // 500-unit stress deployments still fit inside the field.
+      // Deployment validation keeps every rank inside the configured battlefield.
       const x = (column - (columns - 1) / 2) * this.tuning.columnSpacing + (this.rng() * 2 - 1) * this.tuning.jitterX;
       const z = sign * (this.tuning.frontline + row * this.tuning.rowSpacing + this.rng() * this.tuning.jitterZ);
       if (this.spawn(team as Team, x, z) === null) throw new Error('Invalid deployment.');
