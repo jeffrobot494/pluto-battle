@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Color, InstancedMesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Color, InstancedMesh, MeshBasicMaterial, Object3D } from 'three';
+import { createSoldierPoseTarget, SoldierPose, setGunScale } from '../src/soldier-pose.ts';
 import { GroundRenderCache, InstanceColorCache } from '../src/render-cache.ts';
 import { Terrain } from '../src/terrain.ts';
 
@@ -22,6 +23,8 @@ test('instance colors upload only when changed and follow compaction and weapon 
 
 test('ground samples are reused only at the same position and invalidated on a rebuild or new terrain', () => {
   const terrain = Terrain.flat(), cache = new GroundRenderCache(2);
+  for (let r = 0; r <= terrain.rows; r++) for (let c = 0; c <= terrain.columns; c++) terrain.heights[r * (terrain.columns + 1) + c] = c * 0.1;
+  terrain.rebuild();
   const heightAt = terrain.heightAt.bind(terrain); let reads = 0;
   terrain.heightAt = (x, z) => { reads++; return heightAt(x, z); };
   cache.begin(terrain); cache.sample(0, 1, 2); const firstReads = reads;
@@ -32,6 +35,52 @@ test('ground samples are reused only at the same position and invalidated on a r
   cache.begin(terrain); cache.sample(0, 1.5, 2); assert.equal(cache.height[0], 3);
   const next = Terrain.flat(); next.heights.fill(7); next.rebuild();
   cache.begin(next); cache.sample(0, 1.5, 2); assert.equal(cache.height[0], 7);
+});
+
+test('flat support skips height queries and stays exact across plateau and triangle boundaries', () => {
+  const terrain = Terrain.flat(8, 8), cache = new GroundRenderCache(1);
+  for (let r = 0; r <= terrain.rows; r++) for (let c = 0; c <= terrain.columns; c++) terrain.heights[r * (terrain.columns + 1) + c] = c > terrain.columns / 2 ? 2 : 0;
+  terrain.rebuild(); cache.begin(terrain);
+  const heightAt = terrain.heightAt.bind(terrain); let reads = 0;
+  terrain.heightAt = (x, z) => { reads++; return heightAt(x, z); };
+  cache.sample(0, -6, 0); cache.sample(0, -5.9, 0);
+  assert.equal(reads, 0);
+  for (let x = -7; x < 7; x += 0.051) {
+    const z = x * 0.1; cache.sample(0, x, z);
+    assert.equal(cache.height[0], heightAt(x, z));
+    assert.equal(cache.tiltX[0], -Math.PI / 2 + Math.atan((heightAt(x, z + .12) - heightAt(x, z - .12)) / .24));
+    assert.equal(cache.tiltY[0], -Math.atan((heightAt(x + .12, z) - heightAt(x - .12, z)) / .24));
+  }
+});
+
+test('flat support accounts for shadow probes crossing several fine terrain cells', () => {
+  const terrain = new Terrain(1, 1, 0, [], [], 0.05), cache = new GroundRenderCache(1);
+  for (let r = 0; r <= terrain.rows; r++) for (let c = 0; c <= terrain.columns; c++)
+    terrain.heights[r * (terrain.columns + 1) + c] = c * terrain.dx - terrain.halfWidth >= 0.2 ? 1 : 0;
+  terrain.rebuild(); cache.begin(terrain); cache.sample(0, 0.099, 0);
+  assert.equal(cache.height[0], terrain.heightAt(0.099, 0));
+  const tilt = -Math.atan((terrain.heightAt(0.219, 0) - terrain.heightAt(-0.021, 0)) / 0.24);
+  assert.notEqual(tilt, 0); assert.equal(cache.tiltY[0], tilt);
+});
+
+test('pose scratch produces identical matrices without unused Euler conversions', () => {
+  const normal = new Object3D(), fast = createSoldierPoseTarget(), pose = new SoldierPose();
+  for (const fall of [0, 0.2, 0.8, 1]) for (const yaw of [-2, 0, 1.7]) for (const radius of [0.2, 0.29, 0.4]) {
+    pose.set(2, 3, -4, yaw, fall, 0.7, -0.4);
+    normal.position.copy(pose.center); fast.position.copy(pose.center);
+    normal.quaternion.copy(pose.rotation); fast.quaternion.copy(pose.rotation);
+    normal.scale.setScalar(0.7); fast.scale.setScalar(0.7);
+    normal.updateMatrix(); fast.updateMatrix(); assert.deepEqual(fast.matrix.elements, normal.matrix.elements);
+    for (const weapon of [0, 2, 3, 4, 255]) {
+      pose.gun(normal, radius, 0.3); pose.gun(fast, radius, 0.3);
+      setGunScale(normal.scale, weapon, 0.7); setGunScale(fast.scale, weapon, 0.7);
+      normal.updateMatrix(); fast.updateMatrix(); assert.deepEqual(fast.matrix.elements, normal.matrix.elements);
+    }
+    pose.visor(normal, radius); pose.visor(fast, radius);
+    normal.updateMatrix(); fast.updateMatrix(); assert.deepEqual(fast.matrix.elements, normal.matrix.elements);
+    normal.rotation.set(-1.4, 0.2, 0); fast.rotation.set(-1.4, 0.2, 0);
+    normal.updateMatrix(); fast.updateMatrix(); assert.deepEqual(fast.matrix.elements, normal.matrix.elements);
+  }
 });
 
 test('cached support and shadow tilt match the sampled sloped terrain', () => {

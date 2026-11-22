@@ -77,6 +77,14 @@ if (process.argv[2] === '--worker') {
     });
     if (errors.length) throw new Error(errors.join('\n'));
     writeFileSync(file, JSON.stringify({ scene, setup, ...result }, null, 2));
+    // Optional diagnostic sampling happens after the FPS capture, never inside its timing window.
+    if (scene.count === 500 && existsSync(join(output, '.profile'))) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+      await cdp.send('Profiler.start'); await page.waitForTimeout(5000);
+      const { profile } = await cdp.send('Profiler.stop');
+      writeFileSync(file.replace(/\.json$/, '.cpuprofile'), JSON.stringify(profile));
+    }
   } finally { await browser?.close(); await server.close(); }
 } else {
   const refs = [process.env.COVER_BASE ?? '854b940', process.env.COVER_HEAD ?? '4230626'];

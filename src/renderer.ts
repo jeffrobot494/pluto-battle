@@ -13,7 +13,7 @@ import type { GroundPoint } from './battle-input.ts';
 import { UPGRADES } from './upgrades.ts';
 import { AbilityRenderer } from './ability-renderer.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
-import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
 import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
@@ -75,6 +75,7 @@ export class BattleRenderer {
   readonly controls: OrbitControls;
   readonly twist: CameraTwist;
   readonly dummy = new THREE.Object3D();
+  private readonly soldierTarget = createSoldierPoseTarget();
   private readonly world = new THREE.Group();
   readonly coverRenderer = new CoverRenderer();
   readonly bodies: THREE.InstancedMesh;
@@ -592,6 +593,7 @@ export class BattleRenderer {
     const party = this.celebration?.sim === sim ? this.celebration : null;
     this.updateVehicles(sim, alpha, now);
     this.groundCache.begin(sim.terrain);
+    const dummy = this.soldierTarget;
     for (let i = 0; i < sim.used; i++) {
       const upgraded = sim.upgrades[i];
       // Real time, not battle time, so feedback still plays when an upgrade lands while paused.
@@ -617,14 +619,14 @@ export class BattleRenderer {
       const yaw = role === DRIVER ? f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha
         : role === GUNNER ? party?.turretAim(v, now)?.yaw ?? f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha : aim ? aim.yaw : sim.facing[i];
       pose.set(x, groundY + height + bob + breath, z, yaw + glance, fall, sim.deathFallOffset[i], sim.deathRoll[i]);
-      this.dummy.position.copy(pose.center);
-      this.dummy.quaternion.copy(pose.rotation);
-      this.dummy.scale.setScalar(fade);
-      this.dummy.updateMatrix();
+      dummy.position.copy(pose.center);
+      dummy.quaternion.copy(pose.rotation);
+      dummy.scale.setScalar(fade);
+      dummy.updateMatrix();
       const hitAt = Number.isFinite(sim.lastHit[i]) ? sim.lastHit[i] : -10000;
       const level = ranks?.[i] ?? 0;
       if (level && rankBatch && this.rankedIdBySlot[i] === sim.id[i]) {
-        rankBatch.mesh.setMatrixAt(rankedCount, this.dummy.matrix);
+        rankBatch.mesh.setMatrixAt(rankedCount, dummy.matrix);
         rankBatch.hitAttribute.setX(rankedCount, hitAt);
         if (rankBatch.rankAttribute.array[rankedCount] !== level) {
           rankBatch.rankAttribute.array[rankedCount] = level;
@@ -632,37 +634,37 @@ export class BattleRenderer {
         }
         rankedCount++;
       } else {
-        this.bodies.setMatrixAt(bodyCount, this.dummy.matrix);
+        this.bodies.setMatrixAt(bodyCount, dummy.matrix);
         this.bodyColorsCache.set(bodyCount, sim.team[i], bodyColors[sim.team[i]]);
         this.hitAttribute.setX(bodyCount++, hitAt);
       }
 
       const size = radius / CONFIG.soldier.radius;
       if (sim.inventory[i] & JUMPJET_BIT) {
-        this.dummy.scale.setScalar(size * fade);
-        this.dummy.updateMatrix();
-        this.jetpacks.setMatrixAt(packs++, this.dummy.matrix);
+        dummy.scale.setScalar(size * fade);
+        dummy.updateMatrix();
+        this.jetpacks.setMatrixAt(packs++, dummy.matrix);
         if (!dead && sim.jumpjets.flying.has(i)) for (const side of [-1, 1]) {
           const flicker = 0.8 + 0.2 * Math.sin(visualTime * 75 + i + side);
-          this.dummy.position.set(side * 0.18, -0.39, -0.34).multiplyScalar(size).applyQuaternion(pose.rotation).add(pose.center);
-          this.dummy.scale.set(0.09 * size, 0.27 * size * flicker, 0.09 * size);
-          this.dummy.updateMatrix();
-          this.jetFlames.setMatrixAt(flames++, this.dummy.matrix);
+          dummy.position.set(side * 0.18, -0.39, -0.34).multiplyScalar(size).applyQuaternion(pose.rotation).add(pose.center);
+          dummy.scale.set(0.09 * size, 0.27 * size * flicker, 0.09 * size);
+          dummy.updateMatrix();
+          this.jetFlames.setMatrixAt(flames++, dummy.matrix);
         }
       }
       if (v < 0 || role === PASSENGER) {
-        pose.gun(this.dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
-        setGunScale(this.dummy.scale, sim.weapon[i], fade);
-        this.dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, this.dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor);
+        pose.gun(dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
+        setGunScale(dummy.scale, sim.weapon[i], fade);
+        dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor);
       }
-      pose.visor(this.dummy, radius);
-      this.dummy.scale.setScalar(fade);
-      this.dummy.updateMatrix(); this.visors.setMatrixAt(count, this.dummy.matrix); this.visorColorsCache.set(count, sim.team[i], teamColors[sim.team[i]]);
+      pose.visor(dummy, radius);
+      dummy.scale.setScalar(fade);
+      dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, sim.team[i], teamColors[sim.team[i]]);
       if (v < 0) {
         const aboveGround = Math.max(0, groundY - surface);
-        this.dummy.position.set(x, surface + 0.025, z);
-        this.dummy.rotation.set(this.groundCache.tiltX[i], this.groundCache.tiltY[i], 0); this.dummy.scale.setScalar(fade * size / (1 + aboveGround * 0.35));
-        this.dummy.updateMatrix(); this.shadows.setMatrixAt(shadowCount++, this.dummy.matrix);
+        dummy.position.set(x, surface + 0.025, z);
+        dummy.rotation.set(this.groundCache.tiltX[i], this.groundCache.tiltY[i], 0); dummy.scale.setScalar(fade * size / (1 + aboveGround * 0.35));
+        dummy.updateMatrix(); this.shadows.setMatrixAt(shadowCount++, dummy.matrix);
       }
       if (selected) {
         this.selectionRing.visible = true; this.selectionRing.position.set(x, surface + 0.04, z); this.selectionRing.scale.setScalar(size * fade);
@@ -673,9 +675,9 @@ export class BattleRenderer {
         // Two rings sweep up the body in the new weapon's colour.
         for (let k = 0; k < 2; k++) {
           const p = (pulseAge - k * 0.12) / (PULSE_SECONDS - 0.12); if (p < 0 || p > 1) continue;
-          this.dummy.position.set(x, groundY + 0.05 + p * CONFIG.soldier.height, z); this.dummy.rotation.set(0, 0, 0);
-          this.dummy.scale.setScalar(size * (0.75 - p * 0.35) * (k ? 0.8 : 1)); this.dummy.updateMatrix();
-          this.upgradePulses.setMatrixAt(pulses, this.dummy.matrix);
+          dummy.position.set(x, groundY + 0.05 + p * CONFIG.soldier.height, z); dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(size * (0.75 - p * 0.35) * (k ? 0.8 : 1)); dummy.updateMatrix();
+          this.upgradePulses.setMatrixAt(pulses, dummy.matrix);
           this.upgradePulses.setColorAt(pulses++, this.fxColor.copy(upgradeColors[sim.upgradeWeapon[i]] ?? teamColors[sim.team[i]]).multiplyScalar(1 - p * 0.6));
         }
       }
