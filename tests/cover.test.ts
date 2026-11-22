@@ -37,7 +37,7 @@ test('cover absorbs actual bolts; destruction publishes collision and navigation
   const sim = fixture('cargo');
   const center = sim.terrain.cell(0, 0);
   assert.equal(sim.navigation!.walkable[center], 0);
-  sim.projectiles.add(0, 0.5, -3, 0, 0, 1, 120, 10, 70, sim.id[0], 0, 0);
+  sim.projectiles.add(0, 0.5, -3, 0, 0, 1, 120, 10, 210, sim.id[0], 0, 0);
   for (let tick = 0; tick < 3; tick++) sim.step();
   assert.equal(sim.terrain.cover.objects[0].state, 2);
   assert.equal(sim.projectiles.count, 0);
@@ -61,10 +61,10 @@ test('Sectoid reflector normals curve no rays: a straight bolt gets one physical
 
 test('shield damage flickers without opening collision, then field off is a real gap', () => {
   const sim = fixture('barricade', 'sectoid'), c = sim.terrain.cover;
-  c.damage(0, 80); c.commit();
+  c.damage(0, 240); c.commit();
   assert.equal(c.objects[0].state, 1);
   assert.equal(sim.terrain.visible(0, 0.5, -3, 0, 0.5, 3), false);
-  c.damage(0, 80); c.commit();
+  c.damage(0, 240); c.commit();
   assert.equal(c.objects[0].state, 2);
   assert.equal(sim.terrain.visible(0, 0.5, -3, 0, 0.5, 3), true);
   assert.equal(sim.terrain.canTraverse(0, -3, 0, 3, 0.29), true);
@@ -120,7 +120,7 @@ test('a rocket reacts to cover during flight, including a gap opened after launc
   const closed = fixture('barricade', 'sectoid'), open = fixture('barricade', 'sectoid');
   for (const s of [closed, open]) s.rockets.add(0, 0.5, -3, 0, 0, 1, 20, false, s.id[0], 0);
   for (let tick = 0; tick < 2; tick++) { closed.step(); open.step(); }
-  open.queue({ type: 'explode', x: 0, y: 0.5, z: 0, radius: 1, damage: 100, impulse: 0 }); open.step();
+  open.queue({ type: 'explode', x: 0, y: 0.5, z: 0, radius: 1, damage: 300, impulse: 0 }); open.step();
   for (let tick = 0; tick < 12; tick++) { closed.step(); open.step(); }
   assert.equal(closed.rockets.count, 0);
   assert.equal(open.rockets.count, 1); assert.ok(open.rockets.z[0] > 0);
@@ -140,7 +140,7 @@ test('truck graphs rebuild when a destroyed prop opens a driveable lane', () => 
   const node = t.cell(0, 0);
   assert.equal(graph.finish(1).walkable[node], 0);
   assert.equal(graph.stale(1), false);
-  t.cover.damage(0, 100); t.cover.commit();
+  t.cover.damage(0, 300); t.cover.commit();
   assert.equal(graph.stale(1), true);
   assert.equal(graph.finish(1).walkable[node], 1);
   assert.equal(t.driveClear(0, -4, 0, 4, 0.8, 1), true);

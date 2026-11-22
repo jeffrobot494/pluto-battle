@@ -82,7 +82,7 @@ export function coverPieces(kind: CoverKind, style: CoverStyle, state: number): 
   return pieces;
 }
 
-export const coverHp = (kind: CoverKind) => kind === 'cargo' ? 60 : kind === 'barricade' ? 150 : kind === 'wall' ? 180 : Infinity;
+export const coverHp = (kind: CoverKind) => kind === 'cargo' ? 180 : kind === 'barricade' ? 450 : kind === 'wall' ? 540 : Infinity;
 const extents = new Map<CoverKind, number>();
 export function coverExtent(kind: CoverKind) {
   const cached = extents.get(kind); if (cached !== undefined) return cached;
