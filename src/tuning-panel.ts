@@ -1,4 +1,4 @@
-import { DEFAULT_TUNING, TUNING, TURRET_RANGE_ERROR, deploymentError, effectiveTurretRange, tuningGroupKeys, validValue, type TuningDefaults, type TuningKey, type TuningValues } from './tuning.ts';
+import { DEFAULT_TUNING, TUNING, TURRET_RANGE_ERROR, deploymentError, expandDeployment, effectiveTurretRange, tuningGroupKeys, validValue, type TuningDefaults, type TuningKey, type TuningValues } from './tuning.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 
 const SHORT_NAMES: Record<string, string> = {
@@ -119,7 +119,9 @@ export class TuningPanel {
       if (!key) return;
       const value = input.type === 'checkbox' ? Number(input.checked) : input.valueAsNumber;
       if (!validValue(key, value)) { input.setAttribute('aria-invalid', 'true'); this.status.textContent = 'Enter a value within the control’s limits.'; this.status.classList.add('tuning-error'); this.apply.disabled = true; return; }
-      input.removeAttribute('aria-invalid'); this.values[key] = value; this.change({ ...this.values }); this.refresh();
+      input.removeAttribute('aria-invalid'); this.values[key] = value;
+      if (key === 'count') this.values = expandDeployment(this.values);
+      this.change({ ...this.values }); this.refresh();
     });
     this.layout();
     this.refresh();

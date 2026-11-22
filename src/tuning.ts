@@ -63,10 +63,10 @@ export const TUNING: readonly TuningDefinition[] = [
   { key: 'explosionRadius', label: 'Explosion radius', group: 'Physics & explosions', min: 0.5, max: 20, step: 0.1, unit: 'u', restart: false, help: 'Radius of the next test explosion, measured in all three dimensions.' },
   { key: 'explosionDamage', label: 'Explosion damage', group: 'Physics & explosions', min: 0, max: 1000, step: 1, unit: 'HP', restart: false, help: 'Damage once to every living soldier inside the sphere, including allies. Zero tests motion only.' },
   { key: 'explosionImpulse', label: 'Explosion impulse', group: 'Physics & explosions', min: 0, max: 40, step: 0.1, unit: 'u/s', restart: false, help: 'Peak velocity change for unit-mass infantry. Falls linearly to zero at the sphere edge.' },
-  { key: 'count', label: 'Soldiers per army', group: 'Deployment', min: 1, max: CONFIG.maxPerTeam, step: 1, unit: '', restart: true, help: 'Changes both armies, up to 5,000 each. For 5,000 with default spacing, use 100 formation columns and battlefield half-width / half-depth of 60.' },
+  { key: 'count', label: 'Soldiers per army', group: 'Deployment', min: 1, max: CONFIG.maxPerTeam, step: 1, unit: '', restart: true, help: 'Changes both armies, up to 5,000 each. Increasing the count automatically adds formation columns and expands the battlefield when needed. Start a new battle to deploy.' },
   { key: 'seed', label: 'Battle seed', group: 'Deployment', min: 0, max: 4294967295, step: 1, unit: '', restart: true, help: 'Controls deployment and combat randomness. New map rerolls this seed and terrain; Restart preserves both. Terrain seed appears in diagnostics.' },
-  { key: 'halfWidth', label: 'Battlefield half-width', group: 'Deployment', min: 6, max: 100, step: 0.5, unit: 'u', restart: true, help: 'Room on each side of the center line. Full width is twice this.' },
-  { key: 'halfDepth', label: 'Battlefield half-depth', group: 'Deployment', min: 8, max: 65, step: 0.5, unit: 'u', restart: true, help: 'Room in each direction of advance. Full depth is twice this.' },
+  { key: 'halfWidth', label: 'Battlefield half-width', group: 'Deployment', min: 6, max: 256, step: 0.5, unit: 'u', restart: true, help: 'Room on each side of the center line. Full width is twice this, up to 512 units.' },
+  { key: 'halfDepth', label: 'Battlefield half-depth', group: 'Deployment', min: 8, max: 256, step: 0.5, unit: 'u', restart: true, help: 'Room in each direction of advance. Full depth is twice this, up to 512 units.' },
   { key: 'health', label: 'Soldier health', group: 'Soldiers & weapons', min: 10, max: 1000, step: 1, unit: 'HP', restart: false, help: 'Rescales surviving soldiers proportionally. Dead soldiers stay dead.' },
   { key: 'damage', label: 'Rifle damage', group: 'Soldiers & weapons', min: 1, max: 100, step: 1, unit: 'HP', restart: false, help: 'Damage per hit for both armies’ standard rifles.' },
   { key: 'range', label: 'Rifle range', group: 'Soldiers & weapons', min: 2, max: 30, step: 0.1, unit: 'u', restart: false, help: 'Longer range lets more ranks fire simultaneously.' },
@@ -171,6 +171,26 @@ export function deploymentError(v: TuningValues): string | null {
   if (v.frontline + (rows - 1) * v.rowSpacing + v.jitterZ + v.radius > v.halfDepth) return 'The formation is deeper than the battlefield. Increase half-depth / columns, or reduce frontline distance / row spacing.';
   if (v.frontline * 2 < diameter) return 'Increase frontline distance so the opposing armies do not overlap.';
   return null;
+}
+/** Count edits grow the level and rebalance ranks when necessary; already-fitting custom formations stay intact. */
+export function expandDeployment(values: TuningValues): TuningValues {
+  const v = { ...values };
+  if (!validValue('count', v.count)) return v;
+  const envelope = () => ({
+    width: (Math.min(v.columns, v.count) - 1) * v.columnSpacing / 2 + v.jitterX + v.radius,
+    depth: v.frontline + (Math.ceil(v.count / v.columns) - 1) * v.rowSpacing + v.jitterZ + v.radius,
+  });
+  let size = envelope();
+  if (size.width <= v.halfWidth && size.depth <= v.halfDepth) return v;
+  // Balance the whole battlefield (two armies) rather than one long, narrow army.
+  v.columns = Math.min(TUNING.find(d => d.key === 'columns')!.max,
+    Math.max(v.columns, Math.ceil(Math.sqrt(2 * v.count * v.rowSpacing / v.columnSpacing))));
+  size = envelope();
+  for (const [key, required] of [['halfWidth', size.width], ['halfDepth', size.depth]] as const) {
+    const limit = TUNING.find(d => d.key === key)!.max;
+    v[key] = Math.min(limit, Math.max(v[key], Math.ceil((required + 4) * 2) / 2));
+  }
+  return v;
 }
 /**
  * Tuning values saved from the sandbox's "Save to defaults" button (content/tuning-defaults.json). Missions start from

@@ -374,6 +374,11 @@ export class BattleRenderer {
   resetCamera() {
     // Flush orbit/pan inertia and any coasting twist before restoring the initial perspective view.
     this.twist.stop();
+    const distance = this.framingDistance(this.camera.aspect);
+    this.controls.maxDistance = Math.max(150, distance * 2);
+    this.camera.far = Math.max(350, this.controls.maxDistance + Math.hypot(this.worldHalfWidth, this.worldHalfDepth) * 2);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = Math.max(fog.near, distance * 1.5); fog.far = Math.max(fog.far, distance * 3);
     const damping = this.controls.enableDamping; this.controls.enableDamping = false; this.controls.update();
     this.controls.target.set(0, (this.terrain?.maxHeight ?? 0) * 0.3, 0);
     this.camera.position.set(11, 58, 40).setLength(this.framingDistance(this.camera.aspect)); this.camera.zoom = 1;

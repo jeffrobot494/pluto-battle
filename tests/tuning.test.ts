@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleSimulation } from '../src/simulation.ts';
 import { CONFIG } from '../src/config.ts';
-import { DEFAULT_TUNING, TUNING, deploymentError } from '../src/tuning.ts';
+import { DEFAULT_TUNING, TUNING, deploymentError, expandDeployment } from '../src/tuning.ts';
 
 test('tuning controls validate legal formations and reject invalid values', () => {
   assert.equal(TUNING.length, Object.keys(DEFAULT_TUNING).length);
@@ -35,6 +35,26 @@ test('5,000 soldiers per side deploy, occupy the grid and advance within expande
     assert.ok(Math.abs(sim.z[i]) + sim.radius[i] <= values.halfDepth);
     assert.equal(sim.grid.cell[i], sim.grid.row(sim.z[i]) * sim.grid.columns + sim.grid.column(sim.x[i]));
   }
+});
+
+test('increasing army size fits formations automatically and preserves space on smaller deployments', () => {
+  let values = { ...DEFAULT_TUNING };
+  assert.deepEqual(expandDeployment(values), values);
+  for (const count of [501, 1000, 2500, 5000]) {
+    const expanded = expandDeployment({ ...values, count });
+    assert.equal(deploymentError(expanded), null);
+    assert.ok(expanded.halfWidth >= values.halfWidth && expanded.halfDepth >= values.halfDepth);
+    assert.equal(expanded.columnSpacing, values.columnSpacing);
+    assert.equal(expanded.rowSpacing, values.rowSpacing);
+    values = expanded;
+  }
+  assert.deepEqual(expandDeployment({ ...values, count: 100 }), { ...values, count: 100 });
+  const wide = { ...DEFAULT_TUNING, count: 5000, columns: 128, columnSpacing: 4, rowSpacing: 4 };
+  assert.equal(deploymentError(expandDeployment(wide)), null);
+  assert.equal(deploymentError({ ...DEFAULT_TUNING, halfWidth: 256, halfDepth: 256 }), null);
+  assert.ok(deploymentError({ ...DEFAULT_TUNING, halfDepth: 256.5 }));
+  const overlap = expandDeployment({ ...DEFAULT_TUNING, count: 5000, rowSpacing: 0.25 });
+  assert.match(deploymentError(overlap)!, /overlapping/);
 });
 
 test('custom radius, formation and battlefield dimensions retain solid collision', () => {

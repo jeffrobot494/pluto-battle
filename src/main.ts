@@ -5,7 +5,7 @@ import './style.css';
 import { CONFIG } from './config.ts';
 import { BattleSimulation } from './simulation.ts';
 import { BattleRenderer } from './renderer.ts';
-import { loadTuning, saveTuning, deploymentError, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
+import { loadTuning, saveTuning, deploymentError, expandDeployment, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
 import { TuningPanel } from './tuning-panel.ts';
 import { BattleAudio, SOUND_EFFECTS } from './audio.ts';
 import { music } from './music.ts';
@@ -436,7 +436,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     }
     liftBenchmarkLimits(benchmark ? area : 1);
     const candidate = benchmark ? benchmarkTuning(tuning, benchmark, area) : { ...tuning };
-    if (count !== undefined) { candidate.count = count; candidate.columns = Math.ceil(Math.sqrt(count)); }
+    if (count !== undefined) { candidate.count = count; candidate.columns = Math.ceil(Math.sqrt(count)); Object.assign(candidate, expandDeployment(candidate)); }
     if (nextSeed !== undefined) candidate.seed = nextSeed;
     if (!benchmark) tuning = candidate;
     if (deploymentError(candidate)) { tuningPanel.sync(tuning, sim.tuning); tuningPanel.toggle(true); return false; }
