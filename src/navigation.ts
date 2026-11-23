@@ -537,7 +537,8 @@ function requirements(terrain: Terrain, tuning: TuningValues) {
 }
 /** Walkable regions smaller than this many cells (a few square metres) are bumps and pits, not ground worth a ramp. */
 const MIN_ISLAND = 12;
-/** Repair rounds spent on cut-off ground that no requirement names (connectIslands). */
+/** Repair rounds spent on cut-off ground that no requirement names (connectIslands), at terrain relief 1;
+ * taller terrain strands more ground and gets proportionally more. */
 const ISLAND_ROUNDS = 4;
 /** Requirements outside the main region, one per foreign region, plus every other cut-off region of at least
  * MIN_ISLAND cells (`islands`, as region ids): empty when connected, `undefined` when the front itself is unusable. */
@@ -665,7 +666,8 @@ function connectIslands(terrain: Terrain, navigation: Navigation, points: [numbe
   const wide = other >= 0 && wideReach(navigation, origin, other) === null, failed = new Set<string>();
   const snapshot = () => ({ heights: terrain.heights.slice(), rocks: terrain.rocks.map(r => ({ ...r })), ramps: terrain.ramps.length, repairs: terrain.repairs });
   const restore = (s: ReturnType<typeof snapshot>) => { terrain.heights.set(s.heights); terrain.rocks.splice(0, terrain.rocks.length, ...s.rocks); terrain.ramps.length = s.ramps; terrain.repairs = s.repairs; terrain.rebuild(); };
-  for (let round = 0; round < ISLAND_ROUNDS; round++) {
+  const rounds = Math.round(ISLAND_ROUNDS * Math.max(1, terrain.relief));
+  for (let round = 0; round < rounds; round++) {
     const state = missing(navigation, points)!, source = regionMask(navigation, state.origin), paths: Float64Array[] = [];
     for (const region of state.islands) {
       const path = cheapestCut(navigation, source, 0, 0, halfWidth, bounds, region);

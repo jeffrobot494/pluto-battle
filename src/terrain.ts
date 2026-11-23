@@ -8,6 +8,8 @@ import { CoverWorld, type Footprint } from './cover.ts';
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
 export interface Rock { x: number; z: number; radius: number; base: number; height: number; angle: number }
 export const MAX_SLOPE = 1.1;
+/** Share of mirrored maps that get a few tall, unclimbable spires (more on maps taller than relief 1). */
+const spireChance = (relief: number) => relief > 1 ? 0.4 : 0.3;
 const SIDES = 8, APOTHEM = Math.cos(Math.PI / SIDES);
 
 /** One triangulated support surface; small rocks are separate convex solids.
@@ -36,6 +38,8 @@ export class Terrain {
   repairs = 0;
   /** True when every repair failed and the map was flattened. */
   fallback = false;
+  /** The Terrain relief this map was generated at (1 = original height). */
+  relief = 1;
   readonly halfWidth: number;
   readonly halfDepth: number;
   readonly seed: number;
@@ -367,9 +371,11 @@ export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?
   const archetype = (archetypeId ? archetypeById(archetypeId) : undefined) ?? pickArchetype(seed);
   const stream = variant ? (Math.imul((seed >>> 0) ^ 0x27d4eb2f, 2 * variant + 1) >>> 0) : seed >>> 0;
   const rng = random(stream), terrain = new Terrain(w, d, seed >>> 0), bounds = deploymentBounds(tuning);
-  const ctx: GenerationContext = { w, d, H: clamp(Math.min(w, d) * 0.45, 3, 13), rng, noise: new Noise(rng), detail: new Noise(random(stream ^ 0x5bd1e995)), ...bounds, radius: tuning.radius, symmetric: !!tuning.symmetricTerrain };
+  // Old replays and fixtures carry no relief: they were made at 1.
+  const relief = clamp(tuning.terrainRelief ?? 1, 0.25, 3);
+  const ctx: GenerationContext = { w, d, H: clamp(Math.min(w, d) * 0.45, 3, 13) * relief, relief, rng, noise: new Noise(rng), detail: new Noise(random(stream ^ 0x5bd1e995)), ...bounds, radius: tuning.radius, symmetric: !!tuning.symmetricTerrain };
   const plan = archetype.build(ctx);
-  const spire = plan.defender < 0 && archetype.id !== 'ice' && rng() < 0.3 ? spires(ctx, 1 + Math.floor(rng() * 3)) : null;
+  const spire = plan.defender < 0 && archetype.id !== 'ice' && rng() < spireChance(relief) ? spires(ctx, 1 + Math.floor(rng() * 3)) : null;
   const base = plan.defender < 0 && ctx.symmetric ? mirrored(ctx, plan.height) : plan.height;
   const surface = spire ? (x: number, z: number) => base(x, z) + spire(x, z) : base, stride = terrain.columns + 1;
   for (let r = 0; r <= terrain.rows; r++) for (let c = 0; c <= terrain.columns; c++) terrain.heights[r * stride + c] = surface(-w + c * terrain.dx, -d + r * terrain.dz);
@@ -407,7 +413,7 @@ export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?
   }
   terrain.features.push(...plan.features);
   terrain.archetype = archetype.id; terrain.name = archetype.name; terrain.region = archetype.regions[Math.floor(rng() * archetype.regions.length)];
-  terrain.palette = archetype.palette; terrain.defender = plan.defender;
+  terrain.palette = archetype.palette; terrain.defender = plan.defender; terrain.relief = relief;
   terrain.rebuild();
   placeRocks(terrain, plan.rocks, rng, bounds);
   terrain.rebuild(); terrain.generationMs = performance.now() - start;

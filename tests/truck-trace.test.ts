@@ -102,7 +102,7 @@ test('a truck can pull forward if its rear is against the map edge', () => {
 test('a truck can steer in reverse when the same rock blocks both straight recoveries', () => {
   // A canyon rock met with the front corner while turning (a pose taken from a full canyon battle).
   const seed = 74319;
-  const tuning = { ...DEFAULT_TUNING, count: 20, columns: 5, seed, symmetricTerrain: 1 };
+  const tuning = { ...DEFAULT_TUNING, count: 20, columns: 5, seed, symmetricTerrain: 1, terrainRelief: 1 };
   const { terrain, navigation } = prepareTerrain(tuning, seed, 'canyon');
   // The rock by the truck, found by position: map repairs that remove other rocks shift its index.
   const rock = terrain.rocks.findIndex(r => Math.hypot(r.x + 6.7, r.z + 10) < 0.3);

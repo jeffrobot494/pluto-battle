@@ -23,7 +23,8 @@ export interface MapPlan {
   defender: -1 | 0 | 1;
 }
 export interface GenerationContext {
-  w: number; d: number; H: number; rng: () => number; noise: Noise; detail: Noise;
+  /** H: the height budget, already multiplied by `relief` (the Terrain relief tuning). */
+  w: number; d: number; H: number; relief: number; rng: () => number; noise: Noise; detail: Noise;
   spawnX: number; spawnNear: number; spawnFar: number; radius: number;
   /** Mirror fair (non-defender) maps point-symmetrically; otherwise each half rolls its own features. */
   symmetric: boolean;
@@ -40,10 +41,57 @@ export function mirrored(ctx: GenerationContext, f: (x: number, z: number) => nu
   const band = ctx.d * 0.7;
   return (x: number, z: number) => { const t = smooth(0.5 + z / band); return t * f(x, z) + (1 - t) * f(-x, -z); };
 }
+/** Ramp grade the designed walkways are laid out for (carving allows 0.5). */
+const RAMP_GRADE = 0.42;
+const rampLength = (drop: number) => Math.max(4, drop / RAMP_GRADE + 2);
 /** A straight ramp leaving (x, z) toward (dx, dz), long enough to drop `drop` at a walkable grade. */
 function ramp(x: number, z: number, dx: number, dz: number, drop: number, halfWidth: number, ctx: GenerationContext): RampPlan {
-  const len = Math.hypot(dx, dz) || 1, length = Math.max(4, drop / 0.42 + 2), ex = clamp(x + dx / len * length, -ctx.w + 1, ctx.w - 1), ez = clamp(z + dz / len * length, -ctx.d + 1, ctx.d - 1);
+  const len = Math.hypot(dx, dz) || 1, length = rampLength(drop), ex = clamp(x + dx / len * length, -ctx.w + 1, ctx.w - 1), ez = clamp(z + dz / len * length, -ctx.d + 1, ctx.d - 1);
   return { points: Float64Array.of(x, z, ex, ez), halfWidth };
+}
+/** Like `ramp`, but when the map edge would cut the walkway short it zig-zags instead: legs along (dx, dz), each
+ * hairpin stepping sideways (to whichever side has more room) far enough that neighbouring legs keep their own corridor. */
+function switchback(x: number, z: number, dx: number, dz: number, drop: number, halfWidth: number, ctx: GenerationContext): RampPlan {
+  const straight = ramp(x, z, dx, dz, drop, halfWidth, ctx), length = rampLength(drop), p = straight.points;
+  const len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len, leg = Math.hypot(p[2] - p[0], p[3] - p[1]);
+  // Relief 1 keeps the original (edge-clipped) ramps, so recorded AI results replay on the same ground.
+  if (leg >= length - 1e-6 || leg < 6 || ctx.relief <= 1) return straight;
+  const lap = 2 * (halfWidth + 2) + 1.5, room = (sx: number, sz: number) => {
+    let k = 0; while (k < 40 && Math.abs(x + sx * k) < ctx.w - 1.5 && Math.abs(z + sz * k) < ctx.d - 1.5) k++; return k;
+  };
+  const side = room(-uz, ux) >= room(uz, -ux) ? 1 : -1, px = -uz * side, pz = ux * side, points = [x, z];
+  let cx = x, cz = z, dir = 1, left = length;
+  while (left > 0) {
+    const run = Math.min(leg, left); cx += ux * dir * run; cz += uz * dir * run; points.push(cx, cz); left -= run;
+    if (left <= 0) break;
+    const nx = cx + px * lap, nz = cz + pz * lap;
+    if (Math.abs(nx) > ctx.w - 1 || Math.abs(nz) > ctx.d - 1) break;
+    cx = nx; cz = nz; points.push(cx, cz); left -= lap; dir = -dir;
+  }
+  return { points: Float64Array.from(points), halfWidth };
+}
+/** A ramp winding around (cx, cz): it starts `r0` from the centre at angle `a0`, turns `turn` (±1) way round and
+ * drifts outward, so a tall summit or mesa top gets a walkway that fits on the map. Successive laps sit far enough
+ * apart that each keeps its own graded corridor. Stops early at the map edge. */
+function spiralRamp(cx: number, cz: number, r0: number, a0: number, turn: number, drop: number, halfWidth: number, ctx: GenerationContext): RampPlan {
+  const length = rampLength(drop), lap = 2 * (halfWidth + 2) + 1.5, step = 1.2, points = [cx + Math.cos(a0) * r0, cz + Math.sin(a0) * r0];
+  let r = Math.max(1, r0), a = a0;
+  for (let s = step; s <= length + 1e-6; s += step) {
+    // Outward drift: one lap (2πr of walkway) gains at least `lap` of radius.
+    r += step * Math.max(0.12, lap / (2 * Math.PI * r)); a += turn * step / r;
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    if (Math.abs(x) > ctx.w - 1.5 || Math.abs(z) > ctx.d - 1.5) break;
+    points.push(x, z);
+  }
+  if (points.length < 4) return ramp(points[0], points[1], Math.cos(a0), Math.sin(a0), drop, halfWidth, ctx);
+  return { points: Float64Array.from(points), halfWidth };
+}
+/** The way up a raised top centred on (cx, cz): `straight` (the original walkway) when the map has room for all of
+ * it, otherwise a spiral round the top starting `r0` out along angle `a` (tall tops need longer walkways than fit). */
+function summitRamp(straight: RampPlan, cx: number, cz: number, r0: number, a: number, drop: number, ctx: GenerationContext): RampPlan {
+  const p = straight.points, kept = Math.hypot(p[2] - p[0], p[3] - p[1]);
+  // The turn comes from the angle, not the generator, so symmetric maps still draw no extra randoms.
+  return kept >= rampLength(drop) - 1e-6 || ctx.relief <= 1 ? straight : spiralRamp(cx, cz, r0, a, Math.sin(3 * a) < 0 ? -1 : 1, drop, straight.halfWidth, ctx);
 }
 const mirrorRamp = (r: RampPlan): RampPlan => ({ points: r.points.map(v => -v), halfWidth: r.halfWidth });
 /** The far-half partner of `first`: its reflection on symmetric maps, otherwise the reflection of a fresh roll,
@@ -77,7 +125,8 @@ const canyon: Archetype = {
       const p = tributary();
       tributaries.push(p, twin(ctx, p, tributary, q => q.map(v => -v)));
     }
-    const benches = rng() < 0.6 ? 2 + Math.floor(rng() * 2) : 0, tribHalf = half * 0.55;
+    // Taller canyons get more benches rather than taller cliffs between them, so each ledge stays linkable.
+    const benches = rng() < 0.6 ? Math.round((2 + Math.floor(rng() * 2)) * Math.max(1, ctx.relief)) : 0, tribHalf = half * 0.55;
     const height = (x: number, z: number) => {
       const jag = noise.fbm(x * 0.13, z * 0.13, 3) * 1.4;
       let cut = 0;
@@ -89,8 +138,8 @@ const canyon: Archetype = {
     };
     const ramps: RampPlan[] = [], hw = rampWidth(ctx);
     const descent = along
-      ? () => { const z = range(rng, -0.5, 0.5) * d; return ramp(half + 3.5, z, -0.6, rng() < 0.5 ? -1 : 1, top, hw, ctx); }
-      : () => { const x = range(rng, -0.75, 0.75) * w; return ramp(x, ctx.spawnNear - 0.5, rng() < 0.5 ? -1 : 1, -0.4, top, hw, ctx); };
+      ? () => { const z = range(rng, -0.5, 0.5) * d; return switchback(half + 3.5, z, -0.6, rng() < 0.5 ? -1 : 1, top, hw, ctx); }
+      : () => { const x = range(rng, -0.75, 0.75) * w; return switchback(x, ctx.spawnNear - 0.5, rng() < 0.5 ? -1 : 1, -0.4, top, hw, ctx); };
     for (let i = 0, n = 1 + Math.floor(rng() * 2); i < n; i++) { const r = descent(); ramps.push(r, twin(ctx, r, descent, mirrorRamp)); }
     const rimX = Math.min(w - 2, half + wall + 3.5), features: Landform[] = along && rimX > half + wall + 1 ? [{ kind: 'rim', x: rimX, z: 0, rx: 3, rz: 3, height: top, climbable: true }, { kind: 'rim', x: -rimX, z: 0, rx: 3, rz: 3, height: top, climbable: true }] : [];
     return { height, pads: along ? [0, 0] : [top, top], padBlend: 3, features, ramps, rocks: { ...ROCKS, density: 0.8, clusters: 0.6 }, defender: -1 };
@@ -104,7 +153,8 @@ const terraces: Archetype = {
     const { w, d, H, rng, noise } = ctx, mode = pick(rng, ['ziggurat', 'amphitheatre', 'waves'] as const);
     const steps = 3 + Math.floor(rng() * 3), angle = rng() * Math.PI, power = range(rng, 1.1, 2.6), scale = H * range(rng, 0.75, 1);
     const ax = Math.min(w * 0.85, Math.max(6, w * range(rng, 0.4, 0.75))), az = Math.min(d * 0.7, Math.max(5, ctx.spawnNear * range(rng, 0.9, 1.6)));
-    const k = Math.PI * 2 / range(rng, 14, 26), wa = rng() * Math.PI;
+    // Waves have no designed ramps: taller waves are also longer, so their slopes (and the cliffs between treads) stay as at relief 1.
+    const k = Math.PI * 2 / (range(rng, 14, 26) * Math.max(1, ctx.relief)), wa = rng() * Math.PI;
     const height = (x: number, z: number) => {
       let base: number;
       if (mode === 'ziggurat') base = scale * Math.max(0, 1 - superellipse(x, z, ax, az, angle, power));
@@ -116,7 +166,7 @@ const terraces: Archetype = {
     const features: Landform[] = [], ramps: RampPlan[] = [], hw = rampWidth(ctx);
     if (mode === 'ziggurat') {
       features.push({ kind: 'summit', x: 0, z: 0, rx: 2, rz: 2, height: scale, climbable: true });
-      const stair = () => { const a = rng() * Math.PI * 2; return ramp(0, 0, Math.cos(a), Math.sin(a), scale, hw, ctx); };
+      const stair = () => { const a = rng() * Math.PI * 2; return summitRamp(ramp(0, 0, Math.cos(a), Math.sin(a), scale, hw, ctx), 0, 0, 0.5, a, scale, ctx); };
       const r = stair(); ramps.push(r, twin(ctx, r, stair, mirrorRamp));
     } else if (mode === 'amphitheatre') {
       const x = w * 0.8; features.push({ kind: 'tier', x, z: 0, rx: 2, rz: 2, height: scale * 0.8, climbable: true }, { kind: 'tier', x: -x, z: 0, rx: 2, rz: 2, height: scale * 0.8, climbable: true });
@@ -180,7 +230,7 @@ const massif: Archetype = {
       features.push({ kind: 'bench', x: sx, z: sz, rx: 2, rz: 2, height: shoulder, climbable: true });
       void rz;
     }
-    if (mode === 'central') { const r = ramp(peaks[0][2] * 0.55, 0, 0.3, 1, shoulder, hw, ctx); ramps.push(r, mirrorRamp(r)); }
+    if (mode === 'central') { const r = summitRamp(ramp(peaks[0][2] * 0.55, 0, 0.3, 1, shoulder, hw, ctx), 0, 0, peaks[0][2] * 0.55, 0, shoulder, ctx); ramps.push(r, mirrorRamp(r)); }
     return { height, pads: [null, null], padBlend: 3.5, features, ramps, rocks: { ...ROCKS, density: 0.9, clusters: 0.7, radius: [0.5, 1.3] }, defender: -1 };
   },
 };
@@ -226,7 +276,7 @@ const mesas: Archetype = {
     const features: Landform[] = [], ramps: RampPlan[] = [], hw = rampWidth(ctx);
     const access = ([mx, mz, rx, rz, , top]: typeof list[number]) => {
       const a = rng() * Math.PI * 2, edge = Math.min(rx, rz) * 0.8;
-      return ramp(mx + Math.cos(a) * edge * 0.5, mz + Math.sin(a) * edge * 0.5, Math.cos(a), Math.sin(a), top, hw, ctx);
+      return summitRamp(ramp(mx + Math.cos(a) * edge * 0.5, mz + Math.sin(a) * edge * 0.5, Math.cos(a), Math.sin(a), top, hw, ctx), mx, mz, edge * 0.5, a, top, ctx);
     };
     const mesa = ([x, z, rx, rz, , top]: typeof list[number]): Landform => ({ kind: 'mesa', x, z, rx, rz, height: top, climbable: true });
     // Symmetric maps decide each mirrored pair together; natural maps decide every mesa on its own.
@@ -336,7 +386,8 @@ const escarpment: Archetype = {
   palette: { low: '#68443e', high: '#c9b2ac', cliff: '#7b524a', ramp: '#cfa98f', rocks: ['#7a524a', '#93685c', '#61403b', '#a98072'], sky: '#a2879a', hemiSky: '#f6e3ea', hemiGround: '#523431', sun: '#ffdcbc', sunIntensity: 3.2, skirt: '#4a302d', backdrop: '#755550', strata: 0.85 },
   build(ctx) {
     const { d, H, rng, noise } = ctx, defender = (rng() < 0.5 ? 0 : 1) as 0 | 1, ds = defender === 0 ? 1 : -1;
-    const top = H * range(rng, 0.55, 0.85), steps = 2 + Math.floor(rng() * 3), gully = range(rng, 0.07, 0.14);
+    // Taller scarps get more tiers rather than taller cliffs, so the passes between tiers stay walkable.
+    const top = H * range(rng, 0.55, 0.85), steps = Math.round((2 + Math.floor(rng() * 3)) * Math.max(1, ctx.relief)), gully = range(rng, 0.07, 0.14);
     const height = (x: number, z: number) => {
       const t = smooth((ds * z + d * 0.55) / (d * 1.25) + noise.fbm(x * 0.05, 1.7, 2) * 0.12);
       const terraced = terrace(t * top, top / steps, 0.2), ramped = t * top;

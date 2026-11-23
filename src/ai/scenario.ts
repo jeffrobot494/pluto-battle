@@ -175,7 +175,8 @@ export class ScenarioRun implements InfantryObserver {
     this.scenario = scenario;
     this.kinds = { candidate: kinds.candidate ?? scenario.controllers?.candidate ?? 'model', opponent: kinds.opponent ?? scenario.controllers?.opponent ?? 'scripted' };
     // Scenarios compare models, so both sides get the same battlefield unless a scenario asks otherwise.
-    const tuning: TuningValues = { ...DEFAULT_TUNING, symmetricTerrain: 1, ...scenario.tuning };
+    // Relief stays at the original height so recorded results remain comparable; a scenario can raise it.
+    const tuning: TuningValues = { ...DEFAULT_TUNING, symmetricTerrain: 1, terrainRelief: 1, ...scenario.tuning };
     let terrain: Terrain, navigation: Navigation | undefined;
     if (scenario.terrain.kind === 'flat') {
       tuning.halfWidth = scenario.terrain.halfWidth; tuning.halfDepth = scenario.terrain.halfDepth;

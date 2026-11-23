@@ -294,7 +294,8 @@ test('symmetric terrain mirrors fair maps and their cover; natural terrain (the 
   const gap = (t: Terrain) => { let sum = 0; const n = t.heights.length; for (let i = 0; i < n; i++) sum += Math.abs(t.heights[i] - t.heights[n - 1 - i]); return sum / n; };
   const mirroredCover = (t: Terrain) => t.cover.objects.every(o => t.cover.objects.some(p => p !== o && p.kind === o.kind && Math.hypot(p.x + o.x, p.z + o.z) < 1e-9));
   for (const archetype of ['craters', 'mesas', 'blades', 'canyon']) for (const seed of [11, 4243]) {
-    const symmetric = prepareTerrain({ ...DEFAULT_TUNING, symmetricTerrain: 1 }, seed, archetype).terrain;
+    // Repair ramps are not mirrored, and on taller relief each one moves more ground; symmetric maps serve AI scenarios, which run at relief 1.
+    const symmetric = prepareTerrain({ ...DEFAULT_TUNING, symmetricTerrain: 1, terrainRelief: 1 }, seed, archetype).terrain;
     const natural = prepareTerrain(DEFAULT_TUNING, seed, archetype).terrain;
     assert.ok(gap(symmetric) < 0.15, `${archetype} ${seed}: symmetric gap ${gap(symmetric)}`);
     assert.ok(gap(natural) > 0.3, `${archetype} ${seed}: natural gap ${gap(natural)}`);

@@ -63,8 +63,9 @@ let terrainCache: { key: string; value: ReturnType<typeof prepareTerrain> } | un
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); the level sets size, seed and deployment. */
 function missionTuning(level: Level, defaults: TuningDefaults) {
   const base = { ...DEFAULT_TUNING, ...defaults }, halfWidth = level.width / 2, halfDepth = level.length / 2;
+  // Levels are authored on their seeded ground (cover, groups, zones), so the Terrain relief dial never reshapes them.
   return { ...base, count: 12, columns: 4, frontline: Math.min(base.frontline, halfDepth * .46),
-    halfWidth, halfDepth, seed: level.seed };
+    halfWidth, halfDepth, seed: level.seed, terrainRelief: 1 };
 }
 export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   // Soldier radius shapes navigation, so the saved defaults are part of the key.
