@@ -32,25 +32,17 @@ const I = {
   slotHidden: F('slotHidden'), slotFlank: F('slotFlank'), slotDurability: F('slotDurability'), slotBlast: F('slotBlast'), slotCrowd: F('slotCrowd'),
   coverIdle: F('coverIdle'), rocketIncoming: F('rocketIncoming'), inSlot: F('inSlot'), tradeLoss: F('tradeLoss'),
 };
-/** Cover slots (v7): at most SLOT_COUNT anchors within SLOT_RADIUS whose protected side faces the threat (within
- * SLOT_FACING of it, as a cosine); anchors are indexed in SLOT_CELL buckets. */
-const SLOT_COUNT = 6, SLOT_RADIUS = 12, SLOT_CELL = 4, SLOT_FACING = 0.5, SLOT_FLANK = Math.cos(50 * Math.PI / 180);
+/** Cover spots (v7): at most SLOT_COUNT offered, from within SLOT_RADIUS first; cover objects are indexed in SLOT_CELL
+ * buckets. SLOT_FLANK: enemies more than its angle off a spot's protected side are on its blind side. */
+const SLOT_COUNT = 6, SLOT_RADIUS = 12, SLOT_CELL = 4, SLOT_FLANK = Math.cos(50 * Math.PI / 180);
 /**
- * What counts as cover (v7): a slot is offered only when it hides the soldier from at least COVER_TAKE of the firepower
- * in (or walking into) reach; a held slot is kept while it stays at COVER_KEEP or better (no flicker as enemies shift).
- * Up to SLOT_EVAL nearest slots are measured; with none good enough within SLOT_RADIUS the search widens to SLOT_FAR.
+ * Cover spots (v7): every spot the shadow map finds that hides from some of the fire is offered, priced by its features
+ * (slotHidden, slotFlank, ...); the weights decide, nothing filters. Up to SLOT_EVAL nearest are measured; with none
+ * within SLOT_RADIUS the search widens to SLOT_FAR.
  */
-export const COVER_TAKE = 0.9, COVER_KEEP = 0.75;
 const SLOT_EVAL = 12, SLOT_FAR = 24;
 /** Allies keep this far apart on shadow spots. */
 const SPOT_GAP = 0.7;
-/**
- * No fighting in the open (v7): a soldier within an enemy's reach plus DANGER_WALK seconds of its walk may only take
- * cover, fall back or back away. Holding, advancing, repositioning and ring cover are withdrawn, so with no cover in
- * sight it leaves until it finds some (or the danger passes). With no such option at all, nothing is withdrawn.
- */
-const DANGER_WALK = 4, WOUNDED = 0.5;
-const OPEN_KINDS: ReadonlySet<CandidateKind> = new Set(['holdIdle', 'holdShoot', 'cover', 'reposition', 'advance', 'toLine']);
 /** With long shots (whose reach puts nearly every soldier in danger) only standing in the open is withdrawn: moving up
  * or across to better shots stays open to the scores, which charge the walk through exposureRoute. */
 /** A side-peek slot hides this far (u) short of the peek point when that spot is as hidden as the anchor. */
@@ -678,21 +670,6 @@ export class Battlefield {
         else ruledOut.push({ kind, reason: 'current waypoint no longer standable', x: px, z: pz });
       }
     }
-    if (this.options.coverSlots && enemies.some((j, n) => Math.hypot(sim.x[j] - x, sim.z[j] - z) <= this.reach[n] + speed * DANGER_WALK)) {
-      // In danger: no fighting in the open. Keep only cover slots and ways out, when there are any; with a slot on offer,
-      // backing away and (unless wounded) falling back are withdrawn too.
-      const hasSlot = candidates.some(c => c.kind === 'coverSlot'), wounded = sim.hp[i] < WOUNDED * sim.tuning.health;
-      // A slot that fights rules out sheltering in one that cannot shoot (survival without fighting is no use), unless wounded.
-      // (Not with long shots: hiding there is weighed against the trade the shot makes, tradeLoss.)
-      const fights = !long && !wounded && candidates.some(c => c.kind === 'coverSlot' && c.weapon !== NO_WEAPON);
-      const open = (c: Candidate) => OPEN_KINDS.has(c.kind) || hasSlot && (c.kind === 'backAway' || c.kind === 'fallBack' && !wounded)
-        || fights && c.kind === 'coverSlot' && c.weapon === NO_WEAPON;
-      if (candidates.some(c => !open(c))) for (let n = candidates.length - 1; n >= 0; n--) {
-        if (!open(candidates[n])) continue;
-        ruledOut.push({ kind: candidates[n].kind, reason: hasSlot ? 'in danger with cover on offer: take it' : 'in danger in the open: take cover or leave' });
-        candidates.splice(n, 1);
-      }
-    }
     if (long && target >= 0) for (const c of candidates) if (c.raw[I.fires] > 0 && c.raw[I.shotFromDest] > 0 && c.raw[I.tradeLoss] === 0 && c.kind !== 'coverSlot')
       c.raw[I.tradeLoss] = this.tradeLoss(target, c.raw, c.x, c.z);
     if (this.options.coverSlots) {
@@ -764,16 +741,6 @@ export class Battlefield {
       }
       return false;
     };
-    // Threat bearing: nearby enemies in (or walking into) reach, weighted by firepower; else the nearest enemy.
-    let tx = 0, tz = 0;
-    for (let n = 0; n < enemies.length; n++) {
-      const j = enemies[n], d = Math.hypot(sim.x[j] - x, sim.z[j] - z);
-      if (d < 1e-6 || d > this.reach[n] + speed * HORIZON) continue;
-      const w = (this.options.longShots ? longDpsFor : dpsFor)(sim, j, Math.min(d, this.reach[n])) + 1e-3;
-      tx += (sim.x[j] - x) / d * w; tz += (sim.z[j] - z) / d * w;
-    }
-    if (Math.hypot(tx, tz) < 1e-6) { tx = sim.x[enemies[0]] - x; tz = sim.z[enemies[0]] - z; }
-    const tl = Math.hypot(tx, tz) || 1, ux = tx / tl, uz = tz / tl;
     const r = sim.tuning.radius, statics = sim.collision.static;
     let held = 0, facing = 0, weak = 0, offered = 0;
     const collect = (radius: number, inner: number) => {
@@ -789,7 +756,6 @@ export class Battlefield {
       const A = anchors[a];
       if (inner > 0 && (a === mine || Math.hypot(A.x - x, A.z - z) <= inner)) continue;
       if (a !== mine) {
-        if (-(A.nx * ux + A.nz * uz) < SLOT_FACING) continue;
         facing++;
         if (takenBy(A)) { held++; continue; }
       } else if (it.coverPhase[i] === COVER_APPROACH && takenBy(A)) { held++; continue; }
@@ -838,7 +804,7 @@ export class Battlefield {
       }
       const hiddenExposure = hidden ? hidden.lanes * HORIZON / hp : hide.raw[I.exposureDest];
       const hiddenShare = hidden ? (hidden.reachable > 0 ? 1 - hidden.lanes / hidden.reachable : 1) : hide.raw[I.coverDest];
-      if (hiddenShare < (a === mine ? COVER_KEEP : COVER_TAKE)) { weak++; continue; }
+      if (hiddenShare <= 0) { weak++; continue; }
       offered++;
       // Fire cycle (simulation.coverStep): stand up / step out, fire when ready, keep firing while the next shot is under
       // 0.5 s away and the peek is under 0.6 s old, then hide at least 0.3 s. No shot from the peek pose: hide throughout.
@@ -925,7 +891,7 @@ export class Battlefield {
     };
     offer(collect(SLOT_RADIUS, 0));
     if (!offered) offer(collect(SLOT_FAR, SLOT_RADIUS));
-    if (!offered) ruledOut.push({ kind: 'coverSlot', reason: weak ? `no slot hides from ${COVER_TAKE * 100}% of the fire in reach` : facing ? (held === facing ? 'every slot facing the threat is taken' : 'no reachable slot facing the threat') : 'no cover slot facing the threat nearby' });
+    if (!offered) ruledOut.push({ kind: 'coverSlot', reason: weak ? 'no spot hides from any of the fire in reach' : facing ? (held === facing ? 'every spot nearby is taken' : 'no reachable spot') : 'no hidden spot nearby' });
   }
 }
 
