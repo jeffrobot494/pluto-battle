@@ -1646,7 +1646,7 @@ export class BattleSimulation {
         it.releaseCover(i); it.redecide[i] = Math.max(it.redecide[i], 1);
         observer?.event(this, i, 'coverRelease', reason);
       } else {
-        const out = phase === COVER_PEEK && !it.peekStand[i], anchor = this.terrain.cover.anchors[it.coverAnchor[i]];
+        const out = phase === COVER_PEEK && !it.peekStand[i], anchor = it.coverSpot[i] ?? this.terrain.cover.anchors[it.coverAnchor[i]];
         // Each peek is fitted to its target (refitted when the target changes).
         if (phase === COVER_PEEK && target >= 0 && anchor && this.peekFor[i] !== this.id[target]) this.fitPeek(i, target, anchor);
         const sideX = this.peekPointX(i), sideZ = this.peekPointZ(i);

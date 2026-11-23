@@ -15,6 +15,10 @@ export interface CoverPiece {
   x: number; y: number; z: number; width: number; height: number; depth: number; angle: number; taper: number;
   material: 'stone' | 'armor' | 'frame' | 'accent' | 'energy'; solid: boolean; reflective: boolean;
 }
+/** Top-down outline of one solid obstacle (a cover piece or a rock) for shadow planning: a convex polygon `corners`
+ * (x0, z0, x1, z1, ..., counter-clockwise or clockwise) spanning heights bottom..top. `id`: the cover object id, or
+ * -1 - index for a rock. Tapered pieces use their mid-height outline. Read through StaticCollisionView.coverFootprints. */
+export interface Footprint { id: number; corners: number[]; bottom: number; top: number }
 export interface CoverObject extends CoverPlacement { base: number; hp: number; maxHp: number; state: 0 | 1 | 2; pieces: CoverPiece[] }
 /** A protected position beside a cover object (or rock); (nx, nz) points away from the side it protects.
  * `peekX/peekZ`: the farthest a side peek steps along the face (the body fully clear of the edge). A side peek stops
@@ -321,6 +325,21 @@ export class CoverWorld {
       if (!Number.isFinite(Math.min(nextX, nextZ))) break;
       if (nextX < nextZ) { t = nextX; nextX += deltaX; c += sx; } else { t = nextZ; nextZ += deltaZ; r += sz; }
     }
+  }
+  /** Outlines of the solid pieces of every object touching the rectangle (see Footprint). */
+  footprints(left: number, near: number, right: number, far: number, out: Footprint[]) {
+    if (!this.solidObjects || !this.occupied(left, near, right, far)) return;
+    const cache = this.cache;
+    this.each(left, near, right, far, (o, i) => {
+      for (let k = cache.first[i], end = cache.first[i + 1]; k < end; k++) {
+        const p = cache.pieces[k], c = cache.cos[k], s = cache.sin[k], wx = cache.worldX[k], wz = cache.worldZ[k];
+        const hw = p.width * (1 + p.taper) / 4, hd = p.depth * (1 + p.taper) / 4, corners: number[] = [];
+        // Local x points along (c, -s) in the world, local z along (s, c).
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) corners.push(wx + a * hw * c + b * hd * s, wz - a * hw * s + b * hd * c);
+        out.push({ id: o.id, corners, bottom: o.base + p.y, top: o.base + p.y + p.height });
+      }
+      return true;
+    });
   }
   clearDisk(x: number, z: number, radius: number) { return this.clearSweep(x, z, x, z, radius); }
   clearSweep(x: number, z: number, tx: number, tz: number, radius: number) {

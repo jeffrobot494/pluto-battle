@@ -81,7 +81,7 @@ export class DecisionLog implements InfantryObserver, DecisionRecorder {
       tick: o.tick, id: o.id, x: r4(o.x), z: r4(o.z), hp: r4(o.hp), target: o.targetId, enemies: o.enemies.length,
       chosen: 0, considered: o.candidates.length,
       ruledOut: named ? o.ruledOut.map(x => ({ kind: x.kind, reason: x.reason })) : [],
-      intent: { moveTo: c.move ? [r4(c.x), r4(c.z)] : null, aimAt: o.targetId, fire: c.fire },
+      intent: { moveTo: c.move ? [r4(c.x), r4(c.z)] : null, aimAt: c.aimAt ?? o.targetId, fire: c.fire },
       candidates: keep.map(n => {
         const k = o.candidates[n], e = evaluations[n];
         const out: LoggedCandidate = { kind: k.kind, note: k.note, move: k.move, x: r4(k.x), z: r4(k.z), fire: k.fire, danger: r4(e.danger), kill: r4(e.kill), band: e.band };

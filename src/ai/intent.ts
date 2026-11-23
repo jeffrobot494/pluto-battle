@@ -11,6 +11,7 @@
  * Controllers must be deterministic: no Math.random, no wall-clock time. Ties break on stable order.
  */
 import type { BattleSimulation } from '../simulation.ts';
+import type { CoverAnchor } from '../cover.ts';
 import { NO_WEAPON } from '../config.ts';
 
 export interface Intent {
@@ -23,7 +24,10 @@ export interface Intent {
 }
 /** A cover slot: `anchor` indexes `terrain.cover.anchors`. `viaX/viaZ`: a corner to walk round first when the cover
  * itself stands between the soldier and its protected side. */
-export interface CoverIntent { anchor: number; peekX: number; peekZ: number; crouch: boolean; peekStand: boolean; viaX?: number; viaZ?: number }
+export interface CoverIntent { anchor: number; peekX: number; peekZ: number; crouch: boolean; peekStand: boolean; viaX?: number; viaZ?: number; spot?: CoverAnchor }
+/** `anchor` of a plan on a spot the controller found itself (`spot`, e.g. from the shadow map) rather than a terrain
+ * anchor. Spots are not claimed: the controller keeps its soldiers apart. The same plan is re-issued at the same point. */
+export const SPOT_ANCHOR = 0x3fffffff;
 
 /** What the simulation did with an intent; reported to the controller's observer for traces and checks. */
 export type IntentEventKind =
@@ -94,6 +98,8 @@ export class IntentBuffer {
   readonly peekShots: Uint8Array; readonly peekFails: Uint8Array;
   /** Anchor -> slot that claimed it (-1 = free). Stale entries are filtered by `holderOf`. */
   claimant = new Int32Array(0);
+  /** The spot held when `coverAnchor` is SPOT_ANCHOR. */
+  readonly coverSpot: (CoverAnchor | null)[] = [];
   /** A cover plan was ever issued: gates every per-tick cover cost, so controllers without cover play exactly as before. */
   coverUsed = false;
   constructor(capacity: number) {
@@ -122,7 +128,7 @@ export class IntentBuffer {
     const a = this.coverAnchor[i];
     if (a < 0) return false;
     if (a < this.claimant.length && this.claimant[a] === i) this.claimant[a] = -1;
-    this.coverAnchor[i] = -1; this.coverPhase[i] = COVER_APPROACH; this.peekShots[i] = this.peekFails[i] = 0;
+    this.coverAnchor[i] = -1; this.coverSpot[i] = null; this.coverPhase[i] = COVER_APPROACH; this.peekShots[i] = this.peekFails[i] = 0;
     return true;
   }
   /** After the anchors are rebuilt (cover destroyed): a plan keeps its slot if an anchor stands at the same protected
@@ -132,7 +138,7 @@ export class IntentBuffer {
     if (!this.coverUsed) return ended;
     this.claimant = new Int32Array(anchors.length).fill(-1);
     for (let i = 0; i < used; i++) {
-      if (this.coverAnchor[i] < 0) continue;
+      if (this.coverAnchor[i] < 0 || this.coverAnchor[i] === SPOT_ANCHOR) continue;
       let found = -1;
       for (let a = 0; a < anchors.length; a++) if (Math.abs(anchors[a].x - this.coverX[i]) < 1e-6 && Math.abs(anchors[a].z - this.coverZ[i]) < 1e-6) { found = a; break; }
       if (found < 0 || this.claimant[found] >= 0) { this.coverAnchor[i] = -1; this.coverPhase[i] = COVER_APPROACH; this.peekShots[i] = this.peekFails[i] = 0; ended.push(i); continue; }
@@ -154,19 +160,21 @@ export class IntentBuffer {
     this.decidedAt[i] = tick; this.redecide[i] = 0;
     const cover = intent.cover;
     if (!cover && this.coverAnchor[i] < 0) return true;
-    if (cover && move && cover.anchor >= 0 && cover.anchor < anchorCount && Number.isFinite(cover.peekX) && Number.isFinite(cover.peekZ)) {
+    const spot = cover?.anchor === SPOT_ANCHOR && cover.spot ? cover.spot : null;
+    if (cover && move && cover.anchor >= 0 && (cover.anchor < anchorCount || spot) && Number.isFinite(cover.peekX) && Number.isFinite(cover.peekZ)) {
       if (this.claimant.length < anchorCount) { const grown = new Int32Array(anchorCount).fill(-1); grown.set(this.claimant); this.claimant = grown; }
-      const holder = hp ? this.holderOf(cover.anchor, hp, tick) : -1;
+      const holder = hp && !spot ? this.holderOf(cover.anchor, hp, tick) : -1;
       if (holder >= 0 && holder !== i) { const had = this.releaseCover(i); return !had; }
-      if (this.coverAnchor[i] !== cover.anchor) {
+      const same = this.coverAnchor[i] === cover.anchor && (!spot || Math.abs(this.coverX[i] - move.x) < 1e-6 && Math.abs(this.coverZ[i] - move.z) < 1e-6);
+      if (!same) {
         this.releaseCover(i);
-        this.coverAnchor[i] = cover.anchor; this.claimant[cover.anchor] = i; this.coverPhase[i] = COVER_APPROACH;
+        this.coverAnchor[i] = cover.anchor; if (!spot) this.claimant[cover.anchor] = i; this.coverSpot[i] = spot; this.coverPhase[i] = COVER_APPROACH;
         this.coverSince[i] = this.phaseAt[i] = tick; this.claimUntil[i] = tick + COVER_HOLD_TICKS; this.coverUsed = true;
         this.coverX[i] = move.x; this.coverZ[i] = move.z; this.peekShots[i] = this.peekFails[i] = 0;
         const via = cover.viaX !== undefined && cover.viaZ !== undefined && Number.isFinite(cover.viaX) && Number.isFinite(cover.viaZ);
         this.viaX[i] = via ? cover.viaX! : NaN; this.viaZ[i] = via ? cover.viaZ! : NaN;
       } else {
-        this.claimant[cover.anchor] = i;
+        if (!spot) this.claimant[cover.anchor] = i;
         // Re-issued while hidden or peeking: the phase loop owns the waypoint, so the walker stays put.
         if (this.coverPhase[i] === COVER_PEEK && !this.peekStand[i]) { this.x[i] = this.peekX[i]; this.z[i] = this.peekZ[i]; }
         else { this.x[i] = this.coverX[i]; this.z[i] = this.coverZ[i]; }
@@ -183,6 +191,7 @@ export class IntentBuffer {
     if (this.coverAnchor[i] >= 0) {
       intent.moveTo = { x: this.coverX[i], z: this.coverZ[i] };
       intent.cover = { anchor: this.coverAnchor[i], peekX: this.peekX[i], peekZ: this.peekZ[i], crouch: !!this.coverCrouch[i], peekStand: !!this.peekStand[i] };
+      if (this.coverSpot[i]) intent.cover.spot = this.coverSpot[i]!;
       if (Number.isFinite(this.viaX[i])) { intent.cover.viaX = this.viaX[i]; intent.cover.viaZ = this.viaZ[i]; }
     }
     return intent;

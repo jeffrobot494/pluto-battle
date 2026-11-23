@@ -6,7 +6,7 @@
  */
 import type { BattleSimulation } from '../simulation.ts';
 import { NO_WEAPON } from '../config.ts';
-import type { InfantryController, Intent } from './intent.ts';
+import { COVER_APPROACH, type InfantryController, type Intent } from './intent.ts';
 import { decisionScore, evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
 import { Battlefield, KIND_CODE, type Candidate, type Observation, type SoldierMemory } from './observation.ts';
 import { FEATURE_INDEX } from './features.ts';
@@ -16,6 +16,9 @@ const SLOT_HIDDEN = FEATURE_INDEX.get('slotHidden')!, ROCKET_INCOMING = FEATURE_
  * fires (slot no longer protects, a damage spike, a rocket on the way); after that leave it only for a score gain
  * above PLAN_GAIN. */
 const PLAN_HOLD = 48, PLAN_GAIN = 0.05, SPIKE = 0.2;
+/** A plan still walking to its slot is kept until it arrives (at most APPROACH_HOLD ticks, 3 s) unless a trigger fires:
+ * dropped at 0.8 s, most walks ended short of cover and the soldier stood in the open between plans. */
+const APPROACH_HOLD = 180;
 
 export interface Evaluation { danger: number; kill: number; band: number; score: number; hidden: Float64Array; inputs: Float64Array }
 export interface DecisionRecord { sim: BattleSimulation; observation: Observation; evaluations: Evaluation[]; chosen: number; model: Model }
@@ -55,7 +58,7 @@ export class ModelController implements InfantryController {
     if (!this.field || this.field.sim !== sim) {
       const names = this.model.inputNames;
       this.field = new Battlefield(sim, { strength: names.includes('strengthShare'), fallBack: names.includes('kindFallBack'), skillWeapons: this.model.skillWeapons,
-        commander: this.model.commander, toLine: !!this.model.commander && names.includes('kindToLine'), coverSlots: names.includes('kindCoverSlot') });
+        commander: this.model.commander, toLine: !!this.model.commander && names.includes('kindToLine'), coverSlots: names.includes('kindCoverSlot'), longShots: names.includes('kindCoverSlot') });
       const n = sim.hp.length;
       this.memory = { recentDamage: new Float64Array(n), lastHp: new Float64Array(n), lastKind: new Int8Array(n).fill(-1) };
     }
@@ -76,17 +79,29 @@ export class ModelController implements InfantryController {
     const anchor = sim.intents.coverAnchor[i];
     if (anchor >= 0 && this.field!.options.coverSlots) {
       // Plan stability: stay on the held slot unless it has gone bad or something clearly better has turned up.
-      const held = observation.candidates.findIndex(k => k.cover?.anchor === anchor);
-      if (held >= 0 && held !== chosen) {
+      // The held slot's best-scoring way (fight from it, or only hide there).
+      let held = -1;
+      const spot = sim.intents.coverSpot[i];
+      const isHeld = (k: Candidate) => !!k.cover && k.cover.anchor === anchor && (!spot || k.cover.spot === spot);
+      observation.candidates.forEach((k, n) => { if (isHeld(k) && (held < 0 || evaluations[n].score > evaluations[held].score)) held = n; });
+      // Choosing another way to use the same slot (fight or only hide) is not leaving it.
+      if (held >= 0 && held !== chosen && !isHeld(observation.candidates[chosen])) {
         const k = observation.candidates[held].raw, age = sim.tick - sim.intents.coverSince[i];
-        const trigger = k[SLOT_HIDDEN] < 0.5 || k[ROCKET_INCOMING] > 0 || m.recentDamage[i] > SPIKE * sim.tuning.health;
-        if (!trigger && (age < PLAN_HOLD || evaluations[chosen].score < evaluations[held].score + PLAN_GAIN)) chosen = held;
+        const keep = sim.intents.coverPhase[i] === COVER_APPROACH ? APPROACH_HOLD : PLAN_HOLD;
+        // A fall-back (wounded) or back-away choice is never overruled: a wounded soldier held in its slot is picked off.
+        const leaving = observation.candidates[chosen].kind === 'fallBack' || observation.candidates[chosen].kind === 'backAway';
+        const trigger = leaving || k[SLOT_HIDDEN] < 0.5 || k[ROCKET_INCOMING] > 0 || m.recentDamage[i] > SPIKE * sim.tuning.health;
+        // Once in the slot it stays (every move is a walk in the open) unless a trigger fires or the slot cannot shoot
+        // and the choice can.
+        const settled = sim.intents.coverPhase[i] !== COVER_APPROACH, c = observation.candidates[chosen];
+        const toFight = observation.candidates[held].weapon === NO_WEAPON && c.kind === 'coverSlot' && c.weapon !== NO_WEAPON;
+        if (!trigger && (settled ? !toFight : age < keep || evaluations[chosen].score < evaluations[held].score + PLAN_GAIN)) chosen = held;
       }
     }
     const c: Candidate = observation.candidates[chosen];
     m.lastKind[i] = KIND_CODE[c.kind];
     this.recorder?.record({ sim, observation, evaluations, chosen, model: this.model });
-    const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: observation.targetId, fire: c.fire };
+    const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: c.aimAt ?? observation.targetId, fire: c.fire };
     if (!c.auto && c.weapon !== NO_WEAPON) intent.weapon = c.weapon;
     if (c.cover) intent.cover = c.cover;
     return intent;

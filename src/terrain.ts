@@ -3,7 +3,7 @@ import type { TuningValues } from './tuning.ts';
 import { archetypeById, mirrored, pickArchetype, spires, type GenerationContext, type Landform, type TerrainPalette } from './terrain-archetypes.ts';
 import { Noise, clamp, gradeProfile, lerp, polylineDistance, smooth } from './terrain-shapes.ts';
 import type { TruckBlocker } from './vehicle-types.ts';
-import { CoverWorld } from './cover.ts';
+import { CoverWorld, type Footprint } from './cover.ts';
 
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
 export interface Rock { x: number; z: number; radius: number; base: number; height: number; angle: number }
@@ -198,6 +198,22 @@ export class Terrain {
       }
     }
     return true;
+  }
+  /** Outlines of the rocks touching the rectangle (see Footprint; id = -1 - rock index). */
+  rockFootprints(left: number, near: number, right: number, far: number, out: Footprint[]) {
+    if (!this.rocks.length) return;
+    if (++this.stamp === 0xffffffff) { this.rockStamp.fill(0); this.stamp = 1; }
+    for (let r = this.row(near); r <= this.row(far); r++) for (let c = this.column(left); c <= this.column(right); c++) {
+      for (const i of this.buckets[r * this.columns + c]) {
+        if (this.rockStamp[i] === this.stamp) continue;
+        this.rockStamp[i] = this.stamp;
+        const rock = this.rocks[i];
+        if (rock.x + rock.radius < left || rock.x - rock.radius > right || rock.z + rock.radius < near || rock.z - rock.radius > far) continue;
+        const corners: number[] = [];
+        for (let s = 0; s < SIDES; s++) { const a = rock.angle + s * Math.PI * 2 / SIDES; corners.push(rock.x + rock.radius * Math.cos(a), rock.z + rock.radius * Math.sin(a)); }
+        out.push({ id: -1 - i, corners, bottom: rock.base, top: rock.base + rock.height });
+      }
+    }
   }
   canTraverse(x: number, z: number, tx: number, tz: number, radius: number) {
     if (!this.cover.clearSweep(x, z, tx, tz, radius)) return false;

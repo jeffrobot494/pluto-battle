@@ -3,6 +3,7 @@
   "version": 1,
   "name": "v7",
   "notes": [
+    "2026-11-22, cover rewrite steps 2-3 (artifacts/cover-rewrite-plan.md): every soldier knows every enemy; cover spots come from a per-army shadow map (src/ai/shadow-map.ts: lines from each enemy gun past each obstacle outline, worked out lazily near soldiers and refreshed every 0.5 s) instead of the fixed cover anchors; a spot is hidden from a gun only when head and both sides are blocked. New tradeLoss feature (badTrade unit -> danger 12). Measured at play tuning (health 20, range 18, long shots), 50 v 50, tune maps: vs built-in 16-0, 190 dead vs 800 (v6 15-1, 303 vs 796); vs v6 16-0, 166 dead vs 615.",
     "2026-11-22, new identity \"cover fighter\" (combat-expansion-plan step 3: soldiers use cover deliberately). v6 plus coverSlot candidates (weights naming kindCoverSlot): up to 6 free, reachable cover anchors within 8 u whose protected side faces the threat. A slot plan walks to the protected point, hides (crouched 0.65 u behind low cover), peeks when the weapon is within 0.15 s of ready (stands up, or steps out to the side), fires and hides for the cooldown (0.6-0.9 s exposed). One soldier per slot: a 1.5 s reservation refreshed by progress, released on death, boarding, knockback, cover destruction, two peeks without a shot, or a new plan. The controller keeps a plan 0.8 s unless the slot stops protecting (slotHidden < 0.5), a rocket is incoming or damage spikes, and after that leaves it only for a 0.05 score gain.",
     "Slot options score on the v6 units through duty-cycle features (exposure = peek share x peek exposure + rest x hidden exposure; damage scaled to the slower cycle) plus: flankRisk (slotFlank -> danger), blastRisk (rocket carriers in reach of a crowded slot -> danger), fragile (cover hit points left -> danger), noPeek (no shot from the peek pose -> less kill), coverStale / breakOut (about 2.5 s+ in a slot without firing: the slot loses kill, advance and reposition gain it), rocketStay (a rocket on the way: staying put -> danger).",
     "Mechanics (simulation.coverStep, observation.coverSlots): with coverSlots on, dpsAtPoint also counts enemies that see the head, for every candidate. A slot blocked by its own cover gets a via corner. A side-peek slot hides up to 0.7 u short of its peek edge when that spot is as hidden. A side peek stays crouched until a standing muzzle has a line, fires only once stopped (a moving aim has about twice the spread), and its burst time (PEEK_MIN 0.6, PEEK_MAX 0.9 s) counts from the first shot. rocketStay bias is -2 (at -1 it fired on every current hold with no rocket in flight and broke open-clear-shot).",
@@ -441,6 +442,14 @@
         0,
         1
       ]
+    },
+    {
+      "name": "tradeLoss",
+      "scale": 1,
+      "clamp": [
+        0,
+        1
+      ]
     }
   ],
   "hidden": {
@@ -683,6 +692,13 @@
           "kindHoldIdle": 1,
           "kindHoldShoot": 1
         }
+      },
+      {
+        "name": "badTrade",
+        "bias": 0,
+        "weights": {
+          "tradeLoss": 1
+        }
       }
     ]
   },
@@ -702,7 +718,8 @@
           "flankRisk": 5,
           "blastRisk": 2,
           "fragile": 1,
-          "rocketStay": 4
+          "rocketStay": 4,
+          "badTrade": 12
         }
       },
       {
