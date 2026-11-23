@@ -25,6 +25,8 @@ import { SoldierCard } from './soldier-card.ts';
 import { BattleRoster, Roster, loadRoster, saveRoster } from './soldiers.ts';
 import { SoldierList, SoldiersTab } from './soldiers-panel.ts';
 import { ReplayPlayer, ReplayRecorder, validReplay, type Replay, type ReplayEvent } from './replay.ts';
+import { pickPovSoldier, type PovStats } from './replay-pov.ts';
+import { PovCamera } from './pov-camera.ts';
 import { isMissionReplay } from './mission-replay.ts';
 import { downloadJson } from './save-file.ts';
 import { isScenarioReplay, type ScenarioReplay } from './ai/replay-v2.ts';
@@ -91,9 +93,9 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       </section>
       <div class="field-label" aria-hidden="true"><span class="coordinate-line"></span><span>07 / ALIEN SURFACE</span><small>NO ORDERS REQUIRED.</small></div>
       <div class="view-controls" aria-label="Camera controls"><button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button><span></span><button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button></div>
-      <section id="outcome" class="outcome" hidden aria-live="polite"><span>ENGAGEMENT COMPLETE</span><h2 id="outcome-title"></h2><p id="outcome-description"></p><button id="play-again">New battle, new map <span>↗</span></button> <button id="watch-replay">Watch replay <span>▶</span></button></section>
+      <section id="outcome" class="outcome" hidden aria-live="polite"><span>ENGAGEMENT COMPLETE</span><h2 id="outcome-title"></h2><p id="outcome-description"></p><button id="play-again">New battle, new map <span>↗</span></button> <button id="watch-replay">Watch replay <span>▶</span></button> <button id="watch-pov">Through a soldier's eyes <span>◉</span></button></section>
       <div id="replay-taps" class="replay-taps" aria-hidden="true"></div>
-      <section id="replay-bar" class="replay-bar" hidden aria-label="Replay controls"><span class="replay-badge">● REPLAY</span><span id="replay-progress">00:00 / 00:00</span><span class="replay-speeds">${[0.5, 1, 2, 4, 8].map(s => `<button data-speed="${s}" aria-pressed="${s === 1}">${s}×</button>`).join('')}</span><button id="replay-camera" aria-pressed="true">Player camera</button><button id="replay-exit">Exit replay</button><span id="replay-sync" role="status"></span><span id="replay-key"></span></section>
+      <section id="replay-bar" class="replay-bar" hidden aria-label="Replay controls"><span class="replay-badge">● REPLAY</span><span id="replay-progress">00:00 / 00:00</span><span class="replay-speeds">${[0.5, 1, 2, 4, 8].map(s => `<button data-speed="${s}" aria-pressed="${s === 1}">${s}×</button>`).join('')}</span><button id="replay-camera" aria-pressed="true">Player camera</button><button id="replay-pov" aria-pressed="false" hidden>Soldier view</button><span id="replay-pov-label"></span><button id="replay-exit">Exit replay</button><span id="replay-sync" role="status"></span><span id="replay-key"></span></section>
       <div id="paused-notice" class="paused-notice" hidden>SIMULATION PAUSED</div>
       <button id="explosion-toggle" class="explosion-toggle" aria-pressed="false" aria-describedby="explosion-status"><span aria-hidden="true">✳</span> Test explosions <small>OFF</small></button>
       <p id="explosion-status" class="explosion-status" role="status" hidden>Click or tap ground to detonate · drag to pan</p>
@@ -426,6 +428,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   }
   function restart(count?: number, nextSeed?: number, nextTerrainSeed?: number, benchmark?: BenchmarkScenario, replay?: Replay, area = 1) {
     if (simulator && (benchmark || replay)) return false;
+    renderer.setPov(null);
     if (!replay && replayBackup) endReplayMode();
     if (!replay && equipmentTab && !equipmentTab.valid) { tuningPanel.showPage(equipmentTab.id); return false; }
     stopBenchmark('Benchmark stopped: new battle.');
@@ -486,6 +489,33 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (!chosen) { $('#replay-status').textContent = 'No replay yet. Play a battle first.'; return false; }
     return restart(undefined, chosen.header.seed, chosen.header.terrainSeed, undefined, chosen);
   }
+  // ---- Soldier's-eye replays: re-run the battle headlessly, pick the busiest survivor, watch through their eyes ----
+  /** The last pick, kept so watching the same replay again needs no second pass. */
+  let povPick: { replay: Replay; stats: PovStats } | null = null, povBusy = false;
+  function povLabel(s: PovStats) {
+    const name = battleRoster.soldier(s.id)?.name ?? `#${s.id}`;
+    const facts = [`${s.kills} kill${s.kills === 1 ? '' : 's'}`, `${Math.round(s.damageDealt)} dmg dealt`, `${Math.round(s.damageTaken)} taken`, `${Math.round(s.targetedSeconds)}s under fire`];
+    if (s.blastsNear) facts.push(`${s.blastsNear} blast${s.blastsNear === 1 ? '' : 's'} nearby`);
+    return `◉ ${name.toUpperCase()} · ${facts.join(' · ')}`;
+  }
+  async function watchThroughEyes() {
+    if (povBusy) return;
+    if (!player) finishRecording();
+    const chosen = (player instanceof ReplayPlayer ? player.replay : null) ?? lastReplay;
+    if (!chosen) { $('#replay-status').textContent = 'No replay yet. Play a battle first.'; return; }
+    const button = $<HTMLButtonElement>('#watch-pov'), label = button.innerHTML;
+    if (povPick?.replay !== chosen) {
+      povBusy = true; button.disabled = true;
+      try {
+        const result = await pickPovSoldier(chosen, 0, f => { button.textContent = `Finding a soldier… ${Math.round(f * 100)}%`; });
+        console.info('[pov] pick', { ms: Math.round(result.ms), desyncTick: result.desyncTick, top: result.ranked.slice(0, 5) });
+        if (!result.best) { $('#outcome-description').textContent = 'No Plutonian survived this battle.'; return; }
+        povPick = { replay: chosen, stats: result.best };
+      } finally { povBusy = false; button.disabled = false; button.innerHTML = label; }
+    }
+    if (!watchReplay(chosen)) return;
+    renderer.setPov(new PovCamera(povPick.stats.id)); updateReplayBar();
+  }
   function showReplayTap(tap: Extract<ReplayEvent, { kind: 'tap' }>) {
     if (tap.x === undefined || tap.y === undefined) { $('#replay-key').textContent = tap.label; return; }
     const dot = document.createElement('div'); dot.className = 'replay-tap';
@@ -499,6 +529,10 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     for (const button of replayBar.querySelectorAll<HTMLButtonElement>('[data-speed]')) button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === player.speed));
     $('#replay-camera').setAttribute('aria-pressed', String(player.followCamera));
     $('#replay-camera').textContent = player.followCamera ? 'Player camera' : 'Free camera';
+    const pov = povPick && player instanceof ReplayPlayer && player.replay === povPick.replay ? povPick : null, watching = !!pov && renderer.povId === pov.stats.id;
+    $('#replay-pov').hidden = !pov; $('#replay-pov').setAttribute('aria-pressed', String(watching));
+    $('#replay-camera').hidden = watching;
+    $('#replay-pov-label').textContent = watching ? povLabel(pov.stats) : '';
     const sync = $('#replay-sync');
     sync.textContent = player.desyncTick !== null ? `DESYNC at ${elapsedLabel(player.desyncTick * CONFIG.step)}` : player.checkedHashes ? `in sync · ${player.checkedHashes} checks` : '';
     sync.classList.toggle('desync', player.desyncTick !== null);
@@ -688,6 +722,11 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (capture.report) downloadJson(JSON.stringify(capture.report, null, 2), `pluto-1000-${capture.report.scenario}-${terrainSeed}.json`);
   });
   $('#watch-replay').addEventListener('click', () => watchReplay());
+  $('#watch-pov').addEventListener('click', () => { void watchThroughEyes(); });
+  $('#replay-pov').addEventListener('click', () => {
+    if (!povPick) return;
+    renderer.setPov(renderer.povId ? null : new PovCamera(povPick.stats.id)); updateReplayBar();
+  });
   $('#replay-watch-last').addEventListener('click', () => watchReplay());
   $('#replay-exit').addEventListener('click', () => newMap());
   $('#replay-camera').addEventListener('click', () => { if (player) { player.followCamera = !player.followCamera; updateReplayBar(); } });
@@ -860,7 +899,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (!paused) renderer.adapt(lastElapsed);
     updateZone(now);
     // Taps and inputs that arrived while the battle was paused or over still play back.
-    if (player) { player.feed(); player.applyCamera(renderer, sim.tick + (paused || !advancing ? 0 : accumulator / CONFIG.step)); }
+    if (player) { player.feed(); if (!renderer.povId) player.applyCamera(renderer, sim.tick + (paused || !advancing ? 0 : accumulator / CONFIG.step)); }
     else recorder?.camera(renderer);
     renderer.update(sim, paused || !advancing ? 1 : accumulator / CONFIG.step, sim.time + endAge);
     soldierCard.position(sim, renderer);

@@ -20,6 +20,7 @@ import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './v
 import { Celebration, type CelebrationSound } from './celebration.ts';
 import { JUMPJET_BIT } from './equipment.ts';
 import { jumpjetGeometry } from './flight-models.ts';
+import type { PovCamera } from './pov-camera.ts';
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
 const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
@@ -107,6 +108,26 @@ export class BattleRenderer {
   /** Soldier ID highlighted by the selection ring; 0 for none. */
   selectedId = 0;
   selectedVehicleId = 0;
+  /** First-person replay view: while set, the camera rides this soldier and their body is not drawn. */
+  private pov: PovCamera | null = null;
+  private orbitView: { position: THREE.Vector3; target: THREE.Vector3; fov: number; zoom: number } | null = null;
+  /** Simulation id of the soldier the first-person view rides; 0 when the normal camera is on. */
+  get povId() { return this.pov?.id ?? 0; }
+  /** Enters (or with null, leaves) the first-person view; leaving puts the battlefield camera back where it was. */
+  setPov(pov: PovCamera | null) {
+    if (pov && !this.orbitView) {
+      this.twist.stop();
+      this.orbitView = { position: this.camera.position.clone(), target: this.controls.target.clone(), fov: this.camera.fov, zoom: this.camera.zoom };
+      this.controls.enabled = false; this.camera.zoom = 1;
+    }
+    if (!pov && this.orbitView) {
+      const v = this.orbitView; this.orbitView = null;
+      this.camera.position.copy(v.position); this.controls.target.copy(v.target);
+      this.camera.fov = v.fov; this.camera.zoom = v.zoom; this.camera.updateProjectionMatrix();
+      this.controls.enabled = true; this.controls.update();
+    }
+    this.pov = pov;
+  }
   /** The winners' end-of-battle celebration, once one has started. */
   private celebration: Celebration | null = null;
   private upgradeSeen = new Uint16Array(CONFIG.capacity);
@@ -598,6 +619,7 @@ export class BattleRenderer {
       if (upgraded !== this.upgradeSeen[i]) { this.pulseAt[i] = upgraded > this.upgradeSeen[i] ? now : -Infinity; this.upgradeSeen[i] = upgraded; }
       const dead = sim.hp[i] <= 0, age = dead ? visualTime - sim.diedAt[i] : 0;
       if (dead && age >= CONFIG.corpseLifetime) continue;
+      if (this.pov && sim.id[i] === this.pov.id && !dead) continue;
       const x = THREE.MathUtils.lerp(sim.previousX[i], sim.x[i], alpha), z = THREE.MathUtils.lerp(sim.previousZ[i], sim.z[i], alpha);
       const v = f.ride[i], role = f.role[i], selected = this.selectedId !== 0 && sim.id[i] === this.selectedId;
       if (v < 0 || selected) this.groundCache.sample(i, x, z);
@@ -795,6 +817,10 @@ export class BattleRenderer {
     party?.update(now);
     const abilityEffects = this.abilityRenderer.update(sim, visualTime, this.quality === 'low');
     this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects + flames;
+    if (this.pov) {
+      if (this.pov.apply(this.camera, sim, alpha, (x, z) => sim.terrain.heightAt(x, z))) { this.webgl.render(this.scene, this.camera); return; }
+      this.setPov(null); // The soldier is gone: back to the battlefield view.
+    }
     this.twist.settings = sim.tuning; this.twist.update();
     this.controls.update();
     if (this.terrain && Math.abs(this.camera.position.x) <= this.worldHalfWidth && Math.abs(this.camera.position.z) <= this.worldHalfDepth) {
