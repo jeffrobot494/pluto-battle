@@ -2,7 +2,7 @@ import { Terrain, carveRamp, deploymentBounds, generateTerrain, padClearance, pa
 import { clamp, polylineDistance } from './terrain-shapes.ts';
 import type { TuningValues } from './tuning.ts';
 import { staticWorld } from './world-collision.ts';
-import { COVER_KINDS, MAX_COVER, coverExtent, coverRandom, type CoverPlacement, type CoverSettings } from './cover.ts';
+import { COVER_KINDS, MAX_COVER, coverCapsule, coverRandom, pointSegment, segmentGap, type CoverPlacement, type CoverSettings } from './cover.ts';
 
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1];
 /** Indexed decrease-key heap: fixed capacity and no allocations while searching. */
@@ -748,12 +748,16 @@ function prepareBareTerrain(tuning: TuningValues, seed: number, archetypeId?: st
 export interface CoverExclusion { x: number; z: number; radius: number }
 /** Authoring validation uses actual support and collision, before committing an object to the level. */
 export function coverPlacementIssue(terrain: Terrain, p: CoverPlacement): string | null {
-  const radius = coverExtent(p.kind);
-  if (!staticWorld(terrain).canOccupy(p.x, p.z, radius + 0.2)) return 'Cover needs clear, walkable ground and room around its footprint.';
-  const base = terrain.heightAt(p.x, p.z);
-  for (let side = 0; side < 8; side++) {
-    const x = p.x + Math.cos(side * Math.PI / 4) * radius, z = p.z + Math.sin(side * Math.PI / 4) * radius;
-    if (Math.abs(terrain.heightAt(x, z) - base) > 0.28) return 'Cover needs a flatter support surface.';
+  // The footprint is a capsule along the prop's long side: sampled every half unit along it, with a ring round each sample.
+  const { ax, az, bx, bz, r } = coverCapsule(p), world = staticWorld(terrain), base = terrain.heightAt(p.x, p.z);
+  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+  for (let k = 0; k <= steps; k++) {
+    const cx = ax + (bx - ax) * k / steps, cz = az + (bz - az) * k / steps;
+    if (!world.canOccupy(cx, cz, r + 0.2)) return 'Cover needs clear, walkable ground and room around its footprint.';
+    for (let side = 0; side < 8; side++) {
+      const x = cx + Math.cos(side * Math.PI / 4) * r, z = cz + Math.sin(side * Math.PI / 4) * r;
+      if (Math.abs(terrain.heightAt(x, z) - base) > 0.28) return 'Cover needs a flatter support surface.';
+    }
   }
   return null;
 }
@@ -773,7 +777,8 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
   const points = requirements(terrain, tuning);
   const origin = navigation.nodeAt(points[0][0], points[0][1]), mainRegion = origin >= 0 ? navigation.regions[origin] : -1;
   for (const p of authored) {
-    if (exclusions.some(e => Math.hypot(p.x - e.x, p.z - e.z) < e.radius + coverExtent(p.kind))) throw new Error(`Cover ${p.id}: keep deployment areas clear.`);
+    const q = coverCapsule(p);
+    if (exclusions.some(e => pointSegment(e.x, e.z, q.ax, q.az, q.bx, q.bz) < e.radius + q.r)) throw new Error(`Cover ${p.id}: keep deployment areas clear.`);
     const issue = coverPlacementIssue(terrain, p);
     if (issue) throw new Error(`Cover ${p.id}: ${issue}`);
     terrain.cover.add(p);
@@ -783,11 +788,16 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
   let nextId = Math.max(0, ...authored.map(p => p.id)) + 1, generated = 0;
   const symmetric = !!tuning.symmetricTerrain, step = symmetric ? 2 : 1;
   const allowed = (p: CoverPlacement) => {
-    const radius = coverExtent(p.kind), clearance = radius + 2.6;
-    if (padClearance(p.x, p.z, bounds) < radius + 1 || exclusions.some(e => Math.hypot(p.x - e.x, p.z - e.z) < e.radius + clearance)) return false;
-    if (terrain.cover.objects.some(o => Math.hypot(p.x - o.x, p.z - o.z) < radius + coverExtent(o.kind) + COVER_GAP)) return false;
-    const node = navigation.nodeAt(p.x, p.z);
-    return node >= 0 && navigation.regions[node] === mainRegion && navigation.clearance[node] > radius + 1.4 && !coverPlacementIssue(terrain, p);
+    // Spacing and fit use the capsule footprint (coverCapsule): a long wall needs room beside it, not a disc round it.
+    const q = coverCapsule(p), clearance = q.r + 2.6;
+    for (const [x, z] of [[q.ax, q.az], [p.x, p.z], [q.bx, q.bz]]) if (padClearance(x, z, bounds) < q.r + 1) return false;
+    if (exclusions.some(e => pointSegment(e.x, e.z, q.ax, q.az, q.bx, q.bz) < e.radius + clearance)) return false;
+    if (terrain.cover.objects.some(o => { const w = coverCapsule(o); return segmentGap(q.ax, q.az, q.bx, q.bz, w.ax, w.az, w.bx, w.bz) < q.r + w.r + COVER_GAP; })) return false;
+    for (const [x, z] of [[q.ax, q.az], [p.x, p.z], [q.bx, q.bz]]) {
+      const node = navigation.nodeAt(x, z);
+      if (node < 0 || navigation.regions[node] !== mainRegion || navigation.clearance[node] <= q.r + 1.4) return false;
+    }
+    return !coverPlacementIssue(terrain, p);
   };
   const limitX = terrain.halfWidth - 3, limitZ = terrain.halfDepth - 3;
   const uniform = () => ({ x: (rng() * 2 - 1) * limitX, z: (rng() * 2 - 1) * limitZ });
@@ -810,7 +820,8 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
     }
     const first: CoverPlacement = { id: nextId, kind, style: 'human', x, z, angle, version: 1 };
     const second: CoverPlacement = { id: nextId + 1, kind, style: 'sectoid', x: -x, z: -z, angle: angle + Math.PI, version: 1 };
-    if (Math.hypot(x * 2, z * 2) < coverExtent(kind) * 2 + COVER_GAP || !allowed(first) || !allowed(second)) continue;
+    const q = coverCapsule(first), w = coverCapsule(second);
+    if (segmentGap(q.ax, q.az, q.bx, q.bz, w.ax, w.az, w.bx, w.bz) < q.r + w.r + COVER_GAP || !allowed(first) || !allowed(second)) continue;
     terrain.cover.add(first); terrain.cover.add(second); nextId += 2; generated += 2;
   }
   if (terrain.cover.objects.length) {

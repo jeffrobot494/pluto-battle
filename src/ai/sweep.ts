@@ -9,6 +9,12 @@ import { ModelController } from './model-controller.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import type { Model } from './model.ts';
 import { CONFIG, WEAPON_ID } from '../config.ts';
+import type { TuningValues } from '../tuning.ts';
+
+/** The tuning AI tests run at by default: the user's play settings (low health, long rifle range), not the code defaults. */
+export const PLAY_TUNING: Partial<TuningValues> = { health: 20, range: 18 };
+/** A soldier counts as wounded below 40% health. */
+export const woundedAt = (health: number) => 0.4 * health;
 
 export const MAP_SETS: Record<string, [string, number][]> = {
   // The maps v3, v4 and both skills were tuned and reported on. craters:3 is left out: it is the validation army map.
@@ -43,6 +49,8 @@ export interface BattleSpec {
   weapons: WeaponName[]; every: number; specialists: 'both' | 'cand'; train: 'cand' | 'both' | 'none';
   /** A soldier that ever drops below this HP counts as wounded. */
   wounded: number;
+  /** Tuning overrides (e.g. the play tuning PLAY_TUNING); unset keys use the game defaults. */
+  tuning?: Partial<TuningValues>;
   /** Real-time limit in seconds; past it the battle stops and is reported as timed out (default none). */
   wallClock?: number;
   /** Called after every tick, for diagnostics (read only: it must not change the battle). */
@@ -77,7 +85,7 @@ export function runBattle(s: BattleSpec): RunResult {
   const scenario: Scenario = {
     version: 1, name: `sweep-${s.archetype}-${s.terrainSeed}`, seed: s.seed, terrain: { kind: 'generated', seed: s.terrainSeed, archetype: s.archetype },
     controllers: { candidate: s.candidate ? 'model' : 'legacy', opponent: mirror || opponentModel ? 'model' : 'legacy' },
-    army: { perTeam: s.perTeam, roles }, soldiers: [], timeLimit: s.time, checks: [],
+    army: { perTeam: s.perTeam, roles }, soldiers: [], timeLimit: s.time, checks: [], tuning: s.tuning,
   };
   const controller = s.candidate ? new ModelController(s.candidate) : undefined;
   const opponentController = opponentModel ? new ModelController(opponentModel) : undefined;

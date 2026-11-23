@@ -24,7 +24,9 @@
  *   --every <n>                every nth soldier per side is a specialist (default 1 = everyone; needs --weapons)
  *   --specialists <both|cand>  which sides get specialists (default both)
  *   --train <cand|both|none>   which sides' specialists are trained in --weapons (default cand)
- *   --wounded <hp>             a soldier that ever drops below this is "wounded" for saved/lost counts (default 40)
+ *   --health <hp>              soldier health (default 20, the play tuning; 100 = code default)
+ *   --range <u>                laser rifle range (default 18, the play tuning)
+ *   --wounded <hp>             a soldier that ever drops below this is "wounded" for saved/lost counts (default 40% of health)
  *   --filter <text>            only runs whose label contains this
  *   --save <path>              write every run and the tally as JSON
  *   --compare <path>           compare digests with a saved sweep: the same digest means the same fight, bit for bit
@@ -36,17 +38,17 @@ import { dirname } from 'node:path';
 import type { WeaponName } from '../src/ai/scenario.ts';
 import { loadModel, readJson } from '../src/ai/model-file.ts';
 import { WEAPON_ID } from '../src/config.ts';
-import { maps, runBattle, tallyRuns, type RunResult } from '../src/ai/sweep.ts';
+import { PLAY_TUNING, maps, runBattle, tallyRuns, woundedAt, type RunResult } from '../src/ai/sweep.ts';
 
 interface Options {
   weights?: string; skills: string[]; opponent: string; opponentSkills: string[]; maps: string; perTeam: number; time: number; seed: number;
   oneSide: boolean; weapons: WeaponName[]; every: number; specialists: 'both' | 'cand'; train: 'cand' | 'both' | 'none'; wounded: number;
-  filter: string; save?: string; compare?: string; quiet: boolean; wallClock: number;
+  filter: string; save?: string; compare?: string; quiet: boolean; wallClock: number; health: number; range: number; woundedSet: boolean;
 }
 
 function parse(argv: string[]): Options {
   const o: Options = { skills: [], opponent: 'legacy', opponentSkills: [], maps: 'tune', perTeam: 30, time: 90, seed: 201, oneSide: false,
-    weapons: [], every: 1, specialists: 'both', train: 'cand', wounded: 40, filter: '', quiet: false, wallClock: 300 };
+    weapons: [], every: 1, specialists: 'both', train: 'cand', wounded: 0, filter: '', quiet: false, wallClock: 300, health: PLAY_TUNING.health!, range: PLAY_TUNING.range!, woundedSet: false };
   const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
   for (let n = 0; n < argv.length; n++) {
     const a = argv[n], v = () => { const x = argv[++n]; if (x === undefined) throw new Error(`${a} needs a value`); return x; };
@@ -63,7 +65,9 @@ function parse(argv: string[]): Options {
     else if (a === '--every') o.every = Number(v());
     else if (a === '--specialists') o.specialists = oneOf(v(), ['both', 'cand'] as const, a);
     else if (a === '--train') o.train = oneOf(v(), ['cand', 'both', 'none'] as const, a);
-    else if (a === '--wounded') o.wounded = Number(v());
+    else if (a === '--wounded') { o.wounded = Number(v()); o.woundedSet = true; }
+    else if (a === '--health') o.health = Number(v());
+    else if (a === '--range') o.range = Number(v());
     else if (a === '--filter') o.filter = v();
     else if (a === '--save') o.save = v();
     else if (a === '--compare') o.compare = v();
@@ -74,6 +78,7 @@ function parse(argv: string[]): Options {
   if (!o.weights) throw new Error('Pass --weights <path|legacy>.');
   for (const w of o.weapons) if (!(w in WEAPON_ID)) throw new Error(`Unknown weapon ${w}`);
   if (!(o.every >= 1) || !Number.isInteger(o.every)) throw new Error('--every must be a positive integer');
+  if (!o.woundedSet) o.wounded = woundedAt(o.health);
   return o;
 }
 function oneOf<T extends string>(v: string, options: readonly T[], flag: string): T {
@@ -99,7 +104,7 @@ async function main() {
     if (o.filter && !label.includes(o.filter)) continue;
     const r = runBattle({
       candidate: candidateModel, opponent: mirror ? 'self' : opponentModel, archetype, terrainSeed, swapped, perTeam: o.perTeam, time: o.time, seed: o.seed,
-      weapons: o.weapons, every: o.every, specialists: o.specialists, train: o.train, wounded: o.wounded, wallClock: o.wallClock,
+      weapons: o.weapons, every: o.every, specialists: o.specialists, train: o.train, wounded: o.wounded, wallClock: o.wallClock, tuning: { health: o.health, range: o.range },
     });
     results.push(r);
     if (!o.quiet) {

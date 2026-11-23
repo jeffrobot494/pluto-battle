@@ -13,6 +13,7 @@ import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
+import type { CoverAnchor } from './cover.ts';
 import { COVER_APPROACH, COVER_HIDE, COVER_HOLD_TICKS, COVER_PEEK, COVER_RELEASE, IntentBuffer, MOVE, type InfantryController, type InfantryObserver } from './ai/intent.ts';
 export { random } from './random.ts';
 export { SpatialGrid } from './spatial-grid.ts';
@@ -35,13 +36,17 @@ export const ALL_SKILLS = 0xff;
 const ROCKET_AIM = [0.12, 0.4, 0.7];
 /** Points on a standing target a bolt is aimed at, in order (scaled by the target's stature). */
 const BOLT_AIM = [0.7, 0.95, 0.4];
+/** A peek's shot must clear cover and ground this far (u) from the muzzle across its whole cone: centre and edges. */
+const CONE_NEAR = 2.5;
 /** Crouching lowers the body from 1.12 to 0.65 u, over CROUCH_TIME seconds. */
 export const CROUCH_DROP = 0.47, CROUCH_TIME = 0.15;
 /** Cover timing (seconds): least time hidden between peeks; peek this long before the weapon is ready; a peek with a
  * shot ends once the cooldown left exceeds PEEK_HIDE_COOLDOWN (a slow weapon) or PEEK_MIN after its first shot (a fast
  * one fires a burst); a peek ends by PEEK_MAX after its first shot (+ PEEK_STEP when stepping out to the side).
  * COVER_ARRIVE (u) counts as being at the hide or peek point; COVER_VIA (u) as having passed an approach corner. */
-const MIN_HIDE = 0.3, PEEK_LEAD = 0.15, PEEK_HIDE_COOLDOWN = 0.5, PEEK_MIN = 0.6, PEEK_MAX = 0.9, PEEK_STEP = 0.5, COVER_ARRIVE = 0.15, COVER_VIA = 0.35;
+const MIN_HIDE = 0.3, PEEK_LEAD = 0.15, PEEK_HIDE_COOLDOWN = 0.5, PEEK_MIN = 2, PEEK_MAX = 2.3, PEEK_STEP = 0.5, COVER_ARRIVE = 0.15, COVER_VIA = 0.35;
+/** fitPeek: crouch and distance steps of its scans, and the margin added past the first pose that sees the target. */
+const PEEK_FIT_STEP = 0.05, PEEK_MARGIN = 0.1, LEAN_FIT_STEP = 0.05, LEAN_MARGIN = 0.06;
 /** Rockets that hit nothing detonate after this multiple of rocket range. */
 const ROCKET_FUSE = 1.5;
 const WRECKS_PER_TICK = 8;
@@ -226,9 +231,21 @@ export class BattleSimulation {
   readonly aimStill: Float64Array;
   /** Stance, 0 = standing .. 1 = crouched (body height and muzzle scale with it; see `stature`). Only cover plans crouch. */
   readonly crouch: Float32Array;
+  /** Cover peeks (v7 cover plans only; 0 otherwise): eye and muzzle offset beside the body while leaning round an
+   * edge, and 1 while rising over low cover with the eye at the top of the head (muzzle at 0.95 x stature). */
+  readonly leanX: Float32Array; readonly leanZ: Float32Array; readonly lift: Uint8Array;
+  /** Crouch the current peek stops at (0 = standing; part way while rising over low cover). */
+  readonly peekCrouch: Float32Array;
+  /** The current peek's pose, fitted to its target (see fitPeek): target id (0 = not fitted yet), where a side peek
+   * stops, and the crouch a peek over low cover rises to. */
+  readonly peekFor: Uint32Array; readonly fitX: Float64Array; readonly fitZ: Float64Array; readonly fitCrouch: Float32Array;
   readonly shotOrdinal: Uint32Array;
   totalProjectileHits = 0;
   totalProjectileImpacts = 0;
+  /** Bolts from a soldier holding a cover slot that hit cover within CONE_NEAR of the muzzle (its own cover, nearly always). */
+  totalOwnCoverHits = 0;
+  /** Peek shots held because the cone would clip the cover near the muzzle. */
+  totalPeekHolds = 0;
   private readonly shotDirection = { x: 0, y: 0, z: 1 };
   readonly smoke = new SmokeEvents();
   totalRockets = 0;
@@ -360,6 +377,8 @@ export class BattleSimulation {
     this.aimYaw = new Float64Array(capacity); this.aimElevation = new Float64Array(capacity);
     this.aimHeight = new Float64Array(capacity).fill(0.7); this.aimTarget = new Uint32Array(capacity); this.aimTick = new Int32Array(capacity).fill(-1);
     this.aimStill = new Float64Array(capacity).fill(1); this.shotOrdinal = new Uint32Array(capacity); this.crouch = new Float32Array(capacity);
+    this.leanX = new Float32Array(capacity); this.leanZ = new Float32Array(capacity); this.lift = new Uint8Array(capacity); this.peekCrouch = new Float32Array(capacity);
+    this.peekFor = new Uint32Array(capacity); this.fitX = new Float64Array(capacity); this.fitZ = new Float64Array(capacity); this.fitCrouch = new Float32Array(capacity);
     this.controlled = new Uint8Array(capacity); this.intents = new IntentBuffer(capacity);
     this.abilities = new AbilityZones(capacity);
     this.grid = new SpatialGrid(capacity, this.tuning.halfWidth, this.tuning.halfDepth, this.team); this.rng = random(seed);
@@ -402,6 +421,14 @@ export class BattleSimulation {
   }
 
   weaponFor(index: number): Weapon { return index === 0 ? this.rifle : index === WEAPON_ID.rocket ? this.rocket : WEAPONS[index]; }
+  /** How far weapon `index` fires at all: its effective range, or further for guns that take long shots. */
+  reachOf(index: number) { const gun = this.weaponFor(index); return gun.range * (gun.longShot ?? 1); }
+  /** Longest reach (long shots included) of any weapon soldier i carries. */
+  longestReach(i: number) {
+    let reach = 0;
+    for (let w = 0; w < WEAPONS.length; w++) if (this.inventory[i] & (1 << w)) reach = Math.max(reach, this.reachOf(w));
+    return reach;
+  }
   private updateDetourAngles() {
     for (let i = 0; i < 6; i++) { const angle = (i < 2 ? this.tuning.shallowAngle : i < 4 ? this.tuning.wideAngle : Math.PI / 2) * (i % 2 ? -1 : 1); this.detourCos[i] = Math.cos(angle); this.detourSin[i] = Math.sin(angle); }
   }
@@ -541,7 +568,7 @@ export class BattleSimulation {
     this.hp[slot] = this.tuning.health; this.radius[slot] = r;
     this.detourSide[slot] = this.steeringRng() < 0.5 ? -1 : 1;
     this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = (this.skillTeams >> team) & 1 ? ALL_SKILLS : 0; this.target[slot] = 0; this.moving[slot] = 0;
-    this.aimHeight[slot] = 0.7; this.aimTarget[slot] = 0; this.aimTick[slot] = -1; this.aimStill[slot] = 1; this.shotOrdinal[slot] = 0; this.crouch[slot] = 0;
+    this.aimHeight[slot] = 0.7; this.aimTarget[slot] = 0; this.aimTick[slot] = -1; this.aimStill[slot] = 1; this.shotOrdinal[slot] = 0; this.crouch[slot] = 0; this.clearPeek(slot);
     this.rebuildX[slot] = this.rebuildZ[slot] = Infinity;
     this.upgrades[slot] = 0; this.upgradeWeapon[slot] = NO_WEAPON;
     this.facing[slot] = team === 0 ? Math.PI : 0;
@@ -605,7 +632,7 @@ export class BattleSimulation {
    */
   sniperTarget(i: number): number {
     const range = this.weaponFor(WEAPON_ID.sniper).range, ideal = range - SNIPER_IDEAL_MARGIN, grid = this.grid;
-    const x = this.x[i], z = this.z[i], y = this.y[i], enemy = 1 - this.team[i], best = this.sniperPicks, score = this.sniperScores;
+    const x = this.x[i], z = this.z[i], y = this.y[i], enemy = 1 - this.team[i], best = this.sniperPicks, score = this.sniperScores, ex = this.eyeX(i), ez = this.eyeZ(i);
     best.fill(-1); score.fill(Infinity);
     const minX = grid.column(x - range), maxX = grid.column(x + range), minZ = grid.row(z - range), maxZ = grid.row(z + range);
     for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
@@ -624,7 +651,7 @@ export class BattleSimulation {
     }
     for (let n = 0; n < 4; n++) {
       const j = best[n];
-      if (j >= 0 && this.collision.hasLineOfSight(x, y + this.muzzle(i), z, this.x[j], this.y[j] + this.muzzle(j), this.z[j])) return j;
+      if (j >= 0 && this.collision.hasLineOfSight(ex, y + this.muzzle(i), ez, this.eyeX(j), this.y[j] + this.muzzle(j), this.eyeZ(j))) return j;
     }
     return -1;
   }
@@ -656,7 +683,7 @@ export class BattleSimulation {
     if (this.navigation) for (let n = 0; n < 4; n++) {
       const j = this.candidates[n];
       if (j >= 0 && this.candidateDistances[n] <= gunRange ** 2
-        && this.collision.hasLineOfSight(x, muzzleY, z, this.x[j], this.y[j] + this.muzzle(j), this.z[j])) { this.nearestVisible = true; return j; }
+        && this.collision.hasLineOfSight(this.eyeX(i), muzzleY, this.eyeZ(i), this.eyeX(j), this.y[j] + this.muzzle(j), this.eyeZ(j))) { this.nearestVisible = true; return j; }
     }
     return this.nearestSlot;
   }
@@ -686,7 +713,7 @@ export class BattleSimulation {
     this.infantryObserver?.event(this, i, this.hp[i] === 0 ? 'died' : 'damaged', amount);
     if (this.hp[i] === 0) {
       this.vehicles.soldierDied(i);
-      this.diedAt[i] = this.time; this.target[i] = 0; this.moving[i] = 0; this.crouch[i] = 0;
+      this.diedAt[i] = this.time; this.target[i] = 0; this.moving[i] = 0; this.crouch[i] = 0; this.clearPeek(i);
       if (this.intents.releaseCover(i)) this.infantryObserver?.event(this, i, 'coverRelease', COVER_RELEASE.died);
       // Pick one casualty from each group before it falls so the fade can start on time.
       const deathInGroup = this.totalDeaths % CONFIG.corpseRetentionGroup;
@@ -713,8 +740,85 @@ export class BattleSimulation {
   bodyHeight(i: number) { return CONFIG.soldier.height - CROUCH_DROP * this.crouch[i]; }
   /** Body height over standing height: scales the muzzle and the points shot at (exactly 1 when standing). */
   stature(i: number) { return this.bodyHeight(i) / CONFIG.soldier.height; }
-  /** Muzzle / eye height above the feet. */
-  muzzle(i: number) { return 0.7 * this.stature(i); }
+  /** Muzzle / eye height above the feet (at the top of the head while rising over low cover). */
+  muzzle(i: number) { return (this.lift[i] ? 0.95 : 0.7) * this.stature(i); }
+  /** Eye and muzzle position: the body's centre, or beside it while leaning round cover. */
+  eyeX(i: number) { return this.x[i] + this.leanX[i]; }
+  eyeZ(i: number) { return this.z[i] + this.leanZ[i]; }
+  private clearPeek(i: number) { this.leanX[i] = this.leanZ[i] = 0; this.lift[i] = 0; this.peekCrouch[i] = 0; }
+  /** Where soldier i's current peek stands: its fitted side point, else the intent's peek point. */
+  private peekPointX(i: number) { return this.peekFor[i] && !this.intents.peekStand[i] ? this.fitX[i] : this.intents.peekX[i]; }
+  private peekPointZ(i: number) { return this.peekFor[i] && !this.intents.peekStand[i] ? this.fitZ[i] : this.intents.peekZ[i]; }
+  /**
+   * Fits soldier i's peek to its target, so as little of it shows as the shot allows. Over low cover: the lowest
+   * stance whose eye (top of the head) sees the target's eye, PEEK_MARGIN crouch higher (standing when none does).
+   * Round a side: the first point from the hidden point toward the peek point where its eye, leaned anchor.lean
+   * round the edge, sees the target, LEAN_MARGIN further on (the peek point when none does).
+   */
+  private fitPeek(i: number, target: number, anchor: CoverAnchor) {
+    const it = this.intents, tx = this.eyeX(target), ty = this.y[target] + this.muzzle(target), tz = this.eyeZ(target);
+    this.peekFor[i] = this.id[target];
+    const settled = coneAngle(this.weapon[i] < WEAPONS.length ? this.weapon[i] : 0, 1);
+    if (it.peekStand[i]) {
+      let fit = 0;
+      for (let k = 1; k > 0; k -= PEEK_FIT_STEP) {
+        const eye = 0.95 * (CONFIG.soldier.height - CROUCH_DROP * k);
+        if (this.collision.hasLineOfSight(this.x[i], this.y[i] + eye, this.z[i], tx, ty, tz)
+          && this.peekConeClear(this.x[i], this.y[i] + eye, this.z[i], target, settled)) { fit = Math.max(0, k - PEEK_MARGIN); break; }
+      }
+      this.fitCrouch[i] = fit;
+      return;
+    }
+    const cx = it.coverX[i], cz = it.coverZ[i], length = Math.hypot(it.peekX[i] - cx, it.peekZ[i] - cz);
+    this.fitX[i] = it.peekX[i]; this.fitZ[i] = it.peekZ[i];
+    if (length < 1e-6) return;
+    const ux = (it.peekX[i] - cx) / length, uz = (it.peekZ[i] - cz) / length, y = this.y[i] + 0.7;
+    for (let d = 0; d <= length; d += LEAN_FIT_STEP) {
+      const mx = cx + ux * d + anchor.leanX, mz = cz + uz * d + anchor.leanZ;
+      if (!this.collision.hasLineOfSight(mx, y, mz, tx, ty, tz) || !this.peekConeClear(mx, y, mz, target, settled)) continue;
+      const at = Math.min(length, d + LEAN_MARGIN);
+      this.fitX[i] = cx + ux * at; this.fitZ[i] = cz + uz * at;
+      return;
+    }
+  }
+
+  /** Would a shot from (x, y, z) at the point of target it aims at (as launchBolts picks it) clear the near cover? */
+  private peekConeClear(x: number, y: number, z: number, target: number, angle: number) {
+    const tx = this.eyeX(target), tz = this.eyeZ(target), k = this.stature(target);
+    for (const h of BOLT_AIM) {
+      const ty = this.y[target] + h * k;
+      if (!this.collision.hasLineOfSight(x, y, z, tx, ty, tz)) continue;
+      const ax = tx - x, ay = ty - y, az = tz - z, d = Math.hypot(ax, ay, az);
+      return d < 1e-8 || this.coneClear(x, y, z, ax / d, ay / d, az / d, angle, d);
+    }
+    return false;
+  }
+  /** Do the centre and four edges of a cone of half-angle `angle` along unit (dx, dy, dz) clear static obstacles for
+   * CONE_NEAR (or `limit`, when nearer)? */
+  private coneClear(x: number, y: number, z: number, dx: number, dy: number, dz: number, angle: number, limit: number) {
+    const reach = Math.min(CONE_NEAR, limit) - 1e-6;
+    let ux = -dz, uz = dx; const h = Math.hypot(ux, uz);
+    if (h < 1e-9) { ux = 1; uz = 0; } else { ux /= h; uz /= h; }
+    const vx = dy * uz, vy = dz * ux - dx * uz, vz = -dy * ux, c = Math.cos(angle), s = Math.sin(angle);
+    if (this.collision.traceStatic(x, y, z, dx, dy, dz, reach + 1e-6) < reach) return false;
+    for (let e = 0; e < 4; e++) {
+      const sx = e < 2 ? ux : vx, sy = e < 2 ? 0 : vy, sz = e < 2 ? uz : vz, sign = e & 1 ? -s : s;
+      if (this.collision.traceStatic(x, y, z, dx * c + sx * sign, dy * c + sy * sign, dz * c + sz * sign, reach + 1e-6) < reach) return false;
+    }
+    return true;
+  }
+  /** Moves soldier i's fitted peek one step further out (rise or lean); false when it is already at its limit. */
+  private nudgePeek(i: number) {
+    const it = this.intents;
+    if (it.peekStand[i]) {
+      if (!it.coverCrouch[i] || this.fitCrouch[i] <= 0) return false;
+      this.fitCrouch[i] = Math.max(0, this.fitCrouch[i] - PEEK_FIT_STEP); return true;
+    }
+    const lx = it.peekX[i] - this.fitX[i], lz = it.peekZ[i] - this.fitZ[i], left = Math.hypot(lx, lz);
+    if (left < 1e-6) return false;
+    const step = Math.min(left, LEAN_FIT_STEP);
+    this.fitX[i] += lx / left * step; this.fitZ[i] += lz / left * step; return true;
+  }
 
   private trackAim(i: number, target: number, weapon: number, x: number, y: number, z: number) {
     if (this.aimTick[i] === this.tick) return;
@@ -727,8 +831,9 @@ export class BattleSimulation {
     const vy = (this.y[target] - this.previousY[target]) / CONFIG.step;
     const vz = (this.z[target] - this.previousZ[target]) / CONFIG.step;
     const height = this.aimHeight[i];
-    const lead = interceptTime(this.x[target] - x, this.y[target] + height - y, this.z[target] - z, vx, vy, vz, speed, this.weaponFor(weapon < WEAPONS.length ? weapon : 0).range / speed);
-    const ax = this.x[target] + vx * lead - x, ay = this.y[target] + height + vy * lead - y, az = this.z[target] + vz * lead - z;
+    const tx = this.eyeX(target), tz = this.eyeZ(target);
+    const lead = interceptTime(tx - x, this.y[target] + height - y, tz - z, vx, vy, vz, speed, this.reachOf(weapon < WEAPONS.length ? weapon : 0) / speed);
+    const ax = tx + vx * lead - x, ay = this.y[target] + height + vy * lead - y, az = tz + vz * lead - z;
     const yaw = Math.atan2(ax, az), elevation = Math.atan2(ay, Math.hypot(ax, az));
     if (!this.aimTarget[i]) { this.aimYaw[i] = yaw; this.aimElevation[i] = elevation; }
     else {
@@ -742,13 +847,14 @@ export class BattleSimulation {
   }
 
   /** Validate the intended lane, then launch; neither spread nor damage is corrected toward the target. */
-  private launchBolts(i: number, target: number, weapon: number, x: number, y: number, z: number, range: number, damage: number, barrel: number) {
+  private launchBolts(i: number, target: number, weapon: number, x: number, y: number, z: number, range: number, damage: number, barrel: number, travel = range) {
     const profile = ballisticsFor(weapon);
     const k = this.stature(target);
     let height = 0.7 * k, clear = false;
-    for (const h of BOLT_AIM) if (this.collision.hasLineOfSight(x, y, z, this.x[target], this.y[target] + h * k, this.z[target])) { height = h * k; clear = true; break; }
+    const tx = this.eyeX(target), tz = this.eyeZ(target);
+    for (const h of BOLT_AIM) if (this.collision.hasLineOfSight(x, y, z, tx, this.y[target] + h * k, tz)) { height = h * k; clear = true; break; }
     if (!clear) { this.visible[i] = 0; this.nextSearch[i] = Math.min(this.nextSearch[i], this.time); return false; }
-    const ax = this.x[target] - x, ay = this.y[target] + height - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
+    const ax = tx - x, ay = this.y[target] + height - y, az = tz - z, d = Math.hypot(ax, ay, az);
     if (d < 1e-8 || d > range) return false;
     const lane = this.laneHit;
     this.collision.checkFireLane(i, x, y, z, ax / d, ay / d, az / d, d, lane);
@@ -758,6 +864,12 @@ export class BattleSimulation {
     this.trackAim(i, target, weapon, x, y, z);
     const cp = Math.cos(this.aimElevation[i]), dx = Math.sin(this.aimYaw[i]) * cp, dy = Math.sin(this.aimElevation[i]), dz = Math.cos(this.aimYaw[i]) * cp;
     if (dx * ax / d + dy * ay / d + dz * az / d < Math.cos(0.18)) return false;
+    // Holding a cover slot, hold a shot whose cone would clip cover near the muzzle. Walking to the slot, just wait for
+    // a clear lane. At a peek, wait for the aim to settle when that clears it, else peek one step further out (and
+    // fire anyway once the peek is at its limit).
+    const it = this.intents, phase = it.coverPhase[i];
+    if (it.coverAnchor[i] >= 0 && phase !== COVER_HIDE && !this.coneClear(x, y, z, dx, dy, dz, coneAngle(weapon, this.aimStill[i]), d)
+      && (phase === COVER_APPROACH || this.aimStill[i] < 1 && this.coneClear(x, y, z, dx, dy, dz, coneAngle(weapon, 1), d) || this.nudgePeek(i))) { this.totalPeekHolds++; return false; }
     // Do not let the visual barrel place a projectile through a nearby rock or hull.
     if (this.collision.traceStatic(x, y, z, dx, dy, dz, barrel + PROJECTILE_RADIUS) < barrel) return false;
     const muzzleContact = this.collision.checkFireLane(i, x, y, z, dx, dy, dz, barrel, this.laneHit), m = this.laneHit;
@@ -771,7 +883,7 @@ export class BattleSimulation {
     const angle = coneAngle(weapon, this.aimStill[i]), ordinal = this.shotOrdinal[i]++;
     for (let pellet = 0; pellet < profile.pellets; pellet++) {
       const dir = spreadDirection(this.shotDirection, dx, dy, dz, angle, this.tuning.seed, this.id[i], ordinal, weapon, pellet);
-      this.projectiles.add(mx, my, mz, dir.x, dir.y, dir.z, profile.speed, Math.max(0, projectileTravelRange(range) - muzzle), damage / profile.pellets, this.id[i], this.team[i], weapon, vehicle);
+      this.projectiles.add(mx, my, mz, dir.x, dir.y, dir.z, profile.speed, Math.max(0, projectileTravelRange(travel) - muzzle), damage / profile.pellets, this.id[i], this.team[i], weapon, vehicle);
     }
     this.blockedUntil[i] = 0;
     if (this.flankState[i] === 3) this.flankState[i] = 0;
@@ -782,7 +894,7 @@ export class BattleSimulation {
   private fire(i: number, target: number) {
     if (this.weapon[i] === WEAPON_ID.rocket) return this.launch(i, target);
     const weapon = this.weapon[i], gun = this.weaponFor(weapon);
-    if (!this.launchBolts(i, target, weapon, this.x[i], this.y[i] + this.muzzle(i), this.z[i], gun.range, gun.damage, 0.44)) return false;
+    if (!this.launchBolts(i, target, weapon, this.eyeX(i), this.y[i] + this.muzzle(i), this.eyeZ(i), this.reachOf(weapon), gun.damage, 0.44, gun.range)) return false;
     this.lastFire[i] = this.time; this.nextFire[i] = this.time + gun.interval / this.abilities.slow[i];
     this.totalShots++; this.events.emit('shot', this.team[i] as Team, this.x[i], this.time, weapon);
     return true;
@@ -805,7 +917,11 @@ export class BattleSimulation {
       const impact = hit.kind !== 0, coverHit = hit.kind === COVER ? hit.slot : -1, nx = hit.nx, ny = hit.ny, nz = hit.nz;
       p.x[n] = x + dx * travel; p.y[n] = y + dy * travel; p.z[n] = z + dz * travel; p.remaining[n] -= travel; p.travelled[n] += travel;
       if (impact) {
-        if (coverHit >= 0) this.terrain.cover.damage(coverHit, p.damage[n]);
+        if (coverHit >= 0) {
+          this.terrain.cover.damage(coverHit, p.damage[n]);
+          const o = p.travelled[n] <= CONE_NEAR ? this.byId.get(p.owner[n]) : undefined;
+          if (o !== undefined && this.intents.coverAnchor[o] >= 0) this.totalOwnCoverHits++;
+        }
         if (hit.kind === SOLDIER && this.team[hit.slot] !== p.team[n]) {
           this.queueDamage(hit.slot, p.damage[n], p.owner[n]); this.totalProjectileHits++;
           this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit.slot, p.damage[n], p.weapon[n]);
@@ -849,10 +965,10 @@ export class BattleSimulation {
    */
   private launch(i: number, target: number) {
     if (this.rockets.count >= this.rockets.capacity) { this.droppedRockets++; return false; }
-    const x = this.x[i], z = this.z[i], y = this.y[i] + this.muzzle(i), k = this.stature(target);
+    const x = this.eyeX(i), z = this.eyeZ(i), y = this.y[i] + this.muzzle(i), k = this.stature(target);
     let dx = 0, dy = 0, dz = 0, distance = 0;
     for (let n = 0; n < ROCKET_AIM.length && !distance; n++) {
-      const ax = this.x[target] - x, ay = this.y[target] + ROCKET_AIM[n] * k - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
+      const ax = this.eyeX(target) - x, ay = this.y[target] + ROCKET_AIM[n] * k - y, az = this.eyeZ(target) - z, d = Math.hypot(ax, ay, az);
       if (d < 1e-6) continue;
       if (this.collision.traceSight(x, y, z, ax / d, ay / d, az / d, d) >= d - 1e-5) { dx = ax / d; dy = ay / d; dz = az / d; distance = d; }
     }
@@ -1270,7 +1386,7 @@ export class BattleSimulation {
       if (this.controlled[i] && this.infantryController) {
         if (fleet.ride[i] < 0 && fleet.reservedVehicle[i] < 0) { this.followIntent(i); continue; }
         // Boarding hands the soldier back to the built-in crew behaviour.
-        if (this.intents.decidedAt[i] >= 0) { this.intents.clear(i); this.crouch[i] = 0; this.infantryObserver?.event(this, i, 'cleared'); }
+        if (this.intents.decidedAt[i] >= 0) { this.intents.clear(i); this.crouch[i] = 0; this.clearPeek(i); this.infantryObserver?.event(this, i, 'cleared'); }
       }
       let target = this.byId.get(this.target[i]) ?? -1;
       const range = this.longestRange(i);
@@ -1287,7 +1403,9 @@ export class BattleSimulation {
         if (this.time >= this.nextSearch[i] || this.target[i] !== 0) {
           // Snipers take a far enemy in reach when they can see one; everyone else (and a sniper with none) the nearest.
           const far = this.inventory[i] & SNIPER_BIT ? this.sniperTarget(i) : -1;
-          target = far >= 0 ? far : this.nearest(i, range + this.tuning.searchPadding);
+          // Targets within reach (long shots included) count as in sight; movement still closes to the effective range.
+          const reachAll = this.longestReach(i);
+          target = far >= 0 ? far : this.nearest(i, Math.max(range, reachAll) + this.tuning.searchPadding, reachAll);
           if (far >= 0) this.nearestVisible = true;
           this.target[i] = target >= 0 ? this.id[target] : 0;
           // Random ±25% spreads searches across ticks and keeps soldiers from deciding in lockstep.
@@ -1297,7 +1415,7 @@ export class BattleSimulation {
           this.nextRetarget[i] = this.time + Math.max(0.48, this.tuning.searchInterval * 1.5);
         } else target = -1;
       } else if (this.navigation && this.time >= this.nextSight[i]) {
-        this.visible[i] = +this.collision.hasLineOfSight(this.x[i], this.y[i] + this.muzzle(i), this.z[i], this.x[target], this.y[target] + this.muzzle(target), this.z[target]);
+        this.visible[i] = +this.collision.hasLineOfSight(this.eyeX(i), this.y[i] + this.muzzle(i), this.eyeZ(i), this.eyeX(target), this.y[target] + this.muzzle(target), this.eyeZ(target));
         this.nextSight[i] = this.time + SIGHT_INTERVAL * (1 + (i % 5) * 0.05);
       }
       if (this.time < this.reactUntil[i]) { this.holdFlank(i, 1); continue; }
@@ -1377,12 +1495,12 @@ export class BattleSimulation {
       // Re-evaluate after movement so the gun fired always matches the resolved range.
       this.weapon[i] = this.selectWeapon(i, target === undefined ? Infinity : Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]));
       if (target !== undefined && this.hp[target] > 0 && this.weapon[i] !== NO_WEAPON && this.weapon[i] !== WEAPON_ID.rocket)
-        this.trackAim(i, target, this.weapon[i], this.x[i], this.y[i] + this.muzzle(i), this.z[i]);
+        this.trackAim(i, target, this.weapon[i], this.eyeX(i), this.y[i] + this.muzzle(i), this.eyeZ(i));
       // Soldiers inside smoke cannot shoot out.
       if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time || this.abilities.smoked[i]) continue;
       if (target !== undefined && this.hp[target] > 0 && this.team[target] !== this.team[i] && !this.abilities.smoked[target]
         && (!this.navigation || this.visible[i])
-        && Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]) <= this.weaponFor(this.weapon[i]).range
+        && Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]) <= this.reachOf(this.weapon[i])
         && this.fire(i, target)) continue;
       // Stay ready and retry shortly. Skipping a whole interval cost a sniper 1.8 s every time its target fell to rifle
       // fire just before its shot (a mission replay: one sniper fired 0 shots in 33 s).
@@ -1454,7 +1572,7 @@ export class BattleSimulation {
       if (d > 0.001) this.facing[i] = Math.atan2(dx, dz);
     }
     this.weapon[i] = this.intentWeapon(i, reach);
-    if (it.coverAnchor[i] >= 0 || this.crouch[i] > 0) this.coverStep(i, target);
+    if (it.coverAnchor[i] >= 0 || this.crouch[i] > 0 || this.lift[i] || this.leanX[i] || this.leanZ[i]) this.coverStep(i, target);
     const aiming = it.fire[i] && target >= 0 ? 1 : 0;
     // Airborne soldiers can still aim and fire, but cannot walk until they land.
     const ox = this.x[i], oz = this.z[i], dx = it.x[i] - ox, dz = it.z[i] - oz, d = Math.hypot(dx, dz);
@@ -1495,6 +1613,7 @@ export class BattleSimulation {
   private coverStep(i: number, target: number) {
     const it = this.intents, observer = this.infantryObserver, tick = this.tick;
     let goal = 0;
+    this.clearPeek(i);
     if (it.coverAnchor[i] >= 0) {
       let phase = it.coverPhase[i], reason = -1;
       if (tick > it.coverUntil[i]) reason = COVER_RELEASE.expired;
@@ -1511,7 +1630,7 @@ export class BattleSimulation {
           // Hidden time counts from getting back to the protected point (a side peek walks back first).
           if (Math.hypot(this.x[i] - it.coverX[i], this.z[i] - it.coverZ[i]) >= COVER_ARRIVE) it.phaseAt[i] = tick;
           if (it.fire[i] && target >= 0 && this.weapon[i] !== NO_WEAPON && elapsed >= MIN_HIDE && this.nextFire[i] - this.time <= PEEK_LEAD) {
-            phase = it.coverPhase[i] = COVER_PEEK; it.phaseAt[i] = tick; it.peekShots[i] = 0; observer?.event(this, i, 'coverPeek');
+            phase = it.coverPhase[i] = COVER_PEEK; it.phaseAt[i] = tick; it.peekShots[i] = 0; this.peekFor[i] = 0; observer?.event(this, i, 'coverPeek');
           }
         } else {
           const cooldown = this.nextFire[i] - this.time, longest = PEEK_MAX + (it.peekStand[i] ? 0 : PEEK_STEP);
@@ -1527,29 +1646,42 @@ export class BattleSimulation {
         it.releaseCover(i); it.redecide[i] = Math.max(it.redecide[i], 1);
         observer?.event(this, i, 'coverRelease', reason);
       } else {
-        const out = phase === COVER_PEEK && !it.peekStand[i];
+        const out = phase === COVER_PEEK && !it.peekStand[i], anchor = this.terrain.cover.anchors[it.coverAnchor[i]];
+        // Each peek is fitted to its target (refitted when the target changes).
+        if (phase === COVER_PEEK && target >= 0 && anchor && this.peekFor[i] !== this.id[target]) this.fitPeek(i, target, anchor);
+        const sideX = this.peekPointX(i), sideZ = this.peekPointZ(i);
         // Walk round the corner first when the cover stands in the way; passed once within COVER_VIA of it.
         if (phase === COVER_APPROACH && Number.isFinite(it.viaX[i]) && Math.hypot(this.x[i] - it.viaX[i], this.z[i] - it.viaZ[i]) < COVER_VIA) it.viaX[i] = it.viaZ[i] = NaN;
         const via = phase === COVER_APPROACH && Number.isFinite(it.viaX[i]);
-        const wx = via ? it.viaX[i] : out ? it.peekX[i] : it.coverX[i], wz = via ? it.viaZ[i] : out ? it.peekZ[i] : it.coverZ[i];
+        const wx = via ? it.viaX[i] : out ? sideX : it.coverX[i], wz = via ? it.viaZ[i] : out ? sideZ : it.coverZ[i];
         if (it.x[i] !== wx || it.z[i] !== wz) { it.x[i] = wx; it.z[i] = wz; it.arrived[i] = 0; it.stall[i] = 0; it.best[i] = Infinity; }
         // Low cover: crouched while hidden, and on a side peek until a standing muzzle would have a line to the target
         // (or the peek point is reached), so the head does not show over the cover before the rifle clears its edge.
         let low = phase === COVER_HIDE;
-        if (!low && out && Math.hypot(this.x[i] - it.peekX[i], this.z[i] - it.peekZ[i]) >= COVER_ARRIVE)
+        if (!low && out && Math.hypot(this.x[i] - sideX, this.z[i] - sideZ) >= COVER_ARRIVE)
           low = target < 0 || !this.collision.hasLineOfSight(this.x[i], this.y[i] + 0.7, this.z[i], this.x[target], this.y[target] + this.muzzle(target), this.z[target]);
         goal = it.coverCrouch[i] && low ? 1 : 0;
+        if (phase === COVER_PEEK && anchor && this.peekFor[i]) {
+          if (it.peekStand[i] && it.coverCrouch[i]) {
+            // Over low cover: rise only until the eye (top of the head) sees the target; head and shoulders show.
+            this.lift[i] = 1; this.peekCrouch[i] = this.fitCrouch[i]; goal = this.peekCrouch[i];
+          } else if (out && Math.hypot(this.x[i] - sideX, this.z[i] - sideZ) < COVER_ARRIVE) {
+            // At a side peek: lean the eye and muzzle round the edge.
+            this.leanX[i] = anchor.leanX; this.leanZ[i] = anchor.leanZ;
+          }
+        }
       }
     }
-    const rate = CONFIG.step / CROUCH_TIME;
-    this.crouch[i] = goal ? Math.min(1, this.crouch[i] + rate) : Math.max(0, this.crouch[i] - rate);
+    // Ramp toward the goal (exactly reaching it: peekCrouch is stored at the same Float32 precision as crouch).
+    const rate = CONFIG.step / CROUCH_TIME, crouch = this.crouch[i];
+    this.crouch[i] = crouch < goal ? Math.min(goal, crouch + rate) : Math.max(goal, crouch - rate);
   }
   /** Peeking and standing fully up; a side peek fires from its peek point, or wherever it stopped short of it (not on
    * the move: a moving aim has twice the spread, and the edge of the cover clips it). */
   private inPeekPose(i: number) {
     const it = this.intents;
-    return it.coverPhase[i] === COVER_PEEK && this.crouch[i] === 0
-      && (it.peekStand[i] || !this.moving[i] || Math.hypot(this.x[i] - it.peekX[i], this.z[i] - it.peekZ[i]) < COVER_ARRIVE);
+    return it.coverPhase[i] === COVER_PEEK && this.crouch[i] === this.peekCrouch[i]
+      && (it.peekStand[i] || !this.moving[i] || Math.hypot(this.x[i] - this.peekPointX(i), this.z[i] - this.peekPointZ(i)) < COVER_ARRIVE);
   }
 
   /** Pulls the trigger for a controlled soldier when its intent asks and the game's rules allow it. */
@@ -1558,12 +1690,16 @@ export class BattleSimulation {
     if (target === undefined || this.hp[target] <= 0 || this.abilities.smoked[target] || this.abilities.smoked[i]) return;
     const distance = Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]);
     this.weapon[i] = this.intentWeapon(i, distance);
-    if (this.weapon[i] !== NO_WEAPON && this.weapon[i] !== WEAPON_ID.rocket) this.trackAim(i, target, this.weapon[i], this.x[i], this.y[i] + this.muzzle(i), this.z[i]);
+    if (this.weapon[i] !== NO_WEAPON && this.weapon[i] !== WEAPON_ID.rocket) this.trackAim(i, target, this.weapon[i], this.eyeX(i), this.y[i] + this.muzzle(i), this.eyeZ(i));
     if (this.weapon[i] === NO_WEAPON || this.nextFire[i] > this.time) return;
-    if (!it.fire[i]) { observer?.event(this, i, 'holdFire'); return; }
-    // In cover: shoot only from the peek pose (standing, or at the peek point), never from the hidden one.
-    if (it.coverAnchor[i] >= 0 && !this.inPeekPose(i)) return;
-    if (distance > this.weaponFor(this.weapon[i]).range) { observer?.event(this, i, 'outOfRange'); return; }
+    // Out of effective range, a soldier that sees its target takes the long shot (the decision never weighed one);
+    // inside it, holding fire is the controller's call.
+    const range = this.weaponFor(this.weapon[i]).range;
+    if (!it.fire[i] && distance <= range) { observer?.event(this, i, 'holdFire'); return; }
+    // In cover: shoot only from the peek pose (standing, or at the peek point), never from the hidden one. Walking
+    // there, it fires on the move like any walk.
+    if (it.coverAnchor[i] >= 0 && it.coverPhase[i] !== COVER_APPROACH && !this.inPeekPose(i)) return;
+    if (distance > this.reachOf(this.weapon[i])) { observer?.event(this, i, 'outOfRange'); return; }
     const blocked = this.totalBlockedShots;
     if (this.fire(i, target)) {
       // A peek's burst time (PEEK_MIN, PEEK_MAX) counts from its first shot, not from leaving the hidden point.

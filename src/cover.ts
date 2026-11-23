@@ -16,7 +16,14 @@ export interface CoverPiece {
   material: 'stone' | 'armor' | 'frame' | 'accent' | 'energy'; solid: boolean; reflective: boolean;
 }
 export interface CoverObject extends CoverPlacement { base: number; hp: number; maxHp: number; state: 0 | 1 | 2; pieces: CoverPiece[] }
-export interface CoverAnchor { object: number; x: number; z: number; nx: number; nz: number; stance: 'crouch' | 'stand'; peekX: number; peekZ: number }
+/** A protected position beside a cover object (or rock); (nx, nz) points away from the side it protects.
+ * `peekX/peekZ`: the farthest a side peek steps along the face (the body fully clear of the edge). A side peek stops
+ * as soon as its eye, leaned (leanX, leanZ) = COVER_LEAN toward the peek side, sees its target (simulation.fitPeek). */
+export interface CoverAnchor { object: number; x: number; z: number; nx: number; nz: number; stance: 'crouch' | 'stand'; peekX: number; peekZ: number; leanX: number; leanZ: number }
+/** How far a leaning soldier's eye and muzzle sit beside its body's centre (inside its 0.29 radius). */
+export const COVER_LEAN = 0.24;
+/** Man-made cover is built this much longer along its long side than its base prefab. */
+const MAN_MADE_LENGTH = 2.25, BOULDER_LENGTH = 2;
 export interface CoverGround {
   halfWidth: number; halfDepth: number;
   heightAt(x: number, z: number): number;
@@ -79,6 +86,12 @@ export function coverPieces(kind: CoverKind, style: CoverStyle, state: number): 
     const top = pieces.find(p => p.solid)!;
     add(top.x, top.y + top.height + 0.012, top.z, Math.min(0.5, top.width * top.taper * 0.7), 0.018, Math.min(0.16, top.depth * top.taper * 0.7), 'accent', 1, top.angle, false);
   }
+  // Man-made cover: 2.25x longer along its long side (local x; local z for the wreck), and the low boulder twice as
+  // long, so a squad finds room behind them. The tall spire keeps its size.
+  if (kind !== 'spire') for (const p of pieces) {
+    if (kind === 'wreck') { p.z *= MAN_MADE_LENGTH; p.depth *= MAN_MADE_LENGTH; }
+    else { const k = kind === 'boulder' ? BOULDER_LENGTH : MAN_MADE_LENGTH; p.x *= k; p.width *= k; }
+  }
   return pieces;
 }
 
@@ -89,6 +102,46 @@ export function coverExtent(kind: CoverKind) {
   let radius = 0;
   for (const p of coverPieces(kind, 'human', 0)) radius = Math.max(radius, Math.hypot(p.x, p.z) + Math.hypot(p.width, p.depth) / 2);
   extents.set(kind, radius); return radius;
+}
+
+/** A kind's footprint as a box in its local frame: half extents along local x and z (pieces' small turns included). */
+const boxes = new Map<CoverKind, { x: number; z: number }>();
+export function coverBox(kind: CoverKind) {
+  const cached = boxes.get(kind); if (cached) return cached;
+  const box = boxOf(coverPieces(kind, 'human', 0));
+  boxes.set(kind, box); return box;
+}
+function boxOf(pieces: readonly CoverPiece[]) {
+  let x = 0, z = 0;
+  for (const p of pieces) if (p.solid) {
+    const c = Math.abs(Math.cos(p.angle)), s = Math.abs(Math.sin(p.angle));
+    x = Math.max(x, Math.abs(p.x) + p.width / 2 * c + p.depth / 2 * s); z = Math.max(z, Math.abs(p.z) + p.width / 2 * s + p.depth / 2 * c);
+  }
+  return { x, z };
+}
+
+/**
+ * A placed prop's footprint as a capsule: the segment (ax, az)-(bx, bz) along its long axis, swollen by `r` (half its
+ * short side). Placement spaces and fits props by this shape, so long ones are not treated as wide discs.
+ */
+export function coverCapsule(p: { kind: CoverKind; x: number; z: number; angle: number }) {
+  const box = coverBox(p.kind), c = Math.cos(p.angle), s = Math.sin(p.angle), alongX = box.x >= box.z;
+  const r = Math.min(box.x, box.z), half = Math.max(box.x, box.z) - r;
+  // Local x points along (c, -s) in the world, local z along (s, c) (CoverIndex.store).
+  const ux = alongX ? c : s, uz = alongX ? -s : c;
+  return { ax: p.x - ux * half, az: p.z - uz * half, bx: p.x + ux * half, bz: p.z + uz * half, r };
+}
+
+/** Closest distance between segments (ax, az)-(bx, bz) and (cx, cz)-(dx, dz). */
+export function segmentGap(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number) {
+  const cross = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const d1 = cross(ax, az, bx, bz, cx, cz), d2 = cross(ax, az, bx, bz, dx, dz), d3 = cross(cx, cz, dx, dz, ax, az), d4 = cross(cx, cz, dx, dz, bx, bz);
+  if ((d1 > 0) !== (d2 > 0) && (d3 > 0) !== (d4 > 0) && d1 !== 0 && d2 !== 0) return 0;
+  return Math.min(pointSegment(ax, az, cx, cz, dx, dz), pointSegment(bx, bz, cx, cz, dx, dz), pointSegment(cx, cz, ax, az, bx, bz), pointSegment(dx, dz, ax, az, bx, bz));
+}
+export function pointSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 }
 
 /** Local convex ray: four tapered sides, bottom, top. Also returns the exact reflecting surface normal.
@@ -357,12 +410,20 @@ export class CoverWorld {
   anchorRevision = 0;
   buildAnchors(radius = 0.29) {
     this.anchors.length = 0; this.anchorRevision++;
+    // Slots along each face: one at the middle of a short face (peeking out its + end); along a longer face, low cover
+    // takes one every SLOT_SPACING (each peeking out its nearer end, or rising over), tall cover one near each end.
+    const SLOT_SPACING = 1.1, SLOT_INSET = 0.45;
     const add = (object: number, x: number, z: number, reachX: number, reachZ: number, angle: number, low: boolean) => {
       const c = Math.cos(angle), s = Math.sin(angle);
       for (let side = 0; side < 4; side++) {
         const nx = side < 2 ? (side ? 1 : -1) : 0, nz = side >= 2 ? (side === 3 ? 1 : -1) : 0;
-        const hx = nx * (reachX + radius + 0.15), hz = nz * (reachZ + radius + 0.15);
-        const px = hx + (nz ? reachX + radius + 0.3 : 0), pz = hz + (nx ? reachZ + radius + 0.3 : 0);
+        const face = nz ? reachX : reachZ, room = face - SLOT_INSET, offsets: number[] = [];
+        if (object < 0 || room < SLOT_SPACING / 2) offsets.push(0);
+        else if (!low) offsets.push(room, -room);
+        else { const n = Math.floor(2 * room / SLOT_SPACING) + 1, gap = n > 1 ? 2 * room / (n - 1) : 0; for (let k = 0; k < n; k++) offsets.push(-room + k * gap); }
+        for (const u of offsets) {
+        const end = u < 0 ? -1 : 1, hx = nx * (reachX + radius + 0.15) + (nz ? u : 0), hz = nz * (reachZ + radius + 0.15) + (nx ? u : 0);
+        const px = nx * (reachX + radius + 0.15) + (nz ? end * (reachX + radius + 0.3) : 0), pz = nz * (reachZ + radius + 0.15) + (nx ? end * (reachZ + radius + 0.3) : 0);
         const ax = x + hx * c + hz * s, az = z - hx * s + hz * c, bx = x + px * c + pz * s, bz = z - px * s + pz * c;
         if (!this.ground.canStand(ax, az, radius) || !this.ground.canStand(bx, bz, radius) || !this.ground.canTraverse(ax, az, bx, bz, radius)) continue;
         const normalX = nx * c + nz * s, normalZ = -nx * s + nz * c;
@@ -375,13 +436,16 @@ export class CoverWorld {
           };
           if (!protects(1)) { if (!protects(0.5)) continue; stance = 'crouch'; }
         }
-        this.anchors.push({ object, x: ax, z: az, nx: normalX, nz: normalZ, stance, peekX: bx, peekZ: bz });
+        const along = Math.hypot(bx - ax, bz - az), leanX = (bx - ax) / along * COVER_LEAN, leanZ = (bz - az) / along * COVER_LEAN;
+        this.anchors.push({ object, x: ax, z: az, nx: normalX, nz: normalZ, stance, peekX: bx, peekZ: bz, leanX, leanZ });
+        }
       }
     };
     for (const o of this.objects) if (o.state !== 2) {
-      let x = 0, z = 0, height = 0;
-      for (const p of o.pieces) if (p.solid) { x = Math.max(x, Math.abs(p.x) + Math.hypot(p.width, p.depth) / 2); z = Math.max(z, Math.abs(p.z) + Math.hypot(p.width, p.depth) / 2); height = Math.max(height, p.y + p.height); }
-      add(o.id, o.x, o.z, x, z, o.angle, height < 1.12);
+      let height = 0;
+      for (const p of o.pieces) if (p.solid) height = Math.max(height, p.y + p.height);
+      const box = boxOf(o.pieces);
+      add(o.id, o.x, o.z, box.x, box.z, o.angle, height < 1.12);
     }
     for (const [i, r] of (this.ground.rocks ?? []).entries()) add(-i - 1, r.x, r.z, r.radius, r.radius, 0, r.height < 1.12);
     return this.anchors;
