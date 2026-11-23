@@ -1,16 +1,18 @@
+import { FALLEN_LEVEL, MAX_SOLDIER_LEVEL, STARTING_SOLDIER_LEVEL, promotedLevel, soldierStats } from './progression.ts';
+import { random } from './random.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 import type { BattleSimulation, Team } from './simulation.ts';
+
+export { MAX_SOLDIER_LEVEL, STARTING_SOLDIER_LEVEL } from './progression.ts';
 
 /**
  * Persistent Plutonian soldiers. Records outlive battles: each battle drafts a random
  * subset of the pool into the formation, and survivors gain a level when it ends.
- * Records carry only a name and level for now; future properties belong here.
+ * Records carry only a name and level; what a level grants is worked out by progression.ts.
  */
 export interface SoldierRecord { id: number; name: string; level: number }
 
 export const ROSTER_SIZE = 1000;
-export const STARTING_SOLDIER_LEVEL = 1;
-export const MAX_SOLDIER_LEVEL = 10;
 export const NAME_MAX = 14;
 export const SOLDIERS_KEY = 'pluto-battle-soldiers-v1';
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
@@ -60,13 +62,13 @@ export class Roster {
 
   /**
    * `count` distinct soldiers in random order, so no one keeps the same formation slot
-   * between battles. Recruits new soldiers when the pool is too small.
+   * between battles. Recruits new soldiers when the pool is too small. `rng` makes the pick repeatable (replays).
    */
-  draft(count: number): SoldierRecord[] {
+  draft(count: number, rng: () => number = this.rng): SoldierRecord[] {
     while (this.records.size < count) this.create();
     const pool = [...this.records.values()];
     for (let n = 0; n < count; n++) {
-      const picked = n + Math.floor(this.rng() * (pool.length - n));
+      const picked = n + Math.floor(rng() * (pool.length - n));
       [pool[n], pool[picked]] = [pool[picked], pool[n]];
     }
     return pool.slice(0, count).map(r => ({ ...r }));
@@ -75,7 +77,7 @@ export class Roster {
   promote(ids: Iterable<number>) {
     for (const id of ids) {
       const record = this.records.get(id);
-      if (record) record.level = Math.min(record.level + 1, MAX_SOLDIER_LEVEL);
+      if (record) record.level = promotedLevel(record.level);
     }
   }
 
@@ -109,6 +111,8 @@ export function saveRoster(roster: Roster) {
 /**
  * Links one battle to the roster: the `team` soldiers present at deployment take drafted
  * records in slot order. Only the deployed soldiers have records; mid-battle spawns stay anonymous.
+ * Attached before the first tick, the drafted soldiers also take their rank's stats; the draft follows the battle seed,
+ * so a replay that restores the same roster drafts (and strengthens) the same soldiers.
  */
 export class BattleRoster {
   private readonly bySimId = new Map<number, SoldierRecord>();
@@ -123,9 +127,12 @@ export class BattleRoster {
     this.recorded = sim.result !== 'running';
     let deployed = 0;
     for (let i = 0; i < sim.used; i++) if (sim.team[i] === team) deployed++;
-    const drafted = roster.draft(deployed);
+    const drafted = roster.draft(deployed, random(sim.tuning.seed ^ 0x2f6b1d3));
+    const deploying = sim.tick === 0;
     for (let i = 0, k = 0; i < sim.used; i++) if (sim.team[i] === team) {
-      this.bySimId.set(sim.id[i], drafted[k++]);
+      const record = drafted[k++];
+      this.bySimId.set(sim.id[i], record);
+      if (deploying && sim.hp[i] > 0) sim.setSoldierStats(i, soldierStats(record.level));
       // Fresh recruits who take over an already fallen body (after a mid-battle reset) are not penalised.
       if (sim.hp[i] <= 0) this.fallen.add(sim.id[i]);
     }
@@ -150,8 +157,8 @@ export class BattleRoster {
       const i = this.sim.byId.get(simId);
       if (i !== undefined && this.sim.hp[i] > 0 || this.sim.abilities.evacuatedIds.has(simId)) continue;
       this.fallen.add(simId);
-      this.roster.update(record.id, { level: STARTING_SOLDIER_LEVEL });
-      record.level = STARTING_SOLDIER_LEVEL; count++;
+      this.roster.update(record.id, { level: FALLEN_LEVEL });
+      record.level = FALLEN_LEVEL; count++;
     }
     return count;
   }
@@ -162,7 +169,7 @@ export class BattleRoster {
     this.recordDeaths();
     const survivors = this.living();
     this.roster.promote(survivors.map(s => s.record.id));
-    for (const { record } of survivors) record.level = Math.min(record.level + 1, MAX_SOLDIER_LEVEL);
+    for (const { record } of survivors) record.level = promotedLevel(record.level);
     return true;
   }
 }

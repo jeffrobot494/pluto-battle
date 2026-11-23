@@ -14,6 +14,7 @@ import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
+import { BASE_STATS, type SoldierStats } from './progression.ts';
 import { COVER_APPROACH, COVER_HIDE, COVER_HOLD_TICKS, COVER_PEEK, COVER_RELEASE, IntentBuffer, MOVE, type InfantryController, type InfantryObserver } from './ai/intent.ts';
 export { random } from './random.ts';
 export { SpatialGrid } from './spatial-grid.ts';
@@ -189,6 +190,10 @@ export class BattleSimulation {
   readonly previousX: Float64Array;
   readonly previousZ: Float64Array;
   readonly hp: Float32Array;
+  /** Per-soldier stat multipliers (progression.ts): shot cone narrowing, walking speed and maximum health. 1 = base. */
+  readonly aimScale: Float64Array;
+  readonly speedScale: Float64Array;
+  readonly healthScale: Float64Array;
   readonly radius: Float32Array;
   readonly team: Uint8Array;
   readonly weapon: Uint8Array;
@@ -359,6 +364,7 @@ export class BattleSimulation {
     this.grounded = new Uint8Array(capacity);
     this.previousX = new Float64Array(capacity); this.previousZ = new Float64Array(capacity);
     this.hp = new Float32Array(capacity); this.radius = new Float32Array(capacity);
+    this.aimScale = new Float64Array(capacity).fill(1); this.speedScale = new Float64Array(capacity).fill(1); this.healthScale = new Float64Array(capacity).fill(1);
     this.team = new Uint8Array(capacity); this.weapon = new Uint8Array(capacity);
     this.inventory = new Uint32Array(capacity); this.skills = new Uint8Array(capacity);
     this.upgrades = new Uint16Array(capacity); this.upgradeWeapon = new Uint8Array(capacity).fill(NO_WEAPON);
@@ -507,7 +513,7 @@ export class BattleSimulation {
     this.rocket.range = this.tuning.rocketRange; this.rocket.damage = this.tuning.rocketDamage;
     this.vehicles.rescaleHealth(oldHull);
     for (let i = 0; i < this.used; i++) if (this.hp[i] > 0) {
-      if (oldHealth !== this.tuning.health) this.hp[i] = Math.min(this.tuning.health, this.hp[i] * this.tuning.health / oldHealth);
+      if (oldHealth !== this.tuning.health) this.hp[i] = Math.min(this.maxHealth(i), this.hp[i] * this.tuning.health / oldHealth);
       if (this.weapon[i] === 0 && oldInterval !== this.rifle.interval) this.nextFire[i] = this.time + Math.max(0, this.nextFire[i] - this.time) * this.rifle.interval / oldInterval;
     }
   }
@@ -547,6 +553,17 @@ export class BattleSimulation {
     this.nextSearch[i] = Math.min(this.nextSearch[i], this.time);
   }
 
+  /** Soldier i's full health: the battle's health times its Health stat. */
+  maxHealth(i: number) { return this.tuning.health * this.healthScale[i]; }
+  /** Soldier i's walking speed: the battle's speed times its Speed stat (before slowing effects). */
+  speedOf(i: number) { return this.tuning.speed * this.speedScale[i]; }
+  /** Gives a living soldier its stats and heals it to its new full health. Call at deployment, before the first tick. */
+  setSoldierStats(slot: number, stats: Readonly<SoldierStats> = BASE_STATS) {
+    if (slot < 0 || slot >= this.used || this.hp[slot] <= 0) return;
+    this.aimScale[slot] = stats.aim; this.speedScale[slot] = stats.speed; this.healthScale[slot] = stats.health;
+    this.hp[slot] = this.maxHealth(slot);
+  }
+
   spawn(team: Team, x: number, z: number, weapon = 0): number | null {
     if ((team !== 0 && team !== 1) || !Number.isFinite(x) || !Number.isFinite(z) || !WEAPONS[weapon]) return null;
     const r = this.tuning.radius;
@@ -565,6 +582,7 @@ export class BattleSimulation {
     this.anchorX[slot] = x; this.anchorZ[slot] = z; this.anchorTime[slot] = this.time;
     this.flankState[slot] = this.flankTries[slot] = this.engaged[slot] = 0; this.flankUntil[slot] = this.blockedUntil[slot] = 0;
     this.velocityX[slot] = this.velocityY[slot] = this.velocityZ[slot] = 0; this.grounded[slot] = 1;
+    this.aimScale[slot] = this.speedScale[slot] = this.healthScale[slot] = 1;
     this.hp[slot] = this.tuning.health; this.radius[slot] = r;
     this.detourSide[slot] = this.steeringRng() < 0.5 ? -1 : 1;
     this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = (this.skillTeams >> team) & 1 ? ALL_SKILLS : 0; this.target[slot] = 0; this.moving[slot] = 0;
@@ -608,7 +626,7 @@ export class BattleSimulation {
     const ox = this.x[i], oz = this.z[i];
     let groundY = this.terrain.heightAt(x, z);
     if (this.navigation) {
-      const maximumTravel = this.tuning.speed * CONFIG.step;
+      const maximumTravel = this.speedOf(i) * CONFIG.step;
       let shortened = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         const travel = Math.hypot(x - ox, z - oz, groundY - this.y[i]);
@@ -733,7 +751,7 @@ export class BattleSimulation {
   /** Planning only: collision, not this estimate, decides damage. */
   expectedDps(i: number, weapon: number, distance: number) {
     const gun = this.weaponFor(weapon);
-    return weapon === WEAPON_ID.rocket ? gun.damage : gun.damage / gun.interval * estimatedHitFraction(weapon, distance, this.aimStill[i]);
+    return weapon === WEAPON_ID.rocket ? gun.damage : gun.damage / gun.interval * estimatedHitFraction(weapon, distance, this.aimStill[i], undefined, this.aimScale[i]);
   }
 
   /** Body height for collision and sight (exactly CONFIG.soldier.height when standing). */
@@ -758,7 +776,7 @@ export class BattleSimulation {
   private fitPeek(i: number, target: number, anchor: CoverAnchor) {
     const it = this.intents, tx = this.eyeX(target), ty = this.y[target] + this.muzzle(target), tz = this.eyeZ(target);
     this.peekFor[i] = this.id[target];
-    const settled = coneAngle(this.weapon[i] < WEAPONS.length ? this.weapon[i] : 0, 1);
+    const settled = coneAngle(this.weapon[i] < WEAPONS.length ? this.weapon[i] : 0, 1, this.aimScale[i]);
     if (it.peekStand[i]) {
       let fit = 0;
       for (let k = 1; k > 0; k -= PEEK_FIT_STEP) {
@@ -868,8 +886,8 @@ export class BattleSimulation {
     // a clear lane. At a peek, wait for the aim to settle when that clears it, else peek one step further out (and
     // fire anyway once the peek is at its limit).
     const it = this.intents, phase = it.coverPhase[i];
-    if (it.coverAnchor[i] >= 0 && phase !== COVER_HIDE && !this.coneClear(x, y, z, dx, dy, dz, coneAngle(weapon, this.aimStill[i]), d)
-      && (phase === COVER_APPROACH || this.aimStill[i] < 1 && this.coneClear(x, y, z, dx, dy, dz, coneAngle(weapon, 1), d) || this.nudgePeek(i))) { this.totalPeekHolds++; return false; }
+    if (it.coverAnchor[i] >= 0 && phase !== COVER_HIDE && !this.coneClear(x, y, z, dx, dy, dz, coneAngle(weapon, this.aimStill[i], this.aimScale[i]), d)
+      && (phase === COVER_APPROACH || this.aimStill[i] < 1 && this.coneClear(x, y, z, dx, dy, dz, coneAngle(weapon, 1, this.aimScale[i]), d) || this.nudgePeek(i))) { this.totalPeekHolds++; return false; }
     // Do not let the visual barrel place a projectile through a nearby rock or hull.
     if (this.collision.traceStatic(x, y, z, dx, dy, dz, barrel + PROJECTILE_RADIUS) < barrel) return false;
     const muzzleContact = this.collision.checkFireLane(i, x, y, z, dx, dy, dz, barrel, this.laneHit), m = this.laneHit;
@@ -880,7 +898,7 @@ export class BattleSimulation {
     if (!this.projectiles.reserve(profile.pellets)) return false;
     const ride = this.vehicles.ride[i], vehicle = ride >= 0 ? this.vehicles.id[ride] : 0;
     const mx = x + dx * muzzle, my = y + dy * muzzle, mz = z + dz * muzzle;
-    const angle = coneAngle(weapon, this.aimStill[i]), ordinal = this.shotOrdinal[i]++;
+    const angle = coneAngle(weapon, this.aimStill[i], this.aimScale[i]), ordinal = this.shotOrdinal[i]++;
     for (let pellet = 0; pellet < profile.pellets; pellet++) {
       const dir = spreadDirection(this.shotDirection, dx, dy, dz, angle, this.tuning.seed, this.id[i], ordinal, weapon, pellet);
       this.projectiles.add(mx, my, mz, dir.x, dir.y, dir.z, profile.speed, Math.max(0, projectileTravelRange(travel) - muzzle), damage / profile.pellets, this.id[i], this.team[i], weapon, vehicle);
@@ -1132,7 +1150,7 @@ export class BattleSimulation {
     if (state && this.time >= this.flankUntil[i]) { if (state === 1 && this.flankTries[i] < 255) this.flankTries[i]++; state = this.flankState[i] = 0; }
     // Too little net displacement over the window counts as stuck, even if it shuffled every tick.
     if (this.time - this.anchorTime[i] >= this.tuning.flankStuckTime) {
-      const stuck = Math.hypot(this.x[i] - this.anchorX[i], this.z[i] - this.anchorZ[i]) < this.tuning.speed * this.tuning.flankStuckTime * 0.25;
+      const stuck = Math.hypot(this.x[i] - this.anchorX[i], this.z[i] - this.anchorZ[i]) < this.speedOf(i) * this.tuning.flankStuckTime * 0.25;
       if (!stuck) this.resetAnchor(i);
       else if (this.flankBudget > 0) {
         this.flankBudget--;
@@ -1439,7 +1457,7 @@ export class BattleSimulation {
       if (this.weaponsEnabled && inRange && this.flankState[i] !== 3) { this.holdFlank(i, 0); continue; }
       if (d < 0.001 || !this.alive[1 - this.team[i]]) { this.holdFlank(i, 0); continue; }
       if (this.jumpjets.tryJump(i, tx, tz, d - (this.weaponsEnabled && target >= 0 ? gunRange : 0))) { this.holdFlank(i, 0); continue; }
-      const stride = this.tuning.speed * this.abilities.slow[i] * CONFIG.step;
+      const stride = this.speedOf(i) * this.abilities.slow[i] * CONFIG.step;
       let step = Math.min(stride, Math.max(0, this.weaponsEnabled && engage ? d - gunRange + 0.08 : d));
       if (step <= 0) { this.holdFlank(i, 0); continue; }
       // Boxed in last attempt: wait it out. The anchor is left alone so stuck detection still sees the stall,
@@ -1583,7 +1601,7 @@ export class BattleSimulation {
     if (this.jumpjets.tryJump(i, it.x[i], it.z[i], d)) { this.holdFlank(i, 0); return; }
     if (target < 0) this.facing[i] = Math.atan2(dx, dz);
     this.engaged[i] = 0;
-    const step = Math.min(this.tuning.speed * this.abilities.slow[i] * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
+    const step = Math.min(this.speedOf(i) * this.abilities.slow[i] * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
     let moved = this.safeMove(i, ox + sx, oz + sz);
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
@@ -1716,7 +1734,7 @@ export class BattleSimulation {
     const distance = Math.hypot(dx, dz);
     this.holdFlank(i, 0);
     if (distance <= 1.1 + this.radius[i]) return;
-    const stride = Math.min(distance, this.tuning.speed * this.abilities.slow[i] * CONFIG.step), sx = dx / distance * stride, sz = dz / distance * stride;
+    const stride = Math.min(distance, this.speedOf(i) * this.abilities.slow[i] * CONFIG.step), sx = dx / distance * stride, sz = dz / distance * stride;
     let moved = this.safeMove(i, ox + sx, oz + sz);
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];

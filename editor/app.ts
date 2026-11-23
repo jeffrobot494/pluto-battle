@@ -12,6 +12,7 @@ import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersF
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
   defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
 import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue } from '../src/just-tap.ts';
+import { DEFAULT_STAT_GROWTH, MAX_STAT_GROWTH, STAT_KEYS, validStatGrowth } from '../src/progression.ts';
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice } from '../src/armory.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import { detectPlatform } from '../src/platform.ts';
@@ -184,6 +185,7 @@ export async function mountEditors(root: HTMLElement) {
     const rank = /^rank-(name|profile)-(\d+)$/.exec(key);
     const abilitySetting = JUST_TAP_ABILITY_FIELDS.find(field => field.key === key);
     const armoryOffer = ARMORY.find(offer => key === `armory-price-${offer.id}`);
+    const growthKey = STAT_KEYS.find(stat => key === `stat-growth-${stat}`);
     if (key === 'active-profile') { profileId = field.value; pendingDelete = false; renderEditor(`[data-field="${key}"]`); return; }
     if (key === 'mobile-control-style' || key === 'desktop-control-style') {
       if (!isTouchControlStyle(field.value)) return;
@@ -212,6 +214,17 @@ export async function mountEditors(root: HTMLElement) {
       }
       if (Object.keys(abilities).length) settings.justTapAbilities = abilities;
       else delete settings.justTapAbilities;
+    } else if (growthKey && field instanceof HTMLInputElement) {
+      const growth = { ...DEFAULT_STAT_GROWTH, ...settings.statGrowth };
+      if (!field.value && !field.validity.badInput) growth[growthKey] = DEFAULT_STAT_GROWTH[growthKey];
+      else if (validStatGrowth(field.valueAsNumber / 100)) growth[growthKey] = field.valueAsNumber / 100;
+      else {
+        field.value = settings.statGrowth ? String(settings.statGrowth[growthKey] * 100) : '';
+        setStatus(`Enter a percentage between 0 and ${MAX_STAT_GROWTH * 100}.`, true);
+        return;
+      }
+      if (STAT_KEYS.some(stat => growth[stat] !== DEFAULT_STAT_GROWTH[stat])) settings.statGrowth = growth;
+      else delete settings.statGrowth;
     } else if (rank) {
       const item = settings.ranks[Number(rank[2])];
       if (rank[1] === 'profile') item.profile = field.value;

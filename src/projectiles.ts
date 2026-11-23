@@ -1,7 +1,7 @@
 import { CONFIG, WEAPON_ID } from './config.ts';
 
-/** Changes combat and replay compatibility whenever trajectory rules change. */
-export const COMBAT_VERSION = 4;
+/** Changes combat and replay compatibility whenever trajectory rules change. 5: ranked soldiers fight with their rank's stats (progression.ts). */
+export const COMBAT_VERSION = 5;
 // Allow a full 10,000-soldier battle to sustain overlapping volleys.
 export const PROJECTILE_CAPACITY = 32768;
 export const PROJECTILE_RADIUS = 0.01;
@@ -18,14 +18,15 @@ const profiles: readonly Ballistics[] = [
   { speed: 55, settled: 2.5, moving: 4, settleTime: 0.35, pellets: 1 }, // truck effect ID
 ];
 export const ballisticsFor = (weapon: number) => profiles[weapon] ?? profiles[0];
-export function coneAngle(weapon: number, still: number) {
+/** Shot cone half-angle in radians; `aim` is the shooter's Aim stat (1 = base), which narrows the cone. */
+export function coneAngle(weapon: number, still: number, aim = 1) {
   const p = ballisticsFor(weapon);
-  return (p.moving + (p.settled - p.moving) * Math.min(1, Math.max(0, still) / (p.settleTime || 1))) * Math.PI / 180;
+  return (p.moving + (p.settled - p.moving) * Math.min(1, Math.max(0, still) / (p.settleTime || 1))) * Math.PI / 180 / aim;
 }
 /** Cheap planning estimate, never used to decide an actual impact. */
-export function estimatedHitFraction(weapon: number, distance: number, still = 1, radius = CONFIG.soldier.radius as number) {
+export function estimatedHitFraction(weapon: number, distance: number, still = 1, radius = CONFIG.soldier.radius as number, aim = 1) {
   if (weapon === WEAPON_ID.rocket) return 1;
-  const spread = Math.max(0.001, distance * Math.tan(coneAngle(weapon, still)));
+  const spread = Math.max(0.001, distance * Math.tan(coneAngle(weapon, still, aim)));
   return Math.min(1, (radius + PROJECTILE_RADIUS) ** 2 / (spread * spread));
 }
 

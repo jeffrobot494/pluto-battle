@@ -145,7 +145,6 @@ export class Battlefield {
     this.refreshedAt = sim.tick;
     this.threat[0].fill(0); this.threat[1].fill(0);
     if (this.options.strength) for (const m of [...this.engageDps, ...this.engageHp]) m.fill(0);
-    const lead = sim.tuning.speed * ENGAGE_LEAD;
     const alive = [0, 0], hw = sim.terrain.halfWidth, hd = sim.terrain.halfDepth;
     this.mapped.fill(0);
     for (let e = 0; e < sim.used; e++) {
@@ -164,7 +163,7 @@ export class Battlefield {
       }
       if (!this.options.strength) continue;
       // Strength: the DPS of the soldier's longest weapon and its HP over every cell within reach + lead.
-      const far = sim.longestRange(e) + lead, team = sim.team[e], dps = dpsFor(sim, e, sim.longestRange(e)), hp = sim.hp[e], ed = this.engageDps[team], eh = this.engageHp[team];
+      const far = sim.longestRange(e) + sim.speedOf(e) * ENGAGE_LEAD, team = sim.team[e], dps = dpsFor(sim, e, sim.longestRange(e)), hp = sim.hp[e], ed = this.engageDps[team], eh = this.engageHp[team];
       const s0 = Math.max(0, Math.floor((ex - far + hw) / THREAT_CELL)), s1 = Math.min(this.columns - 1, Math.floor((ex + far + hw) / THREAT_CELL));
       const t0 = Math.max(0, Math.floor((ez - far + hd) / THREAT_CELL)), t1 = Math.min(this.rows - 1, Math.floor((ez + far + hd) / THREAT_CELL));
       const far2 = far * far;
@@ -286,7 +285,7 @@ export class Battlefield {
     for (let n = 0; n < enemies.length; n++) this.reach[n] = long ? sim.longestReach(enemies[n]) : sim.longestRange(enemies[n]);
     const dps = long ? (j: number, d: number) => longDpsFor(sim, j, d) : (j: number, d: number) => dpsFor(sim, j, d);
     const gunReach = (w: number) => long ? sim.reachOf(w) : sim.weaponFor(w).range;
-    const it = sim.intents, cooldown = Math.max(0, sim.nextFire[i] - sim.time), speed = sim.tuning.speed;
+    const it = sim.intents, cooldown = Math.max(0, sim.nextFire[i] - sim.time), speed = sim.speedOf(i);
     const myReach = sim.longestRange(i), canShoot = sim.inventory[i] !== 0;
 
     // ---- Target: the current target is kept unless another enemy offers a shot it does not. ----
@@ -356,8 +355,9 @@ export class Battlefield {
     const executing = it.mode[i] === MOVE && !it.arrived[i] && it.decidedAt[i] >= 0;
     const blockedNow = executing && it.redecide[i] === 1;
     // Survival: own health against the allies around, and which of them are fresher (they can take the fire first).
-    // Health is capped at the standard maximum, so a scenario's extra-tough ally does not make a healthy soldier read as wounded.
-    const full = sim.tuning.health, health = (k: number) => Math.min(sim.hp[k], full);
+    // Health is capped at each soldier's full health, so a scenario's extra-tough ally does not make a healthy soldier read as wounded.
+    // A veteran's extra Health stat does count: it can take more fire.
+    const health = (k: number) => Math.min(sim.hp[k], sim.maxHealth(k));
     let allyHp = 0;
     for (let n = 0; n < this.allyCount; n++) allyHp += health(this.allyBuf[n]);
     const hpVsAllies = this.allyCount ? health(i) - allyHp / this.allyCount : 0;
@@ -366,7 +366,7 @@ export class Battlefield {
       let count = 0, screened = 0;
       for (let n = 0; n < enemies.length; n++) {
         const j = enemies[n], dx = px - sim.x[j], dz = pz - sim.z[j], len2 = dx * dx + dz * dz;
-        if (len2 > (this.reach[n] + speed * HORIZON) ** 2 || len2 < 1e-6) continue;
+        if (len2 > (this.reach[n] + sim.speedOf(j) * HORIZON) ** 2 || len2 < 1e-6) continue;
         count++;
         for (let m = 0; m < this.allyCount; m++) {
           const k = this.allyBuf[m];
@@ -452,9 +452,9 @@ export class Battlefield {
       let closing = 0;
       for (let n = 0; n < enemies.length; n++) {
         const j = enemies[n], d = Math.hypot(sim.x[j] - px, sim.z[j] - pz), gap = d - this.reach[n];
-        if (gap <= 0 || gap >= speed * HORIZON) continue;
+        if (gap <= 0 || gap >= sim.speedOf(j) * HORIZON) continue;
         if (!this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz)) continue;
-        closing += dps(j, this.reach[n]) * (HORIZON - gap / speed);
+        closing += dps(j, this.reach[n]) * (HORIZON - gap / sim.speedOf(j));
       }
       let near = 0;
       for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - px) ** 2 + (sim.z[k] - pz) ** 2 < 16) near++; }
@@ -470,7 +470,7 @@ export class Battlefield {
       const distanceToTarget = target >= 0 ? Math.hypot(sim.x[target] - px, sim.y[target] - py, sim.z[target] - pz) : 0;
       const flight = gun ? distanceToTarget / ballisticsFor(shot.w).speed : 0;
       const still = move ? 0 : sim.aimStill[i];
-      const chance = gun ? estimatedHitFraction(shot.w, distanceToTarget, still, target >= 0 ? sim.radius[target] : CONFIG.soldier.radius) : 0;
+      const chance = gun ? estimatedHitFraction(shot.w, distanceToTarget, still, target >= 0 ? sim.radius[target] : CONFIG.soldier.radius, sim.aimScale[i]) : 0;
       raw[F('expectedHit')] = chance;
       raw[F('projectileTravel')] = flight;
       raw[F('aimSettled')] = gun ? Math.min(1, still / (ballisticsFor(shot.w).settleTime || 1)) : 0;
@@ -692,7 +692,7 @@ export class Battlefield {
   private tradeLoss(foe: number, raw: Float64Array, px: number, pz: number) {
     const sim = this.sim, d = Math.hypot(sim.x[foe] - px, sim.z[foe] - pz), w = sim.selectWeapon(foe, d);
     if (w === NO_WEAPON) return 0;
-    const theirs = raw[I.targetThreat] / falloff(d, sim.weaponFor(w).range) * estimatedHitFraction(w, d, sim.aimStill[foe], CONFIG.soldier.radius);
+    const theirs = raw[I.targetThreat] / falloff(d, sim.weaponFor(w).range) * estimatedHitFraction(w, d, sim.aimStill[foe], CONFIG.soldier.radius, sim.aimScale[foe]);
     return Math.max(0, Math.min(1, theirs - raw[F('expectedDamageShare')]));
   }
 
@@ -718,7 +718,7 @@ export class Battlefield {
   private coverSlots(i: number, enemies: number[], target: number, build: (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string) => Candidate,
     candidates: Candidate[], ruledOut: RuledOut[], reachable: (px: number, pz: number) => boolean, hp: number,
     lanesAt: (px: number, pz: number, height: number) => { lanes: number; reachable: number }, armed: boolean) {
-    const sim = this.sim, it = sim.intents, x = sim.x[i], z = sim.z[i], speed = sim.tuning.speed;
+    const sim = this.sim, it = sim.intents, x = sim.x[i], z = sim.z[i], speed = sim.speedOf(i);
     if (!enemies.length) { ruledOut.push({ kind: 'coverSlot', reason: 'no enemy nearby' }); return; }
     // Spots come from the army's shadow map (where the cover beside the soldier hides it from the enemy guns now),
     // not from fixed slots; the held spot is always measured again (index 0).
@@ -848,7 +848,7 @@ export class Battlefield {
         // A slot is a position to fight from, not a two-second action: damage is the steady peek rate over the horizon
         // once there, with a settled aim (peeks fire from a standstill). The walk is charged by travelTime and exposureRoute.
         const targetHp = Math.max(1, sim.hp[foe]), shots = rate * HORIZON / interval;
-        const d = Math.hypot(sim.x[foe] - A.peekX, sim.z[foe] - A.peekZ), chance = estimatedHitFraction(peek.weapon, d, 1, sim.radius[foe]);
+        const d = Math.hypot(sim.x[foe] - A.peekX, sim.z[foe] - A.peekZ), chance = estimatedHitFraction(peek.weapon, d, 1, sim.radius[foe], sim.aimScale[i]);
         raw[I.damageShare] = Math.min(1, shots * gun.damage * (this.options.longShots ? falloff(d, gun.range) : 1) / targetHp);
         raw[F('expectedDamageShare')] = Math.min(1, shots * gun.damage * chance / targetHp);
       } else { raw[I.damageShare] = 0; raw[F('expectedDamageShare')] = 0; }
@@ -863,10 +863,11 @@ export class Battlefield {
       let flank = 0, blast = 0, crowd = 0;
       for (let n = 0; n < enemies.length; n++) {
         const j = enemies[n], ex = sim.x[j] - A.x, ez = sim.z[j] - A.z, d = Math.hypot(ex, ez), gap = d - this.reach[n];
-        if (sim.inventory[j] & (1 << WEAPON_ID.rocket) && d <= sim.rocket.range + speed) blast++;
-        if (d < 1e-6 || gap >= speed * HORIZON) continue;
+        const walk = sim.speedOf(j);
+        if (sim.inventory[j] & (1 << WEAPON_ID.rocket) && d <= sim.rocket.range + walk) blast++;
+        if (d < 1e-6 || gap >= walk * HORIZON) continue;
         if (-(A.nx * ex + A.nz * ez) / d >= SLOT_FLANK) continue;
-        flank += (this.options.longShots ? longDpsFor : dpsFor)(sim, j, Math.min(d, this.reach[n])) * (gap > 0 ? HORIZON - gap / speed : HORIZON);
+        flank += (this.options.longShots ? longDpsFor : dpsFor)(sim, j, Math.min(d, this.reach[n])) * (gap > 0 ? HORIZON - gap / walk : HORIZON);
       }
       for (let n = 0; n < this.allyCount; n++) { const k = this.allyBuf[n]; if ((sim.x[k] - A.x) ** 2 + (sim.z[k] - A.z) ** 2 < 2.5 * 2.5) crowd++; }
       const object = A.object > 0 ? this.coverById.get(A.object) : undefined;

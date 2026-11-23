@@ -3,6 +3,7 @@ import { JUMPJET_BIT } from './equipment.ts';
 import type { BattleSimulation } from './simulation.ts';
 import type { BattleRenderer } from './renderer.ts';
 import type { SoldierRecord } from './soldiers.ts';
+import { statBonus } from './progression.ts';
 import { SEAT_COUNT, VEHICLE_TYPES } from './vehicle-types.ts';
 
 const TEAM_NAMES = ['Plutonian', 'Sectoid'];
@@ -77,13 +78,15 @@ export class SoldierCard {
     if (!this.id) return;
     const i = sim.byId.get(this.id);
     if (i === undefined) { this.onClose(); return; }
-    const alive = sim.hp[i] > 0, hp = Math.max(0, Math.ceil(sim.hp[i])), max = sim.tuning.health;
+    const alive = sim.hp[i] > 0, hp = Math.max(0, Math.ceil(sim.hp[i])), max = Math.round(sim.maxHealth(i));
+    const boosted = sim.aimScale[i] !== 1 || sim.speedScale[i] !== 1 || sim.healthScale[i] !== 1;
+    const stats = boosted ? `<div class="soldier-stats"><span>AIM ${statBonus(sim.aimScale[i])}</span><span>SPD ${statBonus(sim.speedScale[i])}</span><span>HP ${statBonus(sim.healthScale[i])}</span></div>` : '';
     const guns = WEAPONS.map((_, w) => w).filter(w => sim.inventory[i] & (1 << w));
     const jetCooldown = Math.ceil(Math.max(0, sim.jumpjets.readyAt[i] - sim.time));
     const jets = (sim.inventory[i] & JUMPJET_BIT) ? `<li><span>Jumpjets</span><small>${sim.jumpjets.flying.has(i) ? 'In flight' : jetCooldown ? `${jetCooldown}s` : 'Ready'}</small></li>` : '';
     const record = this.record(this.id);
     const content = `<div class="soldier-card-head"><span class="soldier-team team-${sim.team[i]}">${TEAM_NAMES[sim.team[i]]}</span>${record ? `<b>${record.name} <small class="soldier-level">LV ${record.level}</small></b>` : `<b>#${this.id}</b>`}</div>
-      ${alive ? `<div class="soldier-hp"><div class="soldier-hp-bar"><i style="width: ${Math.min(100, hp / max * 100)}%"></i></div><span>${hp} / ${max} HP</span></div>` : '<div class="soldier-kia">KILLED IN ACTION</div>'}
+      ${alive ? `<div class="soldier-hp"><div class="soldier-hp-bar"><i style="width: ${Math.min(100, hp / max * 100)}%"></i></div><span>${hp} / ${max} HP</span></div>${stats}` : '<div class="soldier-kia">KILLED IN ACTION</div>'}
       <ul class="soldier-guns">${guns.length ? guns.map(w => `<li class="${alive && sim.weapon[i] === w ? 'active' : ''}"><span>${sim.weaponFor(w).name}</span><small>${sim.weaponFor(w).range} RNG</small></li>`).join('') : '<li class="unarmed">Unarmed</li>'}${jets}</ul>`;
     this.element.classList.toggle('dead', !alive);
     this.paint(content);

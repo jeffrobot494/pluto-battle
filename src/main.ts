@@ -379,8 +379,9 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   const soldierList = new SoldierList($('#battle-app'), id => selectSoldier(id));
   function resetRoster() {
     roster.reset(); saveRoster(roster); rosterDirty = false;
-    // Fresh recruits take the places of the soldiers already on the field.
+    // Fresh recruits take the places of the soldiers already on the field (and their stats, before the first tick).
     battleRoster = new BattleRoster(roster, sim);
+    if (recorder && sim.tick === 0) startRecording();
     updateRankAppearance();
     soldierCard.update(sim); soldierList.update(battleRoster);
   }
@@ -709,7 +710,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function finishBenchmark() {
     benchmarkFixture = null;
     sim.weaponsEnabled = true;
-    for (let i = 0; i < sim.used; i++) sim.hp[i] = Math.min(sim.hp[i], sim.tuning.health);
+    for (let i = 0; i < sim.used; i++) sim.hp[i] = Math.min(sim.hp[i], sim.maxHealth(i));
     $('#benchmark-start').textContent = 'Benchmark 500 vs 500 · 15 min';
     $<HTMLButtonElement>('#benchmark-save').disabled = !capture.report;
   }

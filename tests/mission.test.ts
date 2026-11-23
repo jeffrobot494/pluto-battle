@@ -16,7 +16,7 @@ test('missions start from the saved tuning defaults, and the shipped defaults fi
   const army = openingArmy(level.testArmy, level.seed);
   const { sim } = createMission(level, army, level.spawn, undefined, defaults);
   assert.equal(sim.tuning.health, 240);
-  assert.ok(sim.hp.slice(0, sim.used).every(hp => hp === 240));
+  assert.ok(sim.hp.slice(0, sim.used).every((hp, i) => hp === 240 * sim.healthScale[i]), 'everyone starts at full health: the base for enemies, more for ranked soldiers');
   assert.equal(sim.tuning.halfWidth, level.width / 2, 'the level still sets its own size');
   assert.equal(createMission(level, army, level.spawn).sim.tuning.health, DEFAULT_TUNING.health);
 });

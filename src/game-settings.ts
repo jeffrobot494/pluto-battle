@@ -7,7 +7,7 @@ import { makeId, type Library } from './content.ts';
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice, type ArmoryPrices } from './armory.ts';
 import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue, type JustTapAbilitySettings } from './just-tap.ts';
 import type { Platform } from './platform.ts';
-import { MAX_SOLDIER_LEVEL } from './soldiers.ts';
+import { MAX_SOLDIER_LEVEL, STAT_KEYS, rankIndex, validStatGrowth, type StatGrowth } from './progression.ts';
 
 /** An AI a soldier can follow: the built-in behaviour (model null) or a model from ai/weights, with or without weapon skills. */
 export interface AiProfile { id: string; name: string; model: string | null; skills: boolean }
@@ -17,6 +17,8 @@ export interface GameSettings {
   version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyles: Record<Platform, TouchControlStyle>;
   justTapAbilities?: JustTapAbilitySettings;
   armoryPrices?: ArmoryPrices;
+  /** Stat growth per rank (progression.ts); absent means DEFAULT_STAT_GROWTH. */
+  statGrowth?: StatGrowth;
 }
 
 export const CONTROL_STYLE_OPTIONS: [TouchControlStyle, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale'], ['just-tap', 'Just Tap']];
@@ -85,13 +87,18 @@ export function parseGameSettings(raw: string | null): GameSettings {
     }
     if (Object.keys(abilities).length) settings.justTapAbilities = abilities;
   }
+  if (data.statGrowth !== undefined) {
+    const growth = data.statGrowth;
+    if (!isRecord(growth) || !STAT_KEYS.every(key => validStatGrowth(growth[key]))) throw new Error('The rank stat growth could not be read.');
+    settings.statGrowth = { aim: growth.aim as number, speed: growth.speed as number, health: growth.health as number };
+  }
   return settings;
 }
 
 /** The highest rank a soldier can reach. */
 export const rankCap = (settings: GameSettings) => settings.ranks.length;
 /** A soldier's rank (1-based), with soldiers above a lowered cap treated as the top rank. */
-export const clampRank = (settings: GameSettings, level: number) => Math.max(1, Math.min(rankCap(settings), Math.round(level)));
+export const clampRank = rankIndex;
 export const rankOf = (settings: GameSettings, level: number) => settings.ranks[clampRank(settings, level) - 1];
 /** The profile with this id, or the built-in one for a missing or deleted id. */
 export const profileById = (settings: GameSettings, profileId: string | undefined) =>

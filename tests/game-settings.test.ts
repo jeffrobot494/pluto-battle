@@ -96,7 +96,7 @@ test('deleting a profile reports its users and moves them to the built-in profil
 });
 
 test('missions with default settings play exactly as missions without settings', () => {
-  const plain = run(), defaults = run(undefined, defaultGameSettings(), [1, 5, 10]);
+  const plain = run(undefined, undefined, [1, 5, 10]), defaults = run(undefined, defaultGameSettings(), [1, 5, 10]);
   assert.equal(defaults.sim.infantryController, null);
   for (let i = 0; i < 200; i++) { plain.sim.step(); defaults.sim.step(); }
   assert.equal(stateHash(defaults.sim), stateHash(plain.sim));

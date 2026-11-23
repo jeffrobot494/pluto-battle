@@ -2,6 +2,7 @@ import { WEAPON_ID } from './config.ts';
 import { ARMORY, armoryCost, type ArmoryPrices } from './armory.ts';
 import { CAMPAIGN_PRICES, missionIssue, type Campaign, type Level, type Library } from './content.ts';
 import { rankCap, type GameSettings } from './game-settings.ts';
+import { promotedLevel } from './progression.ts';
 import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
@@ -146,7 +147,10 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   if (finale) {
     next.completed.push(campaign.id);
     next.equipment = [...new Set([...next.equipment, ...(campaign.rewards ?? [])])];
-    for (const soldier of next.army.soldiers) if (soldier.level < rankCap(content.settings)) { soldier.level++; promoted++; }
+    for (const soldier of next.army.soldiers) {
+      const level = promotedLevel(soldier.level, rankCap(content.settings));
+      if (level > soldier.level) { soldier.level = level; promoted++; }
+    }
     next.victories = { ...next.victories, [campaign.id]: { levels: accepted, armorySpent: run.armorySpent, promoted } };
     next.run = null;
   } else {
