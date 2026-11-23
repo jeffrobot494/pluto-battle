@@ -120,7 +120,7 @@ async function main() {
       const job: Job = {
         id: id++, candidate: join(WEIGHTS, x.m.a + '.json'), opponent: x.m.b === 'self' ? 'self' : x.m.b === 'legacy' ? null : join(WEIGHTS, x.m.b + '.json'),
         archetype, terrainSeed, swapped, perTeam: x.c.perTeam, time: BATTERY.time, seed: BATTERY.seed,
-        weapons: x.c.weapons, every: x.c.every, specialists: 'both', train: 'none', wounded: BATTERY.wounded, wallClock: BATTERY.wallClock,
+        weapons: x.c.weapons, every: x.c.every, specialists: 'both', train: 'none', wounded: BATTERY.wounded, wallClock: BATTERY.wallClock, tuning: BATTERY.tuning,
       };
       queue.push(job); byJob.set(job.id, cell); cell.expected++;
     }

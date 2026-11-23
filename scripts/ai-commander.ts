@@ -7,7 +7,7 @@
  * --kinds adds, per squad, its members' mean distance past the line (+ beyond, - short) and their last chosen kinds.
  */
 import { loadModel } from '../src/ai/model-file.ts';
-import { runBattle } from '../src/ai/sweep.ts';
+import { PLAY_TUNING, runBattle, woundedAt } from '../src/ai/sweep.ts';
 import { CONFIG } from '../src/config.ts';
 import { CANDIDATE_KIND_LIST } from '../src/ai/observation.ts';
 
@@ -33,7 +33,7 @@ function detail(c: any, s: { ids: number[]; line: number }) {
 
 const result = runBattle({
   candidate, opponent, archetype, terrainSeed: Number(seed), swapped: args.includes('--swapped'), perTeam: 30, time, seed: 201,
-  weapons: [], every: 1, specialists: 'both', train: 'cand', wounded: 40,
+  weapons: [], every: 1, specialists: 'both', train: 'cand', wounded: woundedAt(PLAY_TUNING.health!), tuning: PLAY_TUNING,
   probe(sim, controllers) {
     if (sim.tick % step) return;
     const parts: string[] = [];

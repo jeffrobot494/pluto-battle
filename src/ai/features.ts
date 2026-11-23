@@ -34,9 +34,9 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'kindAdvance', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Step along the navigation field (toward the enemy).' },
   // The proposed action
   { name: 'travelTime', unit: 's', scale: 2, clamp: [0, 1], about: 'Walking time to the waypoint (0 for holds).' },
-  { name: 'fires', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The action pulls the trigger when the game allows.' },
-  { name: 'shotNow', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Target in range with a clear lane (terrain and allies) from the current position.' },
-  { name: 'shotFromDest', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Target in range with a clear lane from the waypoint.' },
+  { name: 'fires', unit: 'flag', scale: 1, clamp: [0, 1], about: 'The action pulls the trigger when the game allows. With long shots (v7), a shot is graded like shotFromDest.' },
+  { name: 'shotNow', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Target in range with a clear lane (terrain and allies) from the current position. With long shots (v7): its hit chance against one at effective range, (range / d)^2 beyond it.' },
+  { name: 'shotFromDest', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Target in range with a clear lane from the waypoint. With long shots (v7): graded like shotNow.' },
   { name: 'rangeRatio', unit: 'ratio', scale: 1, clamp: [0, 2], about: 'Distance from the waypoint to the target / range of the weapon that would fire.' },
   { name: 'damageShare', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Damage this action can deal to the target within the horizon / target health (0 without a shot).' },
   { name: 'timeToShot', unit: 's', scale: 2, clamp: [0, 1], about: 'Time until the first shot could land (travel + cooldown); the clamp (2 s) means never.' },
@@ -98,6 +98,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'slotCrowd', unit: 'soldiers', scale: 3, clamp: [0, 1], about: 'Slot options: allies within 2.5 u of the slot (one rocket catches them together).' },
   { name: 'coverIdle', unit: 's', scale: 3, clamp: [0, 1], about: "Every option: how long the soldier has held its current cover slot without firing (since the last shot or since it reached the slot; 0 when not in a slot). Rises while it hides with nothing to shoot." },
   { name: 'rocketIncoming', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option (cover models): an enemy rocket in flight is heading to burst within 3 u of the soldier.' },
+  { name: 'tradeLoss', unit: 'share', scale: 1, clamp: [0, 1], about: 'Firing options (long-shot models, v7): how badly the exchange with the target goes over the horizon, max(0, its expected damage on us as a share of our hp - our expected damage on it as a share of its hp), both with hit chances (theirs at our exposed pose). A poor long shot from a peek against a sharper or better-sited gun scores high.' },
   { name: 'inSlot', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option (cover models): the soldier is in (hiding or peeking at) a cover slot now.' },
 ];
 

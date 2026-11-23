@@ -25,11 +25,14 @@ export interface Weapon {
   interval: number;
   /** Single-use projectile weapon: removed from the inventory once fired. */
   consumable?: boolean;
+  /** Long shots: the gun fires out to range * longShot (its spread makes those shots poor); `range` is where it is
+   * effective, which soldiers still close to. */
+  longShot?: number;
 }
 export const WEAPONS: readonly Weapon[] = [
-  { name: 'Laser rifle', range: 10.5, damage: 9, interval: 0.46 },
+  { name: 'Laser rifle', range: 10.5, damage: 9, interval: 0.46, longShot: 2 },
   // Developer API fixture for live upgrades; no purchase/upgrade UI in this slice.
-  { name: 'Heavy laser', range: 13, damage: 16, interval: 0.62 },
+  { name: 'Heavy laser', range: 13, damage: 16, interval: 0.62, longShot: 2 },
   { name: 'Sniper rifle', range: 24, damage: 60, interval: 1.8 },
   { name: 'Shotgun', range: 4, damage: 45, interval: 0.7 },
   // Range and blast are live tuning; `interval` is the pause before the next gun can fire after launch.

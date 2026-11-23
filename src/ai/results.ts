@@ -7,8 +7,9 @@
 import type { WeaponName } from './scenario.ts';
 
 /** Bump when the battery or what an entry records changes: every entry then reruns. */
-export const BATTERY_VERSION = 2;
-export const BATTERY = { maps: 'tune', time: 90, seed: 201, wounded: 40, wallClock: 180 } as const;
+export const BATTERY_VERSION = 3;
+/** v3: run at the play tuning (health 20, rifle range 18); wounded below 40% health. */
+export const BATTERY = { maps: 'tune', time: 90, seed: 201, wounded: 8, wallClock: 180, tuning: { health: 20, range: 18 } } as const;
 /** A battle where fewer than this share of all soldiers died in 90 s is a stall: the sides never really fought. */
 export const STALL_SHARE = 0.2;
 

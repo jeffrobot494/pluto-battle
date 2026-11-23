@@ -7,6 +7,7 @@ import { CONFIG } from './config.ts';
 import { rayCapsule, raySegmentCapsule } from './collision.ts';
 import { PROJECTILE_RADIUS } from './projectiles.ts';
 import type { Terrain } from './terrain.ts';
+import type { Footprint } from './cover.ts';
 import type { TruckBlocker } from './vehicle-types.ts';
 import type { BattleSimulation } from './simulation.ts';
 
@@ -139,6 +140,12 @@ export class StaticCollisionView {
     return d;
   }
   /** Cover pieces an explosion reaches, with their surface distance, appended to `out`. */
+  /** Top-down outlines (with height span) of every rock and solid cover piece within `radius` of (x, z), for shadow
+   * planning (src/ai/shadow-map.ts). Appends to `out`. */
+  coverFootprints(x: number, z: number, radius: number, out: Footprint[]) {
+    this.terrain.rockFootprints(x - radius, z - radius, x + radius, z + radius, out);
+    this.terrain.cover.footprints(x - radius, z - radius, x + radius, z + radius, out);
+  }
   queryCoverBlast(x: number, y: number, z: number, radius: number, out: BlastContacts) { this.terrain.cover.blastContacts(x, y, z, radius, out); }
 }
 
