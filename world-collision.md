@@ -23,6 +23,7 @@ Callers do not have to remember which backends apply to a question. They name th
 | Method | Answers |
 | --- | --- |
 | `sampleSupport(x, z)` | Ground height. |
+| `supportCeiling(left, near, right, far)` | Highest ground in a box (upper bound from the height-grid cells). |
 | `canOccupy(x, z, radius)` | Can a body of this radius stand here (walkable ground, rocks, cover)? |
 | `checkMovement(x, z, tx, tz, radius)` | Can it walk this straight segment? |
 | `checkDrive(x, z, tx, tz, radius, slope, blocker?)` | Can a truck disk drive this segment within `slope`? `blocker` records what refused it. |

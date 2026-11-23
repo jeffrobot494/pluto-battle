@@ -121,6 +121,13 @@ export class StaticCollisionView {
   constructor(terrain: Terrain) { this.terrain = terrain; }
   /** Ground height under (x, z). */
   sampleSupport(x: number, z: number) { return this.terrain.heightAt(x, z); }
+  /** Highest ground anywhere in the box (an upper bound from the height-grid cells it touches). */
+  supportCeiling(left: number, near: number, right: number, far: number) {
+    const t = this.terrain, c0 = t.column(left), c1 = t.column(right), r0 = t.row(near), r1 = t.row(far);
+    let top = -Infinity;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) top = Math.max(top, t.maximum[r * t.columns + c]);
+    return top;
+  }
   /** A footprint of `radius` fits on walkable ground clear of rocks and cover. */
   canOccupy(x: number, z: number, radius: number) { return this.terrain.canStand(x, z, radius); }
   /** A foot body of `radius` can walk the straight segment. */

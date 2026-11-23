@@ -10,6 +10,9 @@ export interface Rock { x: number; z: number; radius: number; base: number; heig
 export const MAX_SLOPE = 1.1;
 const SIDES = 8, APOTHEM = Math.cos(Math.PI / SIDES);
 
+/** Samples per stretch in canTraverse's per-stretch fast path. */
+const TRAVERSE_CHUNK = 8;
+
 /** One triangulated support surface; small rocks are separate convex solids.
  * No Three.js dependency. All geometry queries use the mesh's actual triangles. */
 export class Terrain {
@@ -40,6 +43,8 @@ export class Terrain {
   readonly halfDepth: number;
   readonly seed: number;
   readonly rocks: Rock[];
+  /** Rock outlines for rockFootprints, built on first ask; dropped on rebuild. */
+  private rockOutlines: (Footprint | undefined)[] = [];
   readonly features: Landform[];
   /** Map identity and look; the flat fixture keeps the defaults. */
   archetype = 'flat';
@@ -90,7 +95,7 @@ export class Terrain {
   }
   /** Rebuild once after generation or explicit test-fixture changes. */
   rebuild() {
-    this.revision++;
+    this.revision++; this.rockOutlines = [];
     this.maxHeight = 0; this.minHeight = 0;
     for (const h of this.heights) { this.maxHeight = Math.max(this.maxHeight, h); this.minHeight = Math.min(this.minHeight, h); }
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.columns; c++) {
@@ -209,9 +214,14 @@ export class Terrain {
         this.rockStamp[i] = this.stamp;
         const rock = this.rocks[i];
         if (rock.x + rock.radius < left || rock.x - rock.radius > right || rock.z + rock.radius < near || rock.z - rock.radius > far) continue;
-        const corners: number[] = [];
-        for (let s = 0; s < SIDES; s++) { const a = rock.angle + s * Math.PI * 2 / SIDES; corners.push(rock.x + rock.radius * Math.cos(a), rock.z + rock.radius * Math.sin(a)); }
-        out.push({ id: -1 - i, corners, bottom: rock.base, top: rock.base + rock.height });
+        // Rocks never move: each outline is built once and shared (read-only).
+        let f = this.rockOutlines[i];
+        if (!f) {
+          const corners: number[] = [];
+          for (let s = 0; s < SIDES; s++) { const a = rock.angle + s * Math.PI * 2 / SIDES; corners.push(rock.x + rock.radius * Math.cos(a), rock.z + rock.radius * Math.sin(a)); }
+          f = this.rockOutlines[i] = { id: -1 - i, corners, bottom: rock.base, top: rock.base + rock.height };
+        }
+        out.push(f);
       }
     }
   }
@@ -223,7 +233,17 @@ export class Terrain {
       && this.gentle(Math.min(x, tx) - radius, Math.min(z, tz) - radius, Math.max(x, tx) + radius, Math.max(z, tz) + radius)) return true;
     const length = Math.hypot(tx - x, tz - z), count = Math.max(1, Math.ceil(length / Math.min(0.2, radius * 0.75)));
     let py = this.heightAt(x, z);
+    const inside = (qx: number, qz: number) => Math.abs(qx) <= this.halfWidth - radius && Math.abs(qz) <= this.halfDepth - radius;
     for (let i = 1; i <= count; i++) {
+      // Same fast path per stretch of CHUNK samples (exact, as above): a stretch over gentle cells, with both ends inside
+      // the field, needs no samples; the step into it is shorter than the radius, so it lies in the stretch's box too.
+      const last = Math.min(count, i + TRAVERSE_CHUNK - 1);
+      if (last > i) {
+        const ax = x + (tx - x) * i / count, az = z + (tz - z) * i / count, bx = x + (tx - x) * last / count, bz = z + (tz - z) * last / count;
+        if (inside(ax, az) && inside(bx, bz) && this.gentle(Math.min(ax, bx) - radius, Math.min(az, bz) - radius, Math.max(ax, bx) + radius, Math.max(az, bz) + radius)) {
+          py = this.heightAt(bx, bz); i = last; continue;
+        }
+      }
       const qx = x + (tx - x) * i / count, qz = z + (tz - z) * i / count;
       // The full expanded cover footprint was already swept, including every support sample.
       if (!this.canStandAt(qx, qz, radius, true)) return false;
