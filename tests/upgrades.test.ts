@@ -29,8 +29,9 @@ test('an upgrade adds the weapon and keeps the rest of the inventory', () => {
   assert.equal(sim.totalUpgrades, 1, 'repeating an upgrade the soldier already has changes nothing');
 });
 
-test('a sniper upgrade at range 15 makes an idle rifleman switch and start firing', () => {
-  const { sim, a, ai } = duel(15);
+test('a sniper upgrade at range 22 makes an idle rifleman switch and start firing', () => {
+  // Beyond the rifle's long-shot reach (10.5 x 2), inside sniper range (24).
+  const { sim, a, ai } = duel(22);
   assert.equal(shotsBy(sim, 60), 0, 'out of rifle range');
   sim.queue({ type: 'upgrade', ids: [a], weapon: WEAPON_ID.sniper });
   assert.ok(shotsBy(sim, 30) > 0);

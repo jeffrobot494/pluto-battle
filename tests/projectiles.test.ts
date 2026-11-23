@@ -75,7 +75,8 @@ test('a real aimed miss can strike an enemy beyond the original firing range', (
 });
 
 test('longer projectile travel does not extend weapon engagement range', () => {
-  const { sim } = duel(12); sim.step();
+  // Just past the rifle's long-shot reach (range 10.5 x longShot 2).
+  const { sim } = duel(22); sim.step();
   assert.equal(sim.totalShots, 0); assert.equal(sim.projectiles.count, 0);
 });
 test('a rock intercepts bolts and produces impact effects', () => {
