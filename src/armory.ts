@@ -14,3 +14,9 @@ export const validArmoryPrice = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_ARMORY_PRICE;
 export const armoryCost = (prices: ArmoryPrices | undefined, id: AbilityId) =>
   prices?.[id] ?? ARMORY.find(offer => offer.id === id)!.price;
+
+/** Credits per soldier recruited in the Armory; GameSettings.recruitPrice overrides it. */
+export const RECRUIT_PRICE = 10;
+/** How many soldiers each Armory recruitment button buys. */
+export const RECRUIT_BATCHES = [1, 10] as const;
+export const recruitCost = (settings: { recruitPrice?: number } | undefined) => settings?.recruitPrice ?? RECRUIT_PRICE;

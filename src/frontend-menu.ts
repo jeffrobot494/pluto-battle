@@ -1,5 +1,5 @@
-import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission } from './campaign.ts';
-import { armoryCost } from './armory.ts';
+import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission, recruitPrice } from './campaign.ts';
+import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
 import { credits, facts, safe, upgradeName } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount } from './content.ts';
 import type { FrontendController, FrontendState } from './frontend-controller.ts';
@@ -25,15 +25,19 @@ export function campaignMenu(controller: FrontendController, { save }: FrontendS
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
     details: `${campaign.rewards?.length ? `<p>Equipment reward <strong>${campaign.rewards.map(id => safe(upgradeName(id))).join(', ')}</strong></p>` : ''}
-      <p class="campaign-muted">${campaign.levels.length} missions · ${campaign.army.count} minimum troops</p>`,
+      <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }
 export function armoryMenu(controller: FrontendController, { save }: FrontendState) {
-  return `<div class="armory-list">${ARMORY.map(offer => {
+  const settings = controller.content.settings, each = recruitCost(settings), soldiers = save.army.soldiers.length;
+  const recruitment = `<article class="campaign-block armory-offer armory-recruit"><div><h2>Recruitment</h2>
+    <p class="campaign-muted">${soldiers} soldier${soldiers === 1 ? '' : 's'} · ${credits(each)} per recruit</p></div>
+    <div class="armory-batches">${RECRUIT_BATCHES.map(count => `<button type="button" data-recruit="${count}" aria-label="Recruit ${count} soldier${count === 1 ? '' : 's'} for ${credits(count * each)}" ${recruitPrice(save, count, settings) !== null ? '' : 'disabled'}>+${count} · ${credits(count * each)}</button>`).join('')}</div></article>`;
+  return `<div class="armory-list">${recruitment}${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     return `<article class="campaign-block armory-offer"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
       ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
-  }).join('')}</div>${save.run?.index ? '' : '<p class="campaign-muted">Purchases open between missions.</p>'}`;
+  }).join('')}</div>${save.run?.index ? '' : '<p class="campaign-muted">Abilities can be bought between missions.</p>'}`;
 }
 export function confirmAbandon(dialog: HTMLDialogElement, controller: FrontendController) {
   const { campaign } = currentMission(controller.state.save, controller.content);

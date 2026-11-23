@@ -214,3 +214,21 @@ test('failed purchases keep credits; abandoning preserves the army; disposal sup
   await f.controller.navigate('armory');
   assert.equal(notifications, before);
 });
+
+test('the Armory recruits soldiers with or without a campaign and refuses elsewhere', async () => {
+  const f = await fixture();
+  await f.controller.navigate('campaign');
+  await f.controller.recruit(1);
+  assert.match(f.controller.state.error!, /Open the Armory/);
+  assert.equal(f.store.save.army.soldiers.length, 100);
+  await f.controller.navigate('armory');
+  await f.controller.recruit(10);
+  assert.equal(f.controller.state.error, undefined);
+  assert.equal(f.store.save.army.soldiers.length, 110);
+  assert.equal(f.store.save.army.credits, 0);
+  await f.controller.recruit(1);
+  assert.match(f.controller.state.error!, /cannot be recruited/);
+  assert.equal(f.store.save.army.soldiers.length, 110);
+  await begin(f);
+  assert.equal(f.store.save.army.soldiers.length, 110);
+});

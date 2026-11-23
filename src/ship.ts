@@ -49,6 +49,7 @@ export function mountShip(host: HTMLElement, controller: FrontendController): Fr
       if (destination) { void controller.navigate(destination.id); return; }
       const offer = ARMORY.find(item => item.id === button.dataset.unlock);
       if (offer) void controller.unlock(offer.id);
+      if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
       if (button.hasAttribute('data-abandon')) confirmAbandon(find('dialog'), controller);
     }, { signal: events.signal });
   }
@@ -77,7 +78,7 @@ export function mountShip(host: HTMLElement, controller: FrontendController): Fr
         button.setAttribute('aria-pressed', String(button.dataset.station === state.screen)); button.disabled = state.busy;
       }
       if (state.screen === 'armory') {
-        find('[data-heading]').innerHTML = `<div><p>Ship · Armory</p><h1>Activated abilities</h1></div><span class="campaign-money">${credits(state.save.army.credits)}</span>`;
+        find('[data-heading]').innerHTML = `<div><p>Ship · Armory</p><h1>Armory</h1></div><span class="campaign-money">${credits(state.save.army.credits)}</span>`;
         if (changed) scene!.show('armory', [], undefined, () => {});
         find('[data-panel]').innerHTML = armoryMenu(controller, state);
       } else {

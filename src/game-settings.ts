@@ -17,6 +17,8 @@ export interface GameSettings {
   version: 1; profiles: AiProfile[]; ranks: Rank[]; touchControlStyles: Record<Platform, TouchControlStyle>;
   justTapAbilities?: JustTapAbilitySettings;
   armoryPrices?: ArmoryPrices;
+  /** Credits per recruited soldier; absent means RECRUIT_PRICE (armory.ts). */
+  recruitPrice?: number;
   /** Stat growth per rank (progression.ts); absent means DEFAULT_STAT_GROWTH. */
   statGrowth?: StatGrowth;
 }
@@ -75,6 +77,10 @@ export function parseGameSettings(raw: string | null): GameSettings {
       prices[offer.id] = value;
     }
     if (Object.keys(prices).length) settings.armoryPrices = prices;
+  }
+  if (data.recruitPrice !== undefined) {
+    if (!validArmoryPrice(data.recruitPrice)) throw new Error(`The recruit price must be a whole number between 0 and ${MAX_ARMORY_PRICE}.`);
+    settings.recruitPrice = data.recruitPrice;
   }
   if (data.justTapAbilities !== undefined) {
     if (!isRecord(data.justTapAbilities)) throw new Error('The Just Tap ability settings could not be read.');

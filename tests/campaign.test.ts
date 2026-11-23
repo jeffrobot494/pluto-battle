@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { acceptMission, armoryPrice, beginCampaign, currentMission, abandonCampaign, campaignStatus, initialCampaign, playerMission, publicationIssue, setPlacement, unlockAbility } from '../src/campaign.ts';
+import { acceptMission, armoryPrice, beginCampaign, currentMission, abandonCampaign, campaignStatus, initialCampaign, playerMission, publicationIssue,
+  recruitPrice, recruitSoldiers, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
+import { RECRUIT_PRICE } from '../src/armory.ts';
+import { MAX_ARMY } from '../src/content.ts';
+import { WEAPON_ID } from '../src/config.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
@@ -161,7 +165,9 @@ test('a returning player with no credits can restart from mission one without an
 test('version 2 playback rebuilds deployment, refunded casts, casualties and the final ledger', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
   await store.commit(save => beginCampaign(save, content, primary, 'run'));
-  const { level } = currentMission(store.save, content), army = store.save.army;
+  // The ledger below is sized for the campaign's own troop count, not the whole starting army.
+  const { level } = currentMission(store.save, content);
+  const army = { ...store.save.army, soldiers: store.save.army.soldiers.slice(0, primary.army.count) };
   const spawn = { counts: [46, 10], zones: [] }, settings = defaultGameSettings();
   const tuning = { reinforceDelay: 100 };
   const rules: AttemptRules = { finale: false, payout: 120, nextTruck: 1, unlocks: ['sniper', 'reinforce'] };
@@ -210,4 +216,67 @@ test('mutual wipe yields a finale win and preserves the troops held in reserve',
     assert.equal(result.report!.field, 0);
     assert.equal(result.report!.reserve, army.soldiers.length - 1);
   }
+});
+
+test('a new save starts with 100 identical rifle recruits, granted once', async () => {
+  const memory = memoryCampaignStorage();
+  const [first, second] = await Promise.all([CampaignStore.open(memory, content), CampaignStore.open(memory, content)]);
+  const { soldiers } = first.save.army;
+  assert.equal(soldiers.length, NEW_PLAYER_SOLDIERS);
+  assert.deepEqual(soldiers.map(soldier => soldier.id), Array.from({ length: 100 }, (_, i) => i + 1));
+  assert.ok(soldiers.every(soldier => soldier.level === 1 && soldier.inventory === 1 << WEAPON_ID.rifle));
+  assert.equal(first.save.nextSoldier, 101);
+  assert.deepEqual(second.save.army, first.save.army);
+  await first.commit(save => beginCampaign(save, content, primary, 'run'));
+  await first.commit(abandonCampaign);
+  assert.deepEqual((await CampaignStore.open(memory, content)).save.army, initialCampaign().army);
+});
+
+test('starting a campaign never adds soldiers, and an empty army cannot start one', () => {
+  const big = { ...structuredClone(primary), army: { ...primary.army, count: 300 } };
+  const fixture = { ...content, library: { ...content.library, campaigns: [big, secondary] } };
+  const save = recruitSoldiers(initialCampaign(), 1, content.settings);
+  const started = beginCampaign(save, fixture, big, 'run');
+  assert.deepEqual(started.army, save.army);
+  assert.equal(started.nextSoldier, save.nextSoldier);
+  const empty = { ...initialCampaign(), army: { ...initialCampaign().army, soldiers: [] } };
+  assert.throws(() => beginCampaign(empty, content, primary, 'run'), /Recruit soldiers/);
+});
+
+test('recruits cost credits, get fresh ids, and count toward a running campaign', () => {
+  const save = initialCampaign();
+  assert.equal(recruitPrice(save, 10, content.settings), 10 * RECRUIT_PRICE);
+  for (const count of [0, -1, 1.5, 11]) assert.equal(recruitPrice(save, count, content.settings), null, String(count));
+  const bought = recruitSoldiers(save, 3, content.settings);
+  assert.equal(bought.army.credits, save.army.credits - 3 * RECRUIT_PRICE);
+  assert.deepEqual(bought.army.soldiers.slice(-3).map(soldier => soldier.id), [101, 102, 103]);
+  assert.equal(bought.nextSoldier, 104);
+  assert.equal(bought.run, null);
+  const running = beginCampaign(save, content, primary, 'run');
+  assert.equal(recruitSoldiers(running, 2, content.settings).run!.armorySpent, 2 * RECRUIT_PRICE);
+  const cheap = { ...content.settings, recruitPrice: 0 };
+  assert.equal(recruitPrice(save, MAX_ARMY - save.army.soldiers.length, cheap), 0);
+  assert.equal(recruitPrice(save, MAX_ARMY - save.army.soldiers.length + 1, cheap), null);
+  assert.equal(parseGameSettings(JSON.stringify({ ...defaultGameSettings(), recruitPrice: 4 })).recruitPrice, 4);
+  assert.throws(() => parseGameSettings(JSON.stringify({ ...defaultGameSettings(), recruitPrice: -1 })), /recruit price/);
+});
+
+test('survivors, recruits, equipment, abilities and credits carry into the next campaign', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  await store.commit(save => recruitSoldiers(save, 5, content.settings));
+  await store.commit(save => beginCampaign(save, content, primary, 'first'));
+  for (let index = 0; index < primary.levels.length; index++) {
+    await store.commit(save => acceptMission(save, content, 'first', index, { outcome: 'plutonians', defeated: 1, spent: 0,
+      army: { ...save.army, soldiers: save.army.soldiers.slice(1), credits: save.army.credits + 200 } }).next);
+    if (index === 0) await store.commit(save => unlockAbility(save, 'smoke'));
+  }
+  assert.equal(store.save.run, null);
+  const carried = structuredClone(store.save);
+  assert.equal(carried.army.soldiers.length, 103);
+  await store.commit(save => beginCampaign(save, content, secondary, 'second'));
+  assert.deepEqual(store.save.army, carried.army);
+  assert.deepEqual(store.save.equipment, carried.equipment);
+  assert.deepEqual(store.save.abilities, ['smoke']);
+  assert.ok(carried.equipment.includes('sniper'));
+  assert.ok(carried.army.soldiers.some(soldier => soldier.id > NEW_PLAYER_SOLDIERS));
 });

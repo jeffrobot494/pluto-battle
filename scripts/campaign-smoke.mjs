@@ -96,7 +96,7 @@ try {
   assert.equal(await page.locator('.start-screen').count(), 0);
   const canvas = await page.locator('.ship-scene canvas').elementHandle();
   await button('Armory').tap();
-  await heading('Activated abilities').waitFor();
+  await heading('Armory').waitFor();
   assert.equal(await armoryBalance(), '100 cr');
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
   await button('Campaign').tap();
@@ -119,7 +119,7 @@ try {
   await button('Start simulation').tap();
   await page.waitForFunction(() => window.__battle.sim.tick > 1);
   await button('Back to Ship').tap();
-  await heading('Activated abilities').waitFor();
+  await heading('Armory').waitFor();
   assert.equal(await armoryBalance(), '100 cr');
   await button('Campaign').tap();
   await ready(first.name).tap();
@@ -217,7 +217,7 @@ try {
     process.exit(0);
   }
   await button('Continue').tap();
-  await heading('Activated abilities').waitFor();
+  await heading('Armory').waitFor();
   await button(/Unlock Smokescreen/, false).tap();
   await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
   await button('Campaign').tap();
@@ -256,7 +256,7 @@ try {
   assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
   await page.reload();
   await startControl(page, 'Armory').tap();
-  await heading('Activated abilities').waitFor();
+  await heading('Armory').waitFor();
   assert.equal(await armoryBalance(), '100 cr');
   assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
   await button('Campaign').tap();

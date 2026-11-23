@@ -43,7 +43,7 @@ export class CampaignStore {
   get save(): CampaignSave { return this.state; }
 
   private parse(raw: string | null) {
-    const save = decodeCampaign(raw);
+    const save = decodeCampaign(raw, this.content.settings);
     if (save.run) currentMission(save, this.content);
     return save;
   }

@@ -1,5 +1,5 @@
 import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, currentMission, playerMission,
-  setPlacement, unlockAbility, type CampaignContent, type CampaignSave } from './campaign.ts';
+  recruitSoldiers, setPlacement, unlockAbility, type CampaignContent, type CampaignSave } from './campaign.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId } from './content.ts';
 import type { BattleOptions } from './mission-battle.ts';
@@ -200,6 +200,12 @@ export class FrontendController {
     return this.work(async () => {
       if (this.screen !== 'armory') throw new Error('Open the Armory to purchase an ability.');
       await this.store.commit(previous => unlockAbility(previous, id, this.content.settings.armoryPrices));
+    });
+  }
+  recruit(count: number) {
+    return this.work(async () => {
+      if (this.screen !== 'armory') throw new Error('Open the Armory to recruit soldiers.');
+      await this.store.commit(previous => recruitSoldiers(previous, count, this.content.settings));
     });
   }
   abandon() {

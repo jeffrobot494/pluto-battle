@@ -19,6 +19,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendControll
     else if (button.dataset.campaign) void controller.selectCampaign(button.dataset.campaign);
     else if (button.hasAttribute('data-mission')) void controller.openMission();
     else if (button.hasAttribute('data-abandon')) confirmAbandon(element.querySelector('dialog')!, controller);
+    else if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
     else {
       const offer = ARMORY.find(item => item.id === button.dataset.unlock);
       if (offer) void controller.unlock(offer.id);
@@ -39,7 +40,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendControll
             aria-label="${safe(entry.label)}, ${entry.status}" ${['Available', 'Ready'].includes(entry.status) ? '' : 'disabled'}>${safe(entry.label)} · ${entry.status}</button>
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>
           ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}`;
-      } else if (state.screen === 'armory') { title = 'Activated abilities'; body = armoryMenu(controller, state); }
+      } else if (state.screen === 'armory') { title = 'Armory'; body = armoryMenu(controller, state); }
       element.innerHTML = `<header class="campaign-heading"><div><p>Main menu</p><h1>${safe(title)}</h1></div>
         ${state.screen === 'home' ? '' : `<span class="campaign-money">${credits(state.save.army.credits)}</span>`}</header>
         <nav class="placeholder-nav" aria-label="${state.screen === 'home' ? 'Start screen' : 'Screens'}">

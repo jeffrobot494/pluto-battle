@@ -1,8 +1,8 @@
 import { WEAPON_ID } from './config.ts';
-import { ARMORY, armoryCost, type ArmoryPrices } from './armory.ts';
-import { CAMPAIGN_PRICES, missionIssue, type Campaign, type Level, type Library } from './content.ts';
-import { rankCap, type GameSettings } from './game-settings.ts';
-import { promotedLevel } from './progression.ts';
+import { ARMORY, armoryCost, recruitCost, type ArmoryPrices } from './armory.ts';
+import { CAMPAIGN_PRICES, MAX_ARMY, missionIssue, type Campaign, type Level, type Library } from './content.ts';
+import { defaultGameSettings, rankCap, type GameSettings } from './game-settings.ts';
+import { STARTING_SOLDIER_LEVEL, promotedLevel } from './progression.ts';
 import { changeSquadRoster, reconcileSquads, validSquads, type SquadChange, type SquadRecord } from './squads.ts';
 import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
@@ -12,6 +12,10 @@ import { UPGRADES, type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } f
 export { ARMORY } from './armory.ts';
 type AbilityId = AbilityUpgrade['id'];
 export const NEW_PLAYER_CREDITS = 100;
+/** Soldiers a new save starts with. Campaigns never add soldiers; the player recruits more in the Armory. */
+export const NEW_PLAYER_SOLDIERS = 100;
+/** Fixed so that every new save, including competing first opens of one store, starts with the same soldiers. */
+const NEW_PLAYER_SEED = 0x5017d1e5;
 
 export interface AcceptedLevel {
   id: string; defeated: number; casualties: number; earned: number; spent: number;
@@ -32,9 +36,16 @@ export interface CampaignSave {
 export interface CampaignContent {
   library: Library; settings: GameSettings; tuning?: TuningDefaults;
 }
-export const initialCampaign = (): CampaignSave => ({
-  version: 1, revision: 0, operation: '', nextSoldier: 1, nextTruck: 1,
-  army: { soldiers: [], crews: [], trucks: [], credits: NEW_PLAYER_CREDITS }, squads: [], equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
+/** Fresh level-one riflemen with ids from `firstId`. `seed` picks their names. */
+function freshRecruits(count: number, firstId: number, seed: number, settings: GameSettings) {
+  const army = openingArmy({ count, level: STARTING_SOLDIER_LEVEL, credits: 0, trucks: 0,
+    equipment: { rifle: 100, sniper: 0, shotgun: 0, rocket: 0 } }, seed, settings);
+  return army.soldiers.map((soldier, index) => ({ ...soldier, id: firstId + index, inventory: 1 << WEAPON_ID.rifle }));
+}
+export const initialCampaign = (settings: GameSettings = defaultGameSettings()): CampaignSave => ({
+  version: 1, revision: 0, operation: '', nextSoldier: NEW_PLAYER_SOLDIERS + 1, nextTruck: 1,
+  army: { soldiers: freshRecruits(NEW_PLAYER_SOLDIERS, 1, NEW_PLAYER_SEED, settings), crews: [], trucks: [], credits: NEW_PLAYER_CREDITS },
+  squads: [], equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
 });
 export const newDeployPlan = (): DeployPlan => ({ zone: 0, zones: [] });
 
@@ -79,13 +90,8 @@ export function beginCampaign(save: CampaignSave, content: CampaignContent, camp
   if (save.run || campaignStatus(save, campaign) !== 'Available') throw new Error('This campaign is unavailable.');
   const levels = campaignLevels(content, campaign);
   if (levels.some(level => !level || missionIssue(level))) throw new Error('This campaign contains an invalid mission.');
+  if (!save.army.soldiers.length) throw new Error('Recruit soldiers in the Armory before starting a campaign.');
   const next = structuredClone(save);
-  const count = Math.max(0, campaign.army.count - save.army.soldiers.length);
-  if (count) {
-    const recruits = openingArmy({ ...campaign.army, count, level: 1, trucks: 0,
-      equipment: { rifle: 100, sniper: 0, shotgun: 0, rocket: 0 } }, levels[0].seed ^ save.nextSoldier, content.settings);
-    for (const soldier of recruits.soldiers) next.army.soldiers.push({ ...soldier, id: next.nextSoldier++, inventory: 1 << WEAPON_ID.rifle });
-  }
   next.run = { id, campaignId: campaign.id, revision: campaignRevision(content, campaign),
     levelIds: [...campaign.levels], index: 0, plan: newDeployPlan(), accepted: [], armorySpent: 0 };
   return next;
@@ -129,6 +135,23 @@ export function unlockAbility(save: CampaignSave, id: AbilityId, prices?: Armory
     run: { ...save.run!, armorySpent: save.run!.armorySpent + price }, abilities: [...save.abilities, id] };
 }
 
+/** The total price of `count` recruits, or null when they cannot be bought now. */
+export function recruitPrice(save: CampaignSave, count: number, settings?: GameSettings) {
+  const price = count * recruitCost(settings);
+  return Number.isSafeInteger(count) && count > 0 && save.army.soldiers.length + count <= MAX_ARMY
+    && save.army.credits >= price ? price : null;
+}
+
+/** Buys `count` level-one riflemen. They join unassigned; spending during a run counts toward its Armory total. */
+export function recruitSoldiers(save: CampaignSave, count: number, settings: GameSettings): CampaignSave {
+  const price = recruitPrice(save, count, settings);
+  if (price === null) throw new Error('These soldiers cannot be recruited now.');
+  const recruits = freshRecruits(count, save.nextSoldier, NEW_PLAYER_SEED ^ save.nextSoldier, settings);
+  return { ...save, nextSoldier: save.nextSoldier + count,
+    army: { ...save.army, soldiers: [...save.army.soldiers, ...recruits], credits: save.army.credits - price },
+    run: save.run && { ...save.run, armorySpent: save.run.armorySpent + price } };
+}
+
 export function battleUnlocks(save: CampaignSave) {
   return new Set<UpgradeId>(['jumpjets', ...save.equipment, ...save.abilities]);
 }
@@ -165,8 +188,8 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted } : undefined };
 }
 
-export function decodeCampaign(raw: string | null): CampaignSave {
-  if (raw === null) return initialCampaign();
+export function decodeCampaign(raw: string | null, settings?: GameSettings): CampaignSave {
+  if (raw === null) return initialCampaign(settings);
   const value = JSON.parse(raw) as CampaignSave | null;
   if (!value || value.version !== 1) throw new Error('This campaign save uses an unsupported version.');
   const { run } = value;
