@@ -6,7 +6,7 @@ Draft for discussion • November 21, 2026 • Planning and concept art only
 
 Make battles about movement, exposure, and useful equipment choices. Soldiers should miss believable shots, seek protection, expose themselves to attack, and react when cover is flanked or destroyed. Heavy machines should change those decisions rather than simply add health. Buildings should create strong positions that opponents can breach. Aircraft should open an aerial threat that guided rockets can answer.
 
-Everything below is a proposed first pass, including numbers, pilot rules, and destruction rules. Values are starting points for implementation and playtesting, not accepted balance. Concept art explores shape and behavior; decorative details in an image do not silently add requirements.
+Unless explicitly marked as confirmed direction, everything below is a proposed first pass, including numbers, pilot rules, and destruction rules. The walker requirements updated on November 23, 2026 are confirmed user direction; its numeric tuning remains provisional. Values elsewhere are starting points for implementation and playtesting, not accepted balance. Concept art explores shape and behavior; decorative details in an image do not silently add requirements.
 
 Keep the game's existing faceted low-poly style, small readable soldiers, faction colors, high battlefield camera, automatic combat, and tap/area upgrade controls. New equipment should work through the existing deployment and purchase flow. No manual flying, cockpit controls, or per-soldier micromanagement is required.
 
@@ -51,7 +51,7 @@ This order keeps guided rockets available before aircraft and lets the building 
 
 **Determinism.** Derive aim error from battle seed, stable shooter ID, weapon, and per-shooter shot ordinal. Use a separate stream from formation, terrain, and AI sampling. Cosmetic quality never changes trajectory, damage, reservations, or collapse. Version the simulation/replay format and content defaults; retain or clearly reject unsupported old simulation replays rather than silently replaying different rules.
 
-**Equipment and persistence.** A mech or aircraft is one chassis plus one existing soldier as pilot. The pilot retains rank and infantry inventory, is counted once, and cannot fire handheld weapons while piloting. Each chassis has a unique persistent ID and a vehicle type. Generalize truck-only save/report/deployment assumptions with migrations; existing trucks and saves must still load. Empty chassis do not keep a side alive. Retry restores pilot, chassis, ammo, money, and pre-mission state; Continue commits casualties, spent consumables, and retained vehicles through the existing rules.
+**Equipment and persistence.** Vehicles have type-specific crew counts: the walker requires two soldiers who both meet its tunable minimum rank; the aircraft draft still proposes one pilot. Crew retain their rank and infantry inventory, are each counted once, and cannot simultaneously fire handheld weapons while operating the chassis. Each chassis has a unique persistent ID and a vehicle type. Generalize truck-only save/report/deployment assumptions with migrations; existing trucks and saves must still load. Empty chassis do not keep a side alive. Retry restores crew, chassis, ammo, money, and pre-mission state; Continue commits casualties, spent consumables, and retained vehicles through the existing rules.
 
 ## 1. Aimed shots and projectiles that can miss
 
@@ -138,21 +138,17 @@ If target visibility/seeker angle is lost, retain last velocity guidance for 0.2
 
 ## 5. Walking heavy mech
 
-**Role and silhouette.** A slow, durable one-pilot assault walker, about three infantry heights tall. Broad torso, clear cockpit, articulated legs, and a heavy pulse cannon. It pressures cover and draws guided fire, while infantry can spread out, flank, or break line of sight. No jump, flight, transport seats, or limb damage in the first version.
+**Updated direction, November 23, 2026.** The [Mech Walker implementation plan](mech-walker-plan.md) supersedes the earlier one-pilot, stop-to-fire proposal and contains the implementation order, provisional tuning, save/equipment integration, and acceptance checks.
 
-**First-pass stats.** Height 3.2 u; footprint radius about 0.85 u; 600 hull HP; speed 1.5 u/s; body turn rate 65 degrees/s. Cannon: 24 direct damage, range 13 u, 0.65 s interval, 42 u/s bolt, 2-degree settled cone with extra walking spread. It fires the same physical projectile system. No initial blanket damage resistance, stomping damage, or explosive cannon splash. Heavy cannon damage can breach destructible cover through repeated hits.
+**Confirmed behavior.** A slow assault walker advances with infantry. Exactly two soldiers operate it, and both independently meet a tunable minimum rank. It has one heavy cannon initially, fires while walking, steps over low cover, and damages soldiers it steps on. A rocket weapon is a later addition.
 
-**Movement.** Add a walker controller using a clearance field sized for its footprint, reusing terrain reachability and truck recovery concepts where useful. It can negotiate somewhat rougher slopes and small steps than a truck, but cannot cross cliffs, wide gaps, buildings, or objects just because it has legs. Start with a maximum designed step around 0.45 u and validate supports under its hull/feet. Ground movement and collision are authoritative; procedural leg placement and footfall animation follow that motion. Do not require full rigid-body walking balance.
+**Crew and durability.** One hull health pool; both crew exit unharmed when it is destroyed. Preserve their current health rather than healing them. The old 40 HP ejection injury and death-on-failed-placement proposal are withdrawn. Safe two-person exit placement is an explicit acceptance requirement.
 
-**Combat.** Approach a position with cannon range and a legal firing lane, stop briefly for accurate fire, rotate the torso within an approximately 100-degree left/right arc, then turn the body if needed. Prioritize nearby armored threats and exposed infantry; attack a wall segment when it is the meaningful blocker. Yield to infantry rather than randomly crushing allies. Low cover can obstruct legs but will not necessarily hide the tall cockpit; full 3D hull collision determines exposure.
+**Ownership and scale.** Both armies use the same walker and mechanics for now. Assign equipment before or during battle, persist surviving chassis and crew links between missions, and design/test for dozens of walkers. Reuse shared vehicle identity, crew, collision, campaign, and replay contracts rather than building an unrelated walker-only system.
 
-**Pilot and destruction.** Buying/deploying one assigns an eligible selected soldier to a one-seat chassis after legal placement. Refund/release reserved money if no valid placement succeeds. On hull destruction, attempt the existing style of survivor ejection onto a reachable free ground position, apply a proposed fixed 40 HP ejection injury, then let the existing blast rules resolve any additional injury. No safe exit means pilot death. Record each loss and kill once. Surviving pilot and chassis carry forward; proposed between-mission hull repair mirrors existing retained-vehicle treatment and must be settled with economy tuning.
+**Squad Management.** Keep both crew visible and lined up as ordinary soldiers. Do not render their walker or change the squad formation footprint yet. Store the vehicle/crew association so the full visible squad vehicle layout can be added later.
 
-**Implementation and art.** Generalize vehicle type/controller dispatch and seat counts without forcing trucks onto new tactics. Add type-specific collision proxies, placement clearance, turret mount, animation instances, selectable hull card, footstep audio, and damage/destruction effects. Terrain and cover navigation invalidations are shared. Damage uses simple hull volumes, not per-frame collision against animated leg triangles.
-
-**Acceptance.** Routes through a mech-sized gap, refuses a soldier-sized doorway, steps over only legal small obstacles, cannot shoot through cover, uses torso arc limits, yields without deadlocking, and has reproducible pilot casualties. Test one mech versus rifles, guided rockets, a truck, and another mech; then stress mixed fleets without changing truck behavior.
-
-**Concept:** [heavy mech](art/combat-expansion-v1/05-heavy-mech.png). Exact prompt is in [the prompt set](art/combat-expansion-v1/prompts.md).
+**Concept:** [existing heavy-mech sheet](art/combat-expansion-v1/05-heavy-mech.png). It predates the two-person cockpit and revised movement/destruction requirements; use it for broad silhouette/scale only until refreshed. Exact original prompt is in [the prompt set](art/combat-expansion-v1/prompts.md).
 
 ## 6. Two-story occupiable, destructible structure
 
@@ -215,12 +211,12 @@ Campaign rollout should introduce inaccurate fire and cover in early missions, g
 ## Decisions for the next art/detail iteration
 
 1. Aircraft identity: keep the proposed compact VTOL gunship, or prefer a faster aircraft that cannot hover?
-2. Mech identity: one heavy direct-fire cannon is the smallest first version; rocket pods, stomp attacks, and limb damage are separate expansions.
+2. Mech identity: two rank-qualified operators, one heavy cannon firing while walking, low-cover stepping and foot-contact damage are now specified in [the walker plan](mech-walker-plan.md). Rockets are later; limb damage remains deferred.
 3. Guided weapon: proposed separate single-use upgrade with limited lock, versus adding guidance to all existing rockets.
 4. Building ambition: proposed modular localized collapse, with two playable floors and a solid inaccessible roof; roof combat and free-form destruction increase scope.
 5. Accuracy feel: proposed visible energy bolts with useful leading and moderate error; tune against current battle pace before adjusting damage.
 6. Cover feel: proposed visible crouch/peek cycles and geometry-driven protection. Suppression/morale, leaning animation, and manual cover orders are deferred.
-7. Vehicle survivability: proposed mech ejection versus lethal aircraft destruction; campaign repair cost and final purchase prices remain open.
+7. Vehicle survivability: walker destruction returns both crew unharmed; the aircraft draft still proposes lethal destruction. The walker follows existing between-mission equipment recovery; new repair economics and final purchase prices remain separate balance decisions.
 
 ## Art deliverables
 
