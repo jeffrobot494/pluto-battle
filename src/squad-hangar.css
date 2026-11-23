@@ -1,0 +1,15 @@
+.squad-hangar { position: fixed; inset: 0; display: flex; flex-direction: column; background: #211b2c; color: #f3f0f7; overflow: hidden; font-family: system-ui, sans-serif; }
+.hangar-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.hangar-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.hangar-status { position: absolute; inset: 40% 12% auto; text-align: center; }
+.hangar-controls { box-sizing: border-box; flex: 0 0 auto; height: min(24dvh, 170px); padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: flex; flex-direction: column; justify-content: space-between; gap: 3px; background: #211c2b; border-top: 1px solid #5d516b; }
+.hangar-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hangar-heading strong { font-size: clamp(13px, 3.8vw, 18px); }
+.hangar-heading small { color: #b7aabd; font-size: 11px; }
+.hangar-current { font-size: 13px; }
+.hangar-controls nav { display: flex; gap: 10px; }
+.hangar-controls button { min-height: 44px; flex: 1; border: 1px solid #796a86; border-radius: 5px; color: #f0eaf6; background: #393044; font: inherit; }
+.hangar-controls button:last-child { border-color: #91c86c; color: #b7ff7d; }
+.hangar-formation-label { position: absolute; top: 0; left: 0; transform: translate(-50%, -50%); border: 0; border-radius: 4px; padding: 5px 9px; min-height: 44px; max-width: 150px; background: #211b2cbb; color: #e0d5ed; font: 600 12px system-ui; white-space: nowrap; }
+.hangar-formation-label[aria-pressed="true"] { color: #b7ff7d; }
+@media (max-height: 500px) { .hangar-controls { flex-direction: row; align-items: center; height: 24dvh; gap: 12px; } .hangar-heading { flex-direction: column; gap: 0; } .hangar-controls nav { flex: 1; } }

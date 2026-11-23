@@ -28,7 +28,7 @@
 .armory-offer p { margin-top: 3px; }
 .armory-offer button { white-space: nowrap; }
 .ship-app button.danger { border-color: #a36a62; color: var(--threat); justify-self: start; }
-.ship-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; border-top: 1px solid var(--edge); }
+.ship-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; border-top: 1px solid var(--edge); }
 .ship-nav button { display: grid; justify-items: center; gap: 2px; font-size: .85rem; }
 .ship-nav button span { font-size: 1rem; }
 .ship-nav button[aria-pressed=true] { background: #254844; border-color: var(--accent); }

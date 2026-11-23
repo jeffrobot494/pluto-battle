@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export function makeStartTable(texture: THREE.Texture) {
+export function makeStartTable(texture: THREE.Texture, count = 3) {
   const group = new THREE.Group();
   const display = new THREE.ShaderMaterial({
     uniforms: { mapArt: { value: texture }, time: { value: 0 } },
@@ -69,8 +69,10 @@ export function makeStartTable(texture: THREE.Texture) {
   const faceGeometry = new THREE.BoxGeometry(1.96, .17, 1.40);
   const edgeGeometry = new THREE.BoxGeometry(2.06, .14, 1.47);
   const border = new THREE.MeshBasicMaterial({ color: '#4a9664' });
-  const controls = [-2.12, 0, 2.12].map((x, i) => {
+  const controls = Array.from({ length: count }, (_, i) => {
+    const x = (i - (count - 1) / 2) * 6.36 / count;
     const plate = new THREE.Group();
+    plate.scale.x = 3 / count;
     plate.position.set(x, .235, 1.54);
     const face = new THREE.Mesh(faceGeometry, new THREE.MeshStandardMaterial({
       color: i === 0 ? '#173a2e' : '#101f27', emissive: '#79ff8b', emissiveIntensity: i === 0 ? .048 : .019,

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pluto Battle Visuals"
+  short_description: "Match Pluto Battle art and UI to actual game references"
+  default_prompt: "Use $pluto-battle-visuals to ground this game's visual work in its actual screenshots and concept art."

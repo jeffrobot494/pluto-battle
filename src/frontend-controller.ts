@@ -6,19 +6,22 @@ import type { BattleOptions } from './mission-battle.ts';
 import type { MissionResult } from './mission.ts';
 import type { PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
+import type { HangarArmy } from './squad-hangar-layout.ts';
 
 /** Add menu destinations here; neither the simulation nor a 3D scene owns navigation. */
 export const FRONTEND_DESTINATIONS = [
   { id: 'campaign', label: 'Campaign' },
   { id: 'armory', label: 'Armory' },
+  { id: 'squads', label: 'Squads' },
   { id: 'simulator', label: 'Simulator' },
 ] as const;
 export type FrontendDestination = typeof FRONTEND_DESTINATIONS[number]['id'];
 export type MenuScreen = 'home' | 'campaign' | 'armory';
-export type FrontendScreen = MenuScreen | 'simulator' | 'mission' | 'results' | 'victory';
+export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | 'results' | 'victory';
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'settings' | 'tuning' | 'heading' | 'plan' | 'rules'
   | 'savePlan' | 'onStarted' | 'onStartFailed' | 'leave'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
+  squads?(army: HangarArmy, back: () => void): Promise<void>;
   mission(options: MissionSession): Promise<void>;
   simulator(unlocks: ReadonlySet<UpgradeId>, back: () => void): Promise<void>;
   close(): void;
@@ -92,6 +95,17 @@ export class FrontendController {
       if (this.screen === 'home' && destination !== 'home') {
         this.journey.event('start_action', { destination });
         if (destination === 'campaign') this.journey.checkpoint('campaign_clicked');
+      }
+      if (destination === 'squads') {
+        const back = this.screen === 'home' ? 'home' : this.screen === 'armory' ? 'armory' : 'campaign';
+        this.sessions.close(); this.attempt = undefined;
+        this.screen = 'squads'; this.publish();
+        try {
+          if (!this.sessions.squads) throw new Error('Squad management is unavailable.');
+          await this.sessions.squads({ soldiers: this.store.save.army.soldiers, squads: this.store.save.squads }, () => { void this.navigate(back); });
+          if (!this.disposed) this.journey.view('squads');
+        } catch (reason) { this.menu(back); throw reason; }
+        return;
       }
       if (destination !== 'simulator') { this.menu(destination); return; }
       const back = this.screen === 'armory' ? 'armory' : 'campaign';

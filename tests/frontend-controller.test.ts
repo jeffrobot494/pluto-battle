@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CampaignStore, memoryCampaignStorage, type CampaignStorage } from '../src/campaign-storage.ts';
-import { setPlacement } from '../src/campaign.ts';
+import { changeSquads, setPlacement } from '../src/campaign.ts';
 import { parseLibrary } from '../src/content.ts';
 import { FrontendController, type FrontendSessions, type MissionSession } from '../src/frontend-controller.ts';
 import { defaultGameSettings } from '../src/game-settings.ts';
@@ -12,6 +12,21 @@ const content = {
   library: parseLibrary(readFileSync(new URL('./fixtures/campaign-library.json', import.meta.url), 'utf8')),
   settings: defaultGameSettings(),
 };
+test('squad view uses the campaign army and returns without changing campaign data', async () => {
+  let back: (() => void) | undefined;
+  const f = await fixture({ async squads(army, leave) {
+    assert.equal(army.soldiers, f.store.save.army.soldiers);
+    assert.equal(army.squads, f.store.save.squads);
+    back = leave;
+  } });
+  const before = JSON.stringify(f.store.save);
+  await f.controller.navigate('squads');
+  assert.equal(f.controller.state.screen, 'squads');
+  assert.equal(JSON.stringify(f.store.save), before);
+  back!();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.screen, 'home');
+});
 async function fixture(overrides: Partial<FrontendSessions> = {}, storage: CampaignStorage = memoryCampaignStorage()) {
   const missions: MissionSession[] = [], events: string[] = [];
   let closes = 0, simulatorBack: (() => void) | undefined, simulatorUnlocks: ReadonlySet<string> | undefined, ids = 0;
@@ -32,6 +47,23 @@ async function begin(f: Awaited<ReturnType<typeof fixture>>) {
   await f.controller.navigate('campaign');
   await f.controller.selectCampaign(content.library.campaigns[0].id);
 }
+test('reopening squads reflects the latest campaign membership, ranks and inventories', async () => {
+  let received: Parameters<NonNullable<FrontendSessions['squads']>>[0] | undefined;
+  const f = await fixture({ async squads(army) { received = army; } });
+  await begin(f);
+  await f.store.commit(save => changeSquads(save, { type: 'create', id: 'real', name: 'Real squad', leader: save.army.soldiers[0].id }));
+  await f.controller.navigate('squads');
+  assert.equal(received!.soldiers, f.store.save.army.soldiers);
+  assert.equal(received!.squads, f.store.save.squads);
+  assert.equal(received!.squads[0].name, 'Real squad');
+  await f.controller.navigate('campaign');
+  await f.store.commit(save => ({ ...changeSquads(save, { type: 'add', id: 'real', soldiers: [save.army.soldiers[1].id] }),
+    army: { ...save.army, soldiers: save.army.soldiers.map((s, i) => i ? s : { ...s, level: 4, inventory: 0 }) } }));
+  await f.controller.navigate('squads');
+  assert.equal(received!.squads[0].members.length, 2);
+  assert.equal(received!.soldiers[0].level, 4);
+  assert.equal(received!.soldiers[0].inventory, 0);
+});
 function victory(f: Awaited<ReturnType<typeof fixture>>): MissionResult {
   return { outcome: 'plutonians', army: structuredClone(f.store.save.army), defeated: 1, spent: 0 };
 }

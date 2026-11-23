@@ -3,6 +3,7 @@ import { ARMORY, armoryCost, type ArmoryPrices } from './armory.ts';
 import { CAMPAIGN_PRICES, missionIssue, type Campaign, type Level, type Library } from './content.ts';
 import { rankCap, type GameSettings } from './game-settings.ts';
 import { promotedLevel } from './progression.ts';
+import { changeSquadRoster, reconcileSquads, validSquads, type SquadChange, type SquadRecord } from './squads.ts';
 import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
@@ -22,7 +23,7 @@ export interface CampaignRun {
 interface CompletedCampaign { levels: AcceptedLevel[]; armorySpent: number; promoted: number }
 export interface CampaignSave {
   version: 1; revision: number; operation: string; nextSoldier: number; nextTruck: number;
-  army: MissionArmy; equipment: PricedUpgradeId[]; abilities: AbilityId[];
+  army: MissionArmy; squads: SquadRecord[]; equipment: PricedUpgradeId[]; abilities: AbilityId[];
   completed: string[]; run: CampaignRun | null;
   /** Kept empty for compatibility with older version 1 readers. */
   abandoned: string[];
@@ -33,7 +34,7 @@ export interface CampaignContent {
 }
 export const initialCampaign = (): CampaignSave => ({
   version: 1, revision: 0, operation: '', nextSoldier: 1, nextTruck: 1,
-  army: { soldiers: [], crews: [], trucks: [], credits: NEW_PLAYER_CREDITS }, equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
+  army: { soldiers: [], crews: [], trucks: [], credits: NEW_PLAYER_CREDITS }, squads: [], equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
 });
 export const newDeployPlan = (): DeployPlan => ({ zone: 0, zones: [] });
 
@@ -111,6 +112,10 @@ export function abandonCampaign(save: CampaignSave): CampaignSave {
   return { ...save, run: null };
 }
 
+export function changeSquads(save: CampaignSave, change: SquadChange): CampaignSave {
+  return { ...save, squads: changeSquadRoster({ soldiers: save.army.soldiers, squads: save.squads }, change) };
+}
+
 /** The purchasable price, including free unlocks, or null when unavailable. */
 export function armoryPrice(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices) {
   const price = armoryCost(prices, id);
@@ -137,6 +142,7 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   if (run.id !== runId || run.index !== index || result.outcome !== 'plutonians') throw new Error('This result cannot be accepted.');
   const next = structuredClone(save);
   next.army = structuredClone(result.army);
+  next.squads = reconcileSquads(save.squads, next.army.soldiers);
   // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
   next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...((next.army.trucks ?? []).map(truck => truck.id + 1)));
   const summary: AcceptedLevel = { id: level.id, defeated: result.defeated,
@@ -182,5 +188,8 @@ export function decodeCampaign(raw: string | null): CampaignSave {
         || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))) {
     throw new Error('This campaign save could not be read.');
   }
-  return { ...value, abandoned: [] };
+  // Version 1 saves from before player squads have no squad field.
+  const squads = value.squads === undefined ? [] : value.squads;
+  if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
+  return { ...value, squads, abandoned: [] };
 }

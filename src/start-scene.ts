@@ -183,7 +183,7 @@ export class StartScene {
     const [sky, planet, dust, map, effects] = textures;
     this.sky = makeSky(sky);
     this.planet = makePlanet(planet, dust);
-    this.table = makeStartTable(map);
+    this.table = makeStartTable(map, this.buttons.length);
     this.bridge = model.getObjectByName('Bridge')!;
     this.capital = model.getObjectByName('Capital')!;
     this.heads = ['OfficerLeftHead', 'OfficerRightHead'].map(name => model.getObjectByName(name)!);
@@ -281,7 +281,7 @@ export class StartScene {
       const style = this.buttons[i].style;
       style.setProperty('--button-x', `${(this.point.x + 1) * px * .5}px`);
       style.setProperty('--button-y', `${(1 - this.point.y) * py * .5}px`);
-      style.setProperty('--button-width', `${Math.max(48, 1.89 * px / width * this.bridge.scale.x)}px`);
+      style.setProperty('--button-width', `${Math.max(48, 1.89 * 3 / this.buttons.length * px / width * this.bridge.scale.x)}px`);
     }
     this.paint();
     parent.setAttribute('data-live', '');
