@@ -7,7 +7,6 @@ import { ballisticsFor, estimatedHitFraction } from '../projectiles.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import type { CoverAnchor, CoverObject } from '../cover.ts';
 import { shadowMapOf } from './shadow-map.ts';
-import { exposureFieldOf } from './exposure-field.ts';
 import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
 import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
 import { COVER_APPROACH, MOVE, SPOT_ANCHOR, type CoverIntent } from './intent.ts';
@@ -304,33 +303,18 @@ export class Battlefield {
     // Cover-aware models also count a lane to the head (shots aim at 0.7, 0.95 or 0.4 of stature), so low cover
     // that hides only the chest of a standing soldier is not taken for full cover.
     const head = this.options.coverSlots ? 0.95 : 0;
-    // Cover-spot models read enemy sight of a point from the army's exposure field (cached far part, exact near part);
-    // the others cast the full ray.
-    const sight = this.options.coverSlots ? exposureFieldOf(sim, team) : null;
-    const sees = (j: number, px: number, py: number, pz: number, height = MUZZLE) => {
-      if (!sight) return this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz, sim.muzzle(j), height);
-      this.cost.raycasts++;
-      return sight.sees(j, px, py, pz, height);
-    };
-    let snapOrder: number[] | null = null, snapKey: Float64Array | null = null;
-    let maxReach = 0;
-    for (let n = 0; n < enemies.length; n++) maxReach = Math.max(maxReach, this.reach[n]);
     const dpsAtPoint = (px: number, pz: number, out: Float64Array, ignoreLos = false, height = MUZZLE) => {
       const py = sim.terrain.heightAt(px, pz);
       let lanes = 0, reachable = 0;
-      // Enemies are nearest first: once one is farther from the soldier than the point's offset plus the longest reach,
-      // every later one is out of reach of the point too.
-      const past = Math.hypot(px - x, pz - z) + maxReach;
       for (let n = 0; n < enemies.length; n++) {
-        const j = enemies[n];
-        if (this.enemyD2[j] > past * past) { out.fill(0, n); break; }
-        const d = Math.hypot(sim.x[j] - px, sim.z[j] - pz, sim.y[j] - py);
+        const j = enemies[n], d = Math.hypot(sim.x[j] - px, sim.z[j] - pz, sim.y[j] - py);
         out[n] = 0;
         if (d > this.reach[n]) continue;
         const v = dps(j, d);
         if (v <= 0) continue;
         reachable += v;
-        if (ignoreLos || sees(j, px, py, pz, height) || head && height === MUZZLE && sees(j, px, py, pz, head)) { out[n] = v; lanes += v; }
+        if (ignoreLos || this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz, sim.muzzle(j), height)
+          || head && height === MUZZLE && this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz, sim.muzzle(j), head)) { out[n] = v; lanes += v; }
       }
       return { lanes, reachable, py };
     };
@@ -378,18 +362,15 @@ export class Battlefield {
     for (let n = 0; n < this.allyCount; n++) allyHp += health(this.allyBuf[n]);
     const hpVsAllies = this.allyCount ? health(i) - allyHp / this.allyCount : 0;
     const fresher = (k: number) => health(k) > health(i) + 10;
-    let fresh: number[] | null = null;
     const screenedAt = (px: number, pz: number) => {
       let count = 0, screened = 0;
-      if (!fresh) { fresh = []; for (let m = 0; m < this.allyCount; m++) if (fresher(this.allyBuf[m])) fresh.push(this.allyBuf[m]); }
-      // Nearest first: past the point's offset plus the longest reach and a horizon's walk, none can count.
-      const by = Math.hypot(px - x, pz - z) + maxReach + speed * HORIZON;
       for (let n = 0; n < enemies.length; n++) {
-        if (this.enemyD2[enemies[n]] > by * by) break;
         const j = enemies[n], dx = px - sim.x[j], dz = pz - sim.z[j], len2 = dx * dx + dz * dz;
         if (len2 > (this.reach[n] + speed * HORIZON) ** 2 || len2 < 1e-6) continue;
         count++;
-        for (const k of fresh) {
+        for (let m = 0; m < this.allyCount; m++) {
+          const k = this.allyBuf[m];
+          if (!fresher(k)) continue;
           const u = ((sim.x[k] - sim.x[j]) * dx + (sim.z[k] - sim.z[j]) * dz) / len2;
           if (u <= 0.05 || u >= 0.95) continue;
           const qx = sim.x[j] + dx * u - sim.x[k], qz = sim.z[j] + dz * u - sim.z[k];
@@ -460,31 +441,19 @@ export class Battlefield {
       // Subtract the nearby enemies exactly as the map counted them (at the cell center), so only the others remain.
       const [cx, cz] = this.cellCenter(px, pz);
       let localReach = 0;
-      // Only enemies whose snapshot could be in reach of the cell centre (by the triangle inequality from the soldier),
-      // summed in the same order as a full pass.
-      if (!snapOrder) {
-        snapKey = new Float64Array(enemies.length).fill(Infinity);
-        for (let n = 0; n < enemies.length; n++) { const j = enemies[n]; if (this.mapped[j]) snapKey[n] = Math.hypot(this.snapX[j] - x, this.snapZ[j] - z) - this.snapReach[j]; }
-        snapOrder = enemies.map((_, n) => n).sort((p, q) => snapKey![p] - snapKey![q]);
-      }
-      const lim = Math.hypot(px - x, pz - z) + Math.hypot(cx - px, cz - pz) + 1e-6;
-      let count = 0;
-      for (const n of snapOrder) { if (snapKey![n] > lim) break; count++; }
-      const local = Int32Array.from(snapOrder.slice(0, count)).sort();
-      for (const n of local) {
+      for (let n = 0; n < enemies.length; n++) {
         const j = enemies[n];
+        if (!this.mapped[j]) continue;
         const d = Math.hypot(this.snapX[j] - cx, this.snapZ[j] - cz);
         if (d <= this.snapReach[j]) localReach += this.mapDps(j, d);
       }
       const far = Math.max(0, this.threatAt(team, px, pz) - localReach - 1e-3) * HORIZON / hp;
       // Enemies that are out of reach of the waypoint now but could walk into reach before the horizon ends.
       let closing = 0;
-      const closeBy = Math.hypot(px - x, pz - z) + maxReach + speed * HORIZON;
       for (let n = 0; n < enemies.length; n++) {
-        if (this.enemyD2[enemies[n]] > closeBy * closeBy) break;
         const j = enemies[n], d = Math.hypot(sim.x[j] - px, sim.z[j] - pz), gap = d - this.reach[n];
         if (gap <= 0 || gap >= speed * HORIZON) continue;
-        if (!sees(j, px, py, pz)) continue;
+        if (!this.visible(sim.x[j], sim.y[j], sim.z[j], px, py, pz)) continue;
         closing += dps(j, this.reach[n]) * (HORIZON - gap / speed);
       }
       let near = 0;
@@ -754,7 +723,6 @@ export class Battlefield {
     // Spots come from the army's shadow map (where the cover beside the soldier hides it from the enemy guns now),
     // not from fixed slots; the held spot is always measured again (index 0).
     const long = !!this.options.longShots, team = sim.team[i];
-    const sight = exposureFieldOf(sim, team);
     const map = shadowMapOf(sim, team, j => long ? sim.longestReach(j) : sim.longestRange(j), (j, d) => (long ? longDpsFor : dpsFor)(sim, j, d));
     const heldSpot = it.coverAnchor[i] === SPOT_ANCHOR ? it.coverSpot[i] : null;
     const anchors: CoverAnchor[] = [], mine = heldSpot ? 0 : -1;
@@ -765,16 +733,12 @@ export class Battlefield {
         if (!heldSpot || Math.hypot(p.x - heldSpot.x, p.z - heldSpot.z) > 1e-6) anchors.push(p);
     };
     // A spot is taken by an ally holding (or walking to) one within SPOT_GAP of it, or by anyone standing on it.
-    // Claims (allies' spots) are listed once per decision; bodies come from the spatial grid around the spot.
-    const claims: number[] = [];
-    for (let k = 0; k < sim.used; k++) if (k !== i && sim.hp[k] > 0 && sim.team[k] === team && it.coverAnchor[k] >= 0) claims.push(it.coverX[k], it.coverZ[k]);
-    const grid = sim.grid, body = 2 * sim.tuning.radius;
     const takenBy = (A: CoverAnchor) => {
-      for (let c = 0; c < claims.length; c += 2) if (Math.hypot(claims[c] - A.x, claims[c + 1] - A.z) < SPOT_GAP) return true;
-      const c0 = grid.column(A.x - body - 1), c1 = grid.column(A.x + body + 1), r0 = grid.row(A.z - body - 1), r1 = grid.row(A.z + body + 1);
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++)
-        for (let k = grid.heads[r * grid.columns + c]; k >= 0; k = grid.next[k])
-          if (k !== i && sim.hp[k] > 0 && Math.hypot(sim.x[k] - A.x, sim.z[k] - A.z) < body) return true;
+      for (let k = 0; k < sim.used; k++) {
+        if (k === i || sim.hp[k] <= 0) continue;
+        if (Math.hypot(sim.x[k] - A.x, sim.z[k] - A.z) < 2 * sim.tuning.radius) return true;
+        if (sim.team[k] === team && it.coverAnchor[k] >= 0 && Math.hypot(it.coverX[k] - A.x, it.coverZ[k] - A.z) < SPOT_GAP) return true;
+      }
       return false;
     };
     const r = sim.tuning.radius, statics = sim.collision.static;
@@ -854,8 +818,7 @@ export class Battlefield {
         for (const j of enemies) {
           const d = Math.hypot(sim.x[j] - A.peekX, sim.z[j] - A.peekZ, sim.y[j] - ppy), w = sim.selectWeapon(i, d);
           if (w === NO_WEAPON || d > (this.options.longShots ? sim.reachOf(w) : sim.weaponFor(w).range) || d >= bestD) continue;
-          this.cost.raycasts++;
-          if (!sight.sees(j, A.peekX, ppy, A.peekZ, MUZZLE) || this.laneBlocked(A.peekX, A.peekZ, j)) continue;
+          if (!this.visible(A.peekX, ppy, A.peekZ, sim.x[j], sim.y[j], sim.z[j], MUZZLE, sim.muzzle(j)) || this.laneBlocked(A.peekX, A.peekZ, j)) continue;
           bestD = d; foe = j;
         }
         const w = foe >= 0 ? sim.selectWeapon(i, bestD) : NO_WEAPON;
