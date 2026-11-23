@@ -209,7 +209,7 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .soldier-hp-bar { flex: 1; height: 5px; background: #ffffff1c; border-radius: 3px; overflow: hidden; }
 .soldier-hp-bar i { display: block; height: 100%; background: var(--green); border-radius: 3px; }
 .soldier-hp span { font: 8px Consolas, monospace; color: #cbbfd0; white-space: nowrap; }
-.soldier-stats { display: flex; justify-content: space-between; gap: 4px; margin-top: 5px; font: 7px Consolas, monospace; color: #c8a777; }
+.soldier-stats { display: flex; gap: 8px; margin-top: 5px; font: 7px Consolas, monospace; color: #c8a777; }
 .soldier-kia { margin-top: 7px; font: 8px Consolas, monospace; letter-spacing: 0.12em; color: var(--red); }
 .soldier-guns { list-style: none; margin: 7px 0 0; padding: 0; display: grid; gap: 3px; }
 .soldier-guns li { display: flex; justify-content: space-between; gap: 6px; padding: 3px 6px; border-radius: 3px; background: #ffffff0a; color: #cdc1d2; }

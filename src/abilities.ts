@@ -1,3 +1,4 @@
+import type { Specialty } from './progression.ts';
 import type { TuningKey, TuningValues } from './tuning.ts';
 
 /**
@@ -30,7 +31,7 @@ export function reinforcementCount(tuning: TuningValues, radius: number) {
 }
 
 /** One soldier riding a drop pod. `tag` is the caller's own reference (the mission's reserve index). */
-export interface DropSoldier { team: 0 | 1; inventory?: number; rank?: number; tag: number }
+export interface DropSoldier { team: 0 | 1; inventory?: number; rank?: number; specialty?: Specialty; tag: number }
 /** A pod soldier once the pod lands: `id` 0 = no room to stand, the soldier stays in reserve. */
 export interface Landed { tag: number; id: number }
 /** A soldier beamed off the battlefield alive. */

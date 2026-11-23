@@ -3,7 +3,7 @@ import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipme
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
 import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
-import { DEFAULT_STAT_GROWTH, MAX_STAT_GROWTH, STAT_KEYS } from '../src/progression.ts';
+import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH } from '../src/progression.ts';
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
@@ -146,7 +146,7 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
 
 const profileOptions = (settings: GameSettings): [string, string][] => settings.profiles.map(p => [p.id, `${p.name} (${profileSummary(p)})`]);
 export type SettingsTab = 'profiles' | 'ranks' | 'abilities';
-const STAT_LABELS = { aim: 'Aim', speed: 'Speed', health: 'Health' } as const;
+const STAT_LABELS = { aim: 'Aim specialty (% per level)', speed: 'Speed specialty (% per level)', health: 'Health specialty (% per level)', rankHealth: 'Health, every soldier (% per rank-up)' } as const;
 /** The Game Settings screen. `models` lists [weight file name, label] pairs; '' is the built-in behaviour. */
 export function gameSettingsEditor(settings: GameSettings, library: Library, models: [string, string][], tab: SettingsTab, profileId: string) {
   const tabs = `<nav class="editor-row" aria-label="Game settings tabs">
@@ -182,8 +182,8 @@ export function gameSettingsEditor(settings: GameSettings, library: Library, mod
         <div class="editor-fields">${nameField('Rank name', `rank-name-${i}`, rank.name)}${select('AI profile', `rank-profile-${i}`, profileOptions(settings), rank.profile)}</div></li>`).join('')}</ol>
     </section><section class="editor-panel editor-section">
       <h3>Stat growth per rank</h3>
-      <p class="editor-muted">Each rank adds this much to the soldier's base stat; rank 1 already has one step. Aim tightens the shot spread, Speed raises walking speed, Health raises full HP. Leave blank for the default.</p>
-      <div class="editor-fields">${STAT_KEYS.map(key => `<label class="editor-field">${STAT_LABELS[key]} (% per rank)
+      <p class="editor-muted">Each soldier is recruited with a random specialty: Aim, Speed or Health. They get its bonus when recruited and again at every rank-up, and every soldier also gains health at each rank-up. Aim tightens the shot spread, Speed raises walking speed, Health raises full HP. Leave blank for the default.</p>
+      <div class="editor-fields">${GROWTH_KEYS.map(key => `<label class="editor-field">${STAT_LABELS[key]}
         <input type="number" inputmode="decimal" data-field="stat-growth-${key}" min="0" max="${MAX_STAT_GROWTH * 100}" step="1"
           placeholder="${DEFAULT_STAT_GROWTH[key] * 100}" value="${settings.statGrowth && settings.statGrowth[key] !== DEFAULT_STAT_GROWTH[key] ? +(settings.statGrowth[key] * 100).toFixed(4) : ''}">
       </label>`).join('')}</div>

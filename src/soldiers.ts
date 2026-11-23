@@ -1,4 +1,4 @@
-import { FALLEN_LEVEL, MAX_SOLDIER_LEVEL, STARTING_SOLDIER_LEVEL, promotedLevel, soldierStats } from './progression.ts';
+import { FALLEN_LEVEL, MAX_SOLDIER_LEVEL, STARTING_SOLDIER_LEVEL, promotedLevel, randomSpecialty, soldierStats, specialtyOf, validSpecialty, type Specialty } from './progression.ts';
 import { random } from './random.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 import type { BattleSimulation, Team } from './simulation.ts';
@@ -8,9 +8,10 @@ export { MAX_SOLDIER_LEVEL, STARTING_SOLDIER_LEVEL } from './progression.ts';
 /**
  * Persistent Plutonian soldiers. Records outlive battles: each battle drafts a random
  * subset of the pool into the formation, and survivors gain a level when it ends.
- * Records carry only a name and level; what a level grants is worked out by progression.ts.
+ * Records carry a name, level and specialty; what they grant is worked out by progression.ts.
+ * `specialty` is missing on soldiers saved before specialties existed: read it with `specialtyOf`.
  */
-export interface SoldierRecord { id: number; name: string; level: number }
+export interface SoldierRecord { id: number; name: string; level: number; specialty?: Specialty }
 
 export const ROSTER_SIZE = 1000;
 export const NAME_MAX = 14;
@@ -41,15 +42,19 @@ export class Roster {
 
   create(fields: Partial<Omit<SoldierRecord, 'id'>> = {}): SoldierRecord {
     const level = validLevel(fields.level) ? clampLevel(fields.level) : STARTING_SOLDIER_LEVEL;
-    const record = { id: this.nextId++, name: validName(fields.name) ? fields.name : randomName(this.rng), level };
+    const name = validName(fields.name) ? fields.name : randomName(this.rng);
+    const specialty = validSpecialty(fields.specialty) ? fields.specialty : randomSpecialty(this.rng);
+    const record: SoldierRecord = { id: this.nextId++, name, level, specialty };
     this.records.set(record.id, record);
     return { ...record };
   }
   /** Applies valid fields; returns false for unknown soldiers or invalid values. */
   update(id: number, patch: Partial<Omit<SoldierRecord, 'id'>>) {
     const record = this.records.get(id);
-    if (!record || (patch.name !== undefined && !validName(patch.name)) || (patch.level !== undefined && !validLevel(patch.level))) return false;
+    if (!record || (patch.name !== undefined && !validName(patch.name)) || (patch.level !== undefined && !validLevel(patch.level))
+      || (patch.specialty !== undefined && !validSpecialty(patch.specialty))) return false;
     if (patch.name !== undefined) record.name = patch.name;
+    if (patch.specialty !== undefined) record.specialty = patch.specialty;
     if (patch.level !== undefined) record.level = clampLevel(patch.level);
     return true;
   }
@@ -81,7 +86,7 @@ export class Roster {
     }
   }
 
-  serialize() { return JSON.stringify({ nextId: this.nextId, soldiers: [...this.records.values()].map(r => [r.id, r.name, r.level]) }); }
+  serialize() { return JSON.stringify({ nextId: this.nextId, soldiers: [...this.records.values()].map(r => [r.id, r.name, r.level, specialtyOf(r)]) }); }
   /** Restores a saved roster; returns false (leaving this one untouched) when the data is invalid. */
   restore(json: string | null) {
     try {
@@ -89,9 +94,11 @@ export class Roster {
       if (!data || !Array.isArray(data.soldiers) || !Number.isInteger(data.nextId)) return false;
       const records = new Map<number, SoldierRecord>();
       for (const entry of data.soldiers) {
-        const [id, name, level] = Array.isArray(entry) ? entry : [];
-        if (!Number.isInteger(id) || id <= 0 || id >= data.nextId || records.has(id) || !validName(name) || !validLevel(level)) return false;
-        records.set(id, { id, name, level: clampLevel(level) });
+        const [id, name, level, specialty] = Array.isArray(entry) ? entry : [];
+        if (!Number.isInteger(id) || id <= 0 || id >= data.nextId || records.has(id) || !validName(name) || !validLevel(level)
+          || (specialty !== undefined && !validSpecialty(specialty))) return false;
+        // Rosters saved before specialties existed: each soldier takes the fixed one its id gives.
+        records.set(id, { id, name, level: clampLevel(level), specialty: specialty ?? specialtyOf({ id }) });
       }
       this.records = records; this.nextId = data.nextId;
       return true;
@@ -132,7 +139,7 @@ export class BattleRoster {
     for (let i = 0, k = 0; i < sim.used; i++) if (sim.team[i] === team) {
       const record = drafted[k++];
       this.bySimId.set(sim.id[i], record);
-      if (deploying && sim.hp[i] > 0) sim.setSoldierStats(i, soldierStats(record.level));
+      if (deploying && sim.hp[i] > 0) sim.setSoldierStats(i, soldierStats(record.level, specialtyOf(record)));
       // Fresh recruits who take over an already fallen body (after a mid-battle reset) are not penalised.
       if (sim.hp[i] <= 0) this.fallen.add(sim.id[i]);
     }

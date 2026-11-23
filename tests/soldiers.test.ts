@@ -20,9 +20,9 @@ test('create, read, update and delete soldiers', () => {
   const a = roster.create(), b = roster.create({ name: 'Zed', level: 3 });
   assert.equal(a.level, 1);
   assert.notEqual(a.id, b.id); assert.equal(roster.size, 2);
-  assert.deepEqual(roster.get(b.id), { id: b.id, name: 'Zed', level: 3 });
+  assert.deepEqual(roster.get(b.id), { id: b.id, name: 'Zed', level: 3, specialty: b.specialty });
   assert.ok(roster.update(a.id, { name: 'Quark', level: 2 }));
-  assert.deepEqual(roster.get(a.id), { id: a.id, name: 'Quark', level: 2 });
+  assert.deepEqual(roster.get(a.id), { id: a.id, name: 'Quark', level: 2, specialty: a.specialty });
   assert.equal(roster.update(a.id, { name: 'not valid' }), false);
   assert.equal(roster.update(a.id, { level: -1 }), false);
   assert.equal(roster.update(999, { level: 1 }), false);
@@ -92,7 +92,7 @@ test('rosters save and load, and invalid saves fall back to a fresh pool', () =>
 test('saved level 0 recruits move to level 1 without changing veteran levels', () => {
   const roster = new Roster();
   assert.ok(roster.restore('{"nextId":3,"soldiers":[[1,"Nova",0],[2,"Vega",4]]}'));
-  assert.deepEqual(roster.list(), [{ id: 1, name: 'Nova', level: 1 }, { id: 2, name: 'Vega', level: 4 }]);
+  assert.deepEqual(roster.list().map(({ specialty, ...rest }) => rest), [{ id: 1, name: 'Nova', level: 1 }, { id: 2, name: 'Vega', level: 4 }]);
 });
 
 test('legacy levels above ten are restored and survivors stop at ten', () => {

@@ -5,7 +5,7 @@ import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, equipmentPercent, recipientCount, type ArmyEquipment } from './equipment.ts';
 import { type ArmySetup, type Level, type Position, missionIssue, spawnMargin } from './content.ts';
 import { clampRank, defaultGameSettings, profileById, rankCap, type GameSettings } from './game-settings.ts';
-import { promotedLevel, rankGrants } from './progression.ts';
+import { promotedLevel, randomSpecialty, rankGrants, rankProfile, specialtyOf } from './progression.ts';
 import { JUST_TAP } from './just-tap.ts';
 import { prepareTerrain } from './navigation.ts';
 import { random } from './random.ts';
@@ -55,8 +55,10 @@ function crewsFor<T>(soldiers: T[], percent: number) {
 /** `settings` caps the starting rank at the number of ranks. */
 export function openingArmy(setup: ArmySetup, seed: number, settings = defaultGameSettings()): MissionArmy {
   const rng = random(seed ^ 0x43df27b), inventories = loadouts(setup.count, setup.equipment, seed);
+  // Specialties have their own stream, so adding them left every army's names as they were.
+  const specialties = random(seed ^ 0x6a09e667);
   const level = clampRank(settings, setup.level);
-  const soldiers = Array.from(inventories, (inventory, index) => ({ id: index + 1, name: randomName(rng), level, inventory }));
+  const soldiers = Array.from(inventories, (inventory, index) => ({ id: index + 1, name: randomName(rng), level, specialty: randomSpecialty(specialties), inventory }));
   return { soldiers, credits: setup.credits, crews: crewsFor(soldiers.map(soldier => soldier.id), setup.trucks) };
 }
 
@@ -402,11 +404,11 @@ export class ArmyPreview {
 
 /** Player soldiers take their rank's stats at deployment, and reinforcements as they land. Enemies keep the base stats. */
 function applyRankGrants(sim: BattleSimulation, records: Map<number, MissionSoldier>, settings: GameSettings) {
-  for (const [id, record] of records) { const slot = sim.byId.get(id); if (slot !== undefined) sim.setSoldierStats(slot, rankGrants(settings, record.level).stats); }
+  for (const [id, record] of records) { const slot = sim.byId.get(id); if (slot !== undefined) sim.setSoldierStats(slot, rankGrants(settings, record.level, specialtyOf(record)).stats); }
   const configure = sim.configureDrop;
   sim.configureDrop = (slot, drop) => {
     configure?.(slot, drop);
-    if (drop.team === 0 && drop.rank !== undefined) sim.setSoldierStats(slot, rankGrants(settings, drop.rank).stats);
+    if (drop.team === 0 && drop.rank !== undefined) sim.setSoldierStats(slot, rankGrants(settings, drop.rank, specialtyOf({ id: drop.tag, specialty: drop.specialty })).stats);
   };
 }
 
@@ -417,8 +419,8 @@ function installMissionAi(sim: BattleSimulation, level: Level, records: Map<numb
   const enemy = index(level.enemyProfile), lowest = index(settings.ranks[0].profile);
   installSoldierAi(sim, ready, slot => {
     const record = sim.team[slot] === 0 ? records.get(sim.id[slot]) : undefined;
-    return record ? index(rankGrants(settings, record.level).profile) : sim.team[slot] === 0 ? lowest : enemy;
-  }, [lowest, enemy], arrivals ? drop => drop.team === 0 ? index(rankGrants(settings, drop.rank ?? 1).profile) : enemy : undefined);
+    return record ? index(rankProfile(settings, record.level)) : sim.team[slot] === 0 ? lowest : enemy;
+  }, [lowest, enemy], arrivals ? drop => drop.team === 0 ? index(rankProfile(settings, drop.rank ?? 1)) : enemy : undefined);
 }
 
 /**

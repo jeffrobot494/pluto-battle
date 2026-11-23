@@ -7,7 +7,7 @@ import { makeId, type Library } from './content.ts';
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice, type ArmoryPrices } from './armory.ts';
 import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue, type JustTapAbilitySettings } from './just-tap.ts';
 import type { Platform } from './platform.ts';
-import { MAX_SOLDIER_LEVEL, STAT_KEYS, rankIndex, validStatGrowth, type StatGrowth } from './progression.ts';
+import { DEFAULT_STAT_GROWTH, MAX_SOLDIER_LEVEL, STAT_KEYS, rankIndex, validStatGrowth, type StatGrowth } from './progression.ts';
 
 /** An AI a soldier can follow: the built-in behaviour (model null) or a model from ai/weights, with or without weapon skills. */
 export interface AiProfile { id: string; name: string; model: string | null; skills: boolean }
@@ -95,8 +95,10 @@ export function parseGameSettings(raw: string | null): GameSettings {
   }
   if (data.statGrowth !== undefined) {
     const growth = data.statGrowth;
-    if (!isRecord(growth) || !STAT_KEYS.every(key => validStatGrowth(growth[key]))) throw new Error('The rank stat growth could not be read.');
-    settings.statGrowth = { aim: growth.aim as number, speed: growth.speed as number, health: growth.health as number };
+    // `rankHealth` came later than the specialty bonuses, so growth saved without it takes the default.
+    const rankHealth = isRecord(growth) ? growth.rankHealth ?? DEFAULT_STAT_GROWTH.rankHealth : undefined;
+    if (!isRecord(growth) || !STAT_KEYS.every(key => validStatGrowth(growth[key])) || !validStatGrowth(rankHealth)) throw new Error('The rank stat growth could not be read.');
+    settings.statGrowth = { aim: growth.aim as number, speed: growth.speed as number, health: growth.health as number, rankHealth };
   }
   return settings;
 }

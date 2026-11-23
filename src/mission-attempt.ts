@@ -4,6 +4,7 @@ import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
 import { ARMY_ITEMS } from './equipment.ts';
 import { JUST_TAP, justTapAbilityRadius, type JustTapAbilitySettings } from './just-tap.ts';
 import type { deployArmy, MissionArmy, MissionResult, MissionSoldier } from './mission.ts';
+import { specialtyOf } from './progression.ts';
 import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
 
 export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
@@ -144,7 +145,7 @@ export class MissionAttempt {
     const settings = justTap ? this.justTapAbilities : undefined;
     const drop = upgrade.ability === 'reinforce'
       ? this.battle.reserve.soldiers.slice(0, justTap ? settings?.reinforceCount ?? JUST_TAP.reinforcementCount : this.dropSize(radius))
-        .map(soldier => ({ team: 0 as const, inventory: soldier.inventory, rank: soldier.level, tag: soldier.id }))
+        .map(soldier => ({ team: 0 as const, inventory: soldier.inventory, rank: soldier.level, specialty: specialtyOf(soldier), tag: soldier.id }))
       : undefined;
     const strength = upgrade.ability === 'plasma' ? settings?.plasmaDamage : upgrade.ability === 'smoke' ? settings?.smokeDuration : undefined;
     sim.queue({ type: 'ability', ability: upgrade.ability, teams: 1, x: point.x, z: point.z, radius, drop, strength });

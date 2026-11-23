@@ -79,8 +79,9 @@ export class SoldierCard {
     const i = sim.byId.get(this.id);
     if (i === undefined) { this.onClose(); return; }
     const alive = sim.hp[i] > 0, hp = Math.max(0, Math.ceil(sim.hp[i])), max = Math.round(sim.maxHealth(i));
-    const boosted = sim.aimScale[i] !== 1 || sim.speedScale[i] !== 1 || sim.healthScale[i] !== 1;
-    const stats = boosted ? `<div class="soldier-stats"><span>AIM ${statBonus(sim.aimScale[i])}</span><span>SPD ${statBonus(sim.speedScale[i])}</span><span>HP ${statBonus(sim.healthScale[i])}</span></div>` : '';
+    // Only the stats a soldier's rank and specialty raised.
+    const bonuses = ([['AIM', sim.aimScale[i]], ['SPD', sim.speedScale[i]], ['HP', sim.healthScale[i]]] as const).filter(([, scale]) => scale !== 1);
+    const stats = bonuses.length ? `<div class="soldier-stats">${bonuses.map(([label, scale]) => `<span>${label} ${statBonus(scale)}</span>`).join('')}</div>` : '';
     const guns = WEAPONS.map((_, w) => w).filter(w => sim.inventory[i] & (1 << w));
     const jetCooldown = Math.ceil(Math.max(0, sim.jumpjets.readyAt[i] - sim.time));
     const jets = (sim.inventory[i] & JUMPJET_BIT) ? `<li><span>Jumpjets</span><small>${sim.jumpjets.flying.has(i) ? 'In flight' : jetCooldown ? `${jetCooldown}s` : 'Ready'}</small></li>` : '';
