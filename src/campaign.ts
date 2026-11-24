@@ -1,3 +1,4 @@
+import { ownedVehicles, withVehicles, validateOwnedVehicles } from './owned-vehicles.ts';
 import { WEAPON_ID } from './config.ts';
 import { ARMORY, armoryCost, recruitCost, type ArmoryPrices } from './armory.ts';
 import { CAMPAIGN_PRICES, MAX_ARMY, missionIssue, type Campaign, type Level, type Library } from './content.ts';
@@ -155,7 +156,7 @@ export function recruitSoldiers(save: CampaignSave, count: number, settings: Gam
 }
 
 export function battleUnlocks(save: CampaignSave) {
-  return new Set<UpgradeId>(['jumpjets', ...save.equipment, ...save.abilities]);
+  return new Set<UpgradeId>(['jumpjets', ...save.equipment, ...(save.equipment.includes('truck') ? ['walker' as const] : []), ...save.abilities]);
 }
 
 export function playerMission(level: Level, campaign: Campaign): Level {
@@ -169,7 +170,7 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   next.army = structuredClone(result.army);
   next.squads = reconcileSquads(save.squads, next.army.soldiers);
   // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
-  next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...((next.army.trucks ?? []).map(truck => truck.id + 1)));
+  next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
   const summary: AcceptedLevel = { id: level.id, defeated: result.defeated,
     casualties: result.report?.casualties ?? save.army.soldiers.length - result.army.soldiers.length,
     earned: result.army.credits - save.army.credits + result.spent, spent: result.spent };
@@ -203,6 +204,7 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
     || value.army.soldiers.some(soldier => !soldier || !Number.isSafeInteger(soldier.id) || soldier.id < 1 || soldier.id >= value.nextSoldier
       || typeof soldier.name !== 'string' || !Number.isInteger(soldier.level) || !Number.isInteger(soldier.inventory))
     || value.army.trucks.some(truck => !truck || !Number.isSafeInteger(truck.id) || truck.id < 1 || truck.id >= value.nextTruck || !Array.isArray(truck.crew))
+    || !validateOwnedVehicles(value.army, value.nextTruck)
     || !Array.isArray(value.equipment) || value.equipment.some(id => !Object.hasOwn(CAMPAIGN_PRICES, id))
     || !Array.isArray(value.abilities) || value.abilities.some(id => !ARMORY.some(offer => offer.id === id))
     || !Array.isArray(value.completed) || !Array.isArray(value.abandoned)
@@ -217,5 +219,7 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
   const squads = value.squads === undefined ? [] : value.squads;
   if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
   if (value.equipmentStock !== undefined && !validEquipmentStock(value.equipmentStock)) throw new Error('This campaign equipment stock could not be read.');
-  return { ...value, squads, abandoned: [] };
+  const army = withVehicles(value.army, ownedVehicles(value.army));
+  if (!validateOwnedVehicles(army, value.nextTruck)) throw new Error('This campaign save has invalid vehicle assignments.');
+  return { ...value, army, squads, abandoned: [] };
 }

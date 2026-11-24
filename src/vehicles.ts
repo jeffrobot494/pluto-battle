@@ -1,7 +1,10 @@
+import { WalkerController } from './walker-controller.ts';
+import { walkerRankEligible } from './walker-crew.ts';
 import { CONFIG } from './config.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import type { BattleSimulation } from './simulation.ts';
 import type { Explosion } from './explosions.ts';
+import type { DamageType } from './damage-types.ts';
 import { effectiveTurretRange } from './tuning.ts';
 import { TruckController } from './truck-controller.ts';
 import { TruckTactics } from './truck-tactics.ts';
@@ -9,7 +12,7 @@ import { TruckTrace } from './truck-trace.ts';
 import { TruckRecovery } from './truck-recovery.ts';
 import { TruckFields, TruckGraph, needsTruckGraph } from './truck-navigation.ts';
 import type { Navigation } from './navigation.ts';
-import { angleDelta, DRIVER, GUNNER, Maneuver, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK, TRUCK_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
+import { angleDelta, DRIVER, GUNNER, Maneuver, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK, TRUCK_TYPE, WALKER_TYPE, WALKER, VEHICLE_TYPES } from './vehicle-types.ts';
 
 const POSES_PER_CREW = 8, CREWS_PER_TICK = 16;
 const GROUP_DISTANCE = 2.6, REMAINDER_DISTANCE = 4.2;
@@ -29,11 +32,14 @@ interface Crew {
   readonly ids: number[];
   readonly outward: number;
   readonly carriedId?: number;
+  readonly type?: number;
   pose: number;
   retry: number;
 }
 export interface DeploymentReport { id: number; selected: number; boarded: number; onFoot: number; trucks: number }
 export interface Wreck extends Explosion {
+  readonly safeExit?: boolean;
+  readonly exitAnchors?: readonly { x: number; z: number }[];
   readonly crew: readonly number[];
   readonly yaw: number;
   readonly source: number;
@@ -65,18 +71,22 @@ function boxRay(x: number, y: number, z: number, dx: number, dy: number, dz: num
 export class VehicleFleet {
   readonly grid: SpatialGrid;
   readonly ground: TruckController;
+  readonly walker: WalkerController;
+  readonly crewRank: Uint8Array;
+  readonly walkerMinCrewRank: number;
   readonly tactics: TruckTactics;
   readonly recovery: TruckRecovery;
   readonly byId = new Map<number, number>();
   readonly active: Int32Array;
   readonly id: Uint32Array;
+  readonly persistentId: Uint32Array;
   readonly type: Uint8Array;
   readonly team: Uint8Array;
   readonly hp: Float32Array;
   readonly pendingDamage: Float32Array;
   private readonly lethalSource: Int32Array;
   private readonly lethalResolution: Uint32Array;
-  onDeploy?: (id: number, team: number, carriedId?: number) => void;
+  onDeploy?: (id: number, team: number, carriedId?: number, type?: number) => void;
   readonly x: Float64Array;
   readonly y: Float64Array;
   readonly z: Float64Array;
@@ -103,6 +113,7 @@ export class VehicleFleet {
   readonly previousTurretYaw: Float64Array;
   readonly turretPitch: Float64Array;
   readonly nextTurretShot: Float64Array;
+  readonly walkerBurstVolley: Uint8Array;
   readonly nextTurretSearch: Float64Array;
   readonly ride: Int32Array;
   readonly role: Int8Array;
@@ -156,11 +167,13 @@ export class VehicleFleet {
   readonly truckFields: TruckFields;
   constructor(sim: BattleSimulation) {
     this.sim = sim;
+    this.crewRank = new Uint8Array(sim.capacity).fill(1);
+    this.walkerMinCrewRank = sim.tuning.walkerMinCrewRank;
     // Started with the terrain, not on the first paint, so painting trucks never stalls a frame on a graph build.
     this.truckGraph = sim.navigation && needsTruckGraph(sim.terrain) ? new TruckGraph(sim.terrain) : null;
     const n = sim.capacity, seats = n * SEAT_COUNT;
     this.active = new Int32Array(n); this.activeIndex = new Int32Array(n).fill(-1); this.free = new Int32Array(n);
-    this.id = new Uint32Array(n); this.type = new Uint8Array(n); this.team = new Uint8Array(n);
+    this.persistentId = new Uint32Array(n); this.id = new Uint32Array(n); this.type = new Uint8Array(n); this.team = new Uint8Array(n);
     this.hp = new Float32Array(n); this.pendingDamage = new Float32Array(n);
     this.lethalSource = new Int32Array(n); this.lethalResolution = new Uint32Array(n);
     this.x = new Float64Array(n); this.y = new Float64Array(n); this.z = new Float64Array(n);
@@ -172,12 +185,14 @@ export class VehicleFleet {
     this.blocked = new Uint8Array(n); this.stalledTicks = new Uint8Array(n); this.urgent = new Uint8Array(n); this.recoverAt = new Float64Array(n);
     this.turretYaw = new Float64Array(n); this.previousTurretYaw = new Float64Array(n); this.turretPitch = new Float64Array(n);
     this.nextTurretShot = new Float64Array(n); this.nextTurretSearch = new Float64Array(n);
+    this.walkerBurstVolley = new Uint8Array(n);
     this.ride = new Int32Array(n).fill(-1); this.role = new Int8Array(n).fill(-1);
     this.awaitingEjection = new Uint8Array(n); this.ejected = new Uint8Array(n);
     this.reservedVehicle = new Int32Array(n).fill(-1); this.reservedRole = new Int8Array(n).fill(-1);
     this.seatSlots = new Int32Array(seats).fill(-1); this.reservedSlots = new Int32Array(seats).fill(-1); this.reservedUntil = new Float64Array(seats);
     this.paintFor = new Uint32Array(n); this.groupMark = new Uint8Array(n); this.groupDistance = new Float64Array(n); this.rayStamp = new Uint32Array(n);
     this.grid = new SpatialGrid(n, sim.grid.halfWidth, sim.grid.halfDepth, this.team);
+    this.walker = new WalkerController(this);
     this.ground = new TruckController(this); this.tactics = new TruckTactics(this);
     this.recovery = new TruckRecovery(this);
     this.truckFields = new TruckFields(this);
@@ -188,16 +203,40 @@ export class VehicleFleet {
   get truckNavigation(): Navigation | null { return this.truckGraph?.navigation ?? null; }
   /** Advances the truck graph build a budgeted slice (a live `truckSlope` change starts a rebuild), then the truck fields. */
   updateNavigation() {
+    this.walker.updateNavigation();
     if (!this.truckGraph) return;
     const graph = this.truckGraph, m = this.metrics, builds = graph.builds;
     graph.update(this.sim.tuning.truckSlope);
     if (graph.builds !== builds) { m.graphBuilds++; m.graphBuildMs += graph.navigation!.buildMs; }
     this.truckFields.update(graph.navigation);
   }
+  checksumInto(mix: (n: number) => void) {
+    mix(this.nextId); mix(this.nextPaintId);
+    for (let n = this.placementHead; n < this.placement.length; n++) {
+      const c = this.placement[n]; mix(c.type ?? 0); mix(c.carriedId ?? 0); mix(c.pose); mix(c.retry); mix(c.outward); mix(c.job.id); mix(c.job.deadline); mix(c.job.left);
+      for (const id of c.ids) mix(id);
+    }
+    for (let n = this.wreckHead; n < this.wrecks.length; n++) { const w = this.wrecks[n]; mix(w.safeExit ? 1 : 0); mix(w.x); mix(w.y); mix(w.z); for (const id of w.crew) mix(id); }
+    for (let i = 0; i < this.sim.used; i++) { mix(this.paintFor[i]); mix(this.reservedVehicle[i]); mix(this.reservedRole[i]); }
+  }
   get pendingCrews() { return this.placement.length - this.placementHead; }
+  /** Prebattle walker pairs either commit before the clock or release their reservations. */
+  prepareWalkers() {
+    const keep: Crew[] = [];
+    for (let n = this.placementHead; n < this.placement.length; n++) {
+      const crew = this.placement[n];
+      if (crew.type !== WALKER_TYPE) { keep.push(crew); continue; }
+      for (let attempt = 0; attempt < 32; attempt++) if (this.placeCrew(crew)) break;
+      this.finishCrew(crew);
+    }
+    this.placement.length = 0; this.placement.push(...keep); this.placementHead = 0;
+  }
   get pendingDestructions() { return this.wrecks.length - this.wreckHead; }
   onFoot(i: number) { return this.ride[i] < 0 && !this.awaitingEjection[i]; }
   canAssignTruck(i: number) { return this.sim.hp[i] > 0 && this.onFoot(i) && !this.paintFor[i] && this.reservedVehicle[i] < 0; }
+  seatCount(v: number) { return VEHICLE_TYPES[this.type[v]].seats.length; }
+  maxHealth(v: number) { return this.type[v] === WALKER_TYPE ? this.sim.tuning.walkerHealth : this.sim.tuning.truckHealth; }
+  canAssignWalker(i: number) { return this.canAssignTruck(i) && walkerRankEligible(this.crewRank[i], this.walkerMinCrewRank); }
   seat(v: number, role: number) { return this.seatSlots[v * SEAT_COUNT + role]; }
   reservation(v: number, role: number) { return this.reservedSlots[v * SEAT_COUNT + role]; }
   hasReservation(v: number) { return this.reservation(v, DRIVER) >= 0 || this.reservation(v, GUNNER) >= 0 || this.reservation(v, PASSENGER) >= 0; }
@@ -223,7 +262,7 @@ export class VehicleFleet {
     this.sin[v] = Math.sin(yaw); this.cos[v] = Math.cos(yaw);
     this.y[v] = y ?? this.ground.supportHeight(x, z, this.sin[v], this.cos[v]);
     this.grid.insert(v, x, z);
-    for (let role = 0; role < SEAT_COUNT; role++) {
+    for (let role = 0; role < this.seatCount(v); role++) {
       const i = this.seat(v, role);
       if (i >= 0) this.positionRider(v, role, i);
     }
@@ -234,7 +273,8 @@ export class VehicleFleet {
     sim.x[i] = this.x[v] + s.x * cs + s.z * sn; sim.z[i] = this.z[v] - s.x * sn + s.z * cs; sim.y[i] = this.y[v] + s.y;
     if (role === DRIVER) sim.facing[i] = this.yaw[v];
     if (role === GUNNER) sim.facing[i] = this.turretYaw[v];
-    sim.grid.insert(i, sim.x[i], sim.z[i]);
+    if (this.type[v] === WALKER_TYPE) sim.grid.remove(i);
+    else sim.grid.insert(i, sim.x[i], sim.z[i]);
   }
 
   private board(v: number, role: number, i: number) {
@@ -243,18 +283,20 @@ export class VehicleFleet {
     this.seatSlots[v * SEAT_COUNT + role] = i; this.ride[i] = v; this.role[i] = role; this.paintFor[i] = 0;
     sim.velocityX[i] = sim.velocityY[i] = sim.velocityZ[i] = 0;
     sim.grounded[i] = sim.moving[i] = sim.flankState[i] = sim.visible[i] = 0;
+    sim.aimYaw[i] = this.yaw[v]; sim.aimElevation[i] = 0;
     sim.target[i] = 0; sim.nextSearch[i] = sim.time; sim.blockedUntil[i] = 0;
     this.positionRider(v, role, i);
     sim.previousX[i] = sim.x[i]; sim.previousY[i] = sim.y[i]; sim.previousZ[i] = sim.z[i];
     if (role === GUNNER) this.nextTurretSearch[v] = sim.time;
   }
 
-  private spawn(x: number, z: number, yaw: number, crew: readonly number[], carriedId?: number) {
+  private spawn(x: number, z: number, yaw: number, crew: readonly number[], carriedId?: number, type = TRUCK_TYPE) {
     if (!this.freeCount && this.used >= this.active.length) return false;
     const v = this.freeCount ? this.free[--this.freeCount] : this.used++, sim = this.sim, t = sim.tuning;
     const id = this.nextId++;
-    this.id[v] = id; this.byId.set(id, v); this.type[v] = TRUCK_TYPE; this.team[v] = sim.team[crew[0]];
-    this.hp[v] = t.truckHealth; this.pendingDamage[v] = 0; this.vx[v] = this.vz[v] = 0;
+    this.persistentId[v] = carriedId ?? id;
+    this.id[v] = id; this.byId.set(id, v); this.type[v] = type; this.team[v] = sim.team[crew[0]];
+    this.hp[v] = this.maxHealth(v); this.pendingDamage[v] = 0; this.vx[v] = this.vz[v] = 0;
     this.activeIndex[v] = this.count; this.active[this.count++] = v;
     this.totalDeployed++;
     this.metrics.peakTrucks = Math.max(this.metrics.peakTrucks, this.count);
@@ -263,13 +305,15 @@ export class VehicleFleet {
     const phase = (Math.imul(id, 0x9e3779b1) >>> 0) / 0x100000000;
     this.due[v] = sim.time + (0.15 + 0.85 * phase) * t.truckDecisionInterval;
     this.nextTurretShot[v] = sim.time + phase * t.turretInterval; this.committedUntil[v] = this.recoverAt[v] = sim.time;
+    this.walkerBurstVolley[v] = 0;
     this.blocked[v] = this.urgent[v] = this.stalledTicks[v] = 0;
     this.setPose(v, x, z, yaw);
     this.previousX[v] = x; this.previousY[v] = this.y[v]; this.previousZ[v] = z;
     crew.forEach((i, role) => this.board(v, role, i));
+    if (type === WALKER_TYPE) this.walker.initialize(v);
     this.recovery.reset(v);
     this.trace?.observe(v);
-    this.onDeploy?.(id, this.team[v], carriedId);
+    this.onDeploy?.(id, this.team[v], carriedId, type);
     return true;
   }
 
@@ -332,17 +376,36 @@ export class VehicleFleet {
     this.metrics.paints++; this.metrics.painted += job.selected.length; this.metrics.groupingMs += performance.now() - start;
   }
 
+  assignWalkers(ids: readonly number[], limit = Infinity) {
+    const pairs: number[][] = [], seen = new Set<number>(), teams: number[][] = [[], []];
+    for (const id of ids) {
+      const i = this.sim.byId.get(id);
+      if (seen.has(id) || i === undefined || !this.canAssignWalker(i)) continue;
+      seen.add(id); teams[this.sim.team[i]].push(id);
+    }
+    for (const selected of teams) for (let n = 0; n + 1 < selected.length && pairs.length < limit; n += 2) pairs.push(selected.slice(n, n + 2));
+    this.deployCrews(pairs, undefined, WALKER_TYPE);
+    return pairs.length;
+  }
+  paintWalkers(x: number, z: number, radius: number, teams: number, limit = Infinity) {
+    if (![x, z, radius].every(Number.isFinite) || radius < 0) return;
+    const s = this.sim, ids: number[] = [];
+    for (let i = 0; i < s.used; i++) if ((teams & (1 << s.team[i])) && this.canAssignWalker(i) && (s.x[i] - x) ** 2 + (s.z[i] - z) ** 2 <= radius ** 2) ids.push(s.id[i]);
+    this.assignWalkers(ids.sort((a, b) => a - b), limit);
+  }
   /** Queues specifically assigned crews, preserving who shares a truck between missions. */
-  deployCrews(crews: readonly (readonly number[])[], carriedIds?: readonly number[]) {
-    if (this.range === null) return;
+  deployCrews(crews: readonly (readonly number[])[], carriedIds?: readonly number[], type = TRUCK_TYPE) {
+    if (type === TRUCK_TYPE && this.range === null) return;
     const job: Deployment = { id: this.nextPaintId++, selected: [], deadline: this.sim.time + this.sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
     for (const [index, ids] of crews.entries()) {
       const slots = ids.map(id => this.sim.byId.get(id)).filter((slot): slot is number => slot !== undefined);
       if (!slots.length || slots.length !== ids.length || slots.length > SEAT_COUNT) continue;
+      if (new Set(ids).size !== ids.length) continue;
+      if (type === WALKER_TYPE && (slots.length !== 2 || slots.some(i => !this.canAssignWalker(i)))) continue;
       const team = this.sim.team[slots[0]];
       if (slots.some(slot => this.sim.team[slot] !== team || this.paintFor[slot] || this.sim.hp[slot] <= 0 || !this.onFoot(slot))) continue;
       for (const slot of slots) this.paintFor[slot] = job.id;
-      this.placement.push({ job, ids: [...ids], outward: team === 0 ? Math.PI : 0, carriedId: carriedIds?.[index], pose: 0, retry: this.sim.tick });
+      this.placement.push({ job, ids: [...ids], outward: team === 0 ? Math.PI : 0, carriedId: carriedIds?.[index], type, pose: 0, retry: this.sim.tick });
       job.selected.push(...ids); job.left++;
     }
   }
@@ -395,17 +458,28 @@ export class VehicleFleet {
       if (i === undefined || sim.hp[i] <= 0 || !this.onFoot(i) || this.paintFor[i] !== crew.job.id) continue;
       slots.push(i); x += sim.x[i]; z += sim.z[i];
     }
+    if (crew.type === WALKER_TYPE && (slots.length !== 2 || slots.some(i => !walkerRankEligible(this.crewRank[i], this.walkerMinCrewRank)))) return true;
     if (!slots.length) return true;
     if (slots.some(i => !sim.grounded[i])) return false;
     x /= slots.length; z /= slots.length;
-    const rings = Math.ceil(t.truckPlacementDistance / 0.65), poses = RING_ANGLES.length * (rings + 1);
-    for (let n = 0; n < POSES_PER_CREW; n++) {
+    const rings = Math.ceil(t.truckPlacementDistance / (crew.type === WALKER_TYPE ? 1.2 : 0.65)), poses = RING_ANGLES.length * (rings + 1);
+    // A paused walker assignment must search beyond the crew's occupied center on its first flush.
+    // Eight poses only try that same center at different angles; the next ring starts at pose twelve.
+    const poseBudget = crew.type === WALKER_TYPE ? 32 : POSES_PER_CREW;
+    for (let n = 0; n < poseBudget; n++) {
       const pose = crew.pose++ % poses, ring = Math.floor(pose / RING_ANGLES.length), k = pose % RING_ANGLES.length;
       const distance = ring * t.truckPlacementDistance / rings, direction = crew.outward + RING_ANGLES[k];
       const tx = x + Math.sin(direction) * distance, tz = z + Math.cos(direction) * distance;
       // Rotate the search slightly on every lap through it. An opening needn't align to a fixed compass heading.
       const yaw = direction + (Math.floor((crew.pose - 1) / poses) % 3 - 1) * 0.29;
       this.metrics.placementChecks++;
+      if (crew.type === WALKER_TYPE) {
+        if (!sim.collision.checkWalker(-1, tx, tz, yaw, tx, tz, yaw, slots, true)) continue;
+        if (slots.some(i => Math.hypot(tx - sim.x[i], tz - sim.z[i]) > t.truckPlacementDistance)) continue;
+        if (!this.spawn(tx, tz, yaw, slots, crew.carriedId, WALKER_TYPE)) return false;
+        crew.job.boarded += 2; crew.job.trucks++; this.metrics.boarded += 2;
+        return true;
+      }
       if (!this.ground.clear(-1, tx, tz, yaw, tx, tz, yaw, 0.025, 'all', slots)) continue;
       if (!this.ground.clear(-1, tx, tz, yaw, tx + Math.sin(yaw) * PULL_AWAY, tz + Math.cos(yaw) * PULL_AWAY, yaw, 0.025, 'all', slots)) continue;
       if (slots.some(i => Math.hypot(tx - sim.x[i], tz - sim.z[i]) > t.truckPlacementDistance + 1e-6
@@ -468,9 +542,10 @@ export class VehicleFleet {
   }
 
   recruit(v: number) {
+    if (this.type[v] === WALKER_TYPE) return;
     const sim = this.sim, grid = sim.grid, x = this.x[v], z = this.z[v], radius = sim.tuning.truckRecruitRadius;
     if (!this.canWaitForPickup(v)) return;
-    for (let role = 0; role < SEAT_COUNT; role++) {
+    for (let role = 0; role < this.seatCount(v); role++) {
       if (this.seat(v, role) >= 0 || this.reservation(v, role) >= 0) continue;
       let best = -1, distance = radius * radius;
       for (let row = grid.row(z - radius); row <= grid.row(z + radius); row++) for (let col = grid.column(x - radius); col <= grid.column(x + radius); col++) {
@@ -494,7 +569,7 @@ export class VehicleFleet {
   private boardRecruits(v: number) {
     if (!this.hasReservation(v)) return;
     const sim = this.sim, speed = this.speed(v);
-    for (let role = 0; role < SEAT_COUNT; role++) {
+    for (let role = 0; role < this.seatCount(v); role++) {
       const k = v * SEAT_COUNT + role, i = this.reservedSlots[k];
       if (i < 0) continue;
       const distance = Math.hypot(this.x[v] - sim.x[i], this.z[v] - sim.z[i]);
@@ -523,6 +598,7 @@ export class VehicleFleet {
     if (v < 0) return;
     this.seatSlots[v * SEAT_COUNT + role] = -1; this.ride[i] = this.role[i] = -1;
     sim.velocityX[i] = this.vx[v]; sim.velocityZ[i] = this.vz[v]; sim.velocityY[i] = 0.5;
+    if (this.type[v] === WALKER_TYPE) { this.desiredSpeed[v] = 0; return; }
     if (role === DRIVER) {
       const replacement = this.seat(v, PASSENGER) >= 0 ? PASSENGER : GUNNER, next = this.seat(v, replacement);
       if (next >= 0) {
@@ -540,6 +616,7 @@ export class VehicleFleet {
     this.ground.releaseContacts();
     for (let n = 0; n < this.count; n++) {
       const v = this.active[(this.sim.tick + (this.sim.tick % 2 ? n : this.count - n - 1)) % this.count];
+      if (this.type[v] === WALKER_TYPE) { this.walker.step(v); continue; }
       if (VEHICLE_TYPES[this.type[v]].controller === 'ground' && !this.recovery.steer(v)) this.ground.drive(v);
       this.recovery.update(v);
       this.boardRecruits(v);
@@ -550,7 +627,7 @@ export class VehicleFleet {
   rescaleHealth(old: number) {
     const hp = this.sim.tuning.truckHealth;
     if (hp === old) return;
-    for (let n = 0; n < this.count; n++) { const v = this.active[n]; this.hp[v] = Math.min(hp, this.hp[v] * hp / old); }
+    for (let n = 0; n < this.count; n++) { const v = this.active[n]; if (this.type[v] === WALKER_TYPE) continue; this.hp[v] = Math.min(hp, this.hp[v] * hp / old); }
   }
 
   damage(id: number, amount: number, source = 0, resolution = this.sim.tick + 1) {
@@ -560,7 +637,9 @@ export class VehicleFleet {
     if (!this.hp[v]) this.destroy(v, source, resolution);
   }
 
-  queueDamage(v: number, amount: number, source: number, resolution = this.sim.tick + 1) {
+  /** Armor applies once here; pending damage and the eventual HP subtraction are already resolved. */
+  queueDamage(v: number, amount: number, source: number, resolution = this.sim.tick + 1, damageType: DamageType = 'impact') {
+    amount *= VEHICLE_TYPES[this.type[v]].armor[damageType];
     const before = this.pendingDamage[v];
     this.pendingDamage[v] += amount;
     if (before < this.hp[v] && this.pendingDamage[v] >= this.hp[v]) {
@@ -581,7 +660,7 @@ export class VehicleFleet {
   private destroy(v: number, source: number, resolution: number) {
     const sim = this.sim, t = sim.tuning, crew: number[] = [];
     this.trace?.destroy(v);
-    for (let role = 0; role < SEAT_COUNT; role++) {
+    for (let role = 0; role < this.seatCount(v); role++) {
       this.release(v, role);
       const k = v * SEAT_COUNT + role, i = this.seatSlots[k];
       if (i < 0) continue;
@@ -589,7 +668,8 @@ export class VehicleFleet {
       sim.velocityX[i] = this.vx[v] * 0.45; sim.velocityZ[i] = this.vz[v] * 0.45;
       crew.push(sim.id[i]);
     }
-    this.wrecks.push({ x: this.x[v], y: this.y[v] + 0.44, z: this.z[v], radius: t.truckBlastRadius,
+    const exitAnchors = this.type[v] === WALKER_TYPE ? [0, 1].map(leg => ({ x: this.walker.goalX[v * 2 + leg], z: this.walker.goalZ[v * 2 + leg] })) : undefined;
+    this.wrecks.push({ safeExit: this.type[v] === WALKER_TYPE, exitAnchors, x: this.x[v], y: this.y[v] + 0.44, z: this.z[v], radius: t.truckBlastRadius,
       damage: t.truckBlastDamage, impulse: t.truckBlastImpulse, yaw: this.yaw[v], crew, source, resolution });
     this.metrics.destructions++;
     this.byId.delete(this.id[v]); this.grid.remove(v);
@@ -607,9 +687,14 @@ export class VehicleFleet {
 
   /** World-collision adapter: hulls within `radius` of a blast point, as (VEHICLE, slot, distance), in grid order. */
   blastContacts(x: number, y: number, z: number, blastRadius: number, out: { push(kind: number, slot: number, distance: number): void }) {
-    const grid = this.grid, radius = blastRadius + TRUCK.reach;
+    const grid = this.grid, radius = blastRadius + WALKER.reach;
     for (let row = grid.row(z - radius); row <= grid.row(z + radius); row++) for (let col = grid.column(x - radius); col <= grid.column(x + radius); col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
+        if (this.type[v] === WALKER_TYPE) {
+          const distance = this.walker.blastDistance(v, x, y, z);
+          if (distance <= blastRadius) out.push(5, v, distance);
+          continue;
+        }
         const rx = x - this.x[v], ry = y - this.y[v], rz = z - this.z[v], h = VEHICLE_TYPES[this.type[v]].hull;
         const dx = Math.max(0, Math.abs(rx * this.cos[v] - rz * this.sin[v]) - h.halfWidth);
         const dz = Math.max(0, Math.abs(rx * this.sin[v] + rz * this.cos[v]) - h.halfLength);
@@ -652,7 +737,7 @@ export class VehicleFleet {
           const { hull: h, turret: gun } = VEHICLE_TYPES[this.type[v]];
           // Conservative angular envelope while the hull turns during this tick.
           const pad = radius + (swept ? Math.hypot(h.halfWidth, h.halfLength) * Math.abs(angleDelta(this.yaw[v], this.previousYaw[v])) : 0);
-          const d = Math.min(boxRay(lx, ry, lz, ux, vy, uz, h.halfWidth + pad, h.bottom - pad, h.top + pad, h.halfLength + pad, limit),
+          const d = this.type[v] === WALKER_TYPE ? this.walker.cast(v, x, y, z, dx, dy, dz, limit, pad, swept ? sweepLength : 0) : Math.min(boxRay(lx, ry, lz, ux, vy, uz, h.halfWidth + pad, h.bottom - pad, h.top + pad, h.halfLength + pad, limit),
             boxRay(lx - gun.x, ry, lz - gun.z, ux, vy, uz, gun.radius + pad, h.top - pad, gun.y + 0.09 + pad, gun.radius + pad, limit));
           if (d < limit) { limit = d; this.rayHit = v; }
         }

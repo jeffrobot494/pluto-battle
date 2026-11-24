@@ -1,0 +1,16 @@
+# Lifted all-terrain combat jeep
+
+Generated using built-in ImageGen on November 23, 2026. Shorter wheelbase, elevated center tub, greater belly clearance, upright jeep nose and windshield. Concept only; game assets unchanged.
+
+Output: `01-lifted-combat-jeep.png`.
+
+Edit reference: `art/truck-army-concept-v4/01-simplified-open-truck.png`.
+
+## Prompt
+
++Revise the supplied PLUTO BATTLE light vehicle concept sheet into a LIFTED ALL-TERRAIN COMBAT JEEP.
+The user specifically says the current center is too low and straight, and it should look more like a jeep than a truck. Make a clear structural silhouette change.
+Raise the chassis, cockpit floor, and center belly substantially ABOVE the wheel hubs. In side profile, the underside of the central body must rise UP between the wheels into a high shallow skid plate, producing a large open ground-clearance gap beneath the cockpit. Remove the long, low straight rocker/side skirt spanning between the front and rear wheels. Do not fill that opening with bodywork. Give it a short-wheelbase, upright, compact jeep body, wheels pushed toward the corners, very short front/rear overhangs and steep approach/departure angles. Shorten the long pickup-like center. Four sturdy off-road tires with generous clear gaps under the fenders. Visible simple suspension links support the body high above the axles, with adequate travel, but do not add tiny engineering details or coil-spring geometry. Natural lifted trail-jeep stance, wide and stable, not monster-truck suspension or giant tires. Wheels remain octagonal, simple flat hubs.
+Cockpit is an elevated open-sided two-seat tub with low half-sills ABOVE the hubs, cut-away sides and open air gaps, a more upright amber front windshield, slim flat roof slab and a few straight square-section roll bars. Front is a short distinct raised hood and squared jeep-like nose with simple vertical grille slots and two rectangular lime headlights. Rear is a compact open gunner platform rather than a long cargo bed; one black capsule gunner on the existing swivel pedestal. Keep the mounted laser at its CURRENT moderate size from reference; no enlargement. No side doors or side glass.
+Preserve the low-vertex direction: broad flat body faces, minimum bevels, one plain bumper, thin single-bend fenders, very few separate trim pieces, markings as flat paint. Keep charcoal/plum body, selective tan/brown frame and hubs, restrained diagonal lime stripe and pale split-chevron insignia. All three crew use simple black capsule silhouettes with lime slit visors, not humans.
+Maintain this concept sheet's layout: dominant front three-quarter hero, smaller SIDE and REAR views and SCALE view with the same taller walker. All jeep views must consistently show the lifted belly, short wheelbase, high center tub, four wheels and open cockpit. The lifted side profile and empty space below the center must be unmistakable. Keep soft studio lighting, muted backdrop, stylized low-poly 3D finish. Update subtitle to 'ALL-TERRAIN COMBAT JEEP', retain 'PLUTO BATTLE' title. Keep walker comparison design unchanged. No photorealism, six wheels, long low flat body, cargo-truck proportions, intricate greebles or wireframe. This is revised concept art only.

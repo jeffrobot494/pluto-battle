@@ -250,6 +250,7 @@ export async function mountEditors(root: HTMLElement) {
     } else if (key === 'army-level') army.level = value;
     else if (key === 'army-credits') army.credits = value;
     else if (key === 'army-trucks') army.trucks = value;
+    else if (key === 'army-walkers') army.walkers = value;
   }
   function editCover(target: Level, placements: CoverPlacement[]) {
     const settings = { density: target.cover?.density ?? 1, placements };
@@ -337,6 +338,8 @@ export async function mountEditors(root: HTMLElement) {
     if (key === 'group-x' || key === 'group-z') item.position[key === 'group-x' ? 'x' : 'z'] = value;
     if (key === 'group-count') item.count = value;
     if (key === 'group-trucks') item.trucks = value;
+    if (key === 'group-walkers') item.walkers = value;
+    if (key === 'group-level') item.level = value;
     const weapon = ARMY_ITEMS.find(item => key === `group-kit-${item.id}`);
     if (weapon) item.equipment[weapon.id] = value;
   }

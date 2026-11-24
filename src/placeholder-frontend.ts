@@ -27,6 +27,11 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
     else if (button.hasAttribute('data-abandon')) confirmAbandon(element.querySelector('dialog')!, controller);
     else if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
     else {
+      if (button.hasAttribute('data-assign-walker')) {
+        const scope = button.parentElement!, driver = Number(scope.querySelector<HTMLSelectElement>('[data-walker-driver]')!.value), gunner = Number(scope.querySelector<HTMLSelectElement>('[data-walker-gunner]')!.value), chassis = scope.querySelector<HTMLSelectElement>('[data-walker-chassis]')!.value;
+        void controller.assignWalker([driver, gunner], chassis ? Number(chassis) : undefined); return;
+      }
+      if (button.dataset.releaseWalker) { void controller.assignWalker([], Number(button.dataset.releaseWalker)); return; }
       const offer = ARMORY.find(item => item.id === button.dataset.unlock);
       if (offer) void controller.unlock(offer.id);
     }

@@ -81,6 +81,8 @@ export interface Observation {
 /** Per-soldier memory the observation needs across decisions (kept by the controller). */
 export interface SoldierMemory { recentDamage: Float64Array; lastHp: Float64Array; lastKind: Int8Array }
 
+export const COMBAT_OBSERVATION_VERSION = 2;
+
 export interface ObservationCost { shared: number; candidates: number; raycasts: number; decisions: number; wideScans: number; cells: number }
 
 const DIRS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
@@ -149,6 +151,7 @@ export class Battlefield {
     this.mapped.fill(0);
     for (let e = 0; e < sim.used; e++) {
       if (sim.hp[e] <= 0) continue;
+      if (sim.vehicles.ride[e] >= 0 && sim.vehicles.type[sim.vehicles.ride[e]] === 1 || sim.vehicles.awaitingEjection[e]) continue;
       alive[sim.team[e]]++;
       // Long-shot models map fire out to long-shot reach, at its hit chance (longDpsFor); others to effective range.
       const reach = this.options.longShots ? sim.longestReach(e) : sim.longestRange(e);
@@ -172,6 +175,22 @@ export class Battlefield {
         for (let c = s0; c <= s1; c++) {
           const cx = (c + 0.5) * THREAT_CELL - hw - ex;
           if (cx * cx + dz2 <= far2) { const k = r * this.columns + c; ed[k] += dps; eh[k] += hp; }
+        }
+      }
+    }
+    // Combat observation v2: walker hull + cannon once, never both mounted handheld loadouts.
+    const fleet = sim.vehicles;
+    for (let n = 0; n < fleet.count; n++) {
+      const v = fleet.active[n]; if (fleet.type[v] !== 1) continue;
+      const team = fleet.team[v], ex = fleet.x[v], ez = fleet.z[v], reach = sim.tuning.walkerCannonRange;
+      const dps = fleet.seat(v, 0) >= 0 && fleet.seat(v, 1) >= 0 ? sim.tuning.walkerCannonDamage / sim.tuning.walkerCannonInterval : 0;
+      alive[team] += 2;
+      const far = reach + sim.tuning.walkerSpeed * ENGAGE_LEAD;
+      for (let r = Math.max(0, Math.floor((ez - far + hd) / THREAT_CELL)); r <= Math.min(this.rows - 1, Math.floor((ez + far + hd) / THREAT_CELL)); r++) {
+        for (let c = Math.max(0, Math.floor((ex - far + hw) / THREAT_CELL)); c <= Math.min(this.columns - 1, Math.floor((ex + far + hw) / THREAT_CELL)); c++) {
+          const d = Math.hypot((c + 0.5) * THREAT_CELL - hw - ex, (r + 0.5) * THREAT_CELL - hd - ez), k = r * this.columns + c;
+          if (d <= reach) this.threat[1 - team][k] += dps;
+          if (this.options.strength && d <= far) { this.engageDps[team][k] += dps; this.engageHp[team][k] += fleet.hp[v]; }
         }
       }
     }
@@ -221,7 +240,7 @@ export class Battlefield {
     // Enemies: every living, unsmoked enemy on the map, nearest first. Awareness is the same for every soldier and every
     // AI; which of them matter (reach, sight) is decided per option from weapon reach and line of sight, never a radius.
     const list = this.enemies; list.length = 0;
-    for (let j = 0; j < sim.used; j++) if (sim.hp[j] > 0 && sim.team[j] !== team && !sim.abilities.smoked[j]) list.push(j);
+    for (let j = 0; j < sim.used; j++) if (sim.hp[j] > 0 && sim.team[j] !== team && sim.vehicles.onFoot(j) && !sim.abilities.smoked[j]) list.push(j);
     if (this.enemyD2.length < sim.hp.length) this.enemyD2 = new Float64Array(sim.hp.length);
     for (const j of list) this.enemyD2[j] = (sim.x[j] - x) ** 2 + (sim.z[j] - z) ** 2;
     list.sort((p, q) => this.enemyD2[p] - this.enemyD2[q] || p - q);

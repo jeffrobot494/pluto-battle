@@ -139,7 +139,7 @@ export class BattleRoster {
     for (let i = 0, k = 0; i < sim.used; i++) if (sim.team[i] === team) {
       const record = drafted[k++];
       this.bySimId.set(sim.id[i], record);
-      if (deploying && sim.hp[i] > 0) sim.setSoldierStats(i, soldierStats(record.level, specialtyOf(record)));
+      if (deploying && sim.hp[i] > 0) { sim.vehicles.crewRank[i] = record.level; sim.setSoldierStats(i, soldierStats(record.level, specialtyOf(record))); }
       // Fresh recruits who take over an already fallen body (after a mid-battle reset) are not penalised.
       if (sim.hp[i] <= 0) this.fallen.add(sim.id[i]);
     }

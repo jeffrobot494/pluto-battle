@@ -62,12 +62,12 @@ export class SoldierCard {
     if (this.vehicleId) {
       const f = sim.vehicles, v = f.byId.get(this.vehicleId);
       if (v === undefined) { this.onClose(); return; }
-      const type = VEHICLE_TYPES[f.type[v]], hp = Math.ceil(f.hp[v]), max = sim.tuning.truckHealth;
+      const type = VEHICLE_TYPES[f.type[v]], hp = Math.ceil(f.hp[v]), max = f.maxHealth(v);
       let occupancy = 0;
-      for (let role = 0; role < SEAT_COUNT; role++) if (f.seat(v, role) >= 0) occupancy++;
+      for (let role = 0; role < f.seatCount(v); role++) if (f.seat(v, role) >= 0) occupancy++;
       const content = `<div class="soldier-card-head"><span class="soldier-team team-${f.team[v]}">${TEAM_NAMES[f.team[v]]} ${type.name}</span><b>#${this.vehicleId}</b></div>
         <div class="soldier-hp"><div class="soldier-hp-bar"><i style="width: ${Math.min(100, hp / max * 100)}%"></i></div><span>${hp} / ${max} HP</span></div>
-        <ul class="soldier-guns" aria-label="Crew ${occupancy} of ${SEAT_COUNT}">${type.seats.map((seat, role) => {
+        <ul class="soldier-guns" aria-label="Crew ${occupancy} of ${type.seats.length}">${type.seats.map((seat, role) => {
           const i = f.seat(v, role);
           return `<li class="${i >= 0 ? 'active' : 'unarmed'}"><span>${seat.name}</span><small>${i >= 0 ? '#' + sim.id[i] : f.reservation(v, role) >= 0 ? 'Boarding' : 'Vacant'}</small></li>`;
         }).join('')}</ul>`;

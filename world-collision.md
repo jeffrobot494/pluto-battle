@@ -1,12 +1,16 @@
 # World collision API
 
+Walker queries use `static.checkWalker` for the movement profile, `static.checkWalkerFootArc` for lifted trajectories, and `checkWalker`/`walkerLanding` for battle placement and support. `sweepWalkerFoot` reports relative infantry contacts; the fixed-tick gait owns per-step damage deduplication. `exitWalkerCrew` resolves supported exits after the destruction batch. The policy matrix explicitly separates `walker-move`, `walker-contact` and `walker-landing`; low obstacles are admitted only through validated profile rules, while ordinary infantry/truck policies remain distinct.
+
 Every collision question asked by gameplay, AI, navigation, deployment, rendering and tools goes through [src/world-collision.ts](src/world-collision.ts). The geometry backends sit behind it as internal adapters:
 
 - [terrain.ts](src/terrain.ts): heightfield, rocks, map bounds.
 - [cover.ts](src/cover.ts): compound cover, normals, reflectivity, destruction.
 - [collision.ts](src/collision.ts): capsule and circle primitives.
-- [vehicles.ts](src/vehicles.ts): truck hulls.
+- [vehicles.ts](src/vehicles.ts): registered vehicle hulls and stable identities.
 - [truck-controller.ts](src/truck-controller.ts): truck footprint and infantry contact.
+- [walker-collision.ts](src/walker-collision.ts): walker ground/cover profiles, lifted foot trajectories and relative foot contacts.
+- [walker-controller.ts](src/walker-controller.ts): authoritative gait and articulated hull/leg/foot proxies.
 - [abilities.ts](src/abilities.ts): smoke.
 
 Callers do not have to remember which backends apply to a question. They name the question, and the policy matrix decides which obstacles count. The plan this implements is [world-collision-api-plan.md](world-collision-api-plan.md).

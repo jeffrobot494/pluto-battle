@@ -1,21 +1,24 @@
 import { CONFIG, WEAPON_ID } from './config.ts';
+import type { DamageType } from './damage-types.ts';
 
-/** Changes combat and replay compatibility whenever trajectory rules change. 5: ranked soldiers fight with their rank's stats (progression.ts). */
-export const COMBAT_VERSION = 5;
+/** Changes combat and replay compatibility whenever combat rules change. 10: foot-aware walker navigation and slope escapes. */
+export const COMBAT_VERSION = 10;
 // Allow a full 10,000-soldier battle to sustain overlapping volleys.
 export const PROJECTILE_CAPACITY = 32768;
 export const PROJECTILE_RADIUS = 0.01;
 /** Engagement range controls target selection; a missed bolt keeps flying beyond that distance. */
 export const projectileTravelRange = (engagementRange: number) => engagementRange * 3;
 
-export interface Ballistics { speed: number; settled: number; moving: number; settleTime: number; pellets: number }
+export interface Ballistics { damageType: DamageType; speed: number; settled: number; moving: number; settleTime: number; pellets: number }
 const profiles: readonly Ballistics[] = [
-  { speed: 48, settled: 3, moving: 5.5, settleTime: 0.35, pellets: 1 },
-  { speed: 44, settled: 2.5, moving: 5, settleTime: 0.35, pellets: 1 },
-  { speed: 90, settled: 0.45, moving: 3, settleTime: 0.6, pellets: 1 },
-  { speed: 36, settled: 7.5, moving: 10, settleTime: 0.35, pellets: 5 },
-  { speed: 18, settled: 0, moving: 0, settleTime: 0, pellets: 1 }, // existing rockets have their own flight system
-  { speed: 55, settled: 2.5, moving: 4, settleTime: 0.35, pellets: 1 }, // truck effect ID
+  { damageType: 'laser', speed: 48, settled: 3, moving: 5.5, settleTime: 0.35, pellets: 1 },
+  { damageType: 'laser', speed: 44, settled: 2.5, moving: 5, settleTime: 0.35, pellets: 1 },
+  { damageType: 'laser', speed: 90, settled: 0.45, moving: 3, settleTime: 0.6, pellets: 1 },
+  { damageType: 'ballistic', speed: 36, settled: 7.5, moving: 10, settleTime: 0.35, pellets: 5 },
+  { damageType: 'explosive', speed: 18, settled: 0, moving: 0, settleTime: 0, pellets: 1 }, // existing rockets have their own flight system
+  { damageType: 'laser', speed: 55, settled: 2.5, moving: 4, settleTime: 0.35, pellets: 1 }, // truck effect ID
+  { damageType: 'impact', speed: 48, settled: 3, moving: 5, settleTime: 0.35, pellets: 1 }, // gear, never fired
+  { damageType: 'cannon', speed: 42, settled: 2, moving: 4, settleTime: 0.35, pellets: 1 }, // mounted cannon
 ];
 export const ballisticsFor = (weapon: number) => profiles[weapon] ?? profiles[0];
 /** Shot cone half-angle in radians; `aim` is the shooter's Aim stat (1 = base), which narrows the cone. */

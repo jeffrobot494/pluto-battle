@@ -98,12 +98,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
     } : undefined;
     const model = replay ? replayedModels(replay.header) : header ? recordingModels(aiModel, header.models) : aiModel;
-    const made = deployArmy(prepareMission(level, tuning), army, spawn, { settings, model }, rules.nextTruck);
+    const made = deployArmy(prepareMission(level, tuning, settings), army, spawn, { settings, model }, rules.nextTruck);
     return { ...made, attempt: replay?.header.version === 1 ? undefined : new MissionAttempt(made, army, rules, settings.justTapAbilities),
       recorder: header ? new ReplayRecorder(header, made.sim) : null };
   }
   // The deploy phase shows a prepared mission; deploying builds the battle afresh, with the same enemy layout.
-  const prepared = options.spawn ? undefined : prepareMission(level, tuning);
+  const prepared = options.spawn ? undefined : prepareMission(level, tuning, settings);
   let { sim, soldiers, attempt, recorder } = options.spawn ? launch(options.spawn)
     : { sim: prepared!.sim, soldiers: new Map<number, MissionSoldier>(), attempt: undefined, recorder: null as ReplayRecorder<MissionReplayHeader> | null };
   const player = replay ? new ReplayPlayer(replay, sim, () => {}) : null;

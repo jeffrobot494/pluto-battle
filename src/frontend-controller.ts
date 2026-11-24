@@ -1,7 +1,9 @@
 import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, currentMission, playerMission,
   recruitSoldiers, setPlacement, unlockAbility, type CampaignContent, type CampaignSave } from './campaign.ts';
 import type { CampaignStore } from './campaign-storage.ts';
-import { makeId } from './content.ts';
+import { makeId, CAMPAIGN_PRICES } from './content.ts';
+import { ownedVehicles, withVehicles, assignOwnedWalker } from './owned-vehicles.ts';
+import { DEFAULT_TUNING } from './tuning.ts';
 import type { BattleOptions } from './mission-battle.ts';
 import type { MissionResult } from './mission.ts';
 import type { PlayerJourney } from './journey.ts';
@@ -82,6 +84,22 @@ export class FrontendController {
       this.presentedRevision = this.store.save.revision;
     }
     return { navigation: this.navigation.state, screen: this.screen, save: this.presentedSave!, busy: this.busy, error: this.error, report: this.report, victory: this.victory };
+  }
+  assignWalker(ids: number[], chassis?: number) {
+    return this.work(async () => {
+      if (this.screen !== 'armory') throw new Error('Open the Armory to assign a walker.');
+      await this.store.commit(save => {
+        const vehicles = ownedVehicles(save.army), minimum = Math.min(this.content.settings.ranks.length, this.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
+        if (chassis !== undefined) return { ...save, army: assignOwnedWalker(save.army, chassis, ids, minimum) };
+        if (!battleUnlocks(save).has('walker')) throw new Error('Walker equipment is locked.');
+        if (save.army.credits < CAMPAIGN_PRICES.walker) throw new Error('Not enough credits for a walker.');
+        const id = Math.max(save.nextTruck, ...vehicles.map(v => v.id + 1));
+        vehicles.push({ id, type: 'walker', team: 0, crew: [] });
+        const army = assignOwnedWalker(withVehicles(save.army, vehicles), id, ids, minimum);
+        army.credits -= CAMPAIGN_PRICES.walker;
+        return { ...save, nextTruck: id + 1, army, run: save.run ? { ...save.run, armorySpent: save.run.armorySpent + CAMPAIGN_PRICES.walker } : null };
+      });
+    });
   }
   get campaigns() { return this.content.library.campaigns.filter(item => item.levels.length && item.published !== false); }
   subscribe(listener: (state: FrontendState) => void) {
@@ -386,7 +404,7 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'abandon'>;
+  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'assignWalker' | 'abandon'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns'>;
 
 function freezeSnapshot<T>(value: T): T {

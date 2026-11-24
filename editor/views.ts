@@ -26,7 +26,7 @@ function armyFields(army: ArmySetup, settings: GameSettings, showCredits = true)
   const cap = rankCap(settings);
   return `<div class="editor-fields">${number('Soldiers', 'army-count', army.count, 1, MAX_ARMY)}
     ${number(`Starting rank (1–${cap})`, 'army-level', Math.min(army.level, cap), 1, cap)}${showCredits ? number('Starting credits', 'army-credits', army.credits, 0, 99999) : ''}</div>
-    ${equipmentFields(army.equipment, army.trucks, 'army')}`;
+    ${equipmentFields(army.equipment, army.trucks, 'army')}${number('Soldiers in walkers (%)', 'army-walkers', army.walkers ?? 0, 0, 100)}`;
 }
 export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
   const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.spawnMode === 'choice' ? level.zones : [];
@@ -93,7 +93,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           <div class="editor-row spread"><h3>Enemy groups</h3>${button('new-group', '+ Group')}</div>
           ${select('Enemy AI', 'enemy-profile', profileOptions(settings), profileById(settings, level.enemyProfile).id)}
           ${group ? `${select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id)}
-            <div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}</div>
+            <div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}${number('Crew rank', 'group-level', group.level ?? 1, 1, rankCap(settings))}${number('Soldiers in walkers (%)', 'group-walkers', group.walkers ?? 0, 0, 100)}</div>
             ${positionFields(group.position, 'group')}
             <div class="editor-row">${button('place-group', placing === 'group' ? 'Cancel placement' : 'Place group on map')}${button('delete-group', 'Remove', 'class="danger"')}</div>
             <details ${detail('group-equipment')}><summary>Equipment percentages</summary>${equipmentFields(group.equipment, group.trucks, 'group')}</details>` :

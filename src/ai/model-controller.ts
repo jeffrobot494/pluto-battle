@@ -4,6 +4,7 @@
  * Rule "net": take the highest kill − dangerWeight × danger.
  * Either way ties keep the earlier candidate (holds come first, so a tie never starts a walk).
  */
+import { nearestWorldTarget } from '../world-targets.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import { NO_WEAPON } from '../config.ts';
 import type { InfantryController, Intent } from './intent.ts';
@@ -86,6 +87,10 @@ export class ModelController implements InfantryController {
     const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: c.aimAt ?? observation.targetId, fire: c.fire };
     if (!c.auto && c.weapon !== NO_WEAPON) intent.weapon = c.weapon;
     if (c.cover) intent.cover = c.cover;
+    if (!observation.targetId && sim.vehicles.count) {
+      const target = nearestWorldTarget(sim, i, sim.x[i], sim.y[i] + sim.muzzle(i), sim.z[i], sim.longestReach(i), true);
+      if (target) { intent.aimAtWorld = target.ref; intent.fire = true; }
+    }
     return intent;
   }
 }

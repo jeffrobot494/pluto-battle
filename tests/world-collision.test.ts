@@ -226,7 +226,7 @@ test('blast queries report cover, living soldiers, corpses and hulls in applicat
 
 test('boundary: gameplay code queries collision only through world-collision.ts', () => {
   // Backend definition files are the adapters; everything else must use the API (see world-collision.md).
-  const allowed = new Set(['src/world-collision.ts', 'src/terrain.ts', 'src/cover.ts', 'src/collision.ts', 'src/vehicles.ts', 'src/truck-controller.ts', 'src/abilities.ts']);
+  const allowed = new Set(['src/world-collision.ts', 'src/terrain.ts', 'src/cover.ts', 'src/collision.ts', 'src/vehicles.ts', 'src/truck-controller.ts', 'src/walker-collision.ts', 'src/walker-controller.ts', 'src/abilities.ts']);
   const forbidden = [
     /\b(terrain|t)\.(raycast|visible)\(/, /\.cover\.(raycast|blast|clearDisk|clearSweep)\(/,
     /\.(canStand|canTraverse|driveClear|castHull|blocksFoot|sweepFoot|raycastSmoke)\(/,

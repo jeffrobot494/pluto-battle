@@ -1,6 +1,7 @@
 import { ABILITY, abilityCost, reinforcementCount } from './abilities.ts';
 import type { GroundPoint } from './battle-input.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
+import { withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
 import { ARMY_ITEMS } from './equipment.ts';
 import { JUST_TAP, justTapAbilityRadius, type JustTapAbilitySettings } from './just-tap.ts';
 import type { deployArmy, MissionArmy, MissionResult, MissionSoldier } from './mission.ts';
@@ -50,9 +51,9 @@ export class MissionAttempt {
       if ((item?.kind === 'weapon' || item?.kind === 'gear') && soldiers.has(id)) this.charge(item.id, CAMPAIGN_PRICES[item.id]);
     };
     const mapTruck = sim.vehicles.onDeploy;
-    sim.vehicles.onDeploy = (id, team, carriedId) => {
-      mapTruck?.(id, team, carriedId);
-      if (team === 0 && carriedId === undefined) this.charge('truck', CAMPAIGN_PRICES.truck);
+    sim.vehicles.onDeploy = (id, team, carriedId, type) => {
+      mapTruck?.(id, team, carriedId, type);
+      if (team === 0 && carriedId === undefined) this.charge(type === 1 ? 'walker' : 'truck', type === 1 ? CAMPAIGN_PRICES.walker : CAMPAIGN_PRICES.truck);
     };
     sim.abilityAccepted = (id, command) => {
       if (!(command.teams & 1)) return;
@@ -78,7 +79,7 @@ export class MissionAttempt {
       if (left > 0) return `${Math.ceil(left)}s`;
       if (upgrade.ability === 'reinforce' && !this.battle.reserve.soldiers.length) return 'No reserves';
     }
-    if (upgrade.kind === 'vehicle' && (this.sim.vehicles.range === null || this.sim.vehicles.pendingCrews)) return 'Unavailable';
+    if (upgrade.kind === 'vehicle' && (upgrade.id === 'truck' && this.sim.vehicles.range === null || this.sim.vehicles.pendingCrews)) return 'Unavailable';
     if (this.quote(upgrade, radius) > this.available) return 'Need credits';
     return '';
   }
@@ -131,6 +132,13 @@ export class MissionAttempt {
       sim.queue({ type: 'upgrade', ids, weapon: upgrade.weapon });
       sim.flushCommands();
       return;
+    }
+    if (upgrade.kind === 'vehicle' && upgrade.id === 'walker') {
+      const ids = justTap ? this.nearestEligible(point, 2, slot => sim.vehicles.canAssignWalker(slot)) : undefined;
+      if (ids && ids.length !== 2) return;
+      this.reservedTrucks = true;
+      sim.queue(ids ? { type: 'deployWalkerCrew', ids } : { type: 'deployWalkers', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.balance / price) });
+      sim.flushCommands(); this.settle(); return;
     }
     if (upgrade.kind === 'vehicle') {
       const ids = justTap ? this.nearestEligible(point, JUST_TAP.upgradeTargetCount, slot => sim.vehicles.canAssignTruck(slot)) : undefined;
@@ -214,29 +222,32 @@ export class MissionAttempt {
       soldierReport.push({ id: soldier.id, name: soldier.name, status: 'In reserve', kills: 0 });
     }
     const deployed = new Set(trucks.values()), surviving = new Set(soldiers.map(soldier => soldier.id));
-    const inventory: MissionArmy['trucks'] = [];
+    const inventory: OwnedVehicle[] = [];
     const riding = new Set<number>();
     for (const [battleId, id] of trucks) {
       const slot = sim.vehicles.byId.get(battleId);
       if (slot === undefined) continue;
       const crew: number[] = [];
-      for (let seat = 0; seat < 3; seat++) {
+      for (let seat = 0; seat < sim.vehicles.seatCount(slot); seat++) {
         const rider = sim.vehicles.seat(slot, seat), record = records.get(sim.id[rider]);
         if (record) { crew.push(record.id); riding.add(record.id); }
       }
-      inventory.push({ id, crew });
+      const squadId = carried.find(v => v.id === id)?.squadId;
+      inventory.push({ id, crew, type: sim.vehicles.type[slot] === 1 ? 'walker' : 'truck', team: 0, ...(squadId === undefined ? {} : { squadId }) });
     }
     for (const truck of carried) if (!deployed.has(truck.id)) {
-      inventory.push({ ...truck, crew: truck.crew.filter(id => surviving.has(id) && !riding.has(id)) });
+      const crew = truck.crew.filter(id => surviving.has(id) && !riding.has(id));
+      inventory.push({ ...truck, crew: truck.type === 'walker' && crew.length !== 2 ? [] : crew });
     }
     const bought = this.receipts.filter(r => r.item === 'truck').length;
-    const army = { soldiers: soldiers.sort((a, b) => a.id - b.id), trucks: inventory.sort((a, b) => a.id - b.id),
-      crews: inventory.map(truck => truck.crew).filter(crew => crew.length), credits: this.balance + payout };
+    const walkersBought = this.receipts.filter(r => r.item === 'walker').length;
+    const army = withVehicles({ soldiers: soldiers.sort((a, b) => a.id - b.id), crews: [], credits: this.balance + payout }, inventory.sort((a, b) => a.id - b.id));
     const report: AttemptReport = { opening: this.opening.credits, enemyCredits: this.defeated * ENEMY_REWARD, payout,
       charges, refunds, closing: army.credits, field: sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
       reserve: reserve.soldiers.length, casualties: friendlyDead.size, abilityKills, selfInflicted, unattributed,
       soldiers: soldierReport.sort((a, b) => a.id - b.id), gear: [...gear.map(({ bit, ...row }) => row),
-        { item: 'Armored truck', bought, retained: inventory.length, consumed: 0, lost: carried.length + bought - inventory.length }] };
+        { item: 'Armored truck', bought, retained: inventory.filter(v => v.type === 'truck').length, consumed: 0, lost: carried.filter(v => v.type === 'truck').length + bought - inventory.filter(v => v.type === 'truck').length },
+        { item: 'Assault walker', bought: walkersBought, retained: inventory.filter(v => v.type === 'walker').length, consumed: 0, lost: carried.filter(v => v.type === 'walker').length + walkersBought - inventory.filter(v => v.type === 'walker').length }] };
     return this.completed = { outcome, army, defeated: this.defeated, spent: charges - refunds, nextTruck: truckIds.next, report };
   }
 }

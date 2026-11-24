@@ -196,6 +196,7 @@ export class TruckTactics {
     let size = 0;
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n];
+      if (f.type[v] !== 0) continue;
       if (f.due[v] > now || !f.urgent[v] && (f.exitLeft[v] > 0 || f.committedUntil[v] > now)) continue;
       // A priority boost gets a blocked truck moving ahead of routine re-plans (those trucks are still driving),
       // even when 1,000 trucks keep the queue full. Age eventually outranks urgency.
