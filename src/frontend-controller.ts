@@ -1,4 +1,4 @@
-import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, currentMission, playerMission,
+import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, currentMission, playerMission,
   recruitSoldiers, setPlacement, unlockAbility, type CampaignContent, type CampaignSave } from './campaign.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId } from './content.ts';
@@ -7,6 +7,7 @@ import type { MissionResult } from './mission.ts';
 import type { PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
+import { assignSquadEquipment, squadEquipmentPreview, duplicateSquad, duplicateSquadPreview, type SquadManagement } from './squad-management.ts';
 import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, type MenuRoute, type OpenRoute,
   type NavigationState, type ViewPosition } from './frontend-navigation.ts';
 
@@ -23,7 +24,7 @@ export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | '
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'settings' | 'tuning' | 'heading' | 'plan' | 'rules'
   | 'savePlan' | 'onStarted' | 'onStartFailed' | 'leave'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
-  squads?(army: HangarArmy, back: () => void): Promise<void>;
+  squads?(army: HangarArmy, back: () => void, management: SquadManagement): Promise<void>;
   mission(options: MissionSession): Promise<void>;
   simulator(unlocks: ReadonlySet<UpgradeId>, back: () => void): Promise<void>;
   close(): void;
@@ -56,6 +57,7 @@ export class FrontendController {
   private attempt?: Attempt;
   private disposed = false;
   private started = false;
+  private squadSession = 0;
   private navigation = new FrontendNavigation();
   private modals: { generation: number; dismiss: () => void }[] = [];
   private writes = new Set<Promise<unknown>>();
@@ -118,6 +120,7 @@ export class FrontendController {
     this.screen = presentationScreen(route);
   }
   private closeSession() {
+    this.squadSession++;
     const modals = this.modals; this.modals = [];
     for (const modal of modals.reverse()) modal.dismiss();
     this.sessions.close();
@@ -186,7 +189,22 @@ export class FrontendController {
         const back = () => { if (!this.disposed && generation === this.navigation.state.generation) void this.back(); };
         try {
           if (!this.sessions.squads) throw new Error('Squad management is unavailable.');
-          await this.sessions.squads({ soldiers: this.store.save.army.soldiers, squads: this.store.save.squads }, back);
+          const key = ++this.squadSession;
+          let revision = this.store.save.revision;
+          const read = () => ({ army: { soldiers: this.store.save.army.soldiers, squads: this.store.save.squads }, credits: this.store.save.army.credits });
+          await this.sessions.squads(read().army, back, {
+            read, duplicatePreview: id => duplicateSquadPreview(this.store.save, id),
+            equipmentPreview: (id, selected, item) => squadEquipmentPreview(this.store.save, id, selected, item),
+            change: async command => {
+              await this.trackWrite(this.store.commit(previous => {
+                if (this.disposed || this.screen !== 'squads' || key !== this.squadSession) throw new Error('This squad screen is closed.');
+                if (previous.revision !== revision) throw new Error('The army changed. Reopen Squads to continue.');
+                if ('item' in command) return assignSquadEquipment(previous, command);
+                return command.type === 'duplicate' ? duplicateSquad(previous, command.id, command.newId) : changeSquads(previous, command);
+              }));
+              revision = this.store.save.revision; this.publish(); return read();
+            },
+          });
           if (!this.disposed) this.journey.view('squads');
         } catch (reason) { await this.recoverCaller(); throw reason; }
         return;

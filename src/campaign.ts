@@ -4,6 +4,7 @@ import { CAMPAIGN_PRICES, MAX_ARMY, missionIssue, type Campaign, type Level, typ
 import { defaultGameSettings, rankCap, type GameSettings } from './game-settings.ts';
 import { STARTING_SOLDIER_LEVEL, promotedLevel } from './progression.ts';
 import { changeSquadRoster, reconcileSquads, validSquads, type SquadChange, type SquadRecord } from './squads.ts';
+import { validEquipmentStock, type EquipmentStock } from './squad-management.ts';
 import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
@@ -28,6 +29,7 @@ interface CompletedCampaign { levels: AcceptedLevel[]; armorySpent: number; prom
 export interface CampaignSave {
   version: 1; revision: number; operation: string; nextSoldier: number; nextTruck: number;
   army: MissionArmy; squads: SquadRecord[]; equipment: PricedUpgradeId[]; abilities: AbilityId[];
+  equipmentStock?: EquipmentStock;
   completed: string[]; run: CampaignRun | null;
   /** Kept empty for compatibility with older version 1 readers. */
   abandoned: string[];
@@ -214,5 +216,6 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
   // Version 1 saves from before player squads have no squad field.
   const squads = value.squads === undefined ? [] : value.squads;
   if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
+  if (value.equipmentStock !== undefined && !validEquipmentStock(value.equipmentStock)) throw new Error('This campaign equipment stock could not be read.');
   return { ...value, squads, abandoned: [] };
 }

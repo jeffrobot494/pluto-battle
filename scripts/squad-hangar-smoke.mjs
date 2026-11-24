@@ -5,6 +5,8 @@ import { resolve, sep } from 'node:path';
 import { build as buildVite } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
 import library from '../tests/fixtures/campaign-library.json' with { type: 'json' };
+import { exerciseSquadManagement } from './squad-management-smoke.mjs';
+import { exerciseSquadEquipment } from './squad-equipment-smoke.mjs';
 
 await mkdir('artifacts', { recursive: true });
 const build = resolve('artifacts/hangar-browser-build');
@@ -13,10 +15,22 @@ fixture.campaigns[0].army.count = 240;
 await writeFile('artifacts/hangar-library.json', JSON.stringify(fixture));
 // Seed the real CampaignStore only in this test build. Production has no preview roster.
 const seedRoster = `
-if (new URLSearchParams(location.search).has('roster-fixture')) {
-  const { beginCampaign, changeSquads } = await import('./campaign.ts');
+if (new URLSearchParams(location.search).has('equipment-fixture')) {
+  const { changeSquads } = await import('./campaign.ts');
   await store.commit(save => {
-    let next = beginCampaign(save, content, content.library.campaigns[0], 'hangar-test');
+    let next = changeSquads(save, { type: 'create', id: 'equip-test', name: 'Equipment squad', leader: 1 });
+    next = changeSquads(next, { type: 'add', id: 'equip-test', soldiers: Array.from({ length: 19 }, (_, i) => i + 2) });
+    return { ...next, army: { ...next.army, credits: 1000 } };
+  });
+}
+if (new URLSearchParams(location.search).has('empty-fixture')) await store.commit(save => ({ ...save, army: { ...save.army, soldiers: [] } }));
+if (new URLSearchParams(location.search).has('roster-fixture')) {
+  const { beginCampaign, changeSquads, recruitSoldiers } = await import('./campaign.ts');
+  await store.commit(save => {
+    let next = { ...save, army: { ...save.army, credits: 10000 } };
+    while (next.army.soldiers.length < 240) next = recruitSoldiers(next, 10, content.settings);
+    next = beginCampaign(next, content, content.library.campaigns[0], 'hangar-test');
+    next = { ...next, army: { ...next.army, credits: 100 } };
     next = { ...next, army: { ...next.army, soldiers: next.army.soldiers.map((s, i) => ({ ...s, level: 1 + i % 5,
       inventory: i >= 64 && i < 100 ? s.inventory | (1 << 2) | (1 << 6) : s.inventory })) } };
     for (const [id, name, start, end] of [['vanguard', 'Vanguard', 0, 64], ['longshot', 'Longshot', 64, 100], ['breach', 'Breach', 100, 116]]) {
@@ -45,16 +59,17 @@ try {
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
-    await page.goto(origin);
+    await page.goto(origin + '/?empty-fixture');
     await button('Squads').click();
     await page.waitForFunction(() => window.__hangar);
-    assert.match(await page.locator('.hangar-current').innerText(), /No soldiers in army/);
+    await page.getByText('No soldiers in army', { exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.__hangar.layout.formations.map(f => f.slots.length)), [0]);
     await button('Back').click();
+    await page.goto(origin);
     await button('Campaign').click();
     await page.getByRole('button', { name: `${fixture.campaigns[0].name}, Available`, exact: true }).click();
     await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
-    assert.deepEqual(await page.evaluate(() => window.__hangar.layout.formations.map(f => f.slots.length)), [240], 'Campaign troops replace the empty hangar without creating demo squads.');
+    assert.deepEqual(await page.evaluate(() => window.__hangar.layout.formations.map(f => f.slots.length)), [100], 'Campaign troops replace the empty hangar without creating demo squads.');
     assert.ok(await page.getByText('Preview army', { exact: true }).count() === 0);
     // Reload with a persisted-roster fixture, then exercise the full formation navigation.
     await page.goto(origin + '/?roster-fixture');
@@ -65,7 +80,7 @@ try {
     assert.equal(await page.evaluate(() => window.__hangar.camera.isPerspectiveCamera), true);
     const dimensions = await page.evaluate(() => ({ panel: document.querySelector('.hangar-controls').getBoundingClientRect().height, height: innerHeight,
       overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight,
-      meshes: window.__hangar.scene.children.filter(n => n.name.startsWith('Hangar ')).length }));
+      meshes: (() => { let count = 0; window.__hangar.scene.traverse(n => { if (n.name.startsWith('Hangar ')) count++; }); return count; })() }));
     assert.ok(dimensions.panel <= dimensions.height / 4 && !dimensions.overflow);
     assert.ok(dimensions.meshes > 0, 'Blender environment loaded');
     // Exercise the same pointer events used by a one-finger swipe.
@@ -105,6 +120,10 @@ try {
     await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
     assert.match(await page.locator('.hangar-current').innerText(), /Vanguard.*64/);
     await button('Back').click();
+    await page.goto(origin);
+    await exerciseSquadManagement(page, viewport);
+    await page.goto(origin + '/?equipment-fixture');
+    await exerciseSquadEquipment(page, viewport);
     assert.deepEqual(errors, []);
     await ctx.close();
   }

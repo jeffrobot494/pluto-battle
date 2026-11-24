@@ -3,7 +3,8 @@ import { JUMPJET_BIT } from './equipment.ts';
 import type { MissionSoldier } from './mission.ts';
 import type { SquadRecord } from './squads.ts';
 
-export type HangarSquad = SquadRecord;
+// An empty, unsaved formation reserves floor space while choosing a leader.
+export type HangarSquad = Omit<SquadRecord, 'leader'> & { leader?: number };
 export interface HangarArmy { soldiers: MissionSoldier[]; squads: HangarSquad[] }
 export interface HangarSlot { soldier: MissionSoldier; x: number; z: number; leader: boolean }
 export interface HangarFormation {

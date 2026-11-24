@@ -67,6 +67,28 @@ test('reopening squads reflects the latest campaign membership, ranks and invent
 function victory(f: Awaited<ReturnType<typeof fixture>>): MissionResult {
   return { outcome: 'plutonians', army: structuredClone(f.store.save.army), defeated: 1, spent: 0 };
 }
+test('squad commands commit to the campaign and closed or stale screens cannot edit it', async () => {
+  let management: Parameters<NonNullable<FrontendSessions['squads']>>[2] | undefined;
+  const f = await fixture({ async squads(_army, _back, actions) { management = actions; } });
+  await begin(f); await f.controller.navigate('squads');
+  const first = management!;
+  await first.change({ type: 'create', id: 'managed', name: 'Managed', leader: 1 });
+  const snapshot = await first.change({ type: 'add', id: 'managed', soldiers: [2, 3] });
+  assert.equal(snapshot.army.squads[0].members.length, 3);
+  const equipped = await first.change({ type: 'give-equipment', id: 'managed', item: 'sniper', soldiers: [1] });
+  assert.equal(equipped.credits, snapshot.credits - 30);
+  assert.deepEqual(first.equipmentPreview('managed', [], 'sniper').owners, [1]);
+  await f.controller.navigate('campaign');
+  await assert.rejects(first.change({ type: 'delete', id: 'managed' }), /closed/);
+  await f.controller.navigate('squads');
+  await assert.rejects(first.change({ type: 'delete', id: 'managed' }), /closed/);
+  await management!.change({ type: 'rename', id: 'managed', name: 'Updated' });
+  assert.equal(f.store.save.squads[0].name, 'Updated');
+  await f.store.commit(save => ({ ...save, army: { ...save.army, credits: save.army.credits + 1 } }));
+  await assert.rejects(management!.change({ type: 'delete', id: 'managed' }), /army changed/);
+  assert.equal(f.store.save.squads.length, 1);
+});
+
 test('navigation runs without a DOM, returns to the originating menu, and preserves the campaign', async () => {
   const f = await fixture();
   assert.equal(f.controller.state.screen, 'home');

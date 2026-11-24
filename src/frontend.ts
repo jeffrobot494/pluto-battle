@@ -58,11 +58,11 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
       disposeSession = await mountSandbox(session, { unlocks, back, backLabel: presentation === 'buttons' ? 'Back to menu' : 'Back to Ship' });
       if (disposed || current !== generation) { disposeSession?.(); disposeSession = undefined; }
     },
-    async squads(army, back) {
+    async squads(army, back, management) {
       const current = generation;
       const { mountSquadHangar } = await import('./squad-hangar.ts');
       if (disposed || current !== generation) return;
-      disposeSession = mountSquadHangar(session, army, back);
+      disposeSession = mountSquadHangar(session, army, back, management);
     },
   };
   const controller = new FrontendController(content, store, sessions, journey);
