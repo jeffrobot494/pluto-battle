@@ -4,6 +4,7 @@ import { CONFIG, TEAM_COLORS, WEAPON_ID } from './config.ts';
 import { JUMPJET_BIT } from './equipment.ts';
 import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import { sniperBodyGeometry, sniperBodyMaterial, sniperLaserGeometry, sniperLaserMaterial, sniperLaserPose, sniperLensGeometry, sniperLensMaterial } from './sniper-model.ts';
 import { jumpjetGeometry } from './flight-models.ts';
 import { hangarFrame, layoutHangar, type HangarArmy, type HangarLayout } from './squad-hangar-layout.ts';
 
@@ -212,6 +213,7 @@ export class SquadHangarScene {
     const slots = this.layout.formations.flatMap(f => f.slots), dummy = new THREE.Object3D(), pose = new SoldierPose();
     const ranks = new Map<number, THREE.Matrix4[]>(), visor: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], packs: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
     const rankIds = new Map<number, number[]>(), gunIds: number[] = [], packIds: number[] = [], gunTypes: number[] = [];
+    const snipers: THREE.Matrix4[] = [], lasers: THREE.Matrix4[] = [], sniperIds: number[] = [], beam = new THREE.Object3D();
     for (const slot of slots) {
       const level = Math.max(1, Math.min(10, slot.soldier.level));
       dummy.position.set(slot.x, CONFIG.soldier.height / 2 + .02, slot.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
@@ -221,7 +223,11 @@ export class SquadHangarScene {
       pose.visor(dummy, CONFIG.soldier.radius); dummy.scale.setScalar(1); dummy.updateMatrix(); visor.push(dummy.matrix.clone());
       const inventory = slot.soldier.inventory;
       const weapon = [WEAPON_ID.sniper, WEAPON_ID.shotgun, WEAPON_ID.rocket, WEAPON_ID.rifle].find(id => inventory & (1 << id));
-      if (weapon !== undefined) { pose.gun(dummy, CONFIG.soldier.radius, 0); setGunScale(dummy.scale, weapon, 1); dummy.updateMatrix(); guns.push(dummy.matrix.clone()); gunIds.push(slot.soldier.id); gunTypes.push(weapon); }
+      if (weapon !== undefined) {
+        pose.gun(dummy, CONFIG.soldier.radius, 0); setGunScale(dummy.scale, weapon, 1); dummy.updateMatrix();
+        if (weapon === WEAPON_ID.sniper) { snipers.push(dummy.matrix.clone()); lasers.push(sniperLaserPose(dummy, beam).matrix.clone()); sniperIds.push(slot.soldier.id); }
+        else { guns.push(dummy.matrix.clone()); gunIds.push(slot.soldier.id); gunTypes.push(weapon); }
+      }
       if (inventory & JUMPJET_BIT) { dummy.position.set(slot.x, CONFIG.soldier.height / 2 + .02, slot.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); packs.push(dummy.matrix.clone()); packIds.push(slot.soldier.id); }
       dummy.position.set(slot.x, .027, slot.z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(1, .75, 1); dummy.updateMatrix(); shadows.push(dummy.matrix.clone());
     }
@@ -235,9 +241,12 @@ export class SquadHangarScene {
     const allIds = slots.map(s => s.soldier.id);
     this.batch(new THREE.BoxGeometry(.25, .055, .045), new THREE.MeshBasicMaterial({ color: TEAM_COLORS[0], toneMapped: false }), visor, 'Plutonian visors', allIds);
     const weapons = this.batch(new THREE.BoxGeometry(.11, .13, .68), new THREE.MeshLambertMaterial({ color: '#ffffff' }), guns, 'Plutonian weapons', gunIds);
-    const gunColors: Record<number, string> = { [WEAPON_ID.sniper]: '#8a7318', [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
+    const gunColors: Record<number, string> = { [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
     gunTypes.forEach((type, i) => weapons.setColorAt(i, new THREE.Color(gunColors[type] ?? '#28292c')));
     if (weapons.instanceColor) weapons.instanceColor.needsUpdate = true;
+    this.batch(sniperBodyGeometry(), sniperBodyMaterial(), snipers, 'Plutonian sniper rifles', sniperIds);
+    this.batch(sniperLensGeometry(), sniperLensMaterial(), snipers, 'Plutonian sniper lenses', sniperIds);
+    this.batch(sniperLaserGeometry(), sniperLaserMaterial(), lasers, 'Plutonian sniper lasers', sniperIds);
     this.batch(jumpjetGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), packs, 'Plutonian jumpjets', packIds);
     this.batch(new THREE.CircleGeometry(.43, 16), new THREE.MeshBasicMaterial({ color: '#150f20', transparent: true, opacity: .25, depthWrite: false }), shadows, 'Contact shadows', allIds);
     const leaders = slots.filter(s => s.leader);
