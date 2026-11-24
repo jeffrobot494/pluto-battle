@@ -2,13 +2,13 @@ import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission, re
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
 import { credits, facts, safe, upgradeName } from './campaign-views.ts';
 import { DEFAULT_PLANET, enemyCount } from './content.ts';
-import type { FrontendController, FrontendState } from './frontend-controller.ts';
+import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
 
 export interface FrontendView { render(state: FrontendState): void; dispose(): void }
 const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x: 72, z: 62 }];
 
 /** Read-only menu data shared by the button and 3D presentations. */
-export function campaignMenu(controller: FrontendController, { save }: FrontendState) {
+export function campaignMenu(controller: FrontendPresenter, { save }: FrontendState) {
   if (save.run) {
     const { run, campaign } = currentMission(save, controller.content);
     const color = (campaign.appearance ?? DEFAULT_PLANET).ground;
@@ -28,7 +28,7 @@ export function campaignMenu(controller: FrontendController, { save }: FrontendS
       <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }
-export function armoryMenu(controller: FrontendController, { save }: FrontendState) {
+export function armoryMenu(controller: FrontendPresenter, { save }: FrontendState) {
   const settings = controller.content.settings, each = recruitCost(settings), soldiers = save.army.soldiers.length;
   const recruitment = `<article class="campaign-block armory-offer armory-recruit"><div><h2>Recruitment</h2>
     <p class="campaign-muted">${soldiers} soldier${soldiers === 1 ? '' : 's'} · ${credits(each)} per recruit</p></div>
@@ -39,7 +39,7 @@ export function armoryMenu(controller: FrontendController, { save }: FrontendSta
       ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
   }).join('')}</div>${save.run?.index ? '' : '<p class="campaign-muted">Abilities can be bought between missions.</p>'}`;
 }
-export function confirmAbandon(dialog: HTMLDialogElement, controller: FrontendController) {
+export function confirmAbandon(dialog: HTMLDialogElement, controller: FrontendPresenter) {
   const { campaign } = currentMission(controller.state.save, controller.content);
   dialog.innerHTML = `<h2>Abandon ${safe(campaign.planet ?? campaign.name)}?</h2><p>This ends the current run. You can start again from the first mission.</p>
     <button type="button" data-keep autofocus>Keep campaign</button><button type="button" class="danger" data-confirm>Abandon campaign</button>`;

@@ -241,6 +241,8 @@ export class DeployPhase {
       if (screen) element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
     }
   }
+  /** Navigation waits for every queued placement, including the latest rapid tap. */
+  flush() { return this.savingPlan ?? Promise.resolve(true); }
   dispose() {
     this.disposed = true;
     this.panel.remove(); this.labels.remove();

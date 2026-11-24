@@ -1,18 +1,24 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
-import { FRONTEND_DESTINATIONS, type FrontendController } from './frontend-controller.ts';
+import { FRONTEND_DESTINATIONS, type FrontendPresenter } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
 import './placeholder-frontend.css';
 
 /** Deliberately plain: adding a destination does not require placing it in a 3D scene. */
-export function mountPlaceholder(host: HTMLElement, controller: FrontendController): FrontendView {
+export function mountPlaceholder(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
   element.className = 'placeholder-app ship-app';
   host.replaceChildren(element);
   const events = new AbortController();
+  let renderedGeneration = -1;
+  element.addEventListener('scroll', () => {
+    if (controller.state.navigation.generation === renderedGeneration) controller.remember({ scrollTop: element.scrollTop });
+  }, { signal: events.signal });
   element.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
     if (!button || button.disabled || controller.state.busy) return;
+    controller.remember({ scrollTop: element.scrollTop,
+      selectedId: button.dataset.campaign || button.dataset.mission || controller.state.navigation.current.view.selectedId });
     const destination = FRONTEND_DESTINATIONS.find(item => item.id === button.dataset.destination);
     if (destination) void controller.navigate(destination.id);
     else if (button.hasAttribute('data-home')) void controller.navigate('home');
@@ -28,6 +34,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendControll
   return {
     render(state) {
       if (!['home', 'campaign', 'armory'].includes(state.screen)) return;
+      renderedGeneration = state.navigation.generation;
       // Keep the focused control when an asynchronous action only changes busy/error state.
       const active = element.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : undefined;
       const focusKey = active ? Object.entries(active).find(([key]) => ['destination', 'home', 'campaign', 'mission', 'unlock'].includes(key)) : undefined;
@@ -36,7 +43,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendControll
         const menu = campaignMenu(controller, state);
         title = menu.title;
         body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
-          <button type="button" ${state.save.run ? 'data-mission' : `data-campaign="${safe(entry.id)}"`}
+          <button type="button" ${state.save.run ? `data-mission="${safe(entry.id)}"` : `data-campaign="${safe(entry.id)}"`}
             aria-label="${safe(entry.label)}, ${entry.status}" ${['Available', 'Ready'].includes(entry.status) ? '' : 'disabled'}>${safe(entry.label)} · ${entry.status}</button>
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>
           ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}`;
@@ -55,6 +62,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendControll
         const name = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
         [...element.querySelectorAll<HTMLButtonElement>(`button[data-${name}]`)].find(button => button.dataset[key] === value)?.focus({ preventScroll: true });
       }
+      element.scrollTop = state.navigation.current.view.scrollTop;
     },
     dispose() { events.abort(); element.remove(); },
   };

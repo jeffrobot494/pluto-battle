@@ -1,13 +1,13 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
-import { FRONTEND_DESTINATIONS, type FrontendController, type FrontendState } from './frontend-controller.ts';
+import { FRONTEND_DESTINATIONS, type FrontendPresenter, type FrontendState } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
 import { ShipScene } from './ship-scene.ts';
 import { mountStart } from './start-screen.ts';
 import './ship.css';
 
 /** The retained 3D presentation. Campaign and session actions belong to the controller. */
-export function mountShip(host: HTMLElement, controller: FrontendController): FrontendView {
+export function mountShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   let ship: HTMLElement | undefined, scene: ShipScene | undefined, stopStart: (() => void) | undefined;
   let previousKey = '', focused = 0, tapped = -1, disposed = false;
   const events = new AbortController();
@@ -29,6 +29,7 @@ export function mountShip(host: HTMLElement, controller: FrontendController): Fr
     scene!.focus(index, !state.save.run); details(state);
     const entry = campaignMenu(controller, state).entries[index];
     if (!entry) return;
+    controller.remember({ selectedId: entry.id });
     // Focusing a site is a presentation choice, independent of application actions.
     if (state.save.run) {
       if (repeated && entry.status === 'Ready') void controller.openMission();
@@ -68,9 +69,13 @@ export function mountShip(host: HTMLElement, controller: FrontendController): Fr
       if (state.screen !== 'campaign' && state.screen !== 'armory') { previousKey = ''; scene?.suspend(); return; }
       if (!ship) openShip();
       scene!.resume();
-      const key = `${state.screen}:${state.save.run?.id}:${state.save.run?.index}`;
+      const key = `${state.navigation.generation}:${state.screen}:${state.save.run?.id}:${state.save.run?.index}`;
       const changed = key !== previousKey;
-      if (changed) { focused = state.save.run?.index ?? 0; tapped = -1; previousKey = key; }
+      if (changed) {
+        const selected = campaignMenu(controller, state).entries.findIndex(item => item.id === state.navigation.current.view.selectedId);
+        focused = selected >= 0 ? selected : state.save.run?.index ?? 0;
+        tapped = -1; previousKey = key;
+      }
       ship!.dataset.stationView = state.screen;
       ship!.setAttribute('aria-busy', String(state.busy));
       const error = find('[data-error]'); error.hidden = !state.error; error.textContent = state.error ?? '';

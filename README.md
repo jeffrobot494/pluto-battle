@@ -21,6 +21,7 @@ npm run test:browser
 npm run build:browser-fixture
 npm run test:campaign:browser # builds with a test-only campaign library
 npm run test:frontend:browser # button menus, responsive/keyboard navigation and full campaign flow
+npm run test:navigation:browser # modal-first Back, caller restoration and protected battle/results flow
 npm run test:tuning # all 29 controls, persistence, validation and responsive layout
 npm run test:equipment # army loadouts, exact counts, persistence and desktop/touch controls
 npm run test:balance # 100 deterministic seeds; report under artifacts/
@@ -45,6 +46,8 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 The default frontend is a simple button menu. Open **Campaign**, choose a planet, and click the ready mission to open deployment. **Main menu**, **Campaign**, **Armory**, and **Simulator** provide navigation without a 3D scene. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards. Campaign progress lasts for the current session and resets when the game reloads.
 
 **Simulator** opens a paused sandbox using your campaign unlocks. **Back to menu** returns to the previous menu. The retained 3D frontend is available at **http://localhost:5181/?frontend=3d**; it uses the same controller and keeps the mission site's focus-then-select interaction. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
+
+Frontend navigation now uses typed route context and a shared caller stack. Escape dismisses the current modal first, returns from menus/scenes to their caller, and delegates to the existing battle menu during a mission. Battle Results still require their explicit retry/accept action. See the [phase 1 navigation contract and checks](pluto-battle-ui-phase-1.md) for screen integration details.
 
 ## Level editor
 

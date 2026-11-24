@@ -67,7 +67,6 @@ test('reopening squads reflects the latest campaign membership, ranks and invent
 function victory(f: Awaited<ReturnType<typeof fixture>>): MissionResult {
   return { outcome: 'plutonians', army: structuredClone(f.store.save.army), defeated: 1, spent: 0 };
 }
-
 test('navigation runs without a DOM, returns to the originating menu, and preserves the campaign', async () => {
   const f = await fixture();
   assert.equal(f.controller.state.screen, 'home');
@@ -231,4 +230,174 @@ test('the Armory recruits soldiers with or without a campaign and refuses elsewh
   assert.equal(f.store.save.army.soldiers.length, 110);
   await begin(f);
   assert.equal(f.store.save.army.soldiers.length, 110);
+});
+
+test('typed routes return from nested scenes to exact mission context and view position', async () => {
+  let squadBack: (() => void) | undefined;
+  const f = await fixture({ async squads(_army, back) { squadBack = back; } });
+  await begin(f);
+  const run = f.store.save.run!;
+  const route = { id: 'mission-details' as const, planetId: run.campaignId, missionId: run.levelIds[0] };
+  await f.controller.open(route);
+  f.controller.remember({ scrollTop: 321, selectedId: 'soldier-5' });
+  const before = f.controller.state.navigation.current;
+  await f.controller.open({ id: 'squads', selectedId: 'squad-1' });
+  const oldBack = squadBack!;
+  await f.controller.open({ id: 'simulator' });
+  oldBack();
+  await Promise.resolve();
+  assert.equal(f.controller.state.screen, 'simulator', 'closed squad callbacks cannot navigate');
+  await f.controller.back();
+  assert.equal(f.controller.state.screen, 'squads');
+  oldBack();
+  await Promise.resolve();
+  assert.equal(f.controller.state.screen, 'squads', 'reopened scenes do not revive old callbacks');
+  await f.controller.back();
+  assert.deepEqual(f.controller.state.navigation.current, before);
+  assert.equal(f.controller.state.navigation.current.route.missionId, route.missionId);
+});
+
+test('Back dismisses nested modals first, preserves root, and ignores unregistered modal callbacks', async () => {
+  const f = await fixture();
+  assert.equal(await f.controller.back(), 'root');
+  await f.controller.navigate('armory');
+  const closed: string[] = [];
+  const remove = f.controller.registerModal(() => closed.push('removed'));
+  remove();
+  f.controller.registerModal(() => closed.push('outer'));
+  f.controller.registerModal(() => closed.push('inner'));
+  assert.equal(await f.controller.back(), 'modal');
+  assert.equal(await f.controller.back(), 'modal');
+  assert.deepEqual(closed, ['inner', 'outer']);
+  assert.equal(f.controller.state.screen, 'armory');
+  assert.equal(await f.controller.back(), 'back');
+  assert.equal(f.controller.state.screen, 'home');
+  assert.equal(await f.controller.back(), 'root');
+});
+
+test('protected mission Back delegates to session menu and results require explicit actions', async () => {
+  let delegated = 0;
+  const f = await fixture({ requestBack() { delegated++; } });
+  await begin(f);
+  await f.controller.openMission();
+  const first = f.missions[0];
+  assert.equal(f.controller.state.navigation.current.route.id, 'deploy');
+  first.onStarted!();
+  assert.equal(f.controller.state.navigation.current.route.id, 'battle');
+  assert.equal(await f.controller.back(), 'session');
+  assert.equal(delegated, 1);
+  await f.controller.navigate('home');
+  assert.equal(f.controller.state.screen, 'mission');
+  first.finish(victory(f));
+  assert.equal(f.controller.state.navigation.current.route.id, 'results');
+  assert.equal(await f.controller.back(), 'blocked');
+  await f.controller.navigate('armory');
+  assert.equal(f.controller.state.screen, 'results');
+  first.leave();
+  await Promise.resolve();
+  assert.equal(f.controller.state.screen, 'results');
+  await f.controller.retryMission();
+  const generation = f.controller.state.navigation.generation;
+  first.onStarted!(); first.leave();
+  assert.equal(f.controller.state.navigation.generation, generation);
+  f.missions[1].leave();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.navigation.current.route.id, 'planet');
+});
+
+test('invalid mission routes and presenter writes cannot change the committed army', async () => {
+  const f = await fixture();
+  await begin(f);
+  const before = JSON.stringify(f.store.save);
+  await f.controller.open({ id: 'mission-details', planetId: 'wrong', missionId: 'wrong' });
+  assert.match(f.controller.state.error!, /unavailable/);
+  assert.equal(f.controller.state.navigation.current.route.id, 'planet');
+  const snapshot = f.controller.state.save;
+  assert.notEqual(snapshot, f.store.save);
+  assert.throws(() => { snapshot.army.soldiers[0].inventory = 0; }, TypeError);
+  assert.equal(JSON.stringify(f.store.save), before);
+  f.controller.start();
+  assert.equal(f.controller.state.screen, 'campaign', 'repeated startup must not reset navigation');
+});
+
+test('leaving deployment waits for pending checkpoint writes and closed callbacks cannot write', async () => {
+  const memory = memoryCampaignStorage();
+  let release: (() => void) | undefined;
+  const f = await fixture({}, {
+    read: () => memory.read(),
+    async swap(expected, value) {
+      if (release) await new Promise<void>(resolve => { release = resolve; });
+      return memory.swap(expected, value);
+    },
+  });
+  await begin(f); await f.controller.openMission();
+  const mission = f.missions[0];
+  release = () => {};
+  const plan = { zone: 0, zones: [{ x: 30, z: 40, radius: 2, count: 5 }] };
+  const write = mission.savePlan!(plan);
+  mission.leave();
+  await Promise.resolve();
+  assert.equal(f.controller.state.screen, 'mission');
+  release!(); release = undefined;
+  await write;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.screen, 'campaign');
+  assert.deepEqual(f.store.save.run!.plan, plan);
+  await assert.rejects(mission.savePlan!(plan), /checkpoint changed/);
+});
+
+test('simulator returns to its actual caller, and disposal closes once and invalidates callbacks', async () => {
+  const f = await fixture();
+  await f.controller.navigate('simulator');
+  const back = f.simulatorBack;
+  await f.controller.back();
+  assert.equal(f.controller.state.screen, 'home');
+  await f.controller.navigate('armory');
+  back(); await Promise.resolve();
+  assert.equal(f.controller.state.screen, 'armory');
+  f.controller.dispose();
+  const closes = f.closes;
+  f.controller.dispose();
+  assert.equal(f.closes, closes);
+  let notifications = 0;
+  f.controller.subscribe(() => { notifications++; });
+  assert.equal(notifications, 0);
+  assert.equal(await f.controller.back(), 'blocked');
+});
+
+test('native modals close before the battle session handles Back', async () => {
+  let open = true, delegated = 0;
+  const f = await fixture({
+    closeModal() { if (!open) return false; open = false; return true; },
+    requestBack() { delegated++; },
+  });
+  await begin(f); await f.controller.openMission();
+  assert.equal(await f.controller.back(), 'modal');
+  assert.equal(delegated, 0);
+  assert.equal(await f.controller.back(), 'session');
+  assert.equal(delegated, 1);
+});
+
+test('a failed pending deployment write keeps its caller mounted instead of silently exiting', async () => {
+  const memory = memoryCampaignStorage();
+  let rejectWrite: ((reason: Error) => void) | undefined, fail = false;
+  const f = await fixture({}, {
+    read: () => memory.read(),
+    async swap(expected, value) {
+      if (fail) await new Promise<void>((_resolve, reject) => { rejectWrite = reject; });
+      return memory.swap(expected, value);
+    },
+  });
+  await begin(f); await f.controller.openMission();
+  const before = JSON.stringify(f.store.save), mission = f.missions[0];
+  fail = true;
+  const write = mission.savePlan!({ zone: 0, zones: [{ x: 10, z: 20, radius: 2, count: 5 }] });
+  const rejected = assert.rejects(write, /save failed/);
+  mission.leave(); await Promise.resolve();
+  rejectWrite!(new Error('save failed'));
+  await rejected;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.screen, 'mission');
+  assert.match(f.controller.state.error!, /save failed/);
+  assert.equal(JSON.stringify(f.store.save), before);
 });

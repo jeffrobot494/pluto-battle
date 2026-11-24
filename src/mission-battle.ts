@@ -39,6 +39,7 @@ interface DeploymentPhase {
   scaleCommit(): boolean;
   frame(now: number): void;
   fail(message: string): void;
+  flush?(): Promise<boolean>;
   dispose(): void;
 }
 
@@ -421,13 +422,24 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (!dialog.open) dialog.showModal();
     else dialog.querySelector<HTMLButtonElement>('[data-resume]')!.focus();
   }
+  /** Shared navigation delegates here, preserving the scene's existing input/menu priority. */
+  function requestBack() {
+    if (disposed || shown) return;
+    if (dialog.open) { dialog.close(); return; }
+    if (hold || scale) { input.reset(); clearAim(); }
+    else if (panel && !panel.hidden) togglePanel(false);
+    else openMenu();
+  }
   dialog.addEventListener('change', event => {
     const select = event.target;
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-control-style') && isTouchControlStyle(select.value)) changeControlStyle(select.value);
   }, eventOptions);
   dialog.addEventListener('click', event => {
     const button = (event.target as Element).closest('button');
-    if (button?.hasAttribute('data-leave')) options.leave();
+    if (button?.hasAttribute('data-leave')) {
+      // Finish the deployment queue before its owner invalidates the checkpoint callbacks.
+      void (async () => { if (!deploy?.flush || await deploy.flush()) { if (!disposed) options.leave(); } })();
+    }
     else if (button?.hasAttribute('data-resume')) dialog.close();
   }, eventOptions);
   dialog.addEventListener('close', () => { removeMenuAudio?.(); removeMenuAudio = undefined; setPaused(false); }, eventOptions);
@@ -469,7 +481,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   window.addEventListener('blur', clearAim, eventOptions);
   document.addEventListener('keydown', event => {
     if (event.repeat || dialog.open || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
-    if (event.code === 'Escape') { event.preventDefault(); if (hold || scale) { input.reset(); clearAim(); } else if (panel && !panel.hidden) togglePanel(false); else openMenu(); }
+    if (event.code === 'Escape') { event.preventDefault(); requestBack(); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
     else if (deploy) return;
@@ -561,11 +573,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
   if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get result() { return result; }, get shown() { return shown; }, audio, renderer };
-  return () => {
+  return Object.assign(() => {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
     input.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
-  };
+  }, { back: requestBack });
 }

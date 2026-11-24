@@ -22,13 +22,21 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
   const menu = document.createElement('div'), session = document.createElement('div');
   session.hidden = true; root.replaceChildren(menu, session);
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
+  let sessionBack: (() => void) | undefined;
   let generation = 0, disposed = false;
   const sessions: FrontendSessions = {
     close() {
       generation++;
-      disposeSession?.(); disposeSession = undefined; results = undefined;
+      disposeSession?.(); disposeSession = undefined; sessionBack = undefined; results = undefined;
       session.replaceChildren();
     },
+    closeModal() {
+      const dialogs = root.querySelectorAll<HTMLDialogElement>('dialog[open]');
+      const dialog = dialogs[dialogs.length - 1];
+      if (!dialog) return false;
+      dialog.close(); return true;
+    },
+    requestBack() { sessionBack?.(); },
     async mission(options) {
       const current = generation;
       const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform(), import('./rundot-storage.ts')]);
@@ -40,6 +48,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
         onControlStyleChange: style => writeSetting(key, style),
         finish(result, _replay, overlay) { results = overlay; options.finish(result); },
       });
+      sessionBack = (disposeSession as ReturnType<typeof mountMissionBattle>).back;
       session.querySelector<HTMLButtonElement>('[data-deploy]')?.focus({ preventScroll: true });
     },
     async simulator(unlocks, back) {
@@ -80,6 +89,12 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
   });
   controller.start();
   const events = new AbortController();
+  document.addEventListener('keydown', event => {
+    if (event.code !== 'Escape' || event.repeat || event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest('input,select,textarea')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    void controller.back();
+  }, { capture: true, signal: events.signal });
   function dispose() {
     if (disposed) return;
     disposed = true; events.abort(); unsubscribe(); controller.dispose(); view.dispose();

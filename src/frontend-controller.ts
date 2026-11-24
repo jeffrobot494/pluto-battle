@@ -7,6 +7,8 @@ import type { MissionResult } from './mission.ts';
 import type { PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
+import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, type MenuRoute, type OpenRoute,
+  type NavigationState, type ViewPosition } from './frontend-navigation.ts';
 
 /** Add menu destinations here; neither the simulation nor a 3D scene owns navigation. */
 export const FRONTEND_DESTINATIONS = [
@@ -25,10 +27,16 @@ export interface FrontendSessions {
   mission(options: MissionSession): Promise<void>;
   simulator(unlocks: ReadonlySet<UpgradeId>, back: () => void): Promise<void>;
   close(): void;
+  /** Dismiss the top native modal before a route or scene receives Back. */
+  closeModal?(): boolean;
+  /** Delegate protected deployment/battle Back to the existing session menu. */
+  requestBack?(): void;
 }
 export interface FrontendState {
+  readonly navigation: NavigationState;
   screen: FrontendScreen;
-  save: CampaignSave;
+  /** Frozen snapshot; presenters cannot mutate the committed profile through this object. */
+  readonly save: Readonly<CampaignSave>;
   busy: boolean;
   error?: string;
   report?: { result: MissionResult; heading: string; finale: boolean };
@@ -36,6 +44,7 @@ export interface FrontendState {
 }
 type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint'>;
 type Attempt = { revision: number; plan: NonNullable<CampaignSave['run']>['plan']; runId: string; index: number; acceptanceId: string };
+export type BackResult = 'modal' | 'session' | 'back' | 'root' | 'blocked';
 
 /** Owns application flow and saves. Views only render state and invoke these actions. */
 export class FrontendController {
@@ -46,6 +55,12 @@ export class FrontendController {
   private victory?: FrontendState['victory'];
   private attempt?: Attempt;
   private disposed = false;
+  private started = false;
+  private navigation = new FrontendNavigation();
+  private modals: { generation: number; dismiss: () => void }[] = [];
+  private writes = new Set<Promise<unknown>>();
+  private presentedSave?: CampaignSave;
+  private presentedRevision = -1;
   private listeners = new Set<(state: FrontendState) => void>();
   readonly content: CampaignContent;
   private store: CampaignStore;
@@ -58,15 +73,23 @@ export class FrontendController {
   }
 
   get state(): FrontendState {
-    return { screen: this.screen, save: this.store.save, busy: this.busy, error: this.error, report: this.report, victory: this.victory };
+    if (this.presentedRevision !== this.store.save.revision) {
+      this.presentedSave = freezeSnapshot(structuredClone(this.store.save));
+      this.presentedRevision = this.store.save.revision;
+    }
+    return { navigation: this.navigation.state, screen: this.screen, save: this.presentedSave!, busy: this.busy, error: this.error, report: this.report, victory: this.victory };
   }
   get campaigns() { return this.content.library.campaigns.filter(item => item.levels.length && item.published !== false); }
   subscribe(listener: (state: FrontendState) => void) {
+    if (this.disposed) return () => {};
     this.listeners.add(listener);
     listener(this.state);
     return () => { this.listeners.delete(listener); };
   }
-  start() { this.menu('home'); }
+  start() {
+    if (this.disposed || this.started) return;
+    this.started = true; this.menu('home', { id: 'home' }, 'reset');
+  }
   private publish() { if (!this.disposed) for (const listener of this.listeners) listener(this.state); }
   private async work(action: () => Promise<void>) {
     if (this.busy || this.disposed) return;
@@ -77,10 +100,33 @@ export class FrontendController {
       this.journey.event('navigation_error', { stage: 'frontend_action' });
     } finally { this.busy = false; this.publish(); }
   }
-  private menu(screen: MenuScreen) {
+  private async trackWrite<T>(write: Promise<T>): Promise<T> {
+    this.writes.add(write);
+    try { return await write; } finally { this.writes.delete(write); }
+  }
+  private async settleWrites() {
+    while (this.writes.size) await Promise.all([...this.writes]);
+    if (this.disposed) throw new Error('This frontend is closed.');
+  }
+  private defaultRoute(destination: FrontendDestination | 'home'): OpenRoute {
+    return destination === 'campaign' && this.store.save.run
+      ? { id: 'planet', planetId: this.store.save.run.campaignId } : { id: destination };
+  }
+  private setRoute(route: FrontendRoute, mode: 'push' | 'replace' | 'reset' | 'restore') {
+    if (mode === 'push') this.navigation.open(route);
+    else if (mode !== 'restore') this.navigation[mode](route);
+    this.screen = presentationScreen(route);
+  }
+  private closeSession() {
+    const modals = this.modals; this.modals = [];
+    for (const modal of modals.reverse()) modal.dismiss();
     this.sessions.close();
+  }
+  private menu(screen: MenuScreen, route: MenuRoute = this.defaultRoute(screen) as MenuRoute,
+    mode: 'push' | 'replace' | 'reset' | 'restore' = 'replace') {
+    this.closeSession();
     this.attempt = undefined; this.report = undefined; this.victory = undefined;
-    this.screen = screen;
+    this.setRoute(route, mode);
     if (screen === 'home') {
       this.journey.view('start_screen'); this.journey.checkpoint('start_screen_viewed');
     } else if (screen === 'armory') this.journey.view('armory');
@@ -91,31 +137,95 @@ export class FrontendController {
     this.publish();
   }
   navigate(destination: FrontendDestination | 'home') {
+    return this.open(this.defaultRoute(destination));
+  }
+  /** Remember renderer-only context without changing game state or republishing the screen. */
+  remember(view: Partial<ViewPosition>) { if (!this.disposed) this.navigation.remember(view); }
+  registerModal(dismiss: () => void) {
+    if (this.disposed) return () => {};
+    const modal = { generation: this.navigation.state.generation, dismiss };
+    this.modals.push(modal);
+    return () => { this.modals = this.modals.filter(item => item !== modal); };
+  }
+  closeModal() {
+    if (this.disposed) return false;
+    while (this.modals.length) {
+      const modal = this.modals.pop()!;
+      if (modal.generation === this.navigation.state.generation) { modal.dismiss(); return true; }
+    }
+    return this.sessions.closeModal?.() ?? false;
+  }
+  private validateRoute(route: OpenRoute) {
+    if (route.id === 'planet' || route.id === 'mission-details') {
+      const { run, level } = currentMission(this.store.save, this.content);
+      if (run.campaignId !== route.planetId || route.id === 'mission-details' && level.id !== route.missionId) {
+        throw new Error('This mission is unavailable.');
+      }
+    }
+  }
+  open(route: OpenRoute) {
     return this.work(async () => {
+      if (['mission', 'results'].includes(this.screen)) throw new Error('Use the battle menu or result actions before leaving this mission.');
+      this.validateRoute(route);
+      if (routeKey(route) === routeKey(this.navigation.state.current.route)) return;
+      await this.settleWrites();
+      const destination = route.id;
       if (this.screen === 'home' && destination !== 'home') {
         this.journey.event('start_action', { destination });
         if (destination === 'campaign') this.journey.checkpoint('campaign_clicked');
       }
+      await this.activate(route, destination === 'home' || this.screen === 'victory' ? 'reset' : 'push');
+    });
+  }
+  private async activate(route: OpenRoute, mode: 'push' | 'restore' | 'reset') {
+      const destination = route.id;
       if (destination === 'squads') {
-        const back = this.screen === 'home' ? 'home' : this.screen === 'armory' ? 'armory' : 'campaign';
-        this.sessions.close(); this.attempt = undefined;
-        this.screen = 'squads'; this.publish();
+        this.closeSession(); this.attempt = undefined;
+        this.setRoute(route, mode); this.publish();
+        const generation = this.navigation.state.generation;
+        const back = () => { if (!this.disposed && generation === this.navigation.state.generation) void this.back(); };
         try {
           if (!this.sessions.squads) throw new Error('Squad management is unavailable.');
-          await this.sessions.squads({ soldiers: this.store.save.army.soldiers, squads: this.store.save.squads }, () => { void this.navigate(back); });
+          await this.sessions.squads({ soldiers: this.store.save.army.soldiers, squads: this.store.save.squads }, back);
           if (!this.disposed) this.journey.view('squads');
-        } catch (reason) { this.menu(back); throw reason; }
+        } catch (reason) { await this.recoverCaller(); throw reason; }
         return;
       }
-      if (destination !== 'simulator') { this.menu(destination); return; }
-      const back = this.screen === 'armory' ? 'armory' : 'campaign';
-      this.sessions.close(); this.attempt = undefined;
-      this.screen = 'simulator'; this.publish();
+      if (destination !== 'simulator') { this.menu(presentationScreen(route) as MenuScreen, route as MenuRoute, mode); return; }
+      this.closeSession(); this.attempt = undefined;
+      this.setRoute(route, mode); this.publish();
+      const generation = this.navigation.state.generation;
       try {
-        await this.sessions.simulator(battleUnlocks(this.store.save), () => { void this.navigate(back); });
+        await this.sessions.simulator(battleUnlocks(this.store.save), () => {
+          if (!this.disposed && generation === this.navigation.state.generation) void this.back();
+        });
         if (!this.disposed) this.journey.view('simulator');
-      } catch (reason) { this.menu(back); throw reason; }
+      } catch (reason) { await this.recoverCaller(); throw reason; }
+  }
+  private async recoverCaller() {
+    if (this.disposed) return;
+    if (!await this.restoreCaller()) this.menu('home', { id: 'home' }, 'reset');
+  }
+  private async restoreCaller() {
+    while (this.navigation.back()) {
+      const route = this.navigation.state.current.route as OpenRoute;
+      try { this.validateRoute(route); } catch { continue; }
+      await this.activate(route, 'restore'); return true;
+    }
+    return false;
+  }
+  async back(): Promise<BackResult> {
+    if (this.disposed || this.busy) return 'blocked';
+    if (this.closeModal()) return 'modal';
+    if (this.screen === 'mission') { this.sessions.requestBack?.(); return 'session'; }
+    if (this.screen === 'results') return 'blocked';
+    let result: BackResult = 'root';
+    await this.work(async () => {
+      await this.settleWrites();
+      if (this.screen === 'victory') { this.menu('campaign', this.defaultRoute('campaign') as MenuRoute, 'reset'); result = 'back'; return; }
+      if (await this.restoreCaller()) result = 'back';
     });
+    return result;
   }
   selectCampaign(id: string) {
     return this.work(async () => {
@@ -123,13 +233,18 @@ export class FrontendController {
       if (!campaign || this.screen !== 'campaign') throw new Error('This campaign is unavailable.');
       const runId = this.id();
       await this.store.commit(previous => beginCampaign(previous, this.content, campaign, runId), runId);
+      if (this.disposed) return;
       this.journey.checkpoint('planet_selected', { campaign_id: id });
       this.menu('campaign');
     });
   }
-  openMission() { return this.work(() => this.launchMission()); }
+  openMission() { return this.work(async () => {
+    if (this.screen !== 'campaign') throw new Error('Open the campaign mission before deployment.');
+    await this.settleWrites();
+    await this.launchMission();
+  }); }
   private check(attempt: Attempt, save = this.store.save) {
-    if (this.attempt !== attempt || save.revision !== attempt.revision) {
+    if (this.disposed || this.attempt !== attempt || save.revision !== attempt.revision) {
       throw new Error('The mission checkpoint changed. Return to the menu and reopen the mission.');
     }
   }
@@ -138,30 +253,43 @@ export class FrontendController {
     const context = { campaign_id: campaign.id, mission_id: level.id, mission_index: run.index + 1 };
     const heading = `${campaign.planet ?? campaign.name} · Level ${run.index + 1} of ${run.levelIds.length}`;
     const plan = structuredClone(planOverride ?? run.plan);
-    this.sessions.close(); this.report = undefined;
+    const retry = this.screen === 'results';
+    this.closeSession(); this.report = undefined;
     const attempt: Attempt = { revision: data.revision, plan, runId: run.id, index: run.index, acceptanceId: this.id() };
-    this.attempt = attempt; this.screen = 'mission'; this.publish();
+    this.attempt = attempt;
+    const route = { id: 'deploy', planetId: campaign.id, missionId: level.id } as const;
+    this.setRoute(route, retry ? 'replace' : 'push'); this.publish();
     this.journey.checkpoint('mission_selected', context);
     try {
       await this.sessions.mission({
         level: playerMission(level, campaign), plan, army: data.army, settings: this.content.settings,
         tuning: this.content.tuning, heading,
         rules: { finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] },
-        onStarted: () => { this.journey.view('mission', context); this.journey.checkpoint('mission_started', context); },
-        onStartFailed: () => this.journey.event('navigation_error', { ...context, stage: 'deploy_army' }),
+        onStarted: () => {
+          if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
+          this.setRoute({ ...route, id: 'battle' }, 'replace'); this.publish();
+          this.journey.view('mission', context); this.journey.checkpoint('mission_started', context);
+        },
+        onStartFailed: () => {
+          if (!this.disposed && this.attempt === attempt) this.journey.event('navigation_error', { ...context, stage: 'deploy_army' });
+        },
         savePlan: async draft => {
           this.check(attempt);
+          if (this.screen !== 'mission') throw new Error('This deployment is closed.');
           if (JSON.stringify(draft) === JSON.stringify(this.store.save.run?.plan)) return;
-          const updated = await this.store.commit(previous => {
+          const updated = await this.trackWrite(this.store.commit(previous => {
             this.check(attempt, previous);
             return setPlacement(previous, run.id, run.index, draft);
-          });
+          }));
           attempt.revision = updated.revision;
         },
-        leave: () => { void this.navigate('campaign'); },
+        leave: () => {
+          if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
+          void this.work(async () => { await this.settleWrites(); await this.recoverCaller(); });
+        },
         finish: result => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
-          this.report = { result, heading, finale }; this.screen = 'results';
+          this.report = { result, heading, finale }; this.setRoute({ ...route, id: 'results' }, 'replace');
           this.journey.view('mission_results', context);
           this.journey.event('mission_finished', { ...context, outcome: result.outcome });
           this.publish();
@@ -170,7 +298,7 @@ export class FrontendController {
       if (!this.disposed) {
         this.journey.view('deployment', context); this.journey.checkpoint('deployment_viewed', context);
       }
-    } catch (reason) { this.menu('campaign'); throw reason; }
+    } catch (reason) { await this.recoverCaller(); throw reason; }
   }
   retryMission() {
     return this.work(async () => {
@@ -189,9 +317,10 @@ export class FrontendController {
         this.check(attempt, previous);
         return acceptMission(previous, this.content, attempt.runId, attempt.index, result).next;
       }, attempt.acceptanceId);
-      if (!victory) { this.menu('armory'); return; }
-      this.sessions.close(); this.attempt = undefined; this.report = undefined;
-      this.victory = victory; this.screen = 'victory';
+      if (this.disposed) return;
+      if (!victory) { this.menu('armory', { id: 'armory' }, 'reset'); return; }
+      this.closeSession(); this.attempt = undefined; this.report = undefined;
+      this.victory = victory; this.setRoute({ id: 'victory', planetId: victory.campaign.id }, 'reset');
       this.journey.view('campaign_victory', { campaign_id: victory.campaign.id });
       this.publish();
     });
@@ -212,8 +341,25 @@ export class FrontendController {
     return this.work(async () => {
       if (this.screen !== 'campaign') throw new Error('Open the campaign menu first.');
       await this.store.commit(abandonCampaign);
-      this.menu('campaign');
+      if (this.disposed) return;
+      this.menu('campaign', this.defaultRoute('campaign') as MenuRoute, 'reset');
     });
   }
-  dispose() { this.disposed = true; this.listeners.clear(); this.sessions.close(); }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true; this.attempt = undefined; this.listeners.clear(); this.closeSession();
+  }
+}
+
+/** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
+export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
+  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'abandon'>;
+export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns'>;
+
+function freezeSnapshot<T>(value: T): T {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) freezeSnapshot(child);
+    Object.freeze(value);
+  }
+  return value;
 }
