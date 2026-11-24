@@ -142,7 +142,7 @@ export class Commander {
     this.maxReach = 0;
     for (let i = 0; i < sim.used; i++) {
       const alive = sim.hp[i] > 0;
-      this.reach[i] = alive ? sim.longestRange(i) : 0;
+      this.reach[i] = alive && sim.vehicles.onFoot(i) ? sim.longestRange(i) : 0;
       this.dps[i] = alive ? expectedDpsFor(sim, i, this.reach[i]) : 0;
       this.maxReach = Math.max(this.maxReach, this.reach[i]);
     }
@@ -253,9 +253,15 @@ export class Commander {
     }
     const strength = [[0, 0], [0, 0]];
     for (let k = 0; k < sim.used; k++) {
-      if (sim.hp[k] <= 0 || Math.hypot(sim.x[k] - s.cx, sim.z[k] - s.cz) > radius) continue;
+      if (sim.hp[k] <= 0 || !sim.vehicles.onFoot(k) || Math.hypot(sim.x[k] - s.cx, sim.z[k] - s.cz) > radius) continue;
       const side = sim.team[k] === s.team ? 0 : 1;
       strength[side][0] += this.dps[k]; strength[side][1] += sim.hp[k];
+    }
+    const fleet = sim.vehicles;
+    for (let n = 0; n < fleet.count; n++) {
+      const v = fleet.active[n]; if (fleet.type[v] !== 1 || Math.hypot(fleet.x[v] - s.cx, fleet.z[v] - s.cz) > radius) continue;
+      const side = fleet.team[v] === s.team ? 0 : 1;
+      strength[side][0] += sim.tuning.walkerCannonDamage / sim.tuning.walkerCannonInterval; strength[side][1] += fleet.hp[v];
     }
     const own = strength[0][0] * strength[0][1], them = strength[1][0] * strength[1][1];
     s.odds = own + them > 0 ? own / (own + them) : 0.5;

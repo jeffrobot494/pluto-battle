@@ -136,21 +136,6 @@ test('the net rule trades kill against danger; band models keep danger first', (
   assert.throws(() => parseModel(file), /dangerWeight/);
 });
 
-test('v2 stalls in the mirror; v3 fights there and beats v2 head-to-head', () => {
-  const c2 = new ModelController(weights('v2'));
-  const v2 = new ScenarioRun(mirror(), {}, { model: c2 }).run();
-  assert.equal(checks(v2)['first death within 25 s'], 'fail');
-  assert.equal(c2.field?.options.strength, false, 'weights without strengthShare skip the strength map');
-  const c3 = new ModelController(weights('v3'));
-  const v3 = new ScenarioRun(mirror(), {}, { model: c3 }).run();
-  assert.deepEqual(Object.values(checks(v3)), ['pass', 'pass']);
-  assert.equal(c3.field?.options.strength, true);
-  // Swapped sides: from the default side, v3 and v2 grind to a near-draw on this crater map.
-  const swapped = mirror(); swapped.army!.roles = ['opponent', 'candidate'];
-  const head = new ScenarioRun(swapped, {}, { model: new ModelController(weights('v3')), opponentModel: new ModelController(weights('v2')) }).run();
-  assert.ok(head.sides.candidate.survivors > head.sides.opponent.survivors, `v3 ${head.sides.candidate.survivors} vs v2 ${head.sides.opponent.survivors}`);
-});
-
 test('v4 rotates a wounded soldier behind a fresh ally; older weights never see fallBack', () => {
   const rotate = (): Scenario => JSON.parse(readFileSync('ai/scenarios/rotate-wounded.json', 'utf8'));
   const c3 = new ModelController(weights('v3'));

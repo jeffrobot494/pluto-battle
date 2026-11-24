@@ -10,11 +10,13 @@
  *
  * Controllers must be deterministic: no Math.random, no wall-clock time. Ties break on stable order.
  */
+import type { WorldObjectRef } from '../world-collision.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import type { CoverAnchor } from '../cover.ts';
 import { NO_WEAPON } from '../config.ts';
 
 export interface Intent {
+  aimAtWorld?: WorldObjectRef;
   moveTo: { x: number; z: number } | null; aimAt: number; fire: boolean; weapon?: number;
   /** Optional cover plan (sent only by controllers that propose cover slots). `moveTo` is then the slot's protected
    * point: the game walks there, hides (crouched when `crouch`), and when the weapon is nearly ready peeks (stands up in
@@ -67,6 +69,7 @@ export class IntentBuffer {
   readonly x: Float64Array;
   readonly z: Float64Array;
   readonly target: Uint32Array;
+  readonly worldTargets = new Map<number, WorldObjectRef>();
   readonly fire: Uint8Array;
   /** Weapon the intent asks for (NO_WEAPON = the game chooses). */
   readonly weapon: Uint8Array;
@@ -116,6 +119,7 @@ export class IntentBuffer {
     this.peekShots = new Uint8Array(capacity); this.peekFails = new Uint8Array(capacity);
   }
   clear(i: number) {
+    this.worldTargets.delete(i);
     this.mode[i] = HOLD; this.target[i] = 0; this.fire[i] = 0; this.weapon[i] = NO_WEAPON; this.stall[i] = 0; this.redecide[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity;
     this.decidedAt[i] = -1; this.releaseCover(i);
   }
@@ -154,6 +158,8 @@ export class IntentBuffer {
       if (this.mode[i] !== MOVE || Math.abs(this.x[i] - move.x) > 1e-6 || Math.abs(this.z[i] - move.z) > 1e-6) { this.stall[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity; }
       this.mode[i] = MOVE; this.x[i] = move.x; this.z[i] = move.z;
     } else { this.mode[i] = HOLD; this.stall[i] = 0; }
+    if (intent.aimAtWorld && (intent.aimAtWorld.kind === 4 || intent.aimAtWorld.kind === 5) && Number.isSafeInteger(intent.aimAtWorld.id) && intent.aimAtWorld.id > 0) this.worldTargets.set(i, { ...intent.aimAtWorld });
+    else this.worldTargets.delete(i);
     this.target[i] = intent.aimAt > 0 ? intent.aimAt >>> 0 : 0;
     this.fire[i] = intent.fire ? 1 : 0;
     this.weapon[i] = intent.weapon !== undefined && intent.weapon >= 0 && intent.weapon < NO_WEAPON ? intent.weapon : NO_WEAPON;
@@ -186,7 +192,7 @@ export class IntentBuffer {
     return !this.releaseCover(i);
   }
   read(i: number): Intent {
-    const intent: Intent = { moveTo: this.mode[i] === MOVE ? { x: this.x[i], z: this.z[i] } : null, aimAt: this.target[i], fire: !!this.fire[i] };
+    const intent: Intent = { aimAtWorld: this.worldTargets.get(i), moveTo: this.mode[i] === MOVE ? { x: this.x[i], z: this.z[i] } : null, aimAt: this.target[i], fire: !!this.fire[i] };
     if (this.weapon[i] !== NO_WEAPON) intent.weapon = this.weapon[i];
     if (this.coverAnchor[i] >= 0) {
       intent.moveTo = { x: this.coverX[i], z: this.coverZ[i] };

@@ -75,6 +75,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function commandAllowed(command: Command) {
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
       !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
+    if (command.type === 'deployWalkers' || command.type === 'deployWalkerCrew') return allowed('walker');
     if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return allowed('truck');
     if (command.type === 'explode') return false;
     return command.type === 'spawn' ? itemAllowed(command.weapon ?? 0) : itemAllowed(command.weapon);
@@ -285,6 +286,12 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     sim.queue({ type: 'upgrade', ids: [id], weapon: upgrade.weapon });
     if (paused) sim.flushCommands();
   }
+  function deployWalkers(point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
+    if (!allowed('walker') || sim.result !== 'running') return false;
+    sim.queue({ type: 'deployWalkers', teams: teamMask(target), x: point.x, z: point.z, radius });
+    if (paused) sim.flushCommands();
+    return true;
+  }
   function deployTrucks(point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
     if (!allowed('truck') || sim.result !== 'running') return false;
     if (effectiveTurretRange(tuning) === null || sim.vehicles.range === null) return false;
@@ -325,6 +332,25 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     }
     const upgrade = upgradeMenu.selected;
     if (upgrade) {
+      if (upgrade.id === 'walker') {
+        const picked = renderer.pickSoldier(clientX, clientY, sim);
+        const point = picked >= 0 ? { x: sim.x[picked], z: sim.z[picked] } : renderer.pickGround(clientX, clientY, sim);
+        if (!point || !allowed('walker') || sim.result !== 'running') return;
+        const candidates: number[] = [], teams = teamMask(upgradeMenu.target);
+        for (let i = 0; i < sim.used; i++) {
+          if ((teams & (1 << sim.team[i])) && sim.vehicles.canAssignWalker(i)
+            && (sim.x[i] - point.x) ** 2 + (sim.z[i] - point.z) ** 2 <= 3 ** 2) candidates.push(i);
+        }
+        candidates.sort((a, b) => (a === picked ? -1 : b === picked ? 1 :
+          (sim.x[a] - point.x) ** 2 + (sim.z[a] - point.z) ** 2 - (sim.x[b] - point.x) ** 2 - (sim.z[b] - point.z) ** 2) || sim.id[a] - sim.id[b]);
+        const first = candidates[0];
+        if (first === undefined) return;
+        const ids = candidates.filter(i => sim.team[i] === sim.team[first]).slice(0, 2).map(i => sim.id[i]);
+        if (ids.length !== 2) return;
+        sim.queue({ type: 'deployWalkerCrew', ids });
+        sim.flushCommands();
+        return;
+      }
       if (upgrade.kind === 'weapon' || upgrade.kind === 'gear') {
         const slot = renderer.pickSoldier(clientX, clientY, sim);
         if (slot >= 0) upgradeSoldier(upgrade, sim.id[slot]);
@@ -347,7 +373,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor();
       if (commit && upgrade) {
         if (upgrade.kind === 'ability') castAbility(upgrade, zone.point, zone.radius);
-        else if (upgrade.kind === 'vehicle') deployTrucks(zone.point, zone.radius);
+        else if (upgrade.kind === 'vehicle') (upgrade.id === 'walker' ? deployWalkers : deployTrucks)(zone.point, zone.radius);
         else upgradeArea(upgrade, zone.point, zone.radius);
       }
       // A canceled hold just disappears; a released one fades out.
@@ -946,7 +972,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     /** Upgrades an area for `target` (default: the rail's current target). */
     upgradeArea(id: UpgradeId, x: number, z: number, radius: number, target?: UpgradeTargetId) {
       const u = UPGRADES.find(u => u.id === id), t = target ? UPGRADE_TARGETS.find(t => t.id === target) : upgradeMenu.target;
-      return u && t ? u.kind === 'vehicle' ? +deployTrucks({ x, z }, radius, t) : u.kind === 'ability' ? +castAbility(u, { x, z }, radius, t) : upgradeArea(u, { x, z }, radius, t) : 0;
+      return u && t ? u.kind === 'vehicle' ? +(u.id === 'walker' ? deployWalkers : deployTrucks)({ x, z }, radius, t) : u.kind === 'ability' ? +castAbility(u, { x, z }, radius, t) : upgradeArea(u, { x, z }, radius, t) : 0;
     },
     get selectedSoldier() { return soldierCard.selectedId; },
     get selectedVehicle() { return soldierCard.selectedVehicleId; },

@@ -17,7 +17,7 @@ export class UpgradeMenu {
     const tile = (u: Upgrade) => `<button class="upgrade-button" data-upgrade="${u.id}" aria-pressed="false" style="--upgrade: ${u.color}" title="${u.kind === 'weapon' ? `${u.name}: ${WEAPONS[u.weapon].range} range` : u.name} (${u.key})" ${allowed(u.id) ? '' : 'disabled'}>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${u.icon}</svg>
       <span>${u.label}</span><small>${allowed(u.id) ? u.kind === 'weapon' ? `RNG ${WEAPONS[u.weapon].range}` : u.kind === 'ability' ? 'READY'
-        : u.kind === 'gear' ? `JUMP ${JUMPJET_RANGE}` : 'CREW 1–3' : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
+        : u.kind === 'gear' ? `JUMP ${JUMPJET_RANGE}` : u.id === 'walker' ? 'CREW 2' : 'CREW 1–3' : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
     host.insertAdjacentHTML('beforeend', `
       <div class="upgrade-controls">
         <div id="upgrade-menu" class="${mission ? 'mission-upgrades' : 'upgrade-menu'}">

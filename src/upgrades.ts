@@ -27,6 +27,8 @@ export const UPGRADES = [
     icon: '<path d="M10 1.5c2.5 1.5 3.5 4 3.5 6.5v4h-7V8c0-2.5 1-5 3.5-6.5zM6.5 12l-2 3M13.5 12l2 3M8 15v2M12 15v2M10 15v3"/>' },
   { id: 'jumpjets', kind: 'gear', name: 'Jumpjets', label: 'Jumpjets', weapon: JUMPJET_SLOT, color: '#ffbb83', key: '9', cost: 0,
     icon: '<rect x="7" y="3" width="6" height="10" rx="1"/><path d="M7 6H4v8h3m6-8h3v8h-3M5 16v2m10-2v2"/>' },
+  { id: 'walker', kind: 'vehicle', name: 'Assault walker', label: 'Walker', color: '#b8d58b', key: '0', cost: 0,
+    icon: '<path d="M5 3h10v7H5zM7 10l-2 5H2v3h5l2-6m4-2 2 5h3v3h-5l-2-6M9 7h8"/>' },
 ] as const;
 export type Upgrade = typeof UPGRADES[number];
 export type UpgradeId = Upgrade['id'];

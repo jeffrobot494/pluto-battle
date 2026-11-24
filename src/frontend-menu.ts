@@ -1,7 +1,10 @@
 import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission } from './campaign.ts';
 import { armoryCost } from './armory.ts';
 import { credits, facts, safe, upgradeName } from './campaign-views.ts';
-import { DEFAULT_PLANET, enemyCount } from './content.ts';
+import { ownedVehicles } from './owned-vehicles.ts';
+import { walkerRankEligible } from './walker-crew.ts';
+import { DEFAULT_TUNING } from './tuning.ts';
+import { DEFAULT_PLANET, CAMPAIGN_PRICES, enemyCount } from './content.ts';
 import type { FrontendController, FrontendState } from './frontend-controller.ts';
 
 export interface FrontendView { render(state: FrontendState): void; dispose(): void }
@@ -29,7 +32,17 @@ export function campaignMenu(controller: FrontendController, { save }: FrontendS
   })) };
 }
 export function armoryMenu(controller: FrontendController, { save }: FrontendState) {
-  return `<div class="armory-list">${ARMORY.map(offer => {
+  const minimum = Math.min(controller.content.settings.ranks.length, controller.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
+  const vehicles = ownedVehicles(save.army), reserved = new Set(vehicles.flatMap(v => v.crew));
+  const eligible = save.army.soldiers.filter(s => walkerRankEligible(s.level, minimum) && !reserved.has(s.id));
+  const options = eligible.map(s => `<option value="${s.id}">${safe(s.name)} · Rank ${s.level}</option>`).join('');
+  const free = vehicles.filter(v => v.type === 'walker' && !v.crew.length);
+  const walker = `<section class="campaign-block"><h2>Assault walkers</h2><p>Driver and gunner · minimum rank ${minimum} each</p>
+    <label>Driver<select data-walker-driver>${options}</select></label><label>Gunner<select data-walker-gunner>${eligible.map((s, index) => `<option value="${s.id}" ${index === 1 ? 'selected' : ''}>${safe(s.name)} · Rank ${s.level}</option>`).join('')}</select></label>
+    <label>Chassis<select data-walker-chassis><option value="">New · ${credits(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
+    <button data-assign-walker ${eligible.length < 2 ? 'disabled' : ''}>Assign pair</button>
+    ${vehicles.filter(v => v.type === 'walker' && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
+  return walker + `<div class="armory-list">${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     return `<article class="campaign-block armory-offer"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
       ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;

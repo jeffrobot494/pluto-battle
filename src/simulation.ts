@@ -1,3 +1,5 @@
+import { nearestWorldTarget, fireWorldTarget, resolveTarget } from './world-targets.ts';
+import { WALKER, WALKER_TYPE, DRIVER } from './vehicle-types.ts';
 import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS, type Weapon } from './config.ts';
 import { DEFAULT_TUNING, TUNING, deploymentError, effectiveTurretRange, validValue, type TuningValues } from './tuning.ts';
 import { ARMY_ITEMS, JUMPJET_SLOT, copyEquipment, defaultEquipment, equipmentPercent, recipientCount, validateEquipment, type EquipmentSettings } from './equipment.ts';
@@ -84,6 +86,8 @@ export type Command =
   | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number }
   /** Assigns one truck to the listed crew, in seat order. */
   | { type: 'deployTruckCrew'; ids: readonly number[] }
+  | { type: 'deployWalkerCrew'; ids: readonly number[] }
+  | { type: 'deployWalkers'; teams: number; x: number; z: number; radius: number; limit?: number }
   /**
    * Casts a player ability for the caster `teams` (mask, as above). Rejected while that ability cools down for any caster
    * team. `drop` lists reinforcement pod passengers, in landing order. `strength` overrides total plasma damage or smoke duration.
@@ -585,6 +589,7 @@ export class BattleSimulation {
     this.aimScale[slot] = this.speedScale[slot] = this.healthScale[slot] = 1;
     this.hp[slot] = this.tuning.health; this.radius[slot] = r;
     this.detourSide[slot] = this.steeringRng() < 0.5 ? -1 : 1;
+    this.vehicles.crewRank[slot] = 1;
     this.team[slot] = team; this.weapon[slot] = weapon; this.inventory[slot] = 1 << weapon; this.skills[slot] = (this.skillTeams >> team) & 1 ? ALL_SKILLS : 0; this.target[slot] = 0; this.moving[slot] = 0;
     this.aimHeight[slot] = 0.7; this.aimTarget[slot] = 0; this.aimTick[slot] = -1; this.aimStill[slot] = 1; this.shotOrdinal[slot] = 0; this.crouch[slot] = 0; this.clearPeek(slot);
     this.rebuildX[slot] = this.rebuildZ[slot] = Infinity;
@@ -710,10 +715,15 @@ export class BattleSimulation {
   damage(id: number, amount: number) {
     const i = this.byId.get(id);
     if (i === undefined || this.hp[i] <= 0 || !Number.isFinite(amount) || amount <= 0) return;
-    this.applySoldierDamage(i, amount * this.armorFactor(i));
+    const factor = this.armorFactor(i);
+    if (factor > 0) this.applySoldierDamage(i, amount * factor);
   }
 
-  private armorFactor(i: number) { return this.vehicles.ride[i] >= 0 ? 1 - this.tuning.truckCrewArmor : 1; }
+  private armorFactor(i: number) {
+    const f = this.vehicles, v = f.ride[i];
+    if (v >= 0 && f.type[v] === WALKER_TYPE || f.awaitingEjection[i]) return 0;
+    return v >= 0 ? 1 - this.tuning.truckCrewArmor : 1;
+  }
   queueDamage(i: number, amount: number, source = 0) { this.accumulateDamage(i, amount * this.armorFactor(i), source); }
 
   private accumulateDamage(i: number, amount: number, source: number) {
@@ -943,9 +953,14 @@ export class BattleSimulation {
         if (hit.kind === SOLDIER && this.team[hit.slot] !== p.team[n]) {
           this.queueDamage(hit.slot, p.damage[n], p.owner[n]); this.totalProjectileHits++;
           this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit.slot, p.damage[n], p.weapon[n]);
-        } else if (hit.kind === VEHICLE && f.team[hit.slot] !== p.team[n]) { f.queueDamage(hit.slot, p.damage[n], p.owner[n]); this.totalProjectileHits++; }
+        } else if (hit.kind === VEHICLE && f.team[hit.slot] !== p.team[n]) { f.queueDamage(hit.slot, p.damage[n], p.owner[n], undefined, ballisticsFor(p.weapon[n]).damageType); this.totalProjectileHits++; }
         this.totalProjectileImpacts++;
         this.shots.emit(p.x[n], p.z[n], p.x[n], p.z[n], p.team[n] as Team, this.time, p.y[n], p.y[n], p.weapon[n], 1);
+        if (p.weapon[n] === WALKER.turret.effect) {
+          this.walkerCannonSplash(p.x[n], p.y[n], p.z[n], p.team[n], p.owner[n], hit.kind, hit.slot);
+          // Pulse rounds burst on their first impact, including reflective cover.
+          p.remove(n); continue;
+        }
         const dot = dx * nx + dy * ny + dz * nz;
         if (coverHit >= 0 && hit.reflective && p.bounces[n] === 0 && dot < -0.01 && p.remaining[n] > 0.02) {
           // One physical bounce; retain attribution and the normal friendly-blocking policy.
@@ -966,6 +981,31 @@ export class BattleSimulation {
   private readonly flightHit = new WorldHit();
   private readonly blastContacts = new BlastContacts();
   private readonly bodyHit = new WorldHit();
+  /** Small secondary blast; the direct target already received the cannon's full hit. */
+  private walkerCannonSplash(x: number, y: number, z: number, team: number, owner: number, directKind: number, directSlot: number) {
+    const radius = this.tuning.walkerSplashRadius, peak = this.tuning.walkerSplashDamage;
+    if (radius <= 0 || peak <= 0) return;
+    const contacts = this.blastContacts, fleet = this.vehicles;
+    this.collision.queryBlast(x, y, z, radius, contacts);
+    for (let n = 0; n < contacts.count; n++) {
+      const kind = contacts.kind[n], slot = contacts.slot[n];
+      if (kind === directKind && slot === directSlot) continue;
+      let distance = contacts.distance[n];
+      if (kind === SOLDIER) {
+        if (this.hp[slot] <= 0 || this.team[slot] === team) continue;
+        distance = Math.hypot(this.x[slot] - x, this.y[slot] + CONFIG.soldier.height / 2 - y, this.z[slot] - z);
+      } else if (kind === VEHICLE && fleet.team[slot] === team) continue;
+      const damage = peak * Math.max(0, 1 - distance / radius);
+      if (damage <= 0) continue;
+      if (kind === SOLDIER) {
+        this.queueDamage(slot, damage, owner);
+        this.infantryObserver?.hit?.(this, this.byId.get(owner) ?? -1, slot, damage, WALKER.turret.effect);
+      } else if (kind === VEHICLE) fleet.queueDamage(slot, damage, owner, undefined, 'cannon');
+      else if (kind === COVER) this.terrain.cover.damage(slot, damage);
+    }
+    this.explosions.emit({ x, y, z, radius, damage: peak, impulse: 0 }, this.time);
+    this.totalExplosions++;
+  }
   /** Checks a planned firing position without changing cooldowns, aim, or damage. */
   turretLane(i: number, x: number, y: number, z: number, target: number, range: number) {
     const ax = this.x[target] - x, ay = this.y[target] + 0.7 - y, az = this.z[target] - z, d = Math.hypot(ax, ay, az);
@@ -1028,7 +1068,7 @@ export class BattleSimulation {
       if (struck || r.travelled[n] >= r.limit[n] - 1e-6) {
         this.blastOwner = this.byId.get(r.owner[n]) ?? -1;
         this.damageSource = r.owner[n];
-        if (struck || r.detonate[n]) this.explode({ x: r.x[n], y: r.y[n], z: r.z[n], radius: this.tuning.rocketRadius, damage: this.tuning.rocketDamage, impulse: this.tuning.rocketImpulse });
+        if (struck || r.detonate[n]) this.explode({ x: r.x[n], y: r.y[n], z: r.z[n], radius: this.tuning.rocketRadius, damage: this.tuning.rocketDamage, impulse: this.tuning.rocketImpulse }, undefined, this.tuning.rocketVehicleDamage);
         this.damageSource = 0; this.blastOwner = -1; r.remove(n); continue;
       }
       // A puff about every 0.35 u keeps fast rockets' trails continuous.
@@ -1069,14 +1109,32 @@ export class BattleSimulation {
 
   private fireTurrets() {
     const f = this.vehicles, range = f.range;
-    if (range === null || !f.count) return;
+    if (!f.count) return;
     const started = performance.now();
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n], i = f.seat(v, GUNNER);
       if (i < 0 || this.abilities.smoked[i]) continue;
       const gun = VEHICLE_TYPES[f.type[v]].turret, interval = this.tuning[gun.interval];
+      if (f.type[v] === WALKER_TYPE && f.seat(v, DRIVER) < 0) continue;
       const x = f.x[v] + f.cos[v] * gun.x + f.sin[v] * gun.z;
       const y = f.y[v] + gun.y, z = f.z[v] - f.sin[v] * gun.x + f.cos[v] * gun.z;
+      if (f.type[v] === WALKER_TYPE) {
+        const target = nearestWorldTarget(this, i, x, y, z, this.tuning.walkerCannonRange);
+        if (!target) continue;
+        f.walker.targets.set(v, target.ref);
+        if (f.nextTurretShot[v] <= this.time && fireWorldTarget(this, i, target, gun.effect, x, y, z, this.tuning.walkerCannonRange, this.tuning.walkerCannonDamage, gun.barrel, v)) {
+          f.walkerBurstVolley[v] = (f.walkerBurstVolley[v] + 1) % this.tuning.walkerBurstVolleys;
+          f.nextTurretShot[v] = this.time + (f.walkerBurstVolley[v] ? this.tuning.walkerBurstInterval : interval);
+          f.metrics.shots += 2;
+        }
+        f.turretYaw[v] = this.aimYaw[i]; f.turretPitch[v] = this.aimElevation[i];
+        continue;
+      }
+      if (range === null) continue;
+      const vehicleTarget = nearestWorldTarget(this, i, x, y, z, range, true);
+      if (vehicleTarget && f.nextTurretShot[v] <= this.time && fireWorldTarget(this, i, vehicleTarget, gun.effect, x, y, z, range, this.tuning[gun.damage], gun.barrel)) {
+        f.nextTurretShot[v] = this.time + interval; f.metrics.shots++; continue;
+      }
       let j = this.byId.get(this.target[i]) ?? -1;
       const valid = j >= 0 && this.hp[j] > 0 && this.team[j] !== this.team[i] && !this.abilities.smoked[j];
       if (this.time >= f.nextTurretSearch[v]) {
@@ -1240,7 +1298,7 @@ export class BattleSimulation {
   }
 
   /** Positions stay unchanged while commands accumulate, so simultaneous blasts add. Infantry mass = 1. */
-  private explode(e: Explosion, formerCrew?: readonly number[]) {
+  private explode(e: Explosion, formerCrew?: readonly number[], hullDamage = e.damage) {
     if (!validExplosion(e)) { this.rejectedExplosions++; return; }
     const contacts = this.blastContacts, cover = this.terrain.cover;
     this.collision.queryBlast(e.x, e.y, e.z, e.radius, contacts, formerCrew);
@@ -1249,7 +1307,7 @@ export class BattleSimulation {
       const kind = contacts.kind[n], slot = contacts.slot[n];
       if (kind === COVER) cover.damage(slot, damage * (1 - contacts.distance[n] / e.radius));
       else if (kind === SOLDIER) this.blastBody(slot, e);
-      else if (kind === VEHICLE && vehicleDamage) this.vehicles.queueDamage(slot, e.damage, this.damageSource, resolution);
+      else if (kind === VEHICLE && vehicleDamage) this.vehicles.queueDamage(slot, hullDamage, this.damageSource, resolution, 'explosive');
     }
     this.explosions.emit(e, this.time); this.totalExplosions++;
   }
@@ -1267,6 +1325,7 @@ export class BattleSimulation {
   }
 
   private wreckBlast(e: Wreck) {
+    if (e.safeExit) { this.vehicles.walker.exits.push(e); return; }
     this.damageSource = e.source;
     this.damageResolution = e.resolution;
     for (const id of e.crew) {
@@ -1301,6 +1360,7 @@ export class BattleSimulation {
       for (let n = 0; n < wave; n++) this.wreckBlast(f.takeWreck());
       budget -= wave; this.applyPendingDamage();
     }
+    if (!f.pendingDestructions) f.walker.finishExits();
   }
 
   /** Swept upright capsules: their Minkowski sum is another vertical capsule. */
@@ -1508,6 +1568,17 @@ export class BattleSimulation {
     if (this.weaponsEnabled) for (let i = 0; i < this.used; i++) {
       if (this.hp[i] <= 0) continue;
       if (fleet.awaitingEjection[i] || fleet.ejected[i] || fleet.ride[i] >= 0 && fleet.role[i] !== PASSENGER) continue;
+      if (fleet.count && fleet.onFoot(i) && !this.abilities.smoked[i] && (!this.controlled[i] || this.intents.fire[i])) {
+        const tagged = this.intents.worldTargets.get(i);
+        const target = tagged ? resolveTarget(this, tagged) : nearestWorldTarget(this, i, this.x[i], this.y[i] + this.muzzle(i), this.z[i], this.longestReach(i), true);
+        if (target) {
+          const distance = Math.hypot(target.x - this.x[i], target.z - this.z[i]), weapon = this.selectWeapon(i, distance);
+          if (weapon !== NO_WEAPON && this.nextFire[i] <= this.time && fireWorldTarget(this, i, target, weapon, this.x[i], this.y[i] + this.muzzle(i), this.z[i], this.reachOf(weapon), this.weaponFor(weapon).damage, 0.44)) {
+            this.weapon[i] = weapon; this.nextFire[i] = this.time + this.weaponFor(weapon).interval / this.abilities.slow[i]; continue;
+          }
+          if (weapon !== NO_WEAPON) continue;
+        }
+      }
       if (this.controlled[i] && this.infantryController && fleet.ride[i] < 0 && fleet.reservedVehicle[i] < 0) { this.fireIntent(i); continue; }
       const target = this.byId.get(this.target[i]);
       // Re-evaluate after movement so the gun fired always matches the resolved range.
@@ -1578,6 +1649,8 @@ export class BattleSimulation {
   /** Executes a controlled soldier's movement and aim for this tick using the shared steering and collision code. */
   private followIntent(i: number) {
     const it = this.intents, observer = this.infantryObserver;
+    const worldRef = it.worldTargets.get(i);
+    if (worldRef && !resolveTarget(this, worldRef)) { it.worldTargets.delete(i); it.redecide[i] = 2; }
     let target = it.target[i] ? this.byId.get(it.target[i]) ?? -1 : -1;
     if (it.target[i] && (target < 0 || this.hp[target] <= 0 || this.team[target] === this.team[i] || this.abilities.smoked[target])) {
       it.target[i] = 0; it.redecide[i] = 2; target = -1; observer?.event(this, i, 'targetLost');
@@ -1866,6 +1939,12 @@ export class BattleSimulation {
         else if (this.result === 'running') this.explode(command);
       }
       else if (command.type === 'ability') this.cast(command);
+      else if (command.type === 'deployWalkerCrew') {
+        if (this.result === 'running') this.vehicles.deployCrews([command.ids], undefined, WALKER_TYPE);
+      }
+      else if (command.type === 'deployWalkers') {
+        if (this.result === 'running') this.vehicles.paintWalkers(command.x, command.z, command.radius, command.teams, command.limit);
+      }
       else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit); }
       else if (command.type === 'deployTruckCrew') {
         if (this.result !== 'running') continue;

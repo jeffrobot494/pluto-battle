@@ -106,6 +106,10 @@ export class TruckController {
         fraction = dist; this.contactFoot = i; this.contactTruck = -1;
       }
       for (let other = trucks.heads[cell]; other >= 0; other = trucks.next[other]) {
+        if (f.type[other] === 1) {
+          if (other !== v && this.sweepDisks(f.x[other], f.z[other], radius + 0.85, fraction) < fraction) return 0;
+          continue;
+        }
         if (other === v || Math.abs(f.y[other] - y) > TRUCK.hull.top + 0.24) continue;
         if (this.slidesPast(other, x, z, yaw, tx, tz, tyaw, radius + TRUCK.radius + SKIN, fraction)) continue;
         for (const offset of TRUCK.disks) {
@@ -198,6 +202,7 @@ export class TruckController {
     const f = this.fleet, grid = f.grid, reach = TRUCK.reach + radius + SKIN, r = TRUCK.radius + radius + SKIN;
     for (let row = grid.row(z - reach); row <= grid.row(z + reach); row++) for (let col = grid.column(x - reach); col <= grid.column(x + reach); col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
+        if (f.type[v] === 1) { if (f.walker.cast(v, x, y + CONFIG.soldier.height / 2, z, 0, 1, 0, 0.001, radius) < 0.001) return true; continue; }
         if (y >= f.y[v] + TRUCK.hull.top || y + CONFIG.soldier.height <= f.y[v]) continue;
         for (const offset of TRUCK.disks) {
           if ((x - f.x[v] - f.sin[v] * offset) ** 2 + (z - f.z[v] - f.cos[v] * offset) ** 2 < r * r) return true;
@@ -217,6 +222,11 @@ export class TruckController {
     this.footNX = this.footNY = this.footNZ = 0;
     for (let row = near; row <= far; row++) for (let col = left; col <= right; col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
+        if (f.type[v] === 1) {
+          const d = f.walker.cast(v, x, y + CONFIG.soldier.height / 2, z, dx, dy, dz, limit, radius);
+          if (d < limit) { limit = d; this.footNX = -dx; this.footNY = -dy; this.footNZ = -dz; }
+          continue;
+        }
         const bottom = f.y[v] - CONFIG.soldier.height, top = f.y[v] + TRUCK.hull.top;
         let lo = 0, hi = limit;
         if (Math.abs(dy) < 1e-10) { if (y < bottom || y >= top - 1e-7) continue; }

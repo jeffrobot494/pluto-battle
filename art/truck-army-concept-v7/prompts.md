@@ -1,0 +1,15 @@
+# Robotic scout jeep: large tires and rear antenna
+
+Generated using built-in ImageGen on November 23, 2026. Requested long rear radio antenna and tires at twice the previous diameter. Concept art only; game assets unchanged.
+
+Output: `01-large-tires-rear-antenna.png`.
+
+Edit reference: `art/truck-army-concept-v6/01-robotic-scout-jeep.png`.
+
+## Prompt
+
++Edit the supplied PLUTO BATTLE ROBOTIC SCOUT JEEP concept sheet with BOTH of the user's requested additions, consistently in the hero, side, rear and scale views.
+1. Make all FOUR TIRES TWICE THEIR CURRENT DIAMETER, a genuinely dramatic 2x increase measured relative to the unchanged-sized cockpit and crew, not a slight increase. Increase tire width moderately to support their new diameter. Keep their simple faceted low-poly octagonal form, black/dark charcoal rubber, mechanical hub caps with lime slit accents. Adjust suspension arm reach, wheel placement and track/wheelbase only as necessary to keep all four wheels separate and clear of the body, with realistic visible attachment to the robotic joints. Preserve elevated central belly, open cockpit and air gaps; body should feel compact between enormous all-terrain wheels. Front and rear tires on each side must not overlap. Keep tires in contact with the ground. Do not scale up the crew, gun or entire chassis as a substitute for making the wheels much bigger.
+2. Add ONE long, slender flexible radio whip antenna mounted at a rear corner of the chassis behind the gunner. It should rise clearly above the gunner and roof, with a subtle backward rake and very gentle bend, small simple base socket, dark graphite mast and a tiny restrained lime tip or collar. A long antenna, not a thick chimney, robot limb, extra weapon, flagpole or satellite dish. Ensure its tip is fully inside frame. Include the antenna consistently in every view, including the small scale view.
+Preserve the exact approved robotic sci-fi army identity: short manned cockpit pod, open side entry gaps and low half-sills, amber-gold front windshield, slim dark squared canopy frame, simple raised segmented charcoal/plum body, tan octagonal suspension pivots, chunky articulated wheel arms, sensor-like wedge nose with horizontal lime slit, pale split-chevron insignia, diagonal lime stripe, two seated black capsule crew and one rear capsule gunner. Keep the existing moderate single rectangular laser and its current dimensions. Geometry remains simple and model-ready, broad planar solids, no detailed treads or greebles. This edit should be the SAME robotic vehicle with doubled-diameter tires and one rear antenna.
+Maintain the polished low-poly studio concept-board composition, large front three-quarter view and lower SIDE, REAR, SCALE views. Recompose spacing and camera framing as needed so the larger wheels and full antenna fit comfortably. Keep the walker comparison unchanged in design and size relative to the crew; the jeep grows taller from the larger wheels. Same muted backdrop, soft shadows, PLUTO BATTLE title and ROBOTIC SCOUT JEEP subtitle. No new axles, tracks, hover engines, enclosed cockpit, extra guns, realistic humans or extra antennas.

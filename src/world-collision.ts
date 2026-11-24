@@ -3,6 +3,9 @@
 // or a BattleCollision (the static world plus soldiers, vehicles, smoke and the field edge).
 // The backends (terrain.ts, cover.ts, collision.ts, vehicles.ts, truck-controller.ts, abilities.ts) are
 // internal adapters: their algorithms, tolerances and tie precedence are preserved exactly here.
+import { walkerClear, checkWalker, footContacts, walkerFootArc, walkerLanding } from './walker-collision.ts';
+import { WALKER } from './vehicle-types.ts';
+import type { TuningValues } from './tuning.ts';
 import { CONFIG } from './config.ts';
 import { rayCapsule, raySegmentCapsule } from './collision.ts';
 import { PROJECTILE_RADIUS } from './projectiles.ts';
@@ -10,6 +13,8 @@ import type { Terrain } from './terrain.ts';
 import type { Footprint } from './cover.ts';
 import type { TruckBlocker } from './vehicle-types.ts';
 import type { BattleSimulation } from './simulation.ts';
+
+function fWalker(s: BattleSimulation, i: number) { const v = s.vehicles.ride[i]; return v >= 0 && s.vehicles.type[v] === 1; }
 
 /** Obstacle categories. Numeric so hot loops compare integers; `KIND_NAMES` gives the readable name. */
 export const NONE = 0, TERRAIN = 1, COVER = 2, MAP_EDGE = 3, SOLDIER = 4, VEHICLE = 5, SMOKE = 6, WALL = 7;
@@ -21,16 +26,16 @@ export const KIND_NAMES = ['none', 'terrain', 'cover', 'map-edge', 'soldier', 'v
 /** Why a query is asked. Each purpose has a fixed answer for every obstacle category (see POLICY_MATRIX). */
 export type QueryPolicy =
   | 'sight' | 'static-sight' | 'sight-trace' | 'launch-lane' | 'muzzle' | 'rocket-limit' | 'bolt-flight' | 'rocket-flight'
-  | 'foot-occupy' | 'foot-step' | 'foot-static' | 'nav-static' | 'vehicle-drive' | 'body-sweep' | 'blast' | 'pick-vehicle' | 'placement';
+  | 'foot-occupy' | 'foot-step' | 'foot-static' | 'nav-static' | 'vehicle-drive' | 'walker-move' | 'walker-contact' | 'walker-landing' | 'body-sweep' | 'blast' | 'pick-vehicle' | 'placement';
 /** What a category does under a policy:
  * blocks: always stops the query. ignored: never considered. friendly-policy: enemies block; allies block only while
  * `friendlyBlocking` is on. reported: returned to the caller, which decides (lanes, blasts). gated: only on terrain maps
  * (a battle with navigation; flat test fields have no static obstacles). static-only: rocks and slopes but not hulls. */
-export type PolicyAnswer = 'blocks' | 'ignored' | 'friendly-policy' | 'reported' | 'gated' | 'exits';
+export type PolicyAnswer = 'blocks' | 'ignored' | 'friendly-policy' | 'reported' | 'gated' | 'exits' | 'profile';
 export type ObstacleCategory = 'ground' | 'rock' | 'cover' | 'map-edge' | 'soldier' | 'vehicle' | 'smoke';
 export const OBSTACLE_CATEGORIES: readonly ObstacleCategory[] = ['ground', 'rock', 'cover', 'map-edge', 'soldier', 'vehicle', 'smoke'];
 export const QUERY_POLICIES: readonly QueryPolicy[] = ['sight', 'static-sight', 'sight-trace', 'launch-lane', 'muzzle', 'rocket-limit', 'bolt-flight', 'rocket-flight',
-  'foot-occupy', 'foot-step', 'foot-static', 'nav-static', 'vehicle-drive', 'body-sweep', 'blast', 'pick-vehicle', 'placement'];
+  'foot-occupy', 'foot-step', 'foot-static', 'nav-static', 'vehicle-drive', 'walker-move', 'walker-contact', 'walker-landing', 'body-sweep', 'blast', 'pick-vehicle', 'placement'];
 /** Explicit for every pair, so adding a category or a policy forces a decision (the contract test checks completeness). */
 export const POLICY_MATRIX: Readonly<Record<QueryPolicy, Readonly<Record<ObstacleCategory, PolicyAnswer>>>> = {
   // Can a soldier see another: hasLineOfSight.
@@ -59,6 +64,10 @@ export const POLICY_MATRIX: Readonly<Record<QueryPolicy, Readonly<Record<Obstacl
   'nav-static': { ground: 'blocks', rock: 'blocks', cover: 'blocks', 'map-edge': 'ignored', soldier: 'ignored', vehicle: 'ignored', smoke: 'ignored' },
   // Truck footprint along a drive segment: checkDrive (truck/infantry traffic is the controller's own sweep).
   'vehicle-drive': { ground: 'blocks', rock: 'blocks', cover: 'blocks', 'map-edge': 'blocks', soldier: 'ignored', vehicle: 'ignored', smoke: 'ignored' },
+  // Ground steps, low-obstacle crossings and full foot arcs are validated by the walker profile.
+  'walker-move': { ground: 'profile', rock: 'profile', cover: 'profile', 'map-edge': 'blocks', soldier: 'reported', vehicle: 'blocks', smoke: 'ignored' },
+  'walker-contact': { ground: 'ignored', rock: 'ignored', cover: 'ignored', 'map-edge': 'ignored', soldier: 'reported', vehicle: 'ignored', smoke: 'ignored' },
+  'walker-landing': { ground: 'blocks', rock: 'blocks', cover: 'blocks', 'map-edge': 'blocks', soldier: 'reported', vehicle: 'blocks', smoke: 'ignored' },
   // Physics of a free body (knockback, landing): sweepBody.
   'body-sweep': { ground: 'blocks', rock: 'gated', cover: 'gated', 'map-edge': 'blocks', soldier: 'blocks', vehicle: 'blocks', smoke: 'ignored' },
   // Who an explosion reaches: queryBlast reports, the simulation applies damage and impulse. No occlusion.
@@ -117,6 +126,9 @@ export class BlastContacts {
 
 /** The static world of one Terrain: ground, rocks and cover. Bind with `staticWorld(terrain)`. */
 export class StaticCollisionView {
+  private readonly walkerPieces: Footprint[] = [];
+  checkWalker(x: number, z: number, tx: number, tz: number, tuning: TuningValues) { return walkerClear(this, x, z, tx, tz, tuning, this.walkerPieces); }
+  checkWalkerFootArc(x: number, y: number, z: number, tx: number, ty: number, tz: number, tuning: TuningValues) { return walkerFootArc(this, x, y, z, tx, ty, tz, tuning, this.walkerPieces); }
   readonly terrain: Terrain;
   constructor(terrain: Terrain) { this.terrain = terrain; }
   /** Ground height under (x, z). */
@@ -168,7 +180,7 @@ export class BattleCollision {
   private boltPadding = 0;
   private boltHullMotion = 0;
   private readonly coverHit = new WorldHit();
-  private readonly sim: BattleSimulation;
+  readonly sim: BattleSimulation;
   constructor(sim: BattleSimulation) {
     this.sim = sim;
     this.static = staticWorld(sim.terrain);
@@ -190,6 +202,78 @@ export class BattleCollision {
   /** Static-only trace (muzzle and rocket-limit policies). */
   traceStatic(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number, includeCover = true) {
     return this.static.traceStatic(x, y, z, dx, dy, dz, limit, includeCover);
+  }
+
+  checkWalker(v: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number, ignore: readonly number[] = [], placing = false) {
+    return checkWalker(this, v, x, z, yaw, tx, tz, tyaw, ignore, placing);
+  }
+  walkerLanding(x: number, z: number, yaw: number, side: number) {
+    return walkerLanding(this.static, x, z, yaw, side, this.sim.tuning);
+  }
+  walkerAlliesAhead(v: number, x: number, z: number) {
+    const s = this.sim, g = s.grid;
+    for (let row = g.row(z - 1); row <= g.row(z + 1); row++) for (let col = g.column(x - 1); col <= g.column(x + 1); col++) {
+      for (let i = g.heads[row * g.columns + col]; i >= 0; i = g.next[i]) if (s.vehicles.onFoot(i) && s.team[i] === s.vehicles.team[v] && Math.hypot(s.x[i] - x, s.z[i] - z) < 1) return true;
+    }
+    return false;
+  }
+  sweepWalkerFoot(x: number, y: number, z: number, tx: number, ty: number, tz: number, visit: (i: number) => void) { footContacts(this, x, y, z, tx, ty, tz, visit); }
+  separateWalkerFoot(i: number, x: number, z: number) {
+    const s = this.sim, r = s.radius[i] + WALKER.footRadius + 0.02;
+    for (let n = 0; n < 12; n++) {
+      const angle = Math.atan2(s.x[i] - x, s.z[i] - z) + n * Math.PI / 6, tx = x + Math.sin(angle) * r, tz = z + Math.cos(angle) * r;
+      if (this.canOccupy(i, tx, tz, s.radius[i], this.static.sampleSupport(tx, tz))) { s.x[i] = tx; s.z[i] = tz; s.y[i] = this.static.sampleSupport(tx, tz); s.grid.insert(i, tx, tz); return; }
+    }
+  }
+  private exitPosition(i: number, x: number, z: number, maxRadius: number, avoid?: { x: number; z: number }) {
+    const s = this.sim;
+    for (let ring = 0; ring <= Math.ceil(maxRadius / 0.6); ring++) {
+      const radius = ring * 0.6, count = Math.max(1, Math.ceil(radius * Math.PI * 2 / 0.6));
+      for (let k = 0; k < count; k++) {
+        const angle = k * Math.PI * 2 / count, tx = x + Math.sin(angle) * radius, tz = z + Math.cos(angle) * radius;
+        if (avoid && Math.hypot(tx - avoid.x, tz - avoid.z) < s.radius[i] * 2 + 0.1) continue;
+        if (Math.abs(tx) > s.grid.halfWidth - s.radius[i] || Math.abs(tz) > s.grid.halfDepth - s.radius[i]) continue;
+        if (this.canOccupy(i, tx, tz, s.radius[i], this.static.sampleSupport(tx, tz)) && this.static.canOccupy(tx, tz, s.radius[i])) return { x: tx, z: tz };
+      }
+    }
+    return undefined;
+  }
+  /** Nondamaging crowd yielding, only when a nearby supported exit has infantry in it. */
+  private yieldExit(i: number, x: number, z: number) {
+    const s = this.sim, f = s.vehicles, extent = Math.hypot(s.grid.halfWidth * 2, s.grid.halfDepth * 2);
+    for (let n = 0; n < 24; n++) {
+      const angle = n * Math.PI / 12, tx = x + Math.sin(angle) * 1.4, tz = z + Math.cos(angle) * 1.4;
+      const base = this.static.sampleSupport(tx, tz);
+      if (!this.static.canOccupy(tx, tz, s.radius[i]) || f.ground.blocksFoot(tx, base, tz, s.radius[i])) continue;
+      const blockers: number[] = [];
+      for (let j = 0; j < s.used; j++) if (j !== i && s.hp[j] > 0 && f.onFoot(j) && Math.hypot(s.x[j] - tx, s.z[j] - tz) < s.radius[i] + s.radius[j] + .01) blockers.push(j);
+      for (const j of blockers) {
+        const to = this.exitPosition(j, tx, tz, extent, { x: tx, z: tz });
+        if (!to) break;
+        s.x[j] = s.previousX[j] = to.x; s.z[j] = s.previousZ[j] = to.z; s.y[j] = s.previousY[j] = this.static.sampleSupport(to.x, to.z);
+        s.velocityX[j] = s.velocityY[j] = s.velocityZ[j] = 0; s.grounded[j] = 1; s.grid.insert(j, to.x, to.z); f.metrics.displaced++;
+      }
+      if (this.canOccupy(i, tx, tz, s.radius[i], base)) return { x: tx, z: tz };
+    }
+    return undefined;
+  }
+  /** Protected until every destroying event has resolved; nearby safe feet, crowd yield, then map search. */
+  exitWalkerCrew(ids: readonly number[], x: number, z: number, anchors: readonly { x: number; z: number }[] = []) {
+    const s = this.sim, f = s.vehicles;
+    for (const id of ids) {
+      const i = s.byId.get(id); if (i === undefined || s.hp[i] <= 0) continue;
+      let found: { x: number; z: number } | undefined;
+      for (const p of anchors) {
+        if (this.static.canOccupy(p.x, p.z, s.radius[i]) && this.canOccupy(i, p.x, p.z, s.radius[i], this.static.sampleSupport(p.x, p.z))) { found = p; break; }
+      }
+      found ??= this.exitPosition(i, x, z, 3.6);
+      found ??= this.yieldExit(i, x, z);
+      found ??= this.exitPosition(i, x, z, Math.hypot(s.grid.halfWidth * 2, s.grid.halfDepth * 2));
+      if (!found) throw new Error('Walker emergency exit invariant: no supported infantry space.');
+      s.x[i] = s.previousX[i] = found.x; s.z[i] = s.previousZ[i] = found.z; s.y[i] = s.previousY[i] = this.static.sampleSupport(found.x, found.z);
+      s.velocityX[i] = s.velocityY[i] = s.velocityZ[i] = 0; s.grounded[i] = 1; s.target[i] = 0; s.nextSearch[i] = s.time;
+      f.awaitingEjection[i] = 0; f.ejected[i] = 1; s.grid.insert(i, found.x, found.z);
+    }
   }
 
   // --- Firing lanes ('launch-lane') ---
@@ -227,7 +311,7 @@ export class BattleCollision {
           const cellIndex = row * grid.columns + column;
           if (!grid.teamCounts[1 - s.team[i]][cellIndex] && !(blocking && grid.teamCounts[s.team[i]][cellIndex])) continue;
           for (let j = grid.heads[cellIndex]; j >= 0; j = grid.next[j]) {
-            if (j === i || own >= 0 && ride[j] === own || (!blocking && s.team[j] === s.team[i])) continue;
+            if (fWalker(s, j) || j === i || own >= 0 && ride[j] === own || (!blocking && s.team[j] === s.team[i])) continue;
             if (this.beamStamp[j] === this.beamQuery) continue;
             this.beamStamp[j] = this.beamQuery;
             const d = rayCapsule(x, y, z, dx, dy, dz, s.x[j], s.y[j], s.z[j], s.radius[j], s.bodyHeight(j));
@@ -281,7 +365,7 @@ export class BattleCollision {
     for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
       for (let j = g.heads[row * g.columns + col]; j >= 0; j = g.next[j]) {
         const ride = f.ride[j];
-        if (s.id[j] === p.owner[n] || p.ownerVehicle[n] && ride >= 0 && f.id[ride] === p.ownerVehicle[n] || !s.friendlyBlocking && s.team[j] === p.team[n]) continue;
+        if (fWalker(s, j) || s.id[j] === p.owner[n] || p.ownerVehicle[n] && ride >= 0 && f.id[ride] === p.ownerVehicle[n] || !s.friendlyBlocking && s.team[j] === p.team[n]) continue;
         const rx = dx * full - (s.x[j] - s.previousX[j]) * tickFraction, ry = dy * full - (s.y[j] - s.previousY[j]) * tickFraction, rz = dz * full - (s.z[j] - s.previousZ[j]) * tickFraction;
         const length = Math.hypot(rx, ry, rz);
         const contact = raySegmentCapsule(x, y, z, length > 1e-10 ? rx / length : 0, length > 1e-10 ? ry / length : 1, length > 1e-10 ? rz / length : 0,
@@ -316,7 +400,7 @@ export class BattleCollision {
     const minZ = grid.row(Math.min(z, ez) - reach), maxZ = grid.row(Math.max(z, ez) + reach);
     for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
       for (let j = grid.heads[row * grid.columns + col]; j >= 0; j = grid.next[j]) {
-        if (s.id[j] === r.owner[n] || owner && f.ride[j] >= 0 && f.id[f.ride[j]] === owner) continue;
+        if (fWalker(s, j) || s.id[j] === r.owner[n] || owner && f.ride[j] >= 0 && f.id[f.ride[j]] === owner) continue;
         const t = rayCapsule(x, y, z, dx, dy, dz, s.x[j], s.y[j], s.z[j], s.radius[j], s.bodyHeight(j));
         if (t <= travel) { travel = t; hit.kind = SOLDIER; hit.slot = j; hit.id = s.id[j]; }
       }
@@ -456,7 +540,7 @@ export class BattleCollision {
     const minX = grid.column(x - radius), maxX = grid.column(x + radius);
     const minZ = grid.row(z - radius), maxZ = grid.row(z + radius);
     for (let row = minZ; row <= maxZ; row++) for (let col = minX; col <= maxX; col++) {
-      for (let i = grid.heads[row * grid.columns + col]; i >= 0; i = grid.next[i]) if (!exclude?.includes(s.id[i])) out.push(SOLDIER, i, -1);
+      for (let i = grid.heads[row * grid.columns + col]; i >= 0; i = grid.next[i]) if (!fWalker(s, i) && !s.vehicles.awaitingEjection[i] && !exclude?.includes(s.id[i])) out.push(SOLDIER, i, -1);
     }
     // Corpses leave the combat grid immediately but retain their bounded physical lifetime.
     for (let i = 0; i < s.used; i++) if (s.hp[i] <= 0 && s.time - s.diedAt[i] < CONFIG.corpseLifetime && !exclude?.includes(s.id[i])) out.push(SOLDIER, i, -1);

@@ -1,6 +1,6 @@
 # Mech Walker implementation plan
 
-Status: agreed feature direction and proposed implementation plan, November 23, 2026. This document does not implement the walker. It supersedes the earlier one-pilot, stop-to-fire walker proposal in [combat-expansion-plan.md](combat-expansion-plan.md).
+Status: implementation added on `codex/mechwalker-plan`, November 23, 2026. See [implementation and validation](mech-walker-implementation.md) for behavior, tuning choices and remaining physical-device acceptance. This plan supersedes the earlier one-pilot, stop-to-fire walker proposal in [combat-expansion-plan.md](combat-expansion-plan.md).
 
 Integration baseline: use the current `master` branch. Its world-collision API and rank-progression changes are already present; extend those implementations rather than rebuilding the older branch's prerequisites.
 

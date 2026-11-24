@@ -32,7 +32,7 @@ export function isMissionReplay(data: unknown): data is MissionReplay {
 
 export function rebuildMissionReplay(replay: MissionReplay) {
   const { level, army, spawn, settings, tuning, rules } = replay.header;
-  const battle = deployArmy(prepareMission(level, tuning), army, spawn, { settings, model: replayedModels(replay.header) }, rules?.nextTruck);
+  const battle = deployArmy(prepareMission(level, tuning, settings), army, spawn, { settings, model: replayedModels(replay.header) }, rules?.nextTruck);
   const attempt = rules ? new MissionAttempt(battle, army, rules) : undefined;
   const player = new ReplayPlayer(replay, battle.sim, () => {});
   return { ...battle, attempt, player };

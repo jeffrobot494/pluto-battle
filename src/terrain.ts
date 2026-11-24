@@ -147,7 +147,7 @@ export class Terrain {
     return true;
   }
   /** Ground clearance for one disk of a vehicle footprint. Clip the whole sweep against the expanded rock sides. */
-  driveClear(x: number, z: number, tx: number, tz: number, radius: number, slope: number, blocker?: TruckBlocker) {
+  driveClear(x: number, z: number, tx: number, tz: number, radius: number, slope: number, blocker?: TruckBlocker, ignoreObstacles = false) {
     const left = Math.min(x, tx) - radius, right = Math.max(x, tx) + radius;
     const near = Math.min(z, tz) - radius, far = Math.max(z, tz) + radius;
     if (left < -this.halfWidth || right > this.halfWidth || near < -this.halfDepth || far > this.halfDepth) {
@@ -158,7 +158,7 @@ export class Terrain {
       }
       return false;
     }
-    if (!this.cover.clearSweep(x, z, tx, tz, radius)) {
+    if (!ignoreObstacles && !this.cover.clearSweep(x, z, tx, tz, radius)) {
       if (blocker) { blocker.kind = 'cover'; blocker.id = this.cover.blockerId; blocker.x = tx; blocker.z = tz; blocker.atStart = !this.cover.clearDisk(x, z, radius); }
       return false;
     }
@@ -174,7 +174,7 @@ export class Terrain {
       }
       return false;
     }
-    if (!this.rocks.length) return true;
+    if (ignoreObstacles || !this.rocks.length) return true;
     if (++this.stamp === 0xffffffff) { this.rockStamp.fill(0); this.stamp = 1; }
     for (let r = this.row(near); r <= this.row(far); r++) for (let c = this.column(left); c <= this.column(right); c++) {
       for (const i of this.buckets[r * this.columns + c]) {

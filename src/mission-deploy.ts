@@ -1,3 +1,4 @@
+import { ownedVehicles, walkerAssignmentIssue } from './owned-vehicles.ts';
 import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
 import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
@@ -38,7 +39,9 @@ export class DeployPhase {
     this.panel = document.createElement('section');
     this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
-    this.panel.innerHTML = `<p class="deploy-error" role="alert" data-error hidden></p>
+    const walkers = ownedVehicles(army).filter(v => v.type === 'walker');
+    const issues = walkers.map(v => v.crew.length ? walkerAssignmentIssue(army, v, v.crew, mission.sim.vehicles.walkerMinCrewRank) : `Walker #${v.id} is unassigned.`).filter(Boolean);
+    this.panel.innerHTML = `<p data-walker-status role="status">${walkers.length ? `${walkers.length} walkers · ${walkers.filter(v => v.crew.length === 2).length * 2} assigned operators` : ''}${issues.length ? ' · ' + issues.join(' ') : ''}</p><p class="deploy-error" role="alert" data-error hidden></p>
       <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
     this.panel.addEventListener('click', event => {

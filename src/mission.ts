@@ -1,3 +1,5 @@
+import { ownedVehicles, withVehicles, vehicleTypeId, walkerAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
+import { WALKER_TYPE } from './vehicle-types.ts';
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
 import type { GroundPoint } from './battle-input.ts';
@@ -13,11 +15,11 @@ import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
 import { randomName, type SoldierRecord } from './soldiers.ts';
 import { DEFAULT_TUNING, type TuningDefaults } from './tuning.ts';
 
-export interface MissionSoldier extends SoldierRecord { inventory: number }
+export interface MissionSoldier extends SoldierRecord { inventory: number; squadId?: string }
 export interface MissionTruck { id: number; crew: number[] }
-export interface MissionArmy { soldiers: MissionSoldier[]; crews: number[][]; trucks?: MissionTruck[]; credits: number }
+export interface MissionArmy { vehicleVersion?: 2; vehicles?: OwnedVehicle[]; soldiers: MissionSoldier[]; crews: number[][]; trucks?: MissionTruck[]; credits: number }
 /** Soldiers kept out of a free-deployment battle, and the truck crews made only of them. */
-export interface Reserve { soldiers: MissionSoldier[]; crews: number[][] }
+export interface Reserve { soldiers: MissionSoldier[]; crews: number[][]; vehicles?: OwnedVehicle[] }
 export interface MissionResult {
   outcome: Exclude<Outcome, 'running'>; army: MissionArmy; defeated: number; spent: number;
   nextTruck?: number; report?: import('./mission-attempt.ts').AttemptReport;
@@ -57,7 +59,13 @@ export function openingArmy(setup: ArmySetup, seed: number, settings = defaultGa
   const rng = random(seed ^ 0x43df27b), inventories = loadouts(setup.count, setup.equipment, seed);
   const level = clampRank(settings, setup.level);
   const soldiers = Array.from(inventories, (inventory, index) => ({ id: index + 1, name: randomName(rng), level, inventory }));
-  return { soldiers, credits: setup.credits, crews: crewsFor(soldiers.map(soldier => soldier.id), setup.trucks) };
+  const army = { soldiers, credits: setup.credits, crews: crewsFor(soldiers.map(soldier => soldier.id), setup.trucks) };
+  if (!setup.walkers) return army;
+  const vehicles = ownedVehicles(army), reserved = new Set(vehicles.flatMap(v => v.crew));
+  const selected = soldiers.filter(s => !reserved.has(s.id)).slice(0, recipientCount(soldiers.length, setup.walkers));
+  let id = vehicles.length + 1;
+  for (let n = 0; n + 1 < selected.length; n += 2) vehicles.push({ id: id++, type: 'walker', team: 0, crew: [selected[n].id, selected[n + 1].id] });
+  return withVehicles(army, vehicles);
 }
 
 let terrainCache: { key: string; value: ReturnType<typeof prepareTerrain> } | undefined;
@@ -242,6 +250,7 @@ function settleTrucks(sim: BattleSimulation) {
     pending = sim.vehicles.pendingCrews;
     sim.vehicles.place(true);
   }
+  sim.vehicles.prepareWalkers();
 }
 
 /**
@@ -257,19 +266,27 @@ export interface PreparedMission {
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
-export function prepareMission(level: Level, defaults: TuningDefaults = {}): PreparedMission {
+export function prepareMission(level: Level, defaults: TuningDefaults = {}, settings = defaultGameSettings()): PreparedMission {
   const issue = missionIssue(level);
   if (issue) throw new Error(issue);
   const tuning = missionTuning(level, defaults), { terrain, navigation } = levelTerrain(level, defaults);
   // Navigation owns mutable search fields, so the battle builds its own.
+  tuning.walkerMinCrewRank = Math.min(settings.ranks.length, tuning.walkerMinCrewRank);
   const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
   const region = largestRegion(navigation), occupied = new Set<number>(), crews: number[][] = [];
   // The enemy deploys first, so what the player scouts before the battle is exactly what they fight.
   level.groups.forEach((group, index) => {
     const ids = strict(deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, occupied, region));
+    for (const id of ids) sim.vehicles.crewRank[sim.byId.get(id)!] = rankGrants(settings, group.level ?? 1).rank;
     crews.push(...crewsFor(ids, group.trucks));
   });
   sim.vehicles.deployCrews(crews);
+  settleTrucks(sim);
+  let enemyOffset = 0;
+  for (const group of level.groups) {
+    const ids = Array.from(sim.id.subarray(enemyOffset, enemyOffset + group.count)); enemyOffset += group.count;
+    sim.vehicles.assignWalkers(ids.filter(id => sim.vehicles.canAssignWalker(sim.byId.get(id)!)).slice(0, recipientCount(group.count, group.walkers ?? 0)));
+  }
   settleTrucks(sim);
   return { level, sim, defaults, region, occupied };
 }
@@ -327,23 +344,34 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   // Soldiers left out of free deployment sit the battle out; crews made only of them stay together for the next one.
   const held = army.soldiers.filter(soldier => !byRecord.has(soldier.id)), heldIds = new Set(held.map(soldier => soldier.id));
   const reserve: Reserve = { soldiers: held, crews: army.crews.filter(crew => crew.length && crew.every(id => heldIds.has(id))) };
-  const carried = army.trucks ?? army.crews.map((crew, index) => ({ id: index + 1, crew }));
+  const carried = ownedVehicles(army), assignmentIssues: string[] = [];
+  applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
+  for (const vehicle of carried) if (vehicle.type === 'walker' && vehicle.crew.length) {
+    const issue = walkerAssignmentIssue(army, vehicle, vehicle.crew, sim.vehicles.walkerMinCrewRank);
+    if (issue) { assignmentIssues.push(`Walker #${vehicle.id}: ${issue} Chassis retained unassigned.`); vehicle.crew = []; }
+  }
   const trucks = new Map<number, number>();
   const truckIds = { next: Math.max(nextTruck, ...carried.map(truck => truck.id + 1)) };
-  sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) trucks.set(id, carriedId ?? truckIds.next++); };
+  sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) {
+    const persistent = carriedId ?? truckIds.next++; trucks.set(id, persistent); sim.vehicles.persistentId[sim.vehicles.byId.get(id)!] = persistent;
+  } };
   const assigned = new Set(carried.flatMap(truck => truck.crew));
   const spare = [...byRecord.keys()].filter(id => !assigned.has(id));
-  const crews = carried.map(truck => truck.crew.length ? truck.crew : spare.splice(0, 3));
-  sim.vehicles.deployCrews(crews.map(crew => crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)), carried.map(truck => truck.id));
+  for (const vehicle of carried) {
+    const crew = vehicle.crew.length ? vehicle.crew : vehicle.type === 'truck' ? spare.splice(0, 3) : [];
+    // Partial deployments cannot recruit a different operator or field half a pair.
+    if (vehicle.type === 'walker' && (crew.length !== 2 || crew.some(id => !byRecord.has(id)))) continue;
+    sim.vehicles.deployCrews([crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)], [vehicle.id], vehicleTypeId(vehicle));
+  }
   settleTrucks(sim);
   if (ai) installMissionAi(sim, level, soldiers, ai, !Array.isArray(spawn) && 'counts' in spawn);
-  applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
-  return { sim, soldiers, reserve, carried, trucks, truckIds };
+  reserve.vehicles = carried.filter(v => ![...trucks.values()].includes(v.id));
+  return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues };
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
 export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpawn, ai?: MissionAi, defaults: TuningDefaults = {}) {
-  return deployArmy(prepareMission(level, defaults), army, spawn, ai);
+  return deployArmy(prepareMission(level, defaults, ai?.settings), army, spawn, ai);
 }
 
 /**
@@ -402,10 +430,11 @@ export class ArmyPreview {
 
 /** Player soldiers take their rank's stats at deployment, and reinforcements as they land. Enemies keep the base stats. */
 function applyRankGrants(sim: BattleSimulation, records: Map<number, MissionSoldier>, settings: GameSettings) {
-  for (const [id, record] of records) { const slot = sim.byId.get(id); if (slot !== undefined) sim.setSoldierStats(slot, rankGrants(settings, record.level).stats); }
+  for (const [id, record] of records) { const slot = sim.byId.get(id); if (slot !== undefined)  { const grants = rankGrants(settings, record.level); sim.vehicles.crewRank[slot] = grants.rank; sim.setSoldierStats(slot, grants.stats); } }
   const configure = sim.configureDrop;
   sim.configureDrop = (slot, drop) => {
     configure?.(slot, drop);
+    if (drop.rank !== undefined) sim.vehicles.crewRank[slot] = rankGrants(settings, drop.rank).rank;
     if (drop.team === 0 && drop.rank !== undefined) sim.setSoldierStats(slot, rankGrants(settings, drop.rank).stats);
   };
 }
@@ -442,5 +471,8 @@ export function missionResult(sim: BattleSimulation, records: Map<number, Missio
     const record = records.get(evacuee.id);
     if (record) soldiers.push({ ...record, inventory: evacuee.inventory });
   }
-  return { outcome, army: { soldiers: [...soldiers, ...reserve.soldiers], crews: [...trucks.values(), ...reserve.crews], credits }, defeated, spent };
+  const vehicles: OwnedVehicle[] = [...trucks].map(([v, crew]) => ({ id: sim.vehicles.persistentId[v], team: 0, type: sim.vehicles.type[v] === WALKER_TYPE ? 'walker' : 'truck', crew }));
+  const typed = vehicles.some(v => v.type === 'walker') || reserve.vehicles?.some(v => v.type === 'walker');
+  const army = { soldiers: [...soldiers, ...reserve.soldiers], crews: [...trucks.values(), ...reserve.crews], credits };
+  return { outcome, army: typed ? withVehicles(army, [...vehicles, ...(reserve.vehicles ?? [])]) : army, defeated, spent };
 }

@@ -45,6 +45,21 @@ export function stateHash(sim: BattleSimulation) {
   let h = 0x811c9dc5;
   const mix = (v: number) => { h = Math.imul(h ^ (Math.round(v * 1000) | 0), 0x01000193); };
   for (let i = 0; i < sim.used; i++) { mix(sim.id[i]); mix(sim.x[i]); mix(sim.y[i]); mix(sim.z[i]); mix(sim.hp[i]); mix(sim.aimYaw[i]); mix(sim.aimElevation[i]); mix(sim.aimStill[i]); mix(sim.aimTarget[i]); mix(sim.aimHeight[i]); mix(sim.aimTick[i]); mix(sim.shotOrdinal[i]); if (sim.crouch[i]) mix(sim.crouch[i] + 7); }
+  const fleet = sim.vehicles, w = fleet.walker;
+  fleet.checksumInto(mix);
+  mix(fleet.count); mix(fleet.walkerMinCrewRank); mix(fleet.pendingCrews); mix(fleet.pendingDestructions);
+  for (let n = 0; n < fleet.count; n++) {
+    const v = fleet.active[n];
+    for (const a of [fleet.id, fleet.persistentId, fleet.type, fleet.team, fleet.hp, fleet.x, fleet.y, fleet.z, fleet.yaw, fleet.turretYaw, fleet.turretPitch, fleet.nextTurretShot, fleet.walkerBurstVolley, fleet.nextTurretSearch, fleet.due]) mix(a[v]);
+    for (let role = 0; role < fleet.seatCount(v); role++) mix(fleet.seat(v, role));
+    if (fleet.type[v] === 1) { mix(w.phase[v]); for (let leg = 0; leg < 2; leg++) {
+      const k = v * 2 + leg;
+      for (const a of [w.footX, w.footY, w.footZ, w.goalX, w.goalY, w.goalZ, w.startX, w.startY, w.startZ, w.stepId]) mix(a[k]);
+      for (const id of w.hits.get(k) ?? []) mix(id);
+    } }
+  }
+  for (let i = 0; i < sim.used; i++) { mix(fleet.crewRank[i]); mix(fleet.ride[i]); mix(fleet.role[i]); mix(fleet.awaitingEjection[i]); const target = sim.intents.worldTargets.get(i); mix(target?.kind ?? 0); mix(target?.id ?? 0); }
+  for (const e of w.exits) { mix(e.x); mix(e.z); for (const id of e.crew) mix(id); }
   mix(sim.alive[0]); mix(sim.alive[1]);
   const p = sim.projectiles;
   mix(p.count);

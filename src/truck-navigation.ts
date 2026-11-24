@@ -79,7 +79,9 @@ export class TruckFields {
   private navigation: Navigation | null = null;
   /** Field builds started, per team (diagnostics and tests). */
   readonly builds = [0, 0];
-  constructor(fleet: VehicleFleet) {
+  private readonly vehicleType: number;
+  constructor(fleet: VehicleFleet, vehicleType = 0) {
+    this.vehicleType = vehicleType;
     this.fleet = fleet;
     const n = fleet.sim.capacity;
     this.goals = [new Int32Array(2 * n), new Int32Array(2 * n)]; this.watch = [new Int32Array(n), new Int32Array(n)];
@@ -102,7 +104,7 @@ export class TruckFields {
       this.watchCount[0] = this.watchCount[1] = 0;
       for (let k = 0; k < fleet.count; k++) {
         const v = fleet.active[k], team = fleet.team[v];
-        if (!due[team] || fleet.hp[v] <= 0 || fleet.seat(v, DRIVER_SEAT) < 0) continue;
+        if (fleet.type[v] !== this.vehicleType || !due[team] || fleet.hp[v] <= 0 || fleet.seat(v, DRIVER_SEAT) < 0) continue;
         this.watch[team][this.watchCount[team]++] = navigation.nodeAt(fleet.x[v], fleet.z[v]);
       }
       for (let team = 0; team < 2; team++) if (!this.watchCount[team]) due[team] = false;
@@ -117,7 +119,7 @@ export class TruckFields {
         const v = fleet.active[k], team = 1 - fleet.team[v];
         if (due[team] && fleet.hp[v] > 0) this.goals[team][this.goalCount[team]++] = navigation.goalAt(fleet.x[v], fleet.z[v]);
       }
-      const range = fleet.range ?? 0, margin = sim.tuning.truckRouteLookahead + TRUCK_FIELD_MARGIN;
+      const range = this.vehicleType === 1 ? sim.tuning.walkerCannonRange : fleet.range ?? 0, margin = sim.tuning.truckRouteLookahead + TRUCK_FIELD_MARGIN;
       for (let team = 0; team < 2; team++) if (due[team] && navigation.beginField(team, this.goals[team], this.goalCount[team], undefined, 0, 0, range)) {
         navigation.stopWhenSettled(team, this.watch[team], this.watchCount[team], margin);
         this.builds[team]++;

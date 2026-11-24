@@ -18,7 +18,14 @@ export const DEFAULT_TUNING = {
   twistThreshold: 12, twistCoast: 0.4, zoneSpeed: 1,
   rocketRange: CONFIG.rocket.range as number, rocketSpeed: CONFIG.rocket.speed as number,
   rocketRadius: CONFIG.rocket.radius as number, rocketDamage: CONFIG.rocket.damage as number, rocketImpulse: CONFIG.rocket.impulse as number,
+  rocketVehicleDamage: 150,
   truckPlacementDistance: 6, truckPlacementRetry: 14, truckRecruitRadius: 5, truckBoardingSpeed: 1.4, truckReservationTime: 3,
+  walkerMinCrewRank: 1, walkerHealth: 600, walkerSpeed: 1.5, walkerTurnRate: 1.134,
+  walkerTorsoArc: 1.745, walkerAimRate: 2.8, walkerCannonDamage: 50, walkerCannonRange: 25,
+  walkerSplashRadius: 1.25, walkerSplashDamage: 15,
+  walkerCannonInterval: 0.65, walkerCannonSpeed: 42, walkerSettledSpread: 2, walkerMovingSpread: 4,
+  walkerBurstVolleys: 3, walkerBurstInterval: 0.12,
+  walkerCoverHeight: 0.85, walkerTerrainStep: 0.85, walkerStride: 2.4, walkerStompDamage: 25, walkerFriendlyStomp: 1,
   truckHealth: 260, truckCrewArmor: 0.42, truckSpeed: 10.5, truckAcceleration: 8, truckBraking: 15,
   truckReverseSpeed: 3.8, truckTurnRate: 2.8, truckGrip: 9, truckSlope: 0.68, truckPathing: 1, truckRouteAlways: 1, truckRouteLookahead: 8,
   turretRangePosition: 77, turretDamage: 20, turretInterval: 0.36,
@@ -79,6 +86,7 @@ export const TUNING: readonly TuningDefinition[] = [
   { key: 'rocketSpeed', label: 'Rocket speed', group: 'Rocket launcher', min: 2, max: 80, step: 0.5, unit: 'u/s', restart: false, help: 'Flight speed. Rockets fly straight at the lowest visible part of the target, so slow rockets land where he was standing.' },
   { key: 'rocketRadius', label: 'Rocket blast radius', group: 'Rocket launcher', min: 0.5, max: 20, step: 0.1, unit: 'u', restart: false, help: 'Explosion radius on impact, measured in all three dimensions. Hits friends, foes and the shooter.' },
   { key: 'rocketDamage', label: 'Rocket blast damage', group: 'Rocket launcher', min: 0, max: 1000, step: 1, unit: 'HP', restart: false, help: 'Damage once to every living soldier inside the blast, including allies.' },
+  { key: 'rocketVehicleDamage', label: 'Rocket vehicle damage', group: 'Rocket launcher', min: 0, max: 1000, step: 1, unit: 'HP', restart: false, help: 'Separate explosive damage to each hull reached by a rocket blast. Infantry blast damage is unchanged.' },
   { key: 'rocketImpulse', label: 'Rocket blast impulse', group: 'Rocket launcher', min: 0, max: 40, step: 0.1, unit: 'u/s', restart: false, help: 'Peak velocity change at the blast center, falling linearly to zero at the edge.' },
   { key: 'frontline', label: 'Frontline distance', group: 'Formation', min: 0.6, max: 30, step: 0.1, unit: 'u', restart: true, help: 'Each army starts this far from center; the initial gap is twice this.' },
   { key: 'columns', label: 'Formation columns', group: 'Formation', min: 1, max: 128, step: 1, unit: '', restart: true, help: 'More columns give a wider, shallower formation.' },
@@ -109,6 +117,27 @@ export const TUNING: readonly TuningDefinition[] = [
   vehicle('truckRecruitRadius', 'Recruitment radius', 0.5, 12, 0.1, 'u', 'How far a truck looks for soldiers to fill empty seats.'),
   vehicle('truckBoardingSpeed', 'Boarding speed limit', 0.1, 5, 0.1, 'u/s', 'Maximum chassis speed at which a recruit can board.'),
   vehicle('truckReservationTime', 'Seat reservation timeout', 0.5, 12, 0.1, 's', 'How long a truck waits for a recruit to reach a reserved seat.'),
+  { ...vehicle('walkerMinCrewRank', 'Minimum walker crew rank', 1, 10, 1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerHealth', 'Walker hull health', 25, 3000, 1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerSpeed', 'Walker speed', 0.1, 5, 0.1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerTurnRate', 'Walker turn rate', 0.1, 3, 0.01, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerTorsoArc', 'Walker torso arc', 0.2, 3.14, 0.01, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerAimRate', 'Walker aim speed', 0.1, 8, 0.1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerCannonDamage', 'Cannon damage', 1, 200, 1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerCannonRange', 'Cannon range', 3, 40, 0.5, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerSplashRadius', 'Cannon splash radius', 0, 4, 0.05, 'u', 'Small impact blast; zero disables splash. Applies next battle.'), restart: true },
+  { ...vehicle('walkerSplashDamage', 'Cannon splash damage', 0, 100, 1, 'HP', 'Maximum secondary damage, falling to zero at the edge. Excludes allies and the direct-hit target. Applies next battle.'), restart: true },
+  { ...vehicle('walkerCannonInterval', 'Cannon burst cooldown', 0.1, 5, 0.05, 's', 'Pause after the last paired volley of a burst. Applies next battle.'), restart: true },
+  { ...vehicle('walkerBurstVolleys', 'Cannon volleys per burst', 1, 8, 1, '', 'Both cannons fire together on every volley. Applies next battle.'), restart: true },
+  { ...vehicle('walkerBurstInterval', 'Cannon burst volley interval', 0.05, 1, 0.01, 's', 'Time between paired volleys within a burst. Applies next battle.'), restart: true },
+  { ...vehicle('walkerCannonSpeed', 'Cannon bolt speed', 5, 100, 1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerSettledSpread', 'Cannon settled spread', 0, 15, 0.1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerMovingSpread', 'Cannon walking spread', 0, 20, 0.1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerCoverHeight', 'Walker cover height', 0.1, 1.2, 0.05, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerTerrainStep', 'Walker terrain step', 0.05, 1.2, 0.05, 'u', 'Maximum ground height difference beneath the body and each foot. Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerStride', 'Walker stride', 0.8, 2.4, 0.1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerStompDamage', 'Foot strike damage', 0, 200, 1, '', 'Shared by both armies; applies next battle.'), restart: true },
+  { ...vehicle('walkerFriendlyStomp', 'Foot strikes hurt allies', 0, 1, 1, '', 'Shared by both armies; applies next battle.'), restart: true },
   vehicle('truckHealth', 'Hull health', 25, 1500, 1, 'HP', 'Rescales surviving hulls proportionally.'),
   vehicle('truckCrewArmor', 'Crew armor', 0, 0.95, 0.01, '', 'Fraction of incoming damage absorbed while seated. Does not protect against the truck’s own destruction.'),
   vehicle('truckSpeed', 'Top speed', 2, 24, 0.1, 'u/s', 'Maximum forward speed on open ground.'),
@@ -214,6 +243,40 @@ export function loadTuning(): TuningValues {
   try {
     const saved = JSON.parse(readSetting(storageKey) ?? '{}'), values = { ...DEFAULT_TUNING };
     for (const { key } of TUNING) if (validValue(key, saved[key])) values[key] = saved[key];
+    // Apply the requested rank-1 default to browsers that saved the original rank-2 default.
+    // Do this once, so later deliberate tuning changes remain intact.
+    const walkerRankMigration = 'pluto-battle-walker-rank-1-default';
+    if (!readSetting(walkerRankMigration)) {
+      if (saved.walkerMinCrewRank === 2) values.walkerMinCrewRank = 1;
+      try {
+        if (saved.walkerMinCrewRank === 2) writeSetting(storageKey, JSON.stringify({ ...saved, walkerMinCrewRank: 1 }));
+        writeSetting(walkerRankMigration, '1');
+      } catch { /* The current session still uses rank 1 when preferences cannot be written. */ }
+    }
+    // Upgrade stored factory cannon stats once, while preserving custom tuning.
+    const cannonMigration = 'pluto-battle-walker-cannon-25-50-splash';
+    if (!readSetting(cannonMigration)) {
+      if (saved.walkerCannonRange === 13) values.walkerCannonRange = 25;
+      if (saved.walkerCannonDamage === 24) values.walkerCannonDamage = 50;
+      try {
+        const migrated = { ...saved, walkerMinCrewRank: values.walkerMinCrewRank };
+        if (saved.walkerCannonRange === 13) migrated.walkerCannonRange = 25;
+        if (saved.walkerCannonDamage === 24) migrated.walkerCannonDamage = 50;
+        writeSetting(storageKey, JSON.stringify(migrated));
+        writeSetting(cannonMigration, '1');
+      } catch { /* Current session still uses the upgraded defaults. */ }
+    }
+    const terrainStepMigration = 'pluto-battle-walker-terrain-step-085';
+    if (!readSetting(terrainStepMigration)) {
+      if (saved.walkerTerrainStep === .45) values.walkerTerrainStep = .85;
+      try {
+        if (saved.walkerTerrainStep === .45) {
+          const migrated = JSON.parse(readSetting(storageKey) ?? '{}');
+          writeSetting(storageKey, JSON.stringify({ ...migrated, walkerTerrainStep: .85 }));
+        }
+        writeSetting(terrainStepMigration, '1');
+      } catch { /* Current session still uses the higher terrain allowance. */ }
+    }
     return deploymentError(values) ? { ...DEFAULT_TUNING } : values;
   } catch { return { ...DEFAULT_TUNING }; }
 }

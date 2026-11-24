@@ -49,5 +49,7 @@ export default defineConfig({
   plugins: [contentLibrary()],
   esbuild: { target: 'es2022' },
   optimizeDeps: { esbuildOptions: { target: 'es2022' } },
+  // The editor entry point uses top-level await, like the game entry point.
+  build: { target: 'es2022' },
   server: { host: 'localhost', port: 5182, strictPort: true },
 });
