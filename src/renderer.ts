@@ -31,7 +31,7 @@ const gunColors = WEAPONS.map((_, w) => new THREE.Color(GUN_WEAPON_COLORS[w] ?? 
 const defaultGunColor = new THREE.Color(GUN_DEFAULT_COLOR);
 const upgradeColors = Object.fromEntries(UPGRADES.flatMap(upgrade => upgrade.kind === 'weapon' || upgrade.kind === 'gear'
   ? [[upgrade.weapon, new THREE.Color(upgrade.color)]] : []));
-const truckColors = [new THREE.Color('#95e8a1'), new THREE.Color('#ff9a83')];
+const truckColors = [new THREE.Color('#ffffff'), new THREE.Color('#ffc4b6')];
 const PULSE_SECONDS = 0.7;
 // Ability zone mesh resolution: a polar grid draped over the terrain.
 const ZONE_RINGS = 40, ZONE_SEGMENTS = 128;
@@ -620,13 +620,19 @@ export class BattleRenderer {
       const dead = sim.hp[i] <= 0, age = dead ? visualTime - sim.diedAt[i] : 0;
       if (dead && age >= CONFIG.corpseLifetime) continue;
       if (this.pov && sim.id[i] === this.pov.id && !dead) continue;
-      const x = THREE.MathUtils.lerp(sim.previousX[i], sim.x[i], alpha), z = THREE.MathUtils.lerp(sim.previousZ[i], sim.z[i], alpha);
+      let x = THREE.MathUtils.lerp(sim.previousX[i], sim.x[i], alpha), z = THREE.MathUtils.lerp(sim.previousZ[i], sim.z[i], alpha);
       const v = f.ride[i], role = f.role[i], selected = this.selectedId !== 0 && sim.id[i] === this.selectedId;
+      if (v >= 0 && role !== GUNNER) {
+        const hullYaw = f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha;
+        x -= Math.sin(hullYaw) * 0.26; z -= Math.cos(hullYaw) * 0.26;
+      }
       if (v < 0 || selected) this.groundCache.sample(i, x, z);
       const surface = v < 0 || selected ? this.groundCache.height[i] : 0;
       // Grounded soldiers follow the interpolated terrain; airborne bodies and corpses use simulated height.
       const lift = party && !dead ? v < 0 ? party.soldierLift(i, now) : party.vehicleLift(v, now) : 0;
-      const groundY = (sim.hp[i] > 0 && sim.grounded[i] ? surface : THREE.MathUtils.lerp(sim.previousY[i], sim.y[i], alpha)) + lift;
+      const groundY = (sim.hp[i] > 0 && sim.grounded[i] ? surface : THREE.MathUtils.lerp(sim.previousY[i], sim.y[i], alpha)) + lift
+        - (v >= 0 && role === PASSENGER ? 0.07 : 0)
+        + (v >= 0 ? role === GUNNER ? 0.13 : 0.10 : 0);
       const aim = party && !dead && v < 0 ? party.soldierAim(i, now) : null;
       const fall = dead ? THREE.MathUtils.clamp(age / 0.32, 0, 1) : 0;
       const fade = dead && !(sim.tuning.keepCorpses && sim.pendingCorpse[i]) ? Math.min(1, (CONFIG.corpseLifetime - age) / 0.45) : 1;
@@ -634,14 +640,16 @@ export class BattleRenderer {
       const idle = this.idle && !dead && v < 0 && sim.grounded[i] && !sim.moving[i];
       const breath = idle ? Math.sin(now * 1.7 + i * 2.3) * 0.012 : 0, glance = idle ? Math.sin(now * 0.45 + i * 1.9) * 0.32 + Math.sin(now * 0.23 + i * 0.7) * 0.18 : 0;
       const radius = sim.radius[i], halfHeight = CONFIG.soldier.height / 2;
-      const height = dead ? radius + (halfHeight - radius) * Math.cos(fall * Math.PI / 2) : halfHeight;
+      // Compact seated capsules fit the scout cabin; simulation seats remain unchanged.
+      const riderScale = v >= 0 ? 0.56 : 1;
+      const height = (dead ? radius + (halfHeight - radius) * Math.cos(fall * Math.PI / 2) : halfHeight) * riderScale;
       const pose = this.soldierPose;
       const yaw = role === DRIVER ? f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha
         : role === GUNNER ? party?.turretAim(v, now)?.yaw ?? f.previousTurretYaw[v] + angleDelta(f.turretYaw[v], f.previousTurretYaw[v]) * alpha : aim ? aim.yaw : sim.facing[i];
       pose.set(x, groundY + height + bob + breath, z, yaw + glance, fall, sim.deathFallOffset[i], sim.deathRoll[i]);
       dummy.position.copy(pose.center);
       dummy.quaternion.copy(pose.rotation);
-      dummy.scale.setScalar(fade);
+      dummy.scale.setScalar(fade * riderScale);
       dummy.updateMatrix();
       const hitAt = Number.isFinite(sim.lastHit[i]) ? sim.lastHit[i] : -10000;
       const level = ranks?.[i] ?? 0;
@@ -661,7 +669,7 @@ export class BattleRenderer {
 
       const size = radius / CONFIG.soldier.radius;
       if (sim.inventory[i] & JUMPJET_BIT) {
-        dummy.scale.setScalar(size * fade);
+        dummy.scale.setScalar(size * fade * riderScale);
         dummy.updateMatrix();
         this.jetpacks.setMatrixAt(packs++, dummy.matrix);
         if (!dead && sim.jumpjets.flying.has(i)) for (const side of [-1, 1]) {
@@ -674,11 +682,13 @@ export class BattleRenderer {
       }
       if (v < 0 || role === PASSENGER) {
         pose.gun(dummy, radius, aim ? aim.pitch : sim.aimPitch[i]);
-        setGunScale(dummy.scale, sim.weapon[i], fade);
+        dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
+        setGunScale(dummy.scale, sim.weapon[i], fade * riderScale);
         dummy.updateMatrix(); this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor);
       }
       pose.visor(dummy, radius);
-      dummy.scale.setScalar(fade);
+      dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
+      dummy.scale.setScalar(fade * riderScale);
       dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, sim.team[i], teamColors[sim.team[i]]);
       if (v < 0) {
         const aboveGround = Math.max(0, groundY - surface);
