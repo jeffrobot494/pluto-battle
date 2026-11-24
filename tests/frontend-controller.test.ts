@@ -15,8 +15,9 @@ const content = {
 test('squad view uses the campaign army and returns without changing campaign data', async () => {
   let back: (() => void) | undefined;
   const f = await fixture({ async squads(army, leave) {
-    assert.equal(army.soldiers, f.store.save.army.soldiers);
-    assert.equal(army.squads, f.store.save.squads);
+    assert.deepEqual(army.soldiers, f.store.save.army.soldiers);
+    assert.deepEqual(army.squads, f.store.save.squads);
+    assert.notEqual(army.soldiers, f.store.save.army.soldiers);
     back = leave;
   } });
   const before = JSON.stringify(f.store.save);
@@ -53,8 +54,8 @@ test('reopening squads reflects the latest campaign membership, ranks and invent
   await begin(f);
   await f.store.commit(save => changeSquads(save, { type: 'create', id: 'real', name: 'Real squad', leader: save.army.soldiers[0].id }));
   await f.controller.navigate('squads');
-  assert.equal(received!.soldiers, f.store.save.army.soldiers);
-  assert.equal(received!.squads, f.store.save.squads);
+  assert.deepEqual(received!.soldiers, f.store.save.army.soldiers);
+  assert.deepEqual(received!.squads, f.store.save.squads);
   assert.equal(received!.squads[0].name, 'Real squad');
   await f.controller.navigate('campaign');
   await f.store.commit(save => ({ ...changeSquads(save, { type: 'add', id: 'real', soldiers: [save.army.soldiers[1].id] }),
@@ -422,4 +423,55 @@ test('a failed pending deployment write keeps its caller mounted instead of sile
   assert.equal(f.controller.state.screen, 'mission');
   assert.match(f.controller.state.error!, /save failed/);
   assert.equal(JSON.stringify(f.store.save), before);
+});
+
+test('squad mount/read/change snapshots cannot mutate committed records or cached presenter state', async () => {
+  let management: Parameters<NonNullable<FrontendSessions['squads']>>[2] | undefined;
+  let mounted: Parameters<NonNullable<FrontendSessions['squads']>>[0] | undefined;
+  const f = await fixture({ async squads(army, _back, actions) { mounted = army; management = actions; } });
+  await f.controller.navigate('squads');
+  const before = JSON.stringify(f.store.save), revision = f.store.save.revision;
+  assert.throws(() => { mounted!.soldiers[0].name = 'Mutated'; }, TypeError);
+  assert.throws(() => { management!.read().army.soldiers.pop(); }, TypeError);
+  const changed = await management!.change({ type: 'create', id: 'immutable', name: 'Immutable', leader: 1 });
+  assert.throws(() => { changed.army.squads[0].members.push(2); }, TypeError);
+  assert.deepEqual(f.store.save.squads[0].members, [1]);
+  assert.equal(f.store.save.revision, revision + 1);
+  assert.equal(JSON.parse(before).army.soldiers[0].name, f.store.save.army.soldiers[0].name);
+  assert.deepEqual(management!.read().army.soldiers, f.controller.state.save.army.soldiers);
+});
+
+test('squad session can consume Back without leaving its caller stack', async () => {
+  let consume = true;
+  const f = await fixture({ async squads() {}, requestBack() { return consume; } });
+  await f.controller.navigate('armory'); await f.controller.navigate('squads');
+  const generation = f.controller.state.navigation.generation;
+  assert.equal(await f.controller.back(), 'session');
+  assert.equal(f.controller.state.navigation.generation, generation);
+  consume = false;
+  assert.equal(await f.controller.back(), 'back');
+  assert.equal(f.controller.state.screen, 'armory');
+});
+
+test('squad context survives nested return and reopening, explicit focus wins on fresh opens', async () => {
+  let context: Parameters<NonNullable<FrontendSessions['squads']>>[3] | undefined;
+  const f = await fixture({ async squads(_army, _back, _actions, view) { context = view; } });
+  await f.controller.open({ id: 'squads', selectedId: 'requested' });
+  assert.equal(context!.initial!.focusedId, 'requested');
+  const old = context!;
+  const view = { focusedId: 'changed', page: 'item' as const, viewMode: 'army' as const,
+    selectedSoldiers: [1, 2], itemId: 'sniper' as const, catalogPage: 1 };
+  context!.remember(view);
+  view.selectedSoldiers.push(3);
+  await f.controller.navigate('simulator');
+  old.remember({ ...view, focusedId: 'stale' });
+  await f.controller.back();
+  assert.equal(context!.initial!.focusedId, 'changed', 'restored caller beats original route focus');
+  assert.deepEqual(context!.initial!.selectedSoldiers, [1, 2]);
+  await f.controller.back();
+  await f.controller.navigate('squads');
+  assert.equal(context!.initial!.focusedId, 'changed');
+  await f.controller.back();
+  await f.controller.open({ id: 'squads', selectedId: 'explicit' });
+  assert.equal(context!.initial!.focusedId, 'explicit');
 });

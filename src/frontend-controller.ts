@@ -8,6 +8,7 @@ import type { PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
 import { assignSquadEquipment, squadEquipmentPreview, duplicateSquad, duplicateSquadPreview, type SquadManagement } from './squad-management.ts';
+import { snapshotSquadView, type SquadSessionContext, type SquadViewContext } from './squad-screen-state.ts';
 import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, type MenuRoute, type OpenRoute,
   type NavigationState, type ViewPosition } from './frontend-navigation.ts';
 
@@ -24,14 +25,14 @@ export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | '
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'settings' | 'tuning' | 'heading' | 'plan' | 'rules'
   | 'savePlan' | 'onStarted' | 'onStartFailed' | 'leave'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
-  squads?(army: HangarArmy, back: () => void, management: SquadManagement): Promise<void>;
+  squads?(army: HangarArmy, back: () => void, management: SquadManagement, context: SquadSessionContext): Promise<void>;
   mission(options: MissionSession): Promise<void>;
   simulator(unlocks: ReadonlySet<UpgradeId>, back: () => void): Promise<void>;
   close(): void;
   /** Dismiss the top native modal before a route or scene receives Back. */
   closeModal?(): boolean;
   /** Delegate protected deployment/battle Back to the existing session menu. */
-  requestBack?(): void;
+  requestBack?(): boolean | void;
 }
 export interface FrontendState {
   readonly navigation: NavigationState;
@@ -58,6 +59,7 @@ export class FrontendController {
   private disposed = false;
   private started = false;
   private squadSession = 0;
+  private squadView?: SquadViewContext;
   private navigation = new FrontendNavigation();
   private modals: { generation: number; dismiss: () => void }[] = [];
   private writes = new Set<Promise<unknown>>();
@@ -143,7 +145,11 @@ export class FrontendController {
     return this.open(this.defaultRoute(destination));
   }
   /** Remember renderer-only context without changing game state or republishing the screen. */
-  remember(view: Partial<ViewPosition>) { if (!this.disposed) this.navigation.remember(view); }
+  remember(view: Partial<ViewPosition>) {
+    if (this.disposed) return;
+    this.navigation.remember(view);
+    if (view.squad) this.squadView = snapshotSquadView(view.squad);
+  }
   registerModal(dismiss: () => void) {
     if (this.disposed) return () => {};
     const modal = { generation: this.navigation.state.generation, dismiss };
@@ -191,10 +197,16 @@ export class FrontendController {
           if (!this.sessions.squads) throw new Error('Squad management is unavailable.');
           const key = ++this.squadSession;
           let revision = this.store.save.revision;
-          const read = () => ({ army: { soldiers: this.store.save.army.soldiers, squads: this.store.save.squads }, credits: this.store.save.army.credits });
+          const read = () => {
+            const save = this.state.save;
+            return Object.freeze({ army: Object.freeze({ soldiers: save.army.soldiers, squads: save.squads }), credits: save.army.credits });
+          };
+          const initial = this.navigation.state.current.view.squad ?? (route.selectedId
+            ? snapshotSquadView({ focusedId: route.selectedId, viewMode: 'squad', page: 'home',
+              selectedSoldiers: [], itemId: 'sniper', catalogPage: 0 }) : this.squadView);
           await this.sessions.squads(read().army, back, {
-            read, duplicatePreview: id => duplicateSquadPreview(this.store.save, id),
-            equipmentPreview: (id, selected, item) => squadEquipmentPreview(this.store.save, id, selected, item),
+            read, duplicatePreview: id => freezeSnapshot(structuredClone(duplicateSquadPreview(this.store.save, id))),
+            equipmentPreview: (id, selected, item) => freezeSnapshot(structuredClone(squadEquipmentPreview(this.store.save, id, selected, item))),
             change: async command => {
               await this.trackWrite(this.store.commit(previous => {
                 if (this.disposed || this.screen !== 'squads' || key !== this.squadSession) throw new Error('This squad screen is closed.');
@@ -204,7 +216,9 @@ export class FrontendController {
               }));
               revision = this.store.save.revision; this.publish(); return read();
             },
-          });
+          }, { initial, remember: context => {
+            if (!this.disposed && generation === this.navigation.state.generation) this.remember({ selectedId: context.focusedId, squad: context });
+          } });
           if (!this.disposed) this.journey.view('squads');
         } catch (reason) { await this.recoverCaller(); throw reason; }
         return;
@@ -236,6 +250,7 @@ export class FrontendController {
     if (this.disposed || this.busy) return 'blocked';
     if (this.closeModal()) return 'modal';
     if (this.screen === 'mission') { this.sessions.requestBack?.(); return 'session'; }
+    if (this.screen === 'squads' && this.sessions.requestBack?.() === true) return 'session';
     if (this.screen === 'results') return 'blocked';
     let result: BackResult = 'root';
     await this.work(async () => {

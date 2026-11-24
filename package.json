@@ -22,6 +22,7 @@
     "test:campaign:browser": "node scripts/campaign-smoke.mjs",
     "test:frontend:browser": "node scripts/frontend-smoke.mjs",
     "test:navigation:browser": "node scripts/frontend-navigation-smoke.mjs",
+    "test:squad-navigation:browser": "node scripts/squad-navigation-smoke.mjs",
     "test:planets:browser": "node scripts/planet-selection-smoke.mjs",
     "test:audio:browser": "node scripts/audio-smoke.mjs",
     "test:music:browser": "node scripts/music-smoke.mjs",

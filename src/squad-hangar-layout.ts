@@ -4,9 +4,9 @@ import type { MissionSoldier } from './mission.ts';
 import type { SquadRecord } from './squads.ts';
 
 // An empty, unsaved formation reserves floor space while choosing a leader.
-export type HangarSquad = Omit<SquadRecord, 'leader'> & { leader?: number };
-export interface HangarArmy { soldiers: MissionSoldier[]; squads: HangarSquad[] }
-export interface HangarSlot { soldier: MissionSoldier; x: number; z: number; leader: boolean }
+export type HangarSquad = Readonly<Omit<SquadRecord, 'leader' | 'members'>> & { readonly leader?: number; readonly members: readonly number[] };
+export interface HangarArmy { readonly soldiers: readonly Readonly<MissionSoldier>[]; readonly squads: readonly HangarSquad[] }
+export interface HangarSlot { soldier: Readonly<MissionSoldier>; x: number; z: number; leader: boolean }
 export interface HangarFormation {
   id: string; name: string; unassigned: boolean; x: number; side: number; slots: HangarSlot[];
 }
@@ -33,7 +33,7 @@ export function layoutHangar(army: HangarArmy): HangarLayout {
   const byId = new Map(army.soldiers.map(s => [s.id, s]));
   if (byId.size !== army.soldiers.length) throw new Error('Hangar soldier IDs must be unique.');
   const claimed = new Set<number>(), formationIds = new Set<string>(['unassigned']);
-  const entries: { id: string; name: string; roster: MissionSoldier[]; leader: number | undefined; unassigned: boolean }[] = army.squads.map(q => {
+  const entries: { id: string; name: string; roster: Readonly<MissionSoldier>[]; leader: number | undefined; unassigned: boolean }[] = army.squads.map(q => {
     if (formationIds.has(q.id)) throw new Error('Hangar formation IDs must be unique.');
     formationIds.add(q.id);
     const roster = q.members.map(id => {

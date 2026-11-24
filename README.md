@@ -22,6 +22,7 @@ npm run build:browser-fixture
 npm run test:campaign:browser # builds with a test-only campaign library
 npm run test:frontend:browser # button menus, responsive/keyboard navigation and full campaign flow
 npm run test:navigation:browser # modal-first Back, caller restoration and protected battle/results flow
+npm run test:squad-navigation:browser # squad subpage Back, draft cancellation and view restoration
 npm run test:tuning # all 29 controls, persistence, validation and responsive layout
 npm run test:equipment # army loadouts, exact counts, persistence and desktop/touch controls
 npm run test:balance # 100 deterministic seeds; report under artifacts/

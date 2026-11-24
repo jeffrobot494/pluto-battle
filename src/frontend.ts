@@ -22,7 +22,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
   const menu = document.createElement('div'), session = document.createElement('div');
   session.hidden = true; root.replaceChildren(menu, session);
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
-  let sessionBack: (() => void) | undefined;
+  let sessionBack: (() => boolean | void) | undefined;
   let generation = 0, disposed = false;
   const sessions: FrontendSessions = {
     close() {
@@ -36,7 +36,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
       if (!dialog) return false;
       dialog.close(); return true;
     },
-    requestBack() { sessionBack?.(); },
+    requestBack() { return sessionBack?.(); },
     async mission(options) {
       const current = generation;
       const [{ mountMissionBattle }, platform] = await Promise.all([import('./mission-battle.ts'), detectPlatform(), import('./rundot-storage.ts')]);
@@ -58,11 +58,12 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
       disposeSession = await mountSandbox(session, { unlocks, back, backLabel: presentation === 'buttons' ? 'Back to menu' : 'Back to Ship' });
       if (disposed || current !== generation) { disposeSession?.(); disposeSession = undefined; }
     },
-    async squads(army, back, management) {
+    async squads(army, back, management, context) {
       const current = generation;
       const { mountSquadHangar } = await import('./squad-hangar.ts');
       if (disposed || current !== generation) return;
-      disposeSession = mountSquadHangar(session, army, back, management);
+      const mounted = mountSquadHangar(session, army, back, management, context);
+      disposeSession = mounted; sessionBack = mounted.back;
     },
   };
   const controller = new FrontendController(content, store, sessions, journey);
@@ -91,7 +92,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'buttons' |
   const events = new AbortController();
   document.addEventListener('keydown', event => {
     if (event.code !== 'Escape' || event.repeat || event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest('input,select,textarea')) return;
+    if (event.target instanceof Element && event.target.closest('input,select,textarea') && controller.state.screen !== 'squads') return;
     event.preventDefault(); event.stopImmediatePropagation();
     void controller.back();
   }, { capture: true, signal: events.signal });

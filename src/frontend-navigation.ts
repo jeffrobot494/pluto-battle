@@ -1,4 +1,5 @@
 /** Application routes; navigation.ts remains battlefield pathfinding. No DOM or scene dependencies. */
+import { snapshotSquadView, type SquadViewContext } from './squad-screen-state.ts';
 export type MissionContext = { planetId: string; missionId: string };
 export type MenuRoute =
   | { id: 'home' | 'campaign' | 'armory' }
@@ -8,7 +9,7 @@ export type OpenRoute = MenuRoute | { id: 'squads' | 'simulator'; selectedId?: s
 export type FrontendRoute = OpenRoute
   | ({ id: 'deploy' | 'battle' | 'results' } & MissionContext)
   | { id: 'victory'; planetId: string };
-export interface ViewPosition { scrollTop: number; selectedId?: string }
+export interface ViewPosition { scrollTop: number; selectedId?: string; squad?: SquadViewContext }
 export interface NavigationEntry { readonly route: FrontendRoute; readonly view: Readonly<ViewPosition> }
 export interface NavigationState {
   readonly current: NavigationEntry;
@@ -17,7 +18,8 @@ export interface NavigationState {
   readonly generation: number;
 }
 const entry = (route: FrontendRoute, view: ViewPosition = { scrollTop: 0 }): NavigationEntry =>
-  Object.freeze({ route: Object.freeze({ ...route }), view: Object.freeze({ ...view }) });
+  Object.freeze({ route: Object.freeze({ ...route }), view: Object.freeze({ ...view,
+    ...(view.squad ? { squad: snapshotSquadView(view.squad) } : {}) }) });
 export const routeKey = (route: FrontendRoute) => JSON.stringify([route.id,
   'planetId' in route ? route.planetId : null, 'missionId' in route ? route.missionId : null,
   'selectedId' in route ? route.selectedId : null]);

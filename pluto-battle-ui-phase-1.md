@@ -26,6 +26,24 @@ Accepted progression resets obsolete attempt history. Abandonment clears obsolet
 
 The existing squad management contract is preserved, including its read/change/duplicate-preview commands. This phase wraps its current session callback and pending writes; it does not independently edit the squad scene or its assets.
 
+### Squad integration follow-up
+
+The squad adapter now passes `SquadSessionContext`: an initial `SquadViewContext` and a generation-guarded `remember` callback. Context stores the focused squad ID, whole-army/squad view, subpage, selected soldier IDs, equipment item and catalog page. Caller entries retain their own context; fresh squad opens reuse the last session context unless an explicit `selectedId` is supplied. Removed squads fall back to Unassigned, and restored selections drop soldiers no longer in that squad.
+
+`SquadScreenState` owns the DOM-free subpage state and Back policy. The hangar mount's callable disposer exposes `back(): boolean`; `true` consumes Back within the screen (including pending writes/errors and draft cancellation), while `false` lets the shared router return to its caller. Both inline Back/Cancel controls and Escape use this policy. Rename-input Escape cancels the edit rather than being ignored. Cancelling a fresh assembly uses the existing delete command; backing out of additions to an existing squad preserves committed additions.
+
+Squad mount/read/change inputs are frozen snapshots derived from the same revision-cached frontend profile snapshot. Hangar army types are read-only, preview results are detached and frozen, and all squad/equipment mutations still go through the existing domain commands and store commits. Scene rendering, assets and game rules are unchanged.
+
+`tests/squad-screen-state.test.ts` and the added controller cases cover snapshot isolation, context restoration, stale callbacks, deleted squads and the Back policy. `npm run test:squad-navigation:browser` exercises the integrated behavior at phone and desktop sizes without generating screenshots.
+
+#### Follow-up checks — domain and lifecycle
+
+Full `npm test`: **346/346 passed**. The focused squad/navigation suite passed **43/43**, and the final five state-policy cases also passed after preserving the original largest-formation default for first visits.
+
+#### Follow-up checks — browser and build
+
+`node scripts/squad-navigation-smoke.mjs` passed at **320×568** and **1280×800**, covering fresh draft cancellation before/after choosing a leader, additions to existing squads, equipment selection and purchase, membership Back, delete/rename cancellation, and restored focus/view mode. TypeScript and the production Vite build passed using installed entrypoints.
+
 Deployment remains a phase of the existing mission mount. The mount's callable disposer now exposes `back()`, reusing the same aiming/diagnostics/menu priority as Escape. The browser delegates Escape through the controller; native modals close before the scene receives it. This is in-app navigation, without URL/browser-history routing.
 
 The mission menu waits for `DeployPhase.flush()` before invoking its existing leave callback. The controller also waits for pending checkpoint/squad writes before changing screens. A failed pending write keeps the current screen mounted with an error. Battle/result Back never accepts a result or silently abandons it. Explicit Return from the existing battle menu retains its established discard-attempt behavior.
