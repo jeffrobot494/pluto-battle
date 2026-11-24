@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CONFIG, TEAM_COLORS, WEAPON_ID } from './config.ts';
+import { CONFIG, WEAPON_ID } from './config.ts';
 import { JUMPJET_BIT } from './equipment.ts';
-import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
-import { sniperBodyGeometry, sniperBodyMaterial, sniperLaserGeometry, sniperLaserMaterial, sniperLaserPose, sniperLensGeometry, sniperLensMaterial } from './sniper-model.ts';
-import { jumpjetGeometry } from './flight-models.ts';
+import {
+  SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeRankBody, makeSoldierBody, sniperBodyGeometry, sniperBodyMaterial,
+  sniperLaserGeometry, sniperLaserMaterial, sniperLaserPose, sniperLensGeometry, sniperLensMaterial, soldierBodyMaterial,
+  soldierGunColor, soldierGunGeometry, soldierGunMaterial, soldierJumpjetGeometry, soldierJumpjetMaterial, soldierRankMaterial,
+  soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
+} from './soldier-model.ts';
 import { hangarFrame, layoutHangar, type HangarArmy, type HangarLayout } from './squad-hangar-layout.ts';
 
 const modelURL = new URL('./assets/squad-hangar.glb', import.meta.url).href;
@@ -225,30 +228,32 @@ export class SquadHangarScene {
       const weapon = [WEAPON_ID.sniper, WEAPON_ID.shotgun, WEAPON_ID.rocket, WEAPON_ID.rifle].find(id => inventory & (1 << id));
       if (weapon !== undefined) {
         pose.gun(dummy, CONFIG.soldier.radius, 0); setGunScale(dummy.scale, weapon, 1); dummy.updateMatrix();
-        if (weapon === WEAPON_ID.sniper) { snipers.push(dummy.matrix.clone()); lasers.push(sniperLaserPose(dummy, beam).matrix.clone()); sniperIds.push(slot.soldier.id); }
+        if (usesSniperModel(weapon)) { snipers.push(dummy.matrix.clone()); lasers.push(sniperLaserPose(dummy, beam).matrix.clone()); sniperIds.push(slot.soldier.id); }
         else { guns.push(dummy.matrix.clone()); gunIds.push(slot.soldier.id); gunTypes.push(weapon); }
       }
       if (inventory & JUMPJET_BIT) { dummy.position.set(slot.x, CONFIG.soldier.height / 2 + .02, slot.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); packs.push(dummy.matrix.clone()); packIds.push(slot.soldier.id); }
-      dummy.position.set(slot.x, .027, slot.z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(1, .75, 1); dummy.updateMatrix(); shadows.push(dummy.matrix.clone());
+      dummy.position.set(slot.x, .027, slot.z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); shadows.push(dummy.matrix.clone());
     }
+    // Every part comes from soldier-model.ts so the hangar matches the battlefield. The hangar shows the player team.
+    const tint = (mesh: THREE.InstancedMesh, colorAt: (i: number) => THREE.Color) => {
+      for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, colorAt(i));
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    };
     for (const [level, matrices] of ranks) {
-      if (level === 1) this.batch(makeSoldierBody(CONFIG.soldier.radius), new THREE.MeshLambertMaterial({ color: '#20242b' }), matrices, 'Plutonian capsules', rankIds.get(level)!);
+      if (level === 1) tint(this.batch(makeSoldierBody(CONFIG.soldier.radius), soldierBodyMaterial(), matrices, 'Plutonian capsules', rankIds.get(level)!), () => SOLDIER_BODY_COLORS[0]);
       else {
         const { geometry, indexCountByLevel } = makeRankBody(CONFIG.soldier.radius); geometry.setDrawRange(0, indexCountByLevel[level]);
-        this.batch(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }), matrices, `Plutonian rank ${level}`, rankIds.get(level)!);
+        this.batch(geometry, soldierRankMaterial(), matrices, `Plutonian rank ${level}`, rankIds.get(level)!);
       }
     }
     const allIds = slots.map(s => s.soldier.id);
-    this.batch(new THREE.BoxGeometry(.25, .055, .045), new THREE.MeshBasicMaterial({ color: TEAM_COLORS[0], toneMapped: false }), visor, 'Plutonian visors', allIds);
-    const weapons = this.batch(new THREE.BoxGeometry(.11, .13, .68), new THREE.MeshLambertMaterial({ color: '#ffffff' }), guns, 'Plutonian weapons', gunIds);
-    const gunColors: Record<number, string> = { [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
-    gunTypes.forEach((type, i) => weapons.setColorAt(i, new THREE.Color(gunColors[type] ?? '#28292c')));
-    if (weapons.instanceColor) weapons.instanceColor.needsUpdate = true;
+    tint(this.batch(soldierVisorGeometry(), soldierVisorMaterial(), visor, 'Plutonian visors', allIds), () => SOLDIER_VISOR_COLORS[0]);
+    tint(this.batch(soldierGunGeometry(), soldierGunMaterial(), guns, 'Plutonian weapons', gunIds), i => soldierGunColor(gunTypes[i]));
     this.batch(sniperBodyGeometry(), sniperBodyMaterial(), snipers, 'Plutonian sniper rifles', sniperIds);
     this.batch(sniperLensGeometry(), sniperLensMaterial(), snipers, 'Plutonian sniper lenses', sniperIds);
     this.batch(sniperLaserGeometry(), sniperLaserMaterial(), lasers, 'Plutonian sniper lasers', sniperIds);
-    this.batch(jumpjetGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), packs, 'Plutonian jumpjets', packIds);
-    this.batch(new THREE.CircleGeometry(.43, 16), new THREE.MeshBasicMaterial({ color: '#150f20', transparent: true, opacity: .25, depthWrite: false }), shadows, 'Contact shadows', allIds);
+    this.batch(soldierJumpjetGeometry(), soldierJumpjetMaterial(), packs, 'Plutonian jumpjets', packIds);
+    this.batch(soldierShadowGeometry(), soldierShadowMaterial(), shadows, 'Contact shadows', allIds).renderOrder = 1;
     const leaders = slots.filter(s => s.leader);
     this.batch(new THREE.RingGeometry(.33, .4, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb62e', depthWrite: false }), leaders.map(s => new THREE.Matrix4().makeTranslation(s.x, .045, s.z)), 'Squad leaders', leaders.map(s => s.soldier.id));
   }
@@ -322,7 +327,7 @@ export class SquadHangarScene {
   private disposeObject(root: THREE.Object3D) {
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
     root.traverse(node => { if (node instanceof THREE.InstancedMesh) node.dispose(); if (node instanceof THREE.Mesh || node instanceof THREE.LineSegments) { geometries.add(node.geometry); [node.material].flat().forEach(m => materials.add(m)); } });
-    geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose());
+    geometries.forEach(g => g.dispose()); materials.forEach(m => { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); });
   }
   dispose() {
     if (this.disposed) return; this.disposed = true; cancelAnimationFrame(this.frame); this.observer.disconnect(); this.events.abort();

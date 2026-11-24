@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CONFIG, TEAM_COLORS, WEAPON_ID, WEAPONS } from './config.ts';
+import { CONFIG, TEAM_COLORS, WEAPON_ID } from './config.ts';
 import { PROJECTILE_CAPACITY } from './projectiles.ts';
 import { CoverRenderer } from './cover-renderer.ts';
 import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
@@ -15,22 +15,19 @@ import { AbilityRenderer } from './ability-renderer.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
 import { SniperModel } from './sniper-model.ts';
-import { makeRankBody, makeSoldierBody } from './rank-armor.ts';
+import {
+  SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierGunColor,
+  soldierGunGeometry, soldierGunMaterial, soldierJumpjetGeometry, soldierJumpjetMaterial, soldierRankMaterial,
+  soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
+} from './soldier-model.ts';
 import { WalkerInstances } from './walker-model.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
 import { Celebration, type CelebrationSound } from './celebration.ts';
 import { JUMPJET_BIT } from './equipment.ts';
-import { jumpjetGeometry } from './flight-models.ts';
 import type { PovCamera } from './pov-camera.ts';
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
-const bodyColors = [new THREE.Color('#20242b'), new THREE.Color('#925b3b')];
-// Gun body tint per weapon (instance colour; the gun material itself is white so these show as-is).
-const GUN_DEFAULT_COLOR = '#33343b';
-const GUN_WEAPON_COLORS: Partial<Record<number, string>> = { [WEAPON_ID.shotgun]: '#6b4424', [WEAPON_ID.rocket]: '#821c1c' };
-const gunColors = WEAPONS.map((_, w) => new THREE.Color(GUN_WEAPON_COLORS[w] ?? GUN_DEFAULT_COLOR));
-const defaultGunColor = new THREE.Color(GUN_DEFAULT_COLOR);
 const upgradeColors = Object.fromEntries(UPGRADES.flatMap(upgrade => upgrade.kind === 'weapon' || upgrade.kind === 'gear'
   ? [[upgrade.weapon, new THREE.Color(upgrade.color)]] : []));
 const truckColors = [new THREE.Color('#ffffff'), new THREE.Color('#ffc4b6')];
@@ -197,7 +194,7 @@ export class BattleRenderer {
     const capsule = makeSoldierBody(initial.radius);
     this.hitAttribute = new THREE.InstancedBufferAttribute(new Float32Array(CONFIG.capacity), 1);
     this.hitAttribute.setUsage(THREE.DynamicDrawUsage); capsule.setAttribute('aHitAt', this.hitAttribute);
-    const skin = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.18 });
+    const skin = soldierBodyMaterial();
     skin.onBeforeCompile = shader => {
       shader.uniforms.uBattleTime = this.uniforms.time;
       shader.uniforms.uFlashDuration = this.uniforms.duration;
@@ -209,7 +206,7 @@ export class BattleRenderer {
     };
     skin.customProgramCacheKey = () => 'pluto-instanced-hit-v1';
     this.bodies = this.instances(capsule, skin, CONFIG.capacity);
-    this.rankSkin = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.rankSkin = soldierRankMaterial();
     this.rankSkin.onBeforeCompile = (shader, renderer) => {
       skin.onBeforeCompile(shader, renderer);
       // Each part's triangles have one unlock level. Clip locked parts before
@@ -220,19 +217,14 @@ export class BattleRenderer {
       );
     };
     this.rankSkin.customProgramCacheKey = () => 'pluto-instanced-rank-v1';
-    this.guns = this.instances(new THREE.BoxGeometry(0.11, 0.13, 0.68), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.64, metalness: 0.5 }), CONFIG.capacity);
+    this.guns = this.instances(soldierGunGeometry(), soldierGunMaterial(), CONFIG.capacity);
     this.snipers = new SniperModel(this.scene, CONFIG.capacity);
-    this.visors = this.instances(new THREE.BoxGeometry(0.25, 0.055, 0.045), new THREE.MeshBasicMaterial({ toneMapped: false }), CONFIG.capacity);
+    this.visors = this.instances(soldierVisorGeometry(), soldierVisorMaterial(), CONFIG.capacity);
     this.bodyColorsCache = new InstanceColorCache(this.bodies, CONFIG.capacity);
     this.gunColorsCache = new InstanceColorCache(this.guns, CONFIG.capacity);
     this.visorColorsCache = new InstanceColorCache(this.visors, CONFIG.capacity);
-    const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 64;
-    const context = shadowCanvas.getContext('2d')!;
-    const gradient = context.createRadialGradient(32, 32, 2, 32, 32, 31);
-    gradient.addColorStop(0, 'rgba(12,6,17,0.42)'); gradient.addColorStop(0.55, 'rgba(12,6,17,0.23)'); gradient.addColorStop(1, 'rgba(12,6,17,0)');
-    context.fillStyle = gradient; context.fillRect(0, 0, 64, 64);
-    this.shadowTexture = new THREE.CanvasTexture(shadowCanvas);
-    this.shadows = this.instances(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: this.shadowTexture, transparent: true, depthWrite: false, toneMapped: false }), CONFIG.capacity);
+    const shadowMaterial = soldierShadowMaterial(); this.shadowTexture = shadowMaterial.map as THREE.CanvasTexture;
+    this.shadows = this.instances(soldierShadowGeometry(), shadowMaterial, CONFIG.capacity);
     this.shadows.renderOrder = 1;
 
     const beamGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -289,7 +281,7 @@ export class BattleRenderer {
     const plasma = (color: string, opacity: number) => new THREE.MeshBasicMaterial({
       color, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
     });
-    this.jetpacks = this.instances(jumpjetGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), CONFIG.capacity);
+    this.jetpacks = this.instances(soldierJumpjetGeometry(), soldierJumpjetMaterial(), CONFIG.capacity);
     this.jetFlames = this.instances(new THREE.SphereGeometry(1, 7, 5), plasma('#ff9a49', 0.94), CONFIG.capacity * 2);
     this.jetFlames.renderOrder = 3;
     this.turrets = this.instances(turretGeometry(), truckMaterial, CONFIG.capacity);
@@ -677,7 +669,7 @@ export class BattleRenderer {
         rankedCount++;
       } else {
         this.bodies.setMatrixAt(bodyCount, dummy.matrix);
-        this.bodyColorsCache.set(bodyCount, sim.team[i], bodyColors[sim.team[i]]);
+        this.bodyColorsCache.set(bodyCount, sim.team[i], SOLDIER_BODY_COLORS[sim.team[i]]);
         this.hitAttribute.setX(bodyCount++, hitAt);
       }
 
@@ -699,13 +691,13 @@ export class BattleRenderer {
         dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
         setGunScale(dummy.scale, sim.weapon[i], fade * riderScale);
         dummy.updateMatrix();
-        if (sim.weapon[i] === WEAPON_ID.sniper) this.snipers.set(sniperCount++, dummy, true, !dead);
-        else { this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], gunColors[sim.weapon[i]] ?? defaultGunColor); }
+        if (usesSniperModel(sim.weapon[i])) this.snipers.set(sniperCount++, dummy, true, !dead);
+        else { this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], soldierGunColor(sim.weapon[i])); }
       }
       pose.visor(dummy, radius);
       dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
       dummy.scale.setScalar(fade * riderScale);
-      dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, sim.team[i], teamColors[sim.team[i]]);
+      dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, sim.team[i], SOLDIER_VISOR_COLORS[sim.team[i]]);
       if (v < 0) {
         const aboveGround = Math.max(0, groundY - surface);
         dummy.position.set(x, surface + 0.025, z);
@@ -753,7 +745,7 @@ export class BattleRenderer {
     this.bodyColorsCache.upload(); this.gunColorsCache.upload(); this.visorColorsCache.upload();
     for (const mesh of [this.shadows, this.jetpacks, this.jetFlames]) if (mesh.count) this.upload(mesh);
     if (!this.corpseRenderer && sim.tuning.keepCorpses && sim.retiredCorpses.length) {
-      this.corpseRenderer = new CorpseRenderer(this.scene, this, bodyColors, teamColors);
+      this.corpseRenderer = new CorpseRenderer(this.scene, this);
     }
     const retained = this.corpseRenderer?.update(sim, visualTime, this.corpseArmor, this.corpseRanks) ?? 0;
     this.visibleUnits = count + retained;

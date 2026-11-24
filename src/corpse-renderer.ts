@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG, WEAPON_ID } from './config.ts';
+import { CONFIG } from './config.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { SniperModel } from './sniper-model.ts';
+import { SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, soldierGunColor, usesSniperModel } from './soldier-model.ts';
 import type { BattleSimulation, RetiredCorpse } from './simulation.ts';
 import type { Terrain } from './terrain.ts';
 
@@ -118,14 +119,14 @@ export class CorpseRenderer {
 
   constructor(scene: THREE.Scene, source: {
     bodies: THREE.InstancedMesh; guns: THREE.InstancedMesh; visors: THREE.InstancedMesh; shadows: THREE.InstancedMesh;
-  }, bodyColors: readonly THREE.Color[], teamColors: readonly THREE.Color[]) {
+  }, bodyColors: readonly THREE.Color[] = SOLDIER_BODY_COLORS, teamColors: readonly THREE.Color[] = SOLDIER_VISOR_COLORS) {
     this.scene = scene;
     this.bodyColors = bodyColors;
     this.teamColors = teamColors;
     // The static capsule uses the same surface material without the live hit-flash shader.
     const material = (source.bodies.material as THREE.MeshStandardMaterial).clone();
     this.bodies = new CorpseBodies(instances(source.bodies, 'Retained corpses', { colors: true, material }));
-    this.guns = instances(source.guns, 'Retained corpse weapons');
+    this.guns = instances(source.guns, 'Retained corpse weapons', { colors: true });
     this.snipers = new SniperModel(scene, CAPACITY, false);
     this.visors = instances(source.visors, 'Retained corpse visors', { colors: true });
     this.shadows = instances(source.shadows, 'Retained corpse shadows');
@@ -153,6 +154,8 @@ export class CorpseRenderer {
       body.add(slot, this.bodyColors[corpse.team], rank);
       this.visors.setColorAt(slot, this.teamColors[corpse.team]);
       changed(this.visors.instanceColor!, slot);
+      this.guns.setColorAt(slot, soldierGunColor(corpse.weapon));
+      changed(this.guns.instanceColor!, slot);
       this.pending.set(slot, this.landing(sim.terrain, corpse, body));
     }
     this.cursor = end;
@@ -220,8 +223,8 @@ export class CorpseRenderer {
     pose.gun(dummy, radius, aimPitch);
     setGunScale(dummy.scale, weapon, 1);
     dummy.updateMatrix();
-    this.snipers.set(slot, dummy, weapon === WEAPON_ID.sniper);
-    if (weapon === WEAPON_ID.sniper) dummy.scale.setScalar(0);
+    this.snipers.set(slot, dummy, usesSniperModel(weapon));
+    if (usesSniperModel(weapon)) dummy.scale.setScalar(0);
     this.write(this.guns, slot);
 
     pose.visor(dummy, radius);
