@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { MAX_SLOPE, Terrain, type TerrainPalette } from './terrain.ts';
 import { random } from './random.ts';
 import { polylineDistance, smooth } from './terrain-shapes.ts';
+import { windblownSandMaterial } from './windblown-sand.ts';
+import { addSandScenery } from './sand-scenery.ts';
 
 /** Look of the flat fixture and of maps made before palettes existed. */
 export const DEFAULT_PALETTE: TerrainPalette = {
@@ -119,5 +121,12 @@ export function addTerrainWorld(world: THREE.Group, terrain: Terrain, detail: Re
     dummy.rotation.set(rng(), rng() * 6, rng()); dummy.scale.set(size, size * (0.65 + rng()), size); dummy.updateMatrix(); backdrop.setMatrixAt(i, dummy.matrix);
   }
   backdrop.computeBoundingSphere(); world.add(backdrop);
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ color: palette.skirt, roughness: 1 })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = bottom; world.add(skirt);
+  // Zenovia's canyon and fortress maps sit in an arid, wind-swept basin.
+  const sandy = terrain.archetype === 'canyon' || terrain.archetype === 'fortress';
+  const skirtMaterial = sandy
+    ? windblownSandMaterial(detail.texture, detail.strength, palette.low, palette.skirt, terrain.halfWidth, terrain.halfDepth)
+    : new THREE.MeshStandardMaterial({ color: palette.skirt, roughness: 1 });
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), skirtMaterial); skirt.rotation.x = -Math.PI / 2; skirt.position.y = bottom; world.add(skirt);
+  skirt.name = 'terrain-skirt';
+  if (sandy) addSandScenery(world, terrain, bottom, backdrop);
 }
