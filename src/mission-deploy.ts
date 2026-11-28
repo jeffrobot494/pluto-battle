@@ -5,6 +5,9 @@ import { clampRank, type GameSettings, type TouchControlStyle } from './game-set
 import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
   type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
 import type { BattleRenderer } from './renderer.ts';
+import type { SquadRecord } from './squads.ts';
+import { JUST_TAP } from './just-tap.ts';
+import { squadGoButton } from './squad-go-button.ts';
 
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
@@ -15,6 +18,8 @@ export class DeployPhase {
   readonly tap = (point: GroundPoint | null) => this.placeTapGroup(point);
   private readonly panel: HTMLElement;
   private readonly labels: HTMLElement;
+  private readonly squadPanel: HTMLElement;
+  private selectedSquad?: string;
   private pins: { element: HTMLElement; point: GroundPoint }[] = [];
   private readonly starts: Position[];
   private readonly circles: ReturnType<typeof enemyClearance>;
@@ -27,8 +32,9 @@ export class DeployPhase {
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
     private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
-    private onPlan?: (plan: DeployPlan) => Promise<void>) {
+    private onPlan?: (plan: DeployPlan) => Promise<void>, private squads: readonly SquadRecord[] = []) {
     const { level } = mission;
+    if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
     this.starts = startPositions(level);
     this.circles = enemyClearance(level);
@@ -44,11 +50,30 @@ export class DeployPhase {
     this.panel.innerHTML = `<p data-walker-status role="status">${walkers.length ? `${walkers.length} walkers · ${walkers.filter(v => v.crew.length === 2).length * 2} assigned operators` : ''}${issues.length ? ' · ' + issues.join(' ') : ''}</p><p class="deploy-error" role="alert" data-error hidden></p>
       <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
+    this.squadPanel = document.createElement('section');
+    this.squadPanel.className = 'deploy-squads'; this.squadPanel.setAttribute('aria-label', 'Squads');
+    const heading = document.createElement('h2'); heading.textContent = 'Squads'; this.squadPanel.append(heading);
+    const roster = document.createElement('div'); roster.className = 'deploy-squad-buttons'; this.squadPanel.append(roster);
+    for (const squad of squads) {
+      const button = document.createElement('button'); button.type = 'button'; button.dataset.squad = squad.id;
+      button.setAttribute('aria-label', squad.name); button.setAttribute('aria-pressed', 'false');
+      const name = document.createElement('span'); name.textContent = squad.name;
+      const count = document.createElement('small'); count.textContent = `${squad.members.length} soldiers`;
+      button.append(name, count); roster.append(button);
+    }
+    this.squadPanel.hidden = !squads.length; host.append(this.squadPanel);
+    this.squadPanel.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button[data-squad]');
+      if (!button || button.disabled || this.launching) return;
+      this.selectedSquad = this.selectedSquad === button.dataset.squad ? undefined : button.dataset.squad;
+      this.draft = undefined; this.renderer.setZone(null); this.fail(''); this.refresh();
+    });
     this.panel.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
       if (!button || this.saving) return;
       if (button.hasAttribute('data-deploy')) { void this.launch(); return; }
       if (button.hasAttribute('data-clear-all')) {
+        this.selectedSquad = undefined;
         this.draft = undefined;
         this.renderer.setZone(null);
         this.plan.zones.length = 0;
@@ -114,24 +139,44 @@ export class DeployPhase {
         void this.changed();
       });
       marker.append(button);
+      return marker;
     };
     this.starts.forEach((point, index) => {
       if (this.plan.counts![index]) addRemove(point, `Remove all soldiers from zone ${String.fromCharCode(65 + index)}`, () => { this.plan.counts![index] = 0; });
     });
     this.plan.zones.forEach((zone, index) => {
-      addRemove(zone, `Remove group ${index + 1}`, () => { this.plan.zones.splice(index, 1); });
+      const marker = addRemove(zone, `Remove group ${index + 1}`, () => { this.plan.zones.splice(index, 1); });
+      if (zone.squadId && this.settings.squadGoOrders !== false) {
+        const name = this.squads.find(s => s.id === zone.squadId)?.name ?? 'squad';
+        const go = squadGoButton(`Go ${name}`);
+        go.setAttribute('aria-pressed', String(zone.go === true));
+        go.addEventListener('click', () => {
+          if (this.saving || this.launching) return;
+          zone.go = !zone.go;
+          void this.changed();
+        });
+        marker.append(go);
+      }
     });
   }
   private refresh() {
     const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
     const locked = this.saving || (!!this.draft && this.draft.at === undefined);
-    for (const button of this.labels.querySelectorAll<HTMLButtonElement>('.deploy-remove')) button.disabled = locked;
+    for (const button of this.labels.querySelectorAll<HTMLButtonElement>('.deploy-remove, .squad-go')) button.disabled = locked;
     this.panel.hidden = count < 1;
     this.find<HTMLButtonElement>('[data-clear-all]').disabled = locked || (!this.plan.zones.length && !this.plan.counts!.some(count => count > 0));
     const launch = this.find<HTMLButtonElement>('[data-deploy]');
     launch.disabled = locked || count < 1 || !!this.preview.failure;
     launch.textContent = 'Deploy';
     this.fail(this.preview.failure ?? '');
+    const placed = new Set([...this.preview.records.values()].map(s => s.id));
+    for (const button of this.squadPanel.querySelectorAll<HTMLButtonElement>('button[data-squad]')) {
+      const squad = this.squads.find(q => q.id === button.dataset.squad)!;
+      const used = squad.members.filter(id => placed.has(id)).length;
+      button.disabled = this.launching || !squad.members.length || used > 0;
+      button.setAttribute('aria-pressed', String(this.selectedSquad === squad.id));
+      button.querySelector('small')!.textContent = used === squad.members.length ? 'Placed' : used ? `${used} placed` : `${squad.members.length} soldiers`;
+    }
   }
 
   fail(message: string) {
@@ -178,10 +223,16 @@ export class DeployPhase {
 
   private placeTapGroup(point: GroundPoint | null) {
     if (this.launching) return true;
-    const group = this.preview.placeTapGroup(this.spawn(), point);
+    const squad = this.squads.find(q => q.id === this.selectedSquad);
+    const assigned = new Set(this.squads.flatMap(q => q.members)), placed = new Set([...this.preview.records.values()].map(s => s.id));
+    const available = this.army.soldiers.filter(s => !assigned.has(s.id) && !placed.has(s.id)).slice(0, JUST_TAP.deploymentCount).map(s => s.id);
+    const group = squad ? this.preview.placeIdentifiedGroup(this.spawn(), point, [...squad.members], squad.id)
+      : this.squads.length ? this.preview.placeIdentifiedGroup(this.spawn(), point, available, undefined, true) : this.preview.placeTapGroup(this.spawn(), point);
     if (typeof group === 'string') this.fail(group);
     else {
+      if (squad && this.settings.squadGoOrders !== false) group.go = false;
       this.plan.zones.push(group);
+      this.selectedSquad = undefined;
       this.show(false);
       void this.save();
     }
@@ -190,7 +241,7 @@ export class DeployPhase {
 
   private draftZone(point: GroundPoint, at?: number) {
     const { level } = this.mission;
-    if (this.saving || level.spawnMode !== 'free' || !this.reserve() || this.preview.failure) return;
+    if (this.selectedSquad || this.saving || level.spawnMode !== 'free' || !this.reserve() || this.preview.failure) return;
     if (insideClearance(level, point.x, point.z, this.circles)) { this.fail('Choose ground outside the enemy formations.'); return; }
     const limit = Math.min(...this.circles.map(circle => {
       const center = this.world(circle);
@@ -248,7 +299,7 @@ export class DeployPhase {
   flush() { return this.savingPlan ?? Promise.resolve(true); }
   dispose() {
     this.disposed = true;
-    this.panel.remove(); this.labels.remove();
+    this.panel.remove(); this.labels.remove(); this.squadPanel.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }
 }

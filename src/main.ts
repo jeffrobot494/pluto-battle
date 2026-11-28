@@ -73,6 +73,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     saveEquipment(preferences);
   }
   function commandAllowed(command: Command) {
+    if (command.type === 'squadGo') return true;
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
       !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
     if (command.type === 'deployWalkers' || command.type === 'deployWalkerCrew') return allowed('walker');

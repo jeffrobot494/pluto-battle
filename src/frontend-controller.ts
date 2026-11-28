@@ -24,7 +24,7 @@ export const FRONTEND_DESTINATIONS = [
 export type FrontendDestination = typeof FRONTEND_DESTINATIONS[number]['id'];
 export type MenuScreen = 'home' | 'campaign' | 'armory';
 export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | 'results' | 'victory';
-export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'settings' | 'tuning' | 'heading' | 'plan' | 'rules'
+export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'squads' | 'settings' | 'tuning' | 'heading' | 'plan' | 'rules'
   | 'savePlan' | 'onStarted' | 'onStartFailed' | 'leave'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
   squads?(army: HangarArmy, back: () => void, management: SquadManagement, context: SquadSessionContext): Promise<void>;
@@ -313,7 +313,7 @@ export class FrontendController {
     this.journey.checkpoint('mission_selected', context);
     try {
       await this.sessions.mission({
-        level: playerMission(level, campaign), plan, army: data.army, settings: this.content.settings,
+        level: playerMission(level, campaign), plan, army: data.army, squads: data.squads, settings: this.content.settings,
         tuning: this.content.tuning, heading,
         rules: { finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] },
         onStarted: () => {

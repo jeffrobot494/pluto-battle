@@ -157,6 +157,7 @@ export function gameSettingsEditor(settings: GameSettings, library: Library, mod
     <section class="editor-panel editor-section"><div class="editor-fields">
       ${select('Mobile control style', 'mobile-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.mobile)}
       ${select('Desktop control style', 'desktop-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.desktop)}
+      <label class="editor-field"><span>Squad Go orders</span><input type="checkbox" data-field="squad-go-orders"${settings.squadGoOrders !== false ? ' checked' : ''}></label>
     </div></section>`;
   if (tab === 'abilities') return `${heading}<section class="editor-panel editor-section">
     <h3>Armory store costs</h3>

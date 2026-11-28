@@ -97,9 +97,22 @@ export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
 }
 
 /** A player-drawn spawn zone: centre in battlefield percent (fractions allowed), radius in world units, soldiers it takes. */
-export interface SpawnZone { x: number; z: number; radius: number; count: number }
+export interface SpawnZone { x: number; z: number; radius: number; count: number; soldierIds?: number[]; squadId?: string; go?: boolean }
 /** Where the player's army starts: one point (fixed or chosen zone) or the zones the player drew. */
 export interface CountedSpawn { counts: number[]; zones: SpawnZone[] }
+export function deploymentAssignmentIssue(zones: readonly SpawnZone[], soldiers: readonly MissionSoldier[]): string | undefined {
+  const living = new Set(soldiers.map(s => s.id)), used = new Set<number>();
+  for (const zone of zones) {
+    if (zone.go !== undefined && typeof zone.go !== 'boolean') return 'A squad Go order must be on or off.';
+    if (zone?.soldierIds === undefined && zone?.squadId === undefined) continue;
+    if (!Array.isArray(zone.soldierIds) || !Number.isSafeInteger(zone.count) || zone.count < 1 || zone.soldierIds.length !== zone.count
+      || zone.squadId !== undefined && (typeof zone.squadId !== 'string' || !zone.squadId.trim())) return 'A deployment group must contain its exact soldier IDs.';
+    for (const id of zone.soldierIds) {
+      if (!living.has(id) || used.has(id)) return 'A deployed soldier must exist and belong to only one group.';
+      used.add(id);
+    }
+  }
+}
 export type PlayerSpawn = Position | SpawnZone[] | CountedSpawn;
 export function startPositions(level: Level) {
   if (level.spawnMode === 'fixed') return [level.spawn];
@@ -327,6 +340,28 @@ export function deployedCount(spawn: PlayerSpawn, full: number) {
 }
 
 function assignedSoldiers(level: Level, army: MissionArmy, spawn: PlayerSpawn, count = deployedCount(spawn, army.soldiers.length)) {
+  const zones = Array.isArray(spawn) ? spawn : 'counts' in spawn ? spawn.zones : [];
+  if (zones.some(zone => zone.soldierIds !== undefined || zone.squadId !== undefined)) {
+    const issue = deploymentAssignmentIssue(zones, army.soldiers); if (issue) throw new Error(issue);
+    const byId = new Map(army.soldiers.map(s => [s.id, s])), explicit = new Set<number>();
+    for (const zone of zones) if (zone.soldierIds !== undefined || zone.squadId !== undefined) {
+      if (!Array.isArray(zone.soldierIds) || zone.soldierIds.length !== zone.count || !Number.isInteger(zone.count) || zone.count < 1)
+        throw new Error('A deployment group must contain its exact soldier IDs.');
+      for (const id of zone.soldierIds) {
+        if (!byId.has(id) || explicit.has(id)) throw new Error('A deployed soldier must exist and belong to only one group.');
+        explicit.add(id);
+      }
+    }
+    const order = Array.isArray(spawn) ? army.soldiers : shuffled(army.soldiers.length, random(level.seed ^ 0x65de631)).map(index => army.soldiers[index]);
+    const free = order.filter(s => !explicit.has(s.id));
+    let cursor = 0;
+    const take = (n: number) => {
+      if (!Number.isInteger(n) || n < 0 || cursor + n > free.length) throw new Error('The deployment uses more soldiers than are available.');
+      const picked = free.slice(cursor, cursor + n); cursor += n; return picked;
+    };
+    const preset = !Array.isArray(spawn) && 'counts' in spawn ? take(spawn.counts.reduce((sum, n) => sum + n, 0)) : [];
+    return [...preset, ...zones.flatMap(zone => zone.soldierIds ? zone.soldierIds.map(id => byId.get(id)!) : take(zone.count))];
+  }
   if (Array.isArray(spawn) || !('counts' in spawn)) return army.soldiers.slice(0, count);
   const order = shuffled(army.soldiers.length, random(level.seed ^ 0x65de631));
   return order.slice(0, count).map(index => army.soldiers[index]);
@@ -367,8 +402,18 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   }
   settleTrucks(sim);
   if (ai) installMissionAi(sim, level, soldiers, ai, !Array.isArray(spawn) && 'counts' in spawn);
+  const squadOrders = new Map<string, number[]>();
+  if (ai?.settings.squadGoOrders !== false) {
+    const zones = Array.isArray(spawn) ? spawn : 'zones' in spawn ? spawn.zones : [];
+    // An absent flag preserves battles recorded before Go orders existed.
+    for (const zone of zones) if (zone.squadId && zone.go === false) {
+      const ids = (zone.soldierIds ?? []).map(id => byRecord.get(id)).filter((id): id is number => id !== undefined);
+      squadOrders.set(zone.squadId, [...(squadOrders.get(zone.squadId) ?? []), ...ids]);
+      for (const id of ids) sim.waitingForGo[sim.byId.get(id)!] = 1;
+    }
+  }
   reserve.vehicles = carried.filter(v => ![...trucks.values()].includes(v.id));
-  return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues };
+  return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues, squadOrders };
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
@@ -405,6 +450,12 @@ export class ArmyPreview {
   /** Appends as many of the next soldiers as fit, leaving existing assignments in place. */
   placeTapGroup(spawn: CountedSpawn | SpawnZone[], point: GroundPoint | null): SpawnZone | string {
     const { mission, army } = this, { level, sim } = mission;
+    const zones = Array.isArray(spawn) ? spawn : spawn.zones;
+    if (zones.some(zone => zone.soldierIds !== undefined)) {
+      const used = new Set([...this.records.values()].map(s => s.id));
+      return this.placeIdentifiedGroup(Array.isArray(spawn) ? { counts: startPositions(level).map(() => 0), zones: spawn } : spawn, point,
+        army.soldiers.filter(s => !used.has(s.id)).slice(0, JUST_TAP.deploymentCount).map(s => s.id), undefined, true);
+    }
     const previous = deployedCount(spawn, army.soldiers.length), count = Math.min(JUST_TAP.deploymentCount, army.soldiers.length - previous);
     if (count <= 0) return 'All soldiers are assigned.';
     if (this.failure) return this.failure;
@@ -422,6 +473,34 @@ export class ArmyPreview {
     if (!ids.length) return 'No room for soldiers here.';
     ids.forEach((id, index) => { this.ids.push(id); this.records.set(id, soldiers[index]); });
     return { ...zone, count: ids.length };
+  }
+  /** Exact saved recipients, shared by named squads and unassigned troop taps. No partial squad placements. */
+  placeIdentifiedGroup(spawn: CountedSpawn, point: GroundPoint | null, soldierIds: number[], squadId?: string, partial = false): SpawnZone | string {
+    const { mission } = this, { level, sim } = mission;
+    if (this.failure) return this.failure;
+    const living = new Set(this.army.soldiers.map(s => s.id)), placed = new Set([...this.records.values()].map(s => s.id));
+    if (!soldierIds.length) return 'No unassigned soldiers remain. Choose a squad to deploy.';
+    if (new Set(soldierIds).size !== soldierIds.length || soldierIds.some(id => !living.has(id) || placed.has(id))) return 'These soldiers are already deployed or no longer available.';
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z) || !sim.collision.static.canOccupy(point.x, point.z, sim.tuning.radius)) return 'Tap open ground to deploy.';
+    if (insideClearance(level, point.x, point.z)) return 'Choose ground outside the enemy formations.';
+    if (level.spawnMode !== 'free') {
+      const nav = sim.navigation!, node = nav.nodeAt(point.x, point.z);
+      if (!presetDeployment(mission, this.army.soldiers.length)(point.x, point.z, nav.regions[node])) return 'Tap inside a starting position.';
+    }
+    const occupied = new Set(mission.occupied);
+    for (const id of this.ids) { const i = sim.byId.get(id); if (i !== undefined) occupied.add(sim.navigation!.nodeAt(sim.x[i], sim.z[i])); }
+    const radius = formationReach(soldierIds.length), available = nearestSpawnNodes(this.freeNodes, point.x, point.z, radius, occupied).length;
+    if (!available || !partial && available < soldierIds.length) return 'Not enough room for this group. Choose another spot.';
+    const members = soldierIds.slice(0, partial ? Math.min(soldierIds.length, available) : soldierIds.length);
+    const zone: SpawnZone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50,
+      radius, count: members.length, soldierIds: members, ...(squadId ? { squadId } : {}) };
+    const candidate = { counts: [...spawn.counts], zones: [...spawn.zones, zone] };
+    try {
+      this.show(candidate);
+      if (!this.failure && this.records.size === deployedCount(candidate, this.army.soldiers.length)) return zone;
+      const message = this.failure ?? 'Not enough room for this group. Choose another spot.';
+      this.show(spawn); return message;
+    } catch (reason) { this.show(spawn); return reason instanceof Error ? reason.message : 'This group could not be deployed.'; }
   }
   clear() {
     const { sim } = this.mission;

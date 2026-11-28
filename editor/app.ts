@@ -191,6 +191,8 @@ export async function mountEditors(root: HTMLElement) {
       if (!isTouchControlStyle(field.value)) return;
       const platform = key === 'mobile-control-style' ? 'mobile' : 'desktop';
       settings.touchControlStyles[platform] = field.value;
+    } else if (key === 'squad-go-orders' && field instanceof HTMLInputElement) {
+      settings.squadGoOrders = field.checked;
     } else if (armoryOffer && field instanceof HTMLInputElement) {
       const prices = settings.armoryPrices ?? {};
       if (!field.value && !field.validity.badInput) delete prices[armoryOffer.id];

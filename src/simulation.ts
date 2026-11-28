@@ -75,6 +75,7 @@ export interface RetiredCorpse {
 }
 
 export type Command =
+  | { type: 'squadGo'; ids: readonly number[] }
   | { type: 'spawn'; team: Team; x: number; z: number; weapon?: number }
   | { type: 'equip'; ids: readonly number[]; weapon: number }
   /** Adds an inventory item to each listed soldier. The slot can be a weapon or Jumpjets. */
@@ -310,6 +311,7 @@ export class BattleSimulation {
   /** Team bitmask: soldiers spawned on these teams start trained in every weapon (`skills` = ALL_SKILLS). */
   skillTeams = 0;
   readonly controlled: Uint8Array;
+  readonly waitingForGo: Uint8Array;
   readonly intents: IntentBuffer;
   /** Ability zones, cooldowns and the per-soldier smoke and slow marks they leave. */
   readonly abilities: AbilityZones;
@@ -389,7 +391,7 @@ export class BattleSimulation {
     this.aimStill = new Float64Array(capacity).fill(1); this.shotOrdinal = new Uint32Array(capacity); this.crouch = new Float32Array(capacity);
     this.leanX = new Float32Array(capacity); this.leanZ = new Float32Array(capacity); this.lift = new Uint8Array(capacity); this.peekCrouch = new Float32Array(capacity);
     this.peekFor = new Uint32Array(capacity); this.fitX = new Float64Array(capacity); this.fitZ = new Float64Array(capacity); this.fitCrouch = new Float32Array(capacity);
-    this.controlled = new Uint8Array(capacity); this.intents = new IntentBuffer(capacity);
+    this.controlled = new Uint8Array(capacity); this.waitingForGo = new Uint8Array(capacity); this.intents = new IntentBuffer(capacity);
     this.abilities = new AbilityZones(capacity);
     this.grid = new SpatialGrid(capacity, this.tuning.halfWidth, this.tuning.halfDepth, this.team); this.rng = random(seed);
     this.vehicles = new VehicleFleet(this);
@@ -600,7 +602,7 @@ export class BattleSimulation {
     this.jumpjets.readyAt[slot] = 0;
     this.nextFire[slot] = this.time + this.rng() * this.weaponFor(weapon).interval;
     this.nextSearch[slot] = this.time + this.rng() * this.tuning.initialSearchDelay;
-    this.controlled[slot] = (this.controlledTeams >> team) & 1; this.intents.clear(slot);
+    this.controlled[slot] = (this.controlledTeams >> team) & 1; this.waitingForGo[slot] = 0; this.intents.clear(slot);
     this.grid.insert(slot, x, z); this.alive[team]++;
     this.result = 'running';
     this.endedAt = Infinity;
@@ -1089,7 +1091,7 @@ export class BattleSimulation {
     this.totalBlockedShots++;
     this.blockedUntil[i] = this.time + 0.75;
     // A controlled soldier's controller chooses its own repositioning.
-    if (this.controlled[i] && this.infantryController) return;
+    if (this.waitingForGo[i] || this.controlled[i] && this.infantryController) return;
     if (!this.vehicles.onFoot(i) || !this.grounded[i] || this.flankState[i] === 3 || this.flankBudget <= 0) return;
     // Step to the side of the ray the ally is not on; personal handedness breaks a dead-centre block.
     const lx = -dz, lz = dx, offset = (this.x[ally] - this.x[i]) * lx + (this.z[ally] - this.z[i]) * lz;
@@ -1461,7 +1463,7 @@ export class BattleSimulation {
       const i = (this.tick + (this.tick % 2 ? n : this.used - 1 - n)) % this.used;
       if (this.hp[i] <= 0) continue;
       if (fleet.awaitingEjection[i] || fleet.ejected[i] || fleet.ride[i] >= 0 && fleet.role[i] !== PASSENGER) continue;
-      if (this.controlled[i] && this.infantryController) {
+      if (!this.waitingForGo[i] && this.controlled[i] && this.infantryController) {
         if (fleet.ride[i] < 0 && fleet.reservedVehicle[i] < 0) { this.followIntent(i); continue; }
         // Boarding hands the soldier back to the built-in crew behaviour.
         if (this.intents.decidedAt[i] >= 0) { this.intents.clear(i); this.crouch[i] = 0; this.clearPeek(i); this.infantryObserver?.event(this, i, 'cleared'); }
@@ -1505,6 +1507,7 @@ export class BattleSimulation {
       // Fire whatever reaches (above), but keep closing until the best weapon carried can fire.
       const gunRange = this.weapon[i] === NO_WEAPON ? 0 : this.preferredRange(i);
       if (d > 0.001) this.facing[i] = Math.atan2(dx, dz);
+      if (this.waitingForGo[i]) { this.holdFlank(i, 1); continue; }
       if (fleet.ride[i] >= 0) continue;
       // Airborne soldiers can still aim and fire, but cannot walk until they land.
       if (!this.grounded[i]) { this.holdFlank(i, 0); continue; }
@@ -1568,7 +1571,7 @@ export class BattleSimulation {
     if (this.weaponsEnabled) for (let i = 0; i < this.used; i++) {
       if (this.hp[i] <= 0) continue;
       if (fleet.awaitingEjection[i] || fleet.ejected[i] || fleet.ride[i] >= 0 && fleet.role[i] !== PASSENGER) continue;
-      if (fleet.count && fleet.onFoot(i) && !this.abilities.smoked[i] && (!this.controlled[i] || this.intents.fire[i])) {
+      if (fleet.count && fleet.onFoot(i) && !this.abilities.smoked[i] && (this.waitingForGo[i] || !this.controlled[i] || this.intents.fire[i])) {
         const tagged = this.intents.worldTargets.get(i);
         const target = tagged ? resolveTarget(this, tagged) : nearestWorldTarget(this, i, this.x[i], this.y[i] + this.muzzle(i), this.z[i], this.longestReach(i), true);
         if (target) {
@@ -1579,7 +1582,7 @@ export class BattleSimulation {
           if (weapon !== NO_WEAPON) continue;
         }
       }
-      if (this.controlled[i] && this.infantryController && fleet.ride[i] < 0 && fleet.reservedVehicle[i] < 0) { this.fireIntent(i); continue; }
+      if (!this.waitingForGo[i] && this.controlled[i] && this.infantryController && fleet.ride[i] < 0 && fleet.reservedVehicle[i] < 0) { this.fireIntent(i); continue; }
       const target = this.byId.get(this.target[i]);
       // Re-evaluate after movement so the gun fired always matches the resolved range.
       this.weapon[i] = this.selectWeapon(i, target === undefined ? Infinity : Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]));
@@ -1631,7 +1634,7 @@ export class BattleSimulation {
     const budget = Math.max(8, this.used >> 5), blockedBudget = Math.max(8, this.used >> 7), router = controller as InfantryController & { intervalOf?(id: number): number };
     let prepared = false, early = 0, blockedEarly = 0;
     for (let i = 0; i < this.used; i++) {
-      if (!this.controlled[i] || this.hp[i] <= 0 || f.ride[i] >= 0 || f.reservedVehicle[i] >= 0 || f.awaitingEjection[i] || f.ejected[i]) continue;
+      if (this.waitingForGo[i] || !this.controlled[i] || this.hp[i] <= 0 || f.ride[i] >= 0 || f.reservedVehicle[i] >= 0 || f.awaitingEjection[i] || f.ejected[i]) continue;
       const id = this.id[i], interval = Math.max(1, router.intervalOf?.(id) ?? controller.decisionInterval);
       if ((this.tick + id * 5) % interval !== 0) {
         const urgent = it.decidedAt[i] < 0 || it.redecide[i] === 2;
@@ -1939,6 +1942,15 @@ export class BattleSimulation {
         else if (this.result === 'running') this.explode(command);
       }
       else if (command.type === 'ability') this.cast(command);
+      else if (command.type === 'squadGo') {
+        if (this.result !== 'running') continue;
+        for (const id of command.ids) {
+          const i = this.byId.get(id);
+          if (i === undefined || this.team[i] !== 0 || !this.waitingForGo[i]) continue;
+          this.waitingForGo[i] = 0; this.intents.clear(i); this.intents.redecide[i] = 2;
+          this.crouch[i] = 0; this.clearPeek(i); this.nextSearch[i] = 0;
+        }
+      }
       else if (command.type === 'deployWalkerCrew') {
         if (this.result === 'running') this.vehicles.deployCrews([command.ids], undefined, WALKER_TYPE);
       }

@@ -46,6 +46,8 @@ export function stateHash(sim: BattleSimulation) {
   const mix = (v: number) => { h = Math.imul(h ^ (Math.round(v * 1000) | 0), 0x01000193); };
   for (let i = 0; i < sim.used; i++) { mix(sim.id[i]); mix(sim.x[i]); mix(sim.y[i]); mix(sim.z[i]); mix(sim.hp[i]); mix(sim.aimYaw[i]); mix(sim.aimElevation[i]); mix(sim.aimStill[i]); mix(sim.aimTarget[i]); mix(sim.aimHeight[i]); mix(sim.aimTick[i]); mix(sim.shotOrdinal[i]); if (sim.crouch[i]) mix(sim.crouch[i] + 7); }
   const fleet = sim.vehicles, w = fleet.walker;
+  // Keep legacy hashes identical when no soldier is waiting for an order.
+  for (let i = 0; i < sim.used; i++) if (sim.waitingForGo[i]) { mix(sim.id[i]); mix(71); }
   fleet.checksumInto(mix);
   mix(fleet.count); mix(fleet.walkerMinCrewRank); mix(fleet.pendingCrews); mix(fleet.pendingDestructions);
   for (let n = 0; n < fleet.count; n++) {

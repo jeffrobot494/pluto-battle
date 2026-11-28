@@ -6,7 +6,7 @@ import { defaultGameSettings, rankCap, type GameSettings } from './game-settings
 import { STARTING_SOLDIER_LEVEL, promotedLevel } from './progression.ts';
 import { changeSquadRoster, reconcileSquads, validSquads, type SquadChange, type SquadRecord } from './squads.ts';
 import { validEquipmentStock, type EquipmentStock } from './squad-management.ts';
-import { ArmyPreview, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
+import { ArmyPreview, deploymentAssignmentIssue, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
 import { UPGRADES, type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
@@ -113,6 +113,7 @@ export function currentMission(save: CampaignSave, content: CampaignContent) {
 
 export function setPlacement(save: CampaignSave, runId: string, index: number, plan: DeployPlan): CampaignSave {
   if (save.run?.id !== runId || save.run.index !== index) throw new Error('This mission checkpoint has changed.');
+  const issue = deploymentAssignmentIssue(plan.zones, save.army.soldiers); if (issue) throw new Error(issue);
   return { ...save, run: { ...save.run, plan: structuredClone(plan) } };
 }
 
@@ -217,6 +218,7 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
   }
   // Version 1 saves from before player squads have no squad field.
   const squads = value.squads === undefined ? [] : value.squads;
+  if (run && deploymentAssignmentIssue(run.plan.zones, value.army.soldiers)) throw new Error('This campaign deployment roster could not be read.');
   if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
   if (value.equipmentStock !== undefined && !validEquipmentStock(value.equipmentStock)) throw new Error('This campaign equipment stock could not be read.');
   const army = withVehicles(value.army, ownedVehicles(value.army));

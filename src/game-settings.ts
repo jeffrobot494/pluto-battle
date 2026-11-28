@@ -21,6 +21,8 @@ export interface GameSettings {
   recruitPrice?: number;
   /** Stat growth per rank (progression.ts); absent means DEFAULT_STAT_GROWTH. */
   statGrowth?: StatGrowth;
+  /** Squads wait for a one-way Go order; absent means enabled. */
+  squadGoOrders?: boolean;
 }
 
 export const CONTROL_STYLE_OPTIONS: [TouchControlStyle, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale'], ['just-tap', 'Just Tap']];
@@ -36,7 +38,7 @@ const builtIn = (): AiProfile => ({ id: BUILT_IN_PROFILE, name: 'Built-in', mode
 /** One built-in profile and ten built-in ranks, with the default controls for each platform. */
 export function defaultGameSettings(): GameSettings {
   return { version: 1, profiles: [builtIn()], ranks: Array.from({ length: MAX_RANKS }, (_, i) => ({ name: `Rank ${i + 1}`, profile: BUILT_IN_PROFILE })),
-    touchControlStyles: { ...defaultControlStyles } };
+    touchControlStyles: { ...defaultControlStyles }, squadGoOrders: true };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -67,6 +69,8 @@ export function parseGameSettings(raw: string | null): GameSettings {
     throw new Error('The touch control styles could not be read.');
   }
   const settings: GameSettings = { version: 1, profiles, ranks: data.ranks as Rank[], touchControlStyles };
+  if (data.squadGoOrders !== undefined && typeof data.squadGoOrders !== 'boolean') throw new Error('Squad Go orders must be on or off.');
+  settings.squadGoOrders = data.squadGoOrders ?? true;
   if (data.armoryPrices !== undefined) {
     if (!isRecord(data.armoryPrices)) throw new Error('The Armory prices could not be read.');
     const prices: ArmoryPrices = {};

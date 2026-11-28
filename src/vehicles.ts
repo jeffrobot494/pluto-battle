@@ -552,7 +552,7 @@ export class VehicleFleet {
         const cell = row * grid.columns + col;
         if (!grid.teamCounts[this.team[v]][cell]) continue;
         for (let i = grid.heads[cell]; i >= 0; i = grid.next[i]) {
-          if (sim.team[i] !== this.team[v] || !this.onFoot(i) || this.paintFor[i] || !sim.grounded[i]
+          if (sim.waitingForGo[i] || sim.team[i] !== this.team[v] || !this.onFoot(i) || this.paintFor[i] || !sim.grounded[i]
             || this.reservedVehicle[i] >= 0 && (role !== DRIVER || this.reservedRole[i] === DRIVER)) continue;
           const d = (sim.x[i] - x) ** 2 + (sim.z[i] - z) ** 2;
           if (d < distance && (!sim.navigation || sim.collision.static.checkMovement(sim.x[i], sim.z[i], x, z, sim.radius[i]))) { best = i; distance = d; }
@@ -573,7 +573,7 @@ export class VehicleFleet {
       const k = v * SEAT_COUNT + role, i = this.reservedSlots[k];
       if (i < 0) continue;
       const distance = Math.hypot(this.x[v] - sim.x[i], this.z[v] - sim.z[i]);
-      if (sim.hp[i] <= 0 || !this.onFoot(i) || this.seat(v, role) >= 0 || sim.time >= this.reservedUntil[k]
+      if (sim.waitingForGo[i] || sim.hp[i] <= 0 || !this.onFoot(i) || this.seat(v, role) >= 0 || sim.time >= this.reservedUntil[k]
         || distance > sim.tuning.truckRecruitRadius * 1.4 || this.seat(v, DRIVER) >= 0 && !this.canWaitForPickup(v)) this.release(v, role);
       else if (distance <= BOARD_REACH + sim.radius[i] && Math.abs(this.y[v] - sim.y[i]) < 0.6 && sim.grounded[i]
         && speed <= sim.tuning.truckBoardingSpeed) {
@@ -616,6 +616,13 @@ export class VehicleFleet {
     this.ground.releaseContacts();
     for (let n = 0; n < this.count; n++) {
       const v = this.active[(this.sim.tick + (this.sim.tick % 2 ? n : this.count - n - 1)) % this.count];
+      // Waiting crew hold the chassis; the turret remains free to defend it.
+      let waiting = false;
+      for (let role = 0; role < this.seatCount(v); role++) {
+        const i = this.seat(v, role);
+        if (i >= 0 && this.sim.waitingForGo[i]) { waiting = true; break; }
+      }
+      if (waiting) continue;
       if (this.type[v] === WALKER_TYPE) { this.walker.step(v); continue; }
       if (VEHICLE_TYPES[this.type[v]].controller === 'ground' && !this.recovery.steer(v)) this.ground.drive(v);
       this.recovery.update(v);
