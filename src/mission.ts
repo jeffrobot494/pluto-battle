@@ -279,7 +279,7 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}, sett
   // The enemy deploys first, so what the player scouts before the battle is exactly what they fight.
   level.groups.forEach((group, index) => {
     const ids = strict(deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, occupied, region));
-    for (const id of ids) sim.vehicles.crewRank[sim.byId.get(id)!] = rankGrants(settings, group.level ?? 1).rank;
+    for (const id of ids) sim.vehicles.crewRank[sim.byId.get(id)!] = clampRank(settings, group.level ?? 1);
     crews.push(...crewsFor(ids, group.trucks));
   });
   sim.vehicles.deployCrews(crews);
@@ -442,7 +442,7 @@ function applyRankGrants(sim: BattleSimulation, records: Map<number, MissionSold
   const configure = sim.configureDrop;
   sim.configureDrop = (slot, drop) => {
     configure?.(slot, drop);
-    if (drop.rank !== undefined) sim.vehicles.crewRank[slot] = rankGrants(settings, drop.rank).rank;
+    if (drop.rank !== undefined) sim.vehicles.crewRank[slot] = clampRank(settings, drop.rank);
     if (drop.team === 0 && drop.rank !== undefined) sim.setSoldierStats(slot, rankGrants(settings, drop.rank, specialtyOf({ id: drop.tag, specialty: drop.specialty })).stats);
   };
 }
