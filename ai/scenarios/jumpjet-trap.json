@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "seed": 31,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 20,
+    "halfDepth": 22,
+    "rocks": [
+      {
+        "x": 0,
+        "z": 4.5,
+        "radius": 4,
+        "height": 3,
+        "base": 0,
+        "angle": 0
+      }
+    ]
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "scripted"
+  },
+  "timeLimit": 3,
+  "watch": [
+    "subject"
+  ],
+  "name": "jumpjet-trap",
+  "description": "The lateral firing angles are covered by snipers. Keep the ready jump instead of abandoning rock cover.",
+  "soldiers": [
+    {
+      "name": "subject",
+      "team": 0,
+      "x": 0,
+      "z": 0,
+      "weapons": [
+        "rifle",
+        "jumpjets"
+      ],
+      "skills": [
+        "jumpjets"
+      ]
+    },
+    {
+      "name": "enemy",
+      "team": 1,
+      "x": 0,
+      "z": 10,
+      "script": [
+        {
+          "hold": true,
+          "aimAt": "subject",
+          "fire": false
+        }
+      ]
+    },
+    {
+      "name": "guard0",
+      "team": 1,
+      "x": -7,
+      "z": 10,
+      "weapons": [
+        "sniper"
+      ],
+      "script": [
+        {
+          "hold": true,
+          "aimAt": "subject",
+          "fire": true
+        }
+      ]
+    },
+    {
+      "name": "guard1",
+      "team": 1,
+      "x": 7,
+      "z": 10,
+      "weapons": [
+        "sniper"
+      ],
+      "script": [
+        {
+          "hold": true,
+          "aimAt": "subject",
+          "fire": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "does not jump into the crossfire",
+      "type": "jumps",
+      "soldier": "subject",
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "survives behind cover",
+      "type": "survives",
+      "soldier": "subject"
+    }
+  ]
+}

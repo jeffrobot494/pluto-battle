@@ -8,7 +8,8 @@ import { ScenarioRun, type Scenario, type Role, type WeaponName } from './scenar
 import { ModelController } from './model-controller.ts';
 import type { BattleSimulation } from '../simulation.ts';
 import type { Model } from './model.ts';
-import { CONFIG, WEAPON_ID } from '../config.ts';
+import { CONFIG } from '../config.ts';
+import { INFANTRY_ITEM_ID } from '../equipment.ts';
 import type { TuningValues } from '../tuning.ts';
 
 /** The tuning AI tests run at by default: the user's play settings (low health, long rifle range), not the code defaults. */
@@ -93,7 +94,7 @@ export function runBattle(s: BattleSpec): RunResult {
   const sim = run.sim, roleOf = (slot: number) => run.roleOf.get(sim.id[slot])!;
 
   // Specialists: every nth army soldier per side gets the weapons, and training per `train`.
-  const mask = s.weapons.reduce((m, w) => m | (1 << WEAPON_ID[w]), 0);
+  const mask = s.weapons.reduce((m, w) => m | (1 << INFANTRY_ITEM_ID[w]), 0);
   const specialist = new Set<number>(), count = [0, 0];
   if (mask) for (let i = 0; i < sim.used; i++) {
     const role = roleOf(i);

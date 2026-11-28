@@ -17,7 +17,7 @@ import { NO_WEAPON } from '../config.ts';
 
 export interface Intent {
   aimAtWorld?: WorldObjectRef;
-  moveTo: { x: number; z: number } | null; aimAt: number; fire: boolean; weapon?: number;
+  moveTo: { x: number; z: number } | null; aimAt: number; fire: boolean; weapon?: number; jump?: boolean;
   /** Optional cover plan (sent only by controllers that propose cover slots). `moveTo` is then the slot's protected
    * point: the game walks there, hides (crouched when `crouch`), and when the weapon is nearly ready peeks (stands up in
    * place when `peekStand`, else steps to the peek point), fires, and hides again for the cooldown. One soldier per
@@ -34,7 +34,7 @@ export const SPOT_ANCHOR = 0x3fffffff;
 /** What the simulation did with an intent; reported to the controller's observer for traces and checks. */
 export type IntentEventKind =
   | 'arrived' | 'blocked' | 'fired' | 'shotBlockedTerrain' | 'shotBlockedFriendly' | 'outOfRange' | 'holdFire'
-  | 'targetLost' | 'damaged' | 'died' | 'cleared'
+  | 'jumped' | 'targetLost' | 'damaged' | 'died' | 'cleared'
   /** Cover plans: a phase change (`coverHide`, `coverPeek`) or the plan ending (`coverRelease`, detail = COVER_RELEASE). */
   | 'coverHide' | 'coverPeek' | 'coverRelease';
 
@@ -73,6 +73,8 @@ export class IntentBuffer {
   readonly fire: Uint8Array;
   /** Weapon the intent asks for (NO_WEAPON = the game chooses). */
   readonly weapon: Uint8Array;
+  /** 0 = legacy automatic hopping, 1 = walk/hold, 2 = explicit jump. */
+  readonly jump: Uint8Array;
   /** Tick of the decision that produced the current intent (-1 = none yet). */
   readonly decidedAt: Int32Array;
   /** Consecutive ticks the move got no closer to the waypoint than its best so far. */
@@ -106,6 +108,7 @@ export class IntentBuffer {
   /** A cover plan was ever issued: gates every per-tick cover cost, so controllers without cover play exactly as before. */
   coverUsed = false;
   constructor(capacity: number) {
+    this.jump = new Uint8Array(capacity);
     this.mode = new Uint8Array(capacity); this.x = new Float64Array(capacity); this.z = new Float64Array(capacity);
     this.target = new Uint32Array(capacity); this.fire = new Uint8Array(capacity); this.weapon = new Uint8Array(capacity).fill(NO_WEAPON);
     this.decidedAt = new Int32Array(capacity).fill(-1); this.stall = new Uint8Array(capacity);
@@ -120,6 +123,7 @@ export class IntentBuffer {
   }
   clear(i: number) {
     this.worldTargets.delete(i);
+    this.jump[i] = 0;
     this.mode[i] = HOLD; this.target[i] = 0; this.fire[i] = 0; this.weapon[i] = NO_WEAPON; this.stall[i] = 0; this.redecide[i] = 0; this.arrived[i] = 0; this.best[i] = Infinity;
     this.decidedAt[i] = -1; this.releaseCover(i);
   }
@@ -160,6 +164,7 @@ export class IntentBuffer {
     } else { this.mode[i] = HOLD; this.stall[i] = 0; }
     if (intent.aimAtWorld && (intent.aimAtWorld.kind === 4 || intent.aimAtWorld.kind === 5) && Number.isSafeInteger(intent.aimAtWorld.id) && intent.aimAtWorld.id > 0) this.worldTargets.set(i, { ...intent.aimAtWorld });
     else this.worldTargets.delete(i);
+    this.jump[i] = intent.jump === undefined ? 0 : intent.jump ? 2 : 1;
     this.target[i] = intent.aimAt > 0 ? intent.aimAt >>> 0 : 0;
     this.fire[i] = intent.fire ? 1 : 0;
     this.weapon[i] = intent.weapon !== undefined && intent.weapon >= 0 && intent.weapon < NO_WEAPON ? intent.weapon : NO_WEAPON;
@@ -200,6 +205,7 @@ export class IntentBuffer {
       if (this.coverSpot[i]) intent.cover.spot = this.coverSpot[i]!;
       if (Number.isFinite(this.viaX[i])) { intent.cover.viaX = this.viaX[i]; intent.cover.viaZ = this.viaZ[i]; }
     }
+    if (this.jump[i]) intent.jump = this.jump[i] === 2;
     return intent;
   }
 }

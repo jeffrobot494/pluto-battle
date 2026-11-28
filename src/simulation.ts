@@ -1674,7 +1674,14 @@ export class BattleSimulation {
     if (it.arrived[i] && it.mode[i] === MOVE && d > 0.4) { it.arrived[i] = 0; it.stall[i] = 0; it.best[i] = Infinity; }
     if (!this.grounded[i] || it.mode[i] !== MOVE || it.arrived[i]) { this.holdFlank(i, aiming); return; }
     if (d < 0.05) { it.arrived[i] = 1; observer?.event(this, i, 'arrived'); this.holdFlank(i, aiming); return; }
-    if (this.jumpjets.tryJump(i, it.x[i], it.z[i], d)) { this.holdFlank(i, 0); return; }
+    if (it.jump[i] === 2) {
+      it.jump[i] = 1;
+      const started = this.jumpjets.start(i, it.x[i], it.z[i]);
+      if (started) this.infantryObserver?.event(this, i, 'jumped');
+      if (!started) { it.mode[i] = 0; it.redecide[i] = 1; this.infantryObserver?.event(this, i, 'blocked'); }
+      this.holdFlank(i, 0); return;
+    }
+    if (it.jump[i] === 0 && this.jumpjets.tryJump(i, it.x[i], it.z[i], d)) { this.holdFlank(i, 0); return; }
     if (target < 0) this.facing[i] = Math.atan2(dx, dz);
     this.engaged[i] = 0;
     const step = Math.min(this.speedOf(i) * this.abilities.slow[i] * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;

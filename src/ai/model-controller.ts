@@ -6,6 +6,7 @@
  */
 import { nearestWorldTarget } from '../world-targets.ts';
 import type { BattleSimulation } from '../simulation.ts';
+import { JUMPJET_BIT } from '../equipment.ts';
 import { NO_WEAPON } from '../config.ts';
 import type { InfantryController, Intent } from './intent.ts';
 import { decisionScore, evaluateModel, riskBand, scaleInputs, type Model } from './model.ts';
@@ -63,6 +64,7 @@ export class ModelController implements InfantryController {
     if (!this.field || this.field.sim !== sim) this.prepare(sim);
     const i = sim.byId.get(id);
     if (i === undefined || sim.hp[i] <= 0) return this.hold;
+    if (this.model.skillWeapons & sim.skills[i] & sim.inventory[i] & JUMPJET_BIT && sim.jumpjets.flying.has(i)) return sim.intents.read(i);
     const m = this.memory!;
     if (sim.intents.decidedAt[i] < 0) { m.recentDamage[i] = 0; m.lastHp[i] = sim.hp[i]; m.lastKind[i] = -1; }
     m.recentDamage[i] = m.recentDamage[i] * 0.9 + Math.max(0, m.lastHp[i] - sim.hp[i]);
@@ -85,6 +87,7 @@ export class ModelController implements InfantryController {
     m.lastKind[i] = KIND_CODE[c.kind];
     this.recorder?.record({ sim, observation, evaluations, chosen, model: this.model });
     const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: c.aimAt ?? observation.targetId, fire: c.fire };
+    if (this.model.skillWeapons & sim.skills[i] & sim.inventory[i] & JUMPJET_BIT) intent.jump = c.kind === 'jump';
     if (!c.auto && c.weapon !== NO_WEAPON) intent.weapon = c.weapon;
     if (c.cover) intent.cover = c.cover;
     if (!observation.targetId && sim.vehicles.count) {

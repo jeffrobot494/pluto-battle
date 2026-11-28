@@ -5,7 +5,8 @@
  */
 import { BattleSimulation } from '../simulation.ts';
 import { prepareTerrain } from '../navigation.ts';
-import { CONFIG, WEAPONS, WEAPON_ID } from '../config.ts';
+import { CONFIG, WEAPONS } from '../config.ts';
+import { INFANTRY_ITEM_ID } from '../equipment.ts';
 import { DEFAULT_TUNING, type TuningValues } from '../tuning.ts';
 import { ReplayPlayer, stateHash, validReplay, type Replay } from '../replay.ts';
 import { parseModel, type Model } from './model.ts';
@@ -88,7 +89,7 @@ export interface Extracted {
   models: [Model | null, Model | null];
 }
 
-const weaponName = (index: number) => (Object.keys(WEAPON_ID) as WeaponName[]).find(k => WEAPON_ID[k] === index);
+const weaponName = (index: number) => (Object.keys(INFANTRY_ITEM_ID) as WeaponName[]).find(k => INFANTRY_ITEM_ID[k] === index);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Re-runs the flagged battle and cuts the local fight around the soldier into a scenario. */

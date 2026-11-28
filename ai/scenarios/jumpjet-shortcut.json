@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "name": "jumpjet-shortcut",
+  "description": "A jump over a low rock skips the long walking route around it, reaching a firing position sooner.",
+  "seed": 31,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 25,
+    "halfDepth": 20,
+    "navigation": true,
+    "rocks": [
+      {
+        "x": 0,
+        "z": 0,
+        "radius": 3.2,
+        "height": 2.6,
+        "base": 0,
+        "angle": 0
+      }
+    ]
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "scripted"
+  },
+  "timeLimit": 10,
+  "watch": [
+    "subject"
+  ],
+  "soldiers": [
+    {
+      "name": "subject",
+      "team": 0,
+      "x": -5,
+      "z": 0,
+      "weapons": [
+        "rifle",
+        "jumpjets"
+      ],
+      "skills": [
+        "jumpjets"
+      ]
+    },
+    {
+      "name": "enemy",
+      "team": 1,
+      "x": 17,
+      "z": 0,
+      "hp": 300,
+      "script": [
+        {
+          "hold": true,
+          "aimAt": "subject",
+          "fire": false
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "takes the shortcut",
+      "type": "jumps",
+      "soldier": "subject",
+      "min": 1,
+      "max": 1,
+      "before": 180
+    },
+    {
+      "name": "gets a shot promptly",
+      "type": "hits",
+      "soldier": "subject",
+      "min": 1,
+      "before": 300
+    }
+  ]
+}

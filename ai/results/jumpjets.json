@@ -1,0 +1,480 @@
+{
+  "format": "pluto-jumpjet-prototype-results",
+  "version": 1,
+  "date": "2026-11-19",
+  "shipping": false,
+  "skillFileSha256": "01a8c35f32d39942105b4ebe3e74cc293fcf06a8cc5c68f1ec450da14d9c2122",
+  "sourceKey": "bbabddc21876e074f628e823b946321ee8006c85f92bbbdaaeba5210f40cdb5d",
+  "sourceDescriptionNormalization": {
+    "refreshedSourceKey": "7ffed7606eca3ab01c39d242e3fce4157eb78a9df0fe07418cc2436f3f472f4b",
+    "cleanSourceKey": "bbabddc21876e074f628e823b946321ee8006c85f92bbbdaaeba5210f40cdb5d",
+    "sourceFiles": 34,
+    "descriptionOnlyEncodingLevels": [
+      [
+        2,
+        2
+      ]
+    ],
+    "executionUnchanged": true
+  },
+  "compatibility": {
+    "cells": 36,
+    "battles": 576,
+    "allDigestsIdenticalToMaster": true
+  },
+  "checks": {
+    "tactical": {
+      "passed": 10,
+      "total": 10,
+      "repeats": 2
+    },
+    "dedicatedTests": {
+      "passed": 11,
+      "total": 11
+    },
+    "practice": {
+      "passed": 34,
+      "total": 35
+    },
+    "validation": {
+      "passed": 14,
+      "total": 15
+    },
+    "fullTests": {
+      "passed": 229,
+      "total": 231,
+      "preExistingFailures": 2
+    }
+  },
+  "sweeps": {
+    "v4": {
+      "tune": {
+        "header": "v4+jumpjet-positioning 9c4339ef vs itself, 30 v 30, maps tune, every 3th soldier (both) carries jumpjets, trained: cand",
+        "options": {
+          "skills": [
+            "artifacts/jumpjet-balanced.json"
+          ],
+          "opponent": "self",
+          "opponentSkills": [],
+          "maps": "tune",
+          "perTeam": 30,
+          "time": 90,
+          "seed": 201,
+          "oneSide": false,
+          "weapons": [
+            "jumpjets"
+          ],
+          "every": 3,
+          "specialists": "both",
+          "train": "cand",
+          "wounded": 40,
+          "filter": "",
+          "quiet": false,
+          "wallClock": 300,
+          "weights": "ai/weights/v4.json",
+          "save": "artifacts/ai/sweeps/jumpjet-final-v4.json"
+        },
+        "tally": {
+          "runs": 16,
+          "wins": 7,
+          "losses": 9,
+          "draws": 0,
+          "timedOut": 0,
+          "candidateDead": 362,
+          "opponentDead": 331,
+          "woundedSaved": 102,
+          "woundedLost": 362,
+          "opponentWoundedSaved": 136,
+          "opponentWoundedLost": 331,
+          "candidateFriendlyHits": 0,
+          "opponentFriendlyHits": 0,
+          "candidateSpecialists": "122/160",
+          "opponentSpecialists": "107/160",
+          "meanSeconds": 41
+        },
+        "digests": {
+          "craters:5": "0ada8602",
+          "craters:5 swapped": "6d14bd46",
+          "badlands:7": "3952a491",
+          "badlands:7 swapped": "9c130bc5",
+          "mesas:11": "02faed5f",
+          "mesas:11 swapped": "2338d551",
+          "craters:13": "f22aa52b",
+          "craters:13 swapped": "f73365dd",
+          "badlands:17": "ec888c10",
+          "badlands:17 swapped": "5cc3e0d6",
+          "mesas:19": "ea84564d",
+          "mesas:19 swapped": "a268faad",
+          "canyon:23": "31c276ad",
+          "canyon:23 swapped": "dff9ac82",
+          "fortress:29": "6fb2865d",
+          "fortress:29 swapped": "7dc6212c"
+        },
+        "sideTotals": {
+          "candidate": {
+            "soldiers": 480,
+            "survivors": 118,
+            "dead": 362,
+            "woundedSaved": 102,
+            "woundedLost": 362,
+            "specialists": 160,
+            "specialistsDead": 122,
+            "friendlyHits": 0
+          },
+          "opponent": {
+            "soldiers": 480,
+            "survivors": 149,
+            "dead": 331,
+            "woundedSaved": 136,
+            "woundedLost": 331,
+            "specialists": 160,
+            "specialistsDead": 107,
+            "friendlyHits": 0
+          }
+        }
+      },
+      "holdout": {
+        "header": "v4+jumpjet-positioning 9c4339ef vs itself, 30 v 30, maps holdout, every 3th soldier (both) carries jumpjets, trained: cand",
+        "options": {
+          "skills": [
+            "artifacts/jumpjet-balanced.json"
+          ],
+          "opponent": "self",
+          "opponentSkills": [],
+          "maps": "holdout",
+          "perTeam": 30,
+          "time": 90,
+          "seed": 201,
+          "oneSide": false,
+          "weapons": [
+            "jumpjets"
+          ],
+          "every": 3,
+          "specialists": "both",
+          "train": "cand",
+          "wounded": 40,
+          "filter": "",
+          "quiet": false,
+          "wallClock": 300,
+          "weights": "ai/weights/v4.json",
+          "save": "artifacts/ai/sweeps/jumpjet-holdout-v4.json"
+        },
+        "tally": {
+          "runs": 12,
+          "wins": 3,
+          "losses": 9,
+          "draws": 0,
+          "timedOut": 0,
+          "candidateDead": 307,
+          "opponentDead": 232,
+          "woundedSaved": 46,
+          "woundedLost": 307,
+          "opponentWoundedSaved": 125,
+          "opponentWoundedLost": 232,
+          "candidateFriendlyHits": 0,
+          "opponentFriendlyHits": 0,
+          "candidateSpecialists": "106/120",
+          "opponentSpecialists": "82/120",
+          "meanSeconds": 42.6
+        },
+        "digests": {
+          "terraces:31": "148bf328",
+          "terraces:31 swapped": "da25afc9",
+          "valley:37": "2f61f521",
+          "valley:37 swapped": "491b1f21",
+          "blades:41": "9888cf96",
+          "blades:41 swapped": "960e9a4c",
+          "escarpment:43": "3a74066d",
+          "escarpment:43 swapped": "f77bfba1",
+          "ice:47": "9afb9b59",
+          "ice:47 swapped": "3b5e7a6a",
+          "massif:53": "c5986089",
+          "massif:53 swapped": "3f30fe11"
+        },
+        "sideTotals": {
+          "candidate": {
+            "soldiers": 360,
+            "survivors": 53,
+            "dead": 307,
+            "woundedSaved": 46,
+            "woundedLost": 307,
+            "specialists": 120,
+            "specialistsDead": 106,
+            "friendlyHits": 0
+          },
+          "opponent": {
+            "soldiers": 360,
+            "survivors": 128,
+            "dead": 232,
+            "woundedSaved": 125,
+            "woundedLost": 232,
+            "specialists": 120,
+            "specialistsDead": 82,
+            "friendlyHits": 0
+          }
+        }
+      }
+    },
+    "v6": {
+      "tune": {
+        "header": "v6+jumpjet-positioning 41ac7ed8 vs itself, 30 v 30, maps tune, every 3th soldier (both) carries jumpjets, trained: cand",
+        "options": {
+          "skills": [
+            "artifacts/jumpjet-balanced.json"
+          ],
+          "opponent": "self",
+          "opponentSkills": [],
+          "maps": "tune",
+          "perTeam": 30,
+          "time": 90,
+          "seed": 201,
+          "oneSide": false,
+          "weapons": [
+            "jumpjets"
+          ],
+          "every": 3,
+          "specialists": "both",
+          "train": "cand",
+          "wounded": 40,
+          "filter": "",
+          "quiet": false,
+          "wallClock": 300,
+          "weights": "ai/weights/v6.json",
+          "save": "artifacts/ai/sweeps/jumpjet-final-v6.json"
+        },
+        "tally": {
+          "runs": 16,
+          "wins": 7,
+          "losses": 9,
+          "draws": 0,
+          "timedOut": 0,
+          "candidateDead": 333,
+          "opponentDead": 303,
+          "woundedSaved": 128,
+          "woundedLost": 333,
+          "opponentWoundedSaved": 150,
+          "opponentWoundedLost": 303,
+          "candidateFriendlyHits": 0,
+          "opponentFriendlyHits": 0,
+          "candidateSpecialists": "105/160",
+          "opponentSpecialists": "106/160",
+          "meanSeconds": 65.2
+        },
+        "digests": {
+          "craters:5": "1cd82ba0",
+          "craters:5 swapped": "195d5a35",
+          "badlands:7": "05d61743",
+          "badlands:7 swapped": "bca51b37",
+          "mesas:11": "24c106e0",
+          "mesas:11 swapped": "fcdd6a83",
+          "craters:13": "30afb423",
+          "craters:13 swapped": "b3d01f94",
+          "badlands:17": "3b96130e",
+          "badlands:17 swapped": "7d829aec",
+          "mesas:19": "4d4ce0a6",
+          "mesas:19 swapped": "32e9769c",
+          "canyon:23": "c3cfc307",
+          "canyon:23 swapped": "36d32ab9",
+          "fortress:29": "bdaa87b9",
+          "fortress:29 swapped": "9860ff67"
+        },
+        "sideTotals": {
+          "candidate": {
+            "soldiers": 480,
+            "survivors": 147,
+            "dead": 333,
+            "woundedSaved": 128,
+            "woundedLost": 333,
+            "specialists": 160,
+            "specialistsDead": 105,
+            "friendlyHits": 0
+          },
+          "opponent": {
+            "soldiers": 480,
+            "survivors": 177,
+            "dead": 303,
+            "woundedSaved": 150,
+            "woundedLost": 303,
+            "specialists": 160,
+            "specialistsDead": 106,
+            "friendlyHits": 0
+          }
+        }
+      },
+      "holdout": {
+        "header": "v6+jumpjet-positioning 41ac7ed8 vs itself, 30 v 30, maps holdout, every 3th soldier (both) carries jumpjets, trained: cand",
+        "options": {
+          "skills": [
+            "artifacts/jumpjet-balanced.json"
+          ],
+          "opponent": "self",
+          "opponentSkills": [],
+          "maps": "holdout",
+          "perTeam": 30,
+          "time": 90,
+          "seed": 201,
+          "oneSide": false,
+          "weapons": [
+            "jumpjets"
+          ],
+          "every": 3,
+          "specialists": "both",
+          "train": "cand",
+          "wounded": 40,
+          "filter": "",
+          "quiet": false,
+          "wallClock": 300,
+          "weights": "ai/weights/v6.json",
+          "save": "artifacts/ai/sweeps/jumpjet-holdout-v6.json"
+        },
+        "tally": {
+          "runs": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "timedOut": 0,
+          "candidateDead": 266,
+          "opponentDead": 188,
+          "woundedSaved": 69,
+          "woundedLost": 266,
+          "opponentWoundedSaved": 137,
+          "opponentWoundedLost": 188,
+          "candidateFriendlyHits": 0,
+          "opponentFriendlyHits": 0,
+          "candidateSpecialists": "84/120",
+          "opponentSpecialists": "62/120",
+          "meanSeconds": 61.4
+        },
+        "digests": {
+          "terraces:31": "64309d69",
+          "terraces:31 swapped": "c7c613bc",
+          "valley:37": "9b318265",
+          "valley:37 swapped": "c4242dae",
+          "blades:41": "52bef315",
+          "blades:41 swapped": "44e90856",
+          "escarpment:43": "293fc04f",
+          "escarpment:43 swapped": "d7cd40df",
+          "ice:47": "52f829a1",
+          "ice:47 swapped": "5eaf5da3",
+          "massif:53": "d66aa7ef",
+          "massif:53 swapped": "1b47f835"
+        },
+        "sideTotals": {
+          "candidate": {
+            "soldiers": 360,
+            "survivors": 94,
+            "dead": 266,
+            "woundedSaved": 69,
+            "woundedLost": 266,
+            "specialists": 120,
+            "specialistsDead": 84,
+            "friendlyHits": 0
+          },
+          "opponent": {
+            "soldiers": 360,
+            "survivors": 172,
+            "dead": 188,
+            "woundedSaved": 137,
+            "woundedLost": 188,
+            "specialists": 120,
+            "specialistsDead": 62,
+            "friendlyHits": 0
+          }
+        }
+      }
+    }
+  },
+  "cost": {
+    "fixedSnapshot": {
+      "count": 500,
+      "seed": 3,
+      "snapshotTick": 210,
+      "decisions": 1000,
+      "samplesUsPerDecision": [
+        [
+          223.88270000000014,
+          186.66089999999986,
+          211.29730000000015,
+          190.02650000000085
+        ],
+        [
+          366.1697999999997,
+          385.1197999999995,
+          347.04050000000007,
+          336.10170000000016
+        ]
+      ],
+      "medianUsPerDecision": [
+        211.29730000000015,
+        366.1697999999997
+      ],
+      "ratio": 1.7329601466748485,
+      "stateUnchanged": true
+    },
+    "actualBattleBenchmark": {
+      "mode": "model team 0",
+      "step": {
+        "mean": 39.077,
+        "p50": 33.934,
+        "p99": 85.712,
+        "max": 122.376
+      },
+      "worst": [
+        {
+          "ms": 122.4,
+          "tick": 73,
+          "decisions": 42,
+          "decideMs": 55,
+          "observeMs": 52,
+          "raysPerDecision": 28
+        },
+        {
+          "ms": 85.9,
+          "tick": 271,
+          "decisions": 71,
+          "decideMs": 48.3,
+          "observeMs": 41.7,
+          "raysPerDecision": 63
+        },
+        {
+          "ms": 85.7,
+          "tick": 181,
+          "decisions": 49,
+          "decideMs": 46.2,
+          "observeMs": 40.5,
+          "raysPerDecision": 69
+        },
+        {
+          "ms": 84,
+          "tick": 235,
+          "decisions": 71,
+          "decideMs": 45.9,
+          "observeMs": 39.8,
+          "raysPerDecision": 96
+        },
+        {
+          "ms": 77.9,
+          "tick": 187,
+          "decisions": 48,
+          "decideMs": 36.5,
+          "observeMs": 30.6,
+          "raysPerDecision": 64
+        }
+      ],
+      "perStepMs": {
+        "shared": 4.405,
+        "observe": 19.406,
+        "inference": 4.248,
+        "game": 11.018
+      },
+      "perDecisionUs": {
+        "observe": 409.8,
+        "inference": 89.7
+      },
+      "decisionsPerStep": 47.4,
+      "raycastsPerDecision": 40.1,
+      "cellsPerDecision": 332,
+      "wideScanShare": 0.399
+    }
+  }
+}

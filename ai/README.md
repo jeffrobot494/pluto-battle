@@ -143,6 +143,35 @@ No skill for the other weapons:
 
 In the game, skills follow weapons: a soldier whose AI profile has skills on gets every skill bit (`ALL_SKILLS`), and the observation only counts weapons the soldier carries and the model has a skill for. A weapon issued mid-battle therefore brings its skill with it. There is no training system beyond that yet.
 
+## Tactical Jumpjets prototype
+
+The tactical Jumpjets prototype adds optional control for escapes, clear firing angles and useful route shortcuts. It is **experimental**. The editable skill is `artifacts/jumpjet-balanced.json`, outside the automatic `ai/skills/` bundle. `tests/jumpjet-ai.test.ts` contains a frozen fixture network so the capability's tests work in a fresh checkout. See `ai/results/jumpjets.md` for the original prototype measurements and limitations.
+
+A skill's existing `weapon` field can name `jumpjets`; inventory/training slots come from `INFANTRY_ITEM_ID`, while actual firing weapons still come from `WEAPON_ID`. A soldier needs the item, its training bit, and the loaded skill. An issued item inherits the profile's existing skills setting.
+
+Trained carriers explicitly choose between walking/holding (`Intent.jump = false`) and jumping to an exact landing (`true`). Omitting the field preserves automatic hopping for existing controllers. Rejected launches spend no cooldown and request a new decision; a landing blocked after takeoff retains the spent cooldown. A jump already in flight keeps its original destination.
+
+The observation samples two rings (5 and 9 units, eight directions each), validates flight arcs and landings with the simulation's pure planner, and keeps at most six jump options. They can cross terrain that walking candidates cannot. Travel time is the actual 0.85-second flight; route exposure samples three points along the lifted arc. Destination and approaching threats still contribute to the base model's danger estimate.
+
+New features, available only to opted-in trained carriers:
+
+- `kindJump`, `trainedJumpjets`: the action and training gates.
+- `jumpEscapeGain`: current exposure minus landing exposure and estimated flight damage. Height alone earns no reward.
+- `jumpShotGain`: gains a clear shot at a target **already within weapon reach**. Closing into range earns no angle bonus.
+- `jumpRouteSaved`: walking time avoided for equivalent route progress, minus flight time. Zero for unknown routes or an existing clear shot.
+
+The fixture network charges a cooldown cost for every jump, discounts exposed landings, rewards clear angles and route time saved, and rewards escape only when its safety improvement exceeds the soldier's remaining-health fraction. These are starting weights, not a demonstrated army improvement.
+
+Run the dedicated paired scenarios with:
+
+```
+node --experimental-strip-types --no-warnings scripts/ai-test.ts --suite jumpjets --weights ai/weights/v4.json --skills artifacts/jumpjet-balanced.json --baseline ai/weights/v4.json --repeat 2
+```
+
+The suite checks escape, a rock-blocked firing angle, a navigation shortcut, preserving an already productive shot, and rejecting sniper-covered landing angles. `jumps` checks count executed jumps, rather than merely chosen candidates; flat fixtures can opt into navigation with `terrain.navigation: true`.
+
+For army comparisons, give both sides identical equipment and train only the candidate (`ai-sweep --weapons jumpjets --every 3 --train cand --opponent self`). Also run `--train none`. `ai-bench` now accepts `--skills`, `--weapons` and `--every`, so it measures actual carriers rather than an unused skill.
+
 ## Workflow
 
 On Windows PowerShell, `npm run x -- --flags` drops the flags. Run the scripts directly instead:

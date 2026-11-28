@@ -2,6 +2,8 @@ import { WEAPON_ID } from './config.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 
 export const JUMPJET_SLOT = 6;
+/** Inventory/training slots include gear without adding fake guns to WEAPONS. */
+export const INFANTRY_ITEM_ID = { ...WEAPON_ID, jumpjets: JUMPJET_SLOT } as const;
 export const JUMPJET_BIT = 1 << JUMPJET_SLOT;
 export const JUMPJET_RANGE = 10;
 export const JUMPJET_COOLDOWN = 30;

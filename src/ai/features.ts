@@ -4,7 +4,7 @@
  * Changing a feature's meaning invalidates every weight file that names it: add a new name instead.
  */
 
-export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine', 'coverSlot'] as const;
+export const CANDIDATE_KINDS = ['holdIdle', 'holdShoot', 'cover', 'backAway', 'reposition', 'advance', 'fallBack', 'toLine', 'coverSlot', 'jump'] as const;
 export type CandidateKind = typeof CANDIDATE_KINDS[number];
 
 export interface FeatureDef { name: string; unit: string; scale: number; clamp: [number, number]; about: string }
@@ -17,6 +17,12 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'expectedDamageShare', unit: 'hp fraction', scale: 1, clamp: [0, 1], about: 'Expected damage in the horizon after projectile travel and aim error / target health.' },
   { name: 'projectileTravel', unit: 's', scale: 1, clamp: [0, 2], about: 'Flight time from the proposed firing position to the target.' },
   { name: 'aimSettled', unit: 'fraction', scale: 1, clamp: [0, 1], about: 'Progress from moving to settled weapon accuracy at the current position.' },
+  { name: 'kindJump', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Spend Jumpjets to reach this landing point; offered only to trained carriers with the skill attached.' },
+  { name: 'trainedJumpjets', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Carries Jumpjets, is trained, and the model has the Jumpjets skill.' },
+  { name: 'jumpEscapeGain', unit: 'hp fraction', scale: 1, clamp: [0, 3], about: 'Jump only: current exposure minus landing exposure and sampled flight damage; positive means safer.' },
+  { name: 'jumpShotGain', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Jump only: gains a clear firing lane to a target already in weapon range at the starting point.' },
+  { name: 'jumpRouteSaved', unit: 's', scale: 4, clamp: [0, 1], about: 'Jump only: walking time to make the same route progress minus flight time. Zero with an existing clear shot or an unknown route.' },
+
   // The soldier
   { name: 'hp', unit: 'hp', scale: 100, clamp: [0, 1], about: 'Own health.' },
   { name: 'recentDamage', unit: 'hp', scale: 100, clamp: [0, 1], about: 'Damage taken recently (decays by 10% per decision, about 2 s memory).' },

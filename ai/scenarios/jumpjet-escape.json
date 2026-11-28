@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "seed": 31,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 20,
+    "halfDepth": 22,
+    "rocks": []
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "scripted"
+  },
+  "timeLimit": 6,
+  "watch": [
+    "subject"
+  ],
+  "name": "jumpjet-escape",
+  "description": "Wounded carrier must escape enemy reach instead of trading shots.",
+  "soldiers": [
+    {
+      "name": "subject",
+      "team": 0,
+      "x": 0,
+      "z": 0,
+      "hp": 45,
+      "weapons": [
+        "rifle",
+        "jumpjets"
+      ],
+      "skills": [
+        "jumpjets"
+      ]
+    },
+    {
+      "name": "enemy",
+      "team": 1,
+      "x": 0,
+      "z": 8,
+      "hp": 300,
+      "script": [
+        {
+          "hold": true,
+          "aimAt": "subject",
+          "fire": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "carrier escapes alive",
+      "type": "survives",
+      "soldier": "subject"
+    },
+    {
+      "name": "uses jets once",
+      "type": "jumps",
+      "soldier": "subject",
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

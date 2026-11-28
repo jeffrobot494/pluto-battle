@@ -3,11 +3,11 @@ import { JUMPJET_BIT, JUMPJET_COOLDOWN, JUMPJET_RANGE } from './equipment.ts';
 import type { BattleSimulation } from './simulation.ts';
 
 interface Point { x: number; y: number; z: number }
-interface Jump { from: Point; to: Point; time: number; lift: number }
-const FLIGHT_TIME = 0.85;
+export interface Jump { from: Point; to: Point; time: number; lift: number }
+export const JUMPJET_FLIGHT_TIME = 0.85;
 const MIN_HOP = 2;
 
-function at(jump: Jump, progress: number): Point {
+export function jumpPoint(jump: Jump, progress: number): Point {
   const { from, to, lift } = jump;
   return {
     x: from.x + (to.x - from.x) * progress,
@@ -24,6 +24,29 @@ export class Jumpjets {
   constructor(sim: BattleSimulation) {
     this.sim = sim;
     this.readyAt = new Float64Array(sim.capacity);
+  }
+
+  plan(i: number, x: number, z: number): Jump | null {
+    const sim = this.sim, radius = sim.radius[i];
+    if (!Number.isFinite(x) || !Number.isFinite(z) || sim.hp[i] <= 0 || !sim.vehicles.onFoot(i)
+      || !(sim.inventory[i] & JUMPJET_BIT) || this.readyAt[i] > sim.time + 1e-9 || !sim.grounded[i] || sim.tuning.speed <= 0) return null;
+    const from = { x: sim.x[i], y: sim.y[i], z: sim.z[i] }, length = Math.hypot(x - from.x, z - from.z);
+    if (length < MIN_HOP || length > JUMPJET_RANGE + 1e-6 || Math.abs(x) > sim.grid.halfWidth - radius || Math.abs(z) > sim.grid.halfDepth - radius) return null;
+    const y = sim.terrain.heightAt(x, z);
+    if (y - from.y > 6 || !sim.collision.canOccupy(i, x, z, radius, y)) return null;
+    for (const { to } of this.flying.values()) if (Math.hypot(to.x - x, to.z - z) < radius + sim.tuning.radius) return null;
+    const jump = { from, to: { x, y, z }, time: sim.time, lift: 2.4 + length * 0.17 };
+    return this.clearsTerrain(jump) ? jump : null;
+  }
+
+  start(i: number, x: number, z: number) {
+    const jump = this.plan(i, x, z);
+    if (!jump) return false;
+    this.flying.set(i, jump);
+    this.readyAt[i] = this.sim.time + JUMPJET_COOLDOWN;
+    this.sim.grounded[i] = 0;
+    this.sim.facing[i] = Math.atan2(x - jump.from.x, z - jump.from.z);
+    return true;
   }
 
   tryJump(i: number, tx: number, tz: number, closingDistance: number) {
@@ -63,7 +86,7 @@ export class Jumpjets {
     const world = this.sim.collision.static;
     let previous = jump.from;
     for (let n = 1; n <= 12; n++) {
-      const next = at(jump, n / 12);
+      const next = jumpPoint(jump, n / 12);
       if (!world.hasLineOfSight(previous.x, previous.y + 0.09, previous.z, next.x, next.y + 0.09, next.z)) return false;
       previous = next;
     }
@@ -77,8 +100,8 @@ export class Jumpjets {
       this.flying.delete(i);
       return false;
     }
-    const progress = Math.min(1, (sim.time - jump.time) / FLIGHT_TIME);
-    const next = at(jump, progress);
+    const progress = Math.min(1, (sim.time - jump.time) / JUMPJET_FLIGHT_TIME);
+    const next = jumpPoint(jump, progress);
     if (progress === 1) {
       this.flying.delete(i);
       if (!sim.collision.canOccupy(i, next.x, next.z, sim.radius[i], next.y)) return false;
