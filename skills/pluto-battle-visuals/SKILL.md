@@ -39,11 +39,11 @@ Use current implementation and current user direction for behavior. Screenshots 
 
 For the squad-management concept established in this project:
 
-- Portrait first. A fixed squad camera pans horizontally between formations and adjusts distance for squad size; a second pulled-back camera shows the army.
+- Portrait first. The perspective squad camera pans horizontally between formations and adjusts distance for squad size. Pinch fingers together to pull back to the army, and apart to return to squad view; no Whole army button.
 - Square formations left to right: squads sorted largest to smallest, then one unassigned formation sorted internally by rank, row by row.
-- Main controls stay within the bottom quarter, spread across compact panels. No scrollbars, instructional filler, formation arrow buttons, or Deploy option here.
+- Main controls stay within the bottom quarter, spread across compact panels. Back sits in the top-left corner; a chunky + for New squad sits at the bottom-right, just above the menu panel. No scrollbars, instructional filler, formation arrow buttons, or Deploy option here. Do not float an Unassigned label over reserve soldiers.
 - Direct equipment recipients: tap individuals, drag a rectangle, All, Clear, and Select owners. Keep the selection across equipment assignments so the same soldiers can share items. No Invert button and no percentage-based squad UI.
-- Add soldiers individually or with Add 5. Duplicate is prominent in the main squad menu. An unaffordable loadout produces a free same-size copy with no extra gear.
+- Choose a leader by tapping, then recruit unassigned soldiers by tapping or dragging a rectangle. There is no Add 5 button. Duplicate is prominent in the main squad menu. An unaffordable loadout produces a free same-size copy with no extra gear.
 - Existing prototype behavior lives in `prototypes/squad-hangar-bottom/`. It is an interaction reference, not an art-style reference. The first ungrounded images in `prototypes/squad-hangar-concepts/01-*.png` through `03-*.png` are superseded visual explorations; use their reference-grounded replacements instead.
 - Current mission UI colors in `src/mission.css`: surface `#0c1821`, panel `#14242e`, edges `#395460`, accent `#a1ddd7`, text `#eaf0f3`, money `#f1cf91`. Lime remains the Plutonian character/faction accent; teal UI does not change faction colors.
 

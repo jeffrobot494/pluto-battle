@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pinchHangar, recruitRectangle } from './squad-touch-helpers.mjs';
 
 export async function exerciseSquadManagement(page, viewport) {
   const button = name => page.getByRole('button', { name, exact: true });
@@ -20,11 +21,16 @@ export async function exerciseSquadManagement(page, viewport) {
   const bounds = async () => {
     const result = await page.evaluate(() => {
       const panel = document.querySelector('.hangar-controls').getBoundingClientRect();
-      return { height: panel.height, screen: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight,
-        buttons: [...document.querySelectorAll('.hangar-controls button')].map(b => b.getBoundingClientRect().toJSON()) };
+      return { height: panel.height, panelTop: panel.top, screen: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight,
+        buttons: [...document.querySelectorAll('.hangar-controls button,.hangar-corner')].map(b => b.getBoundingClientRect().toJSON()),
+        back: document.querySelector('.hangar-back').getBoundingClientRect().toJSON(), plus: document.querySelector('.hangar-new').getBoundingClientRect().toJSON(),
+        audio: document.querySelector('.game-audio-floating')?.getBoundingClientRect().toJSON() };
     });
     assert.ok(result.height <= result.screen / 4 && !result.overflow);
     for (const b of result.buttons) assert.ok(b.height >= 44 && b.top >= 0 && b.bottom <= viewport.height + 1 && b.left >= 0 && b.right <= viewport.width + 1);
+    assert.ok(result.back.top < 30 && result.back.left < 30 && result.plus.right > viewport.width - 30);
+    assert.ok(result.plus.bottom <= result.panelTop && result.panelTop - result.plus.bottom <= 12, 'The plus button sits just above the bottom panel.');
+    if (result.audio) assert.ok(result.audio.right <= result.plus.left && result.audio.left >= result.back.right, 'Corner buttons do not overlap the audio controls.');
   };
   await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
   await button('New squad').click(); await settled();
@@ -32,7 +38,11 @@ export async function exerciseSquadManagement(page, viewport) {
   assert.ok(await button('Done').isDisabled());
   await bounds();
   const leader = await tap('unassigned');
-  for (let i = 0; i < 3; i++) { await button('Add 5').click(); await settled(); }
+  const beforePinch = await state();
+  await pinchHangar(page); await pinchHangar(page, false);
+  assert.deepEqual(await state(), beforePinch, 'Pinching during recruitment must not add soldiers.');
+  assert.equal(await button('Add 5').count(), 0);
+  await recruitRectangle(page, Array.from({ length: 3 }, (_, row) => Array.from({ length: 5 }, (_, col) => row * 10 + col)).flat()); await settled();
   for (let i = 0; i < 4; i++) await tap('unassigned');
   await button('Done').click(); await settled();
   let groups = await state(), source = groups.find(f => f.id !== 'unassigned');
@@ -49,7 +59,7 @@ export async function exerciseSquadManagement(page, viewport) {
   }
   assert.equal((await state()).filter(f => f.id !== 'unassigned').length, 5);
   assert.ok(await button('New squad').isDisabled());
-  await button('Duplicate').click(); assert.ok(await button('Duplicate · 0 cr').isDisabled()); await button('Cancel').click();
+  await button('Duplicate').click(); assert.ok(await button('Duplicate · 0 cr').isDisabled()); await button('Back').click();
   const selectedSquad = await page.evaluate(() => window.__hangar.formation.id);
   await button('Members').click(); await button('Leader').click();
   const newLeader = await tap(selectedSquad, 1);
@@ -61,13 +71,13 @@ export async function exerciseSquadManagement(page, viewport) {
   assert.equal(await page.evaluate(() => window.__hangar.formation.id), selectedSquad, 'Camera tracks the squad when size sorting moves it.');
   assert.equal((await state()).find(f => f.id === selectedSquad).members.length, 18);
   await button('Done').click();
-  await button('New squad').click(); await settled(); await button('Cancel').click(); await settled();
+  await button('New squad').click(); await settled(); await button('Back').click(); await settled();
   assert.equal((await state()).filter(f => f.id !== 'unassigned').length, 5);
-  await button('New squad').click(); await settled(); await tap('unassigned'); await button('Cancel').click(); await settled();
+  await button('New squad').click(); await settled(); await tap('unassigned'); await button('Back').click(); await settled();
   assert.equal((await state()).find(f => f.id === 'unassigned').members.length, 2);
   await page.evaluate(id => window.__hangar.focusId(id), selectedSquad); await settled();
-  await button('Members').click(); await button('Add').click(); await button('Add 5').click(); await settled();
-  assert.ok(await button('Add 5').isDisabled()); await button('Done').click(); await settled();
+  await button('Members').click(); await button('Add').click(); await settled(); await recruitRectangle(page, [0, 1]); await settled();
+  assert.equal(await button('Add 5').count(), 0); await button('Done').click(); await settled();
   assert.equal((await state()).find(f => f.id === selectedSquad).members.length, 20);
   await button('Members').click(); await button('Remove').click(); await button('All').click(); await button('Remove 20').click(); await settled();
   assert.ok(!(await state()).some(f => f.id === selectedSquad));
@@ -102,7 +112,7 @@ export async function exerciseSquadManagement(page, viewport) {
       return Math.hypot(target.x - from.x, target.z - from.z) > 1;
     }, recruit), 'The leader moves from Unassigned into the new formation.');
     await page.waitForFunction(() => !window.__hangar.motion && window.__hangar.lastTime === 0);
-    await button('Cancel').click(); await settled(); await button('Back').click();
+    await button('Back').click(); await settled(); await button('Back').click();
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
 }

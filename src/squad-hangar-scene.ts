@@ -33,6 +33,7 @@ export class SquadHangarScene {
   private selectionMesh?: THREE.InstancedMesh;
   focusedIndex = 0;
   viewMode: 'squad' | 'army' = 'squad';
+  private overview = 0;
   private frame = 0;
   private lastTime = 0;
   private current = { x: 0, vertical: 20 };
@@ -80,9 +81,9 @@ export class SquadHangarScene {
   get formation() { return this.layout.formations[this.focusedIndex]; }
   focus(index: number) {
     this.focusedIndex = Math.max(0, Math.min(this.layout.formations.length - 1, index));
-    this.viewMode = 'squad'; this.resize(); this.change();
+    this.overview = 0; this.viewMode = 'squad'; this.resize(); this.change();
   }
-  wholeArmy() { this.viewMode = 'army'; this.resize(); this.change(); }
+  wholeArmy() { this.overview = 1; this.viewMode = 'army'; this.resize(); this.change(); }
   focusId(id: string) { const index = this.layout.formations.findIndex(f => f.id === id); if (index >= 0) this.focus(index); }
   setArmy(army: HangarArmy, focusId = this.formation.id) {
     const from = new Map(this.positions);
@@ -150,8 +151,8 @@ export class SquadHangarScene {
     const width = this.host.clientWidth, height = this.host.clientHeight;
     if (!width || !height) return;
     this.renderer.setSize(width, height, false);
-    const frame = hangarFrame(this.layout, this.viewMode === 'squad' ? this.formation : undefined, width / height);
-    this.desired = { x: frame.x, vertical: Math.max(12, frame.vertical) };
+    const squad = hangarFrame(this.layout, this.formation, width / height), army = hangarFrame(this.layout, undefined, width / height);
+    this.desired = { x: THREE.MathUtils.lerp(squad.x, army.x, this.overview), vertical: Math.max(12, THREE.MathUtils.lerp(squad.vertical, army.vertical, this.overview)) };
     if (immediate || this.reduced) this.current = { ...this.desired };
     this.invalidate();
   }
@@ -270,6 +271,7 @@ export class SquadHangarScene {
   private refreshLabels() {
     this.labels.forEach(label => label.remove()); this.labels = [];
     for (const [index, f] of this.layout.formations.entries()) {
+      if (f.unassigned) continue;
       const label = document.createElement('button'); label.type = 'button'; label.className = 'hangar-formation-label';
       label.textContent = f.name; label.setAttribute('aria-label', `${f.name}, ${f.slots.length} soldiers`);
       label.onclick = () => this.focus(index); label.hidden = true; this.host.append(label); this.labels.push(label);
@@ -280,16 +282,38 @@ export class SquadHangarScene {
     const canvas = this.renderer.domElement, options = { signal: this.events.signal };
     const box = document.createElement('div'); box.className = 'hangar-selection-box'; box.hidden = true; this.host.append(box); this.selectionBox = box;
     let down: { x: number; y: number; id: number; formation?: string } | undefined;
-    const pointers = new Set<number>();
-    canvas.addEventListener('pointerdown', e => { pointers.add(e.pointerId); if (pointers.size > 1) { down = undefined; box.hidden = true; return; } if (e.isPrimary && e.button === 0) { down = { x: e.clientX, y: e.clientY, id: e.pointerId, formation: this.selectionFormation }; canvas.setPointerCapture(e.pointerId); } }, options);
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinch: { distance: number; overview: number } | undefined;
+    const span = () => { const [a, b] = [...pointers.values()]; return a && b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 1; };
+    const finishPinch = () => {
+      if (!pinch) return;
+      pinch = undefined; this.overview = this.overview >= .5 ? 1 : 0;
+      this.viewMode = this.overview ? 'army' : 'squad'; this.resize(); this.change();
+    };
+    canvas.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId);
+      if (pointers.size > 1) {
+        down = undefined; box.hidden = true;
+        if (pointers.size === 2) pinch = { distance: span(), overview: this.overview };
+        else finishPinch();
+        return;
+      }
+      if (e.isPrimary && e.button === 0) down = { x: e.clientX, y: e.clientY, id: e.pointerId, formation: this.selectionFormation };
+    }, options);
     canvas.addEventListener('pointermove', e => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size === 2) {
+        e.preventDefault();
+        this.overview = THREE.MathUtils.clamp(pinch.overview - Math.log2(span() / pinch.distance), 0, 1);
+        this.viewMode = this.overview >= .5 ? 'army' : 'squad'; this.resize(true); this.change(); return;
+      }
       if (!down?.formation || down.id !== e.pointerId || Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 9) return;
       const rect = canvas.getBoundingClientRect(); box.hidden = false;
       box.style.left = `${Math.min(down.x, e.clientX) - rect.left}px`; box.style.top = `${Math.min(down.y, e.clientY) - rect.top}px`;
       box.style.width = `${Math.abs(e.clientX - down.x)}px`; box.style.height = `${Math.abs(e.clientY - down.y)}px`;
     }, options);
     canvas.addEventListener('pointerup', e => {
-      box.hidden = true; pointers.delete(e.pointerId); const start = down; down = undefined; if (!start || start.id !== e.pointerId) return;
+      box.hidden = true; finishPinch(); pointers.delete(e.pointerId); const start = down; down = undefined; if (!start || start.id !== e.pointerId) return;
       const dx = e.clientX - start.x, dy = e.clientY - start.y;
       if (start.formation && Math.hypot(dx, dy) > 9) {
         const rect = canvas.getBoundingClientRect(), point = new THREE.Vector3(), ids: number[] = [];
@@ -320,8 +344,8 @@ export class SquadHangarScene {
       this.ray.setFromCamera(this.pointer, this.camera); const hit = this.ray.ray.intersectPlane(this.floor, new THREE.Vector3());
       if (hit) { const index = this.layout.formations.findIndex(f => Math.abs(hit.x - f.x) <= f.side / 2 && Math.abs(hit.z) <= f.side / 2); if (index >= 0) this.focus(index); }
     }, options);
-    canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); down = undefined; box.hidden = true; }, options);
-    canvas.addEventListener('lostpointercapture', () => { down = undefined; box.hidden = true; }, options);
+    canvas.addEventListener('pointercancel', e => { finishPinch(); pointers.delete(e.pointerId); down = undefined; box.hidden = true; }, options);
+    canvas.addEventListener('lostpointercapture', e => { if (pointers.has(e.pointerId)) { finishPinch(); pointers.delete(e.pointerId); } down = undefined; box.hidden = true; }, options);
     canvas.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); this.focus(this.focusedIndex + (e.key === 'ArrowRight' ? 1 : -1)); } }, options);
   }
   private disposeObject(root: THREE.Object3D) {

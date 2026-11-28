@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pinchHangar } from './squad-touch-helpers.mjs';
 
 export async function exerciseSquadEquipment(page, viewport) {
   const button = name => page.getByRole('button', { name, exact: true });
@@ -38,6 +39,7 @@ export async function exerciseSquadEquipment(page, viewport) {
   const firstHalf = Array.from({ length: 10 }, (_, i) => i), secondHalf = firstHalf.map(i => i + 10);
   await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
   await button('Equip').click(); await bounds(); await rectangle(firstHalf); await selectCount(10);
+  await pinchHangar(page); await selectCount(10); await pinchHangar(page, false); await selectCount(10);
   await button('Choose equipment').click(); await bounds(); await button('Sniper rifle').click(); await bounds();
   await button('Give 10 · 300 cr').click(); await settled(); await selectCount(10);
   const snipers = await owners(1 << 2); assert.deepEqual(snipers, firstHalf.map(i => i + 1));

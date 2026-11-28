@@ -7,6 +7,7 @@ import { launchBattleBrowser } from './battle-browser.mjs';
 import library from '../tests/fixtures/campaign-library.json' with { type: 'json' };
 import { exerciseSquadManagement } from './squad-management-smoke.mjs';
 import { exerciseSquadEquipment } from './squad-equipment-smoke.mjs';
+import { pinchHangar } from './squad-touch-helpers.mjs';
 
 await mkdir('artifacts', { recursive: true });
 const build = resolve('artifacts/hangar-browser-build');
@@ -89,7 +90,8 @@ try {
     await page.mouse.down(); await page.mouse.move(box.x + box.width * .2, box.y + box.height * .7, { steps: 8 }); await page.mouse.up();
     assert.match(await page.locator('.hangar-current').innerText(), /Longshot.*36/);
     await page.screenshot({ path: `artifacts/hangar-squad-${viewport.width}x${viewport.height}.png` });
-    await button('Whole army').click();
+    assert.equal(await button('Whole army').count(), 0);
+    await pinchHangar(page);
     assert.equal(await page.evaluate(() => window.__hangar.viewMode), 'army');
     await page.screenshot({ path: `artifacts/hangar-army-${viewport.width}x${viewport.height}.png` });
     const target = await page.evaluate(() => {
@@ -100,9 +102,11 @@ try {
     });
     await page.mouse.click(target.x, target.y);
     assert.match(await page.locator('.hangar-current').innerText(), /Breach.*16/);
+    let reopenName = 'Breach';
     await button('Back').click();
     // Retained 3D title has four physical controls as well as four hit targets.
     if (viewport.width === 412) {
+      reopenName = 'Vanguard';
       await page.goto(origin + '/?frontend=3d&roster-fixture');
       await page.locator('.start-screen[data-live]').waitFor();
       await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
@@ -118,7 +122,7 @@ try {
     assert.equal(await page.locator('.squad-hangar').count(), 0);
     assert.equal(await page.evaluate(() => '__hangar' in window), false);
     await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
-    assert.match(await page.locator('.hangar-current').innerText(), /Vanguard.*64/);
+    assert.ok((await page.locator('.hangar-current').innerText()).startsWith(reopenName), 'Reopening preserves the last focused squad.');
     await button('Back').click();
     await page.goto(origin);
     await exerciseSquadManagement(page, viewport);

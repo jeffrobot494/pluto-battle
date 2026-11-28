@@ -1,8 +1,16 @@
 .squad-hangar { position: fixed; inset: 0; display: flex; flex-direction: column; background: #211b2c; color: #f3f0f7; overflow: hidden; font-family: system-ui, sans-serif; }
 .hangar-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .hangar-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.hangar-corner { position: absolute; top: calc(10px + max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px))); z-index: 2; min-width: 56px; height: 56px; padding: 8px; border: 1px solid #796a86; border-radius: 8px; background: #211b2cee; color: #f3f0f7; font: 700 14px system-ui; touch-action: manipulation; }
+.hangar-back { left: max(10px, env(safe-area-inset-left)); }
+.hangar-new { top: auto; bottom: 10px; right: max(10px, env(safe-area-inset-right)); color: #b7ff7d; border-color: #91c86c; }
+.hangar-new svg { display: block; width: 36px; height: 36px; fill: currentColor; }
+.hangar-corner:disabled { opacity: .4; }
+body:has(.squad-hangar) .game-audio-floating { right: calc(50% - 24px); }
+body:has(.squad-hangar) .game-audio-floating .game-audio-panel { right: auto; left: 50%; transform: translateX(-50%); }
 .hangar-status { position: absolute; inset: 40% 12% auto; text-align: center; }
 .hangar-controls { box-sizing: border-box; flex: 0 0 auto; height: min(24dvh, 190px); padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); display: grid; grid-template-rows: 20px minmax(44px, 1fr) 44px; gap: 5px; background: #211c2b; border-top: 1px solid #5d516b; }
+.hangar-controls:has(.hangar-actions:empty) { height: auto; grid-template-rows: 20px 44px; }
 .hangar-heading { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hangar-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(12px, 3.5vw, 16px); }
 .hangar-heading small { color: #f1cf91; font-size: 11px; white-space: nowrap; }
@@ -20,3 +28,4 @@
 .hangar-formation-label { position: absolute; top: 0; left: 0; transform: translate(-50%, -50%); border: 0; border-radius: 4px; padding: 5px 9px; min-height: 44px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; background: #211b2cbb; color: #e0d5ed; font: 600 12px system-ui; white-space: nowrap; }
 .hangar-formation-label[aria-pressed="true"] { color: #b7ff7d; }
 @media (max-height: 500px) { .hangar-controls { grid-template-columns: 1fr 1.5fr 1.6fr; grid-template-rows: 1fr; gap: 10px; } .hangar-heading { flex-direction: column; align-items: start; justify-content: center; gap: 0; } .hangar-heading strong { max-width: 100%; } }
+@media (max-height: 500px) { .hangar-controls:has(.hangar-actions:empty) { height: 24dvh; grid-template-columns: 1fr 3.1fr; grid-template-rows: 1fr; } }

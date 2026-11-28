@@ -10,13 +10,16 @@ const esc = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: () => void, management: SquadManagement, context: SquadSessionContext = { remember() {} }) {
   const root = document.createElement('section'); root.className = 'squad-hangar';
-  root.innerHTML = `<div class="hangar-stage"><span class="hangar-status" role="status">Loading hangar…</span></div>
+  root.innerHTML = `<div class="hangar-stage"><span class="hangar-status" role="status">Loading hangar…</span>
+    <button type="button" class="hangar-corner hangar-new" data-action="create" aria-label="New squad" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M19 5h10v14h14v10H29v14H19V29H5V19h14z"/></svg></button></div>
+    <button type="button" class="hangar-corner hangar-back" data-action="back">Back</button>
     <footer class="hangar-controls"><div class="hangar-heading"><strong class="hangar-current">Squad Management</strong><small data-wallet></small></div>
-    <div class="hangar-body"></div><nav class="hangar-actions"><button data-action="exit">Back</button></nav></footer>`;
+    <div class="hangar-body"></div><nav class="hangar-actions"></nav></footer>`;
   host.replaceChildren(root);
   const stage = root.querySelector<HTMLElement>('.hangar-stage')!, status = root.querySelector<HTMLElement>('.hangar-status')!;
   const heading = root.querySelector<HTMLElement>('.hangar-current')!, wallet = root.querySelector<HTMLElement>('[data-wallet]')!;
   const body = root.querySelector<HTMLElement>('.hangar-body')!, actions = root.querySelector<HTMLElement>('.hangar-actions')!;
+  const backButton = root.querySelector<HTMLButtonElement>('.hangar-back')!, newButton = root.querySelector<HTMLButtonElement>('.hangar-new')!;
   const events = new AbortController();
   let army = initial, scene: SquadHangarScene | undefined;
   let restoring = true;
@@ -36,15 +39,17 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     const focused = scene.formation;
     if (!state.assembly && focused.id !== state.activeId) { state.activeId = focused.id; state.page = 'home'; state.selected.clear(); scene.setSelection(state.selected); }
     const q = squad(), count = q?.members.length ?? 0;
-    scene.selectionFormation = equipping() && q && !state.pending && !state.message ? q.id : undefined;
+    scene.selectionFormation = !state.pending && !state.message ? state.assembly && q ? 'unassigned' : equipping() && q ? q.id : undefined : undefined;
+    backButton.disabled = state.pending;
+    newButton.disabled = state.pending || !!state.assembly || !free().length;
     scene.setEquipmentPreview([], []);
     wallet.textContent = `${management.read().credits.toLocaleString()} cr`;
     let title = scene.viewMode === 'army' ? `${army.soldiers.length} soldiers · Whole army` : `${focused.name} · ${focused.slots.length} soldiers`;
     let middle = '', bottom = '';
     if (state.assembly) {
       title = q ? `${q.name} · ${count} soldiers` : 'Choose leader';
-      middle = (q ? button('add5', 'Add 5', !free().length, 'primary') : '') + button('unassigned', 'Unassigned') + button('assembly', 'Squad');
-      bottom = button('back', state.assembly.fresh ? 'Cancel' : 'Back') + button('finish-add', 'Done', !q, 'primary');
+      middle = button('unassigned', 'Unassigned') + button('assembly', 'Squad');
+      bottom = button('finish-add', 'Done', !q, 'primary');
     } else if (state.page === 'equip' && q) {
       title = `Equip · ${state.selected.size} selected`;
       middle = button('all', 'All') + button('clear', 'Clear', !state.selected.size);
@@ -52,45 +57,45 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     } else if (state.page === 'catalog' && q) {
       title = `Equipment · ${state.selected.size} selected`;
       middle = SQUAD_ITEMS.slice(state.catalogPage * 2, state.catalogPage * 2 + 2).map(item => button(`item-${item.id}`, item.name)).join('');
-      bottom = button('back', 'Back') + button('catalog-more', 'More equipment') + button('home', 'Done');
+      bottom = button('catalog-more', 'More equipment') + button('home', 'Done');
     } else if (state.page === 'item' && q) {
       const preview = management.equipmentPreview(q.id, [...state.selected], state.itemId);
       title = `${preview.item.name} · ${preview.item.price} cr each`;
       middle = `<span class="hangar-equipment-summary">${preview.selected} selected · ${preview.owned} equipped<br>${preview.stock} in stock${preview.unfunded.length ? ` · <em>${preview.unfunded.length} unfunded</em>` : ''}</span>` + button('owners', 'Select owners', !preview.owners.length);
-      bottom = button('back', 'Back') + button('give-equipment', `Give ${preview.offered.length} · ${preview.cost} cr`, !preview.offered.length, 'primary') + button('remove-equipment', `Remove ${preview.owned}`, !preview.owned);
+      bottom = button('give-equipment', `Give ${preview.offered.length} · ${preview.cost} cr`, !preview.offered.length, 'primary') + button('remove-equipment', `Remove ${preview.owned}`, !preview.owned);
       scene.setEquipmentPreview(preview.offered, preview.unfunded);
     } else if (state.page === 'members' && q) {
       middle = button('add', 'Add') + button('remove', 'Remove') + button('leader', 'Leader');
-      bottom = button('back', 'Back') + button('home', 'Done', false, 'primary');
+      bottom = button('home', 'Done', false, 'primary');
     } else if (state.page === 'remove' && q) {
       title = `${q.name} · ${state.selected.size} selected`;
       middle = button('all', 'All') + button('clear', 'Clear', !state.selected.size) + button('remove-selected', `Remove ${state.selected.size}`, !state.selected.size, 'danger');
-      bottom = button('back', 'Back') + button('home', 'Done', false, 'primary');
+      bottom = button('home', 'Done', false, 'primary');
     } else if (state.page === 'leader' && q) {
       title = 'Choose leader';
       middle = `<span>${esc(army.soldiers.find(s => s.id === q.leader)?.name ?? '')} · Leader</span>`;
-      bottom = button('back', 'Back') + button('home', 'Done', false, 'primary');
+      bottom = button('home', 'Done', false, 'primary');
     } else if (state.page === 'manage' && q) {
       middle = button('rename', 'Rename') + button('delete', 'Delete', false, 'danger');
-      bottom = button('back', 'Back') + button('home', 'Done', false, 'primary');
+      bottom = button('home', 'Done', false, 'primary');
     } else if (state.page === 'rename' && q) {
       title = 'Squad name';
       middle = `<input aria-label="Squad name" maxlength="40" value="${esc(q.name)}" ${state.pending ? 'disabled' : ''}>`;
-      bottom = button('back', 'Cancel') + button('save-name', 'Save', false, 'primary');
+      bottom = button('save-name', 'Save', false, 'primary');
     } else if (state.page === 'delete' && q) {
       title = `Delete ${q.name}?`;
       middle = `<span>${count} soldiers and their gear return to Unassigned.</span>`;
-      bottom = button('back', 'Cancel') + button('confirm-delete', 'Delete squad', false, 'danger');
+      bottom = button('confirm-delete', 'Delete squad', false, 'danger');
     } else if (state.page === 'duplicate' && q) {
       title = `Duplicate ${q.name}`;
       const preview = management.duplicatePreview(q.id);
       middle = `<span>${preview.missing ? `${preview.missing} more soldiers needed` : preview.affordable ? `${count} soldiers · ${preview.cost} cr` : `${count} soldiers · Size only, no extra equipment`}</span>`;
-      bottom = button('back', 'Cancel') + button('confirm-duplicate', preview.affordable ? `Duplicate · ${preview.cost} cr` : 'Duplicate · Free', !!preview.missing, 'primary');
+      bottom = button('confirm-duplicate', preview.affordable ? `Duplicate · ${preview.cost} cr` : 'Duplicate · Free', !!preview.missing, 'primary');
     } else {
       state.page = 'home';
       middle = q && scene.viewMode === 'squad' ? button('equip', 'Equip', false, 'primary') + button('members', 'Members') + button('duplicate', 'Duplicate', false, 'primary') + button('manage', 'Manage')
         : `<span>${army.soldiers.length ? `${free().length} unassigned` : 'No soldiers in army'}</span>`;
-      bottom = button('exit', 'Back') + button('create', 'New squad', !free().length, 'primary') + button('view', scene.viewMode === 'army' ? 'Squad view' : 'Whole army');
+      bottom = '';
     }
     heading.textContent = title;
     body.innerHTML = state.message ? `<span class="hangar-error" role="alert">${esc(state.message)}</span>${button('dismiss', 'OK')}` : middle;
@@ -164,17 +169,15 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     if ((action === 'give-equipment' || action === 'remove-equipment') && q) {
       void perform({ type: action, id: q.id, item: state.itemId, soldiers: [...state.selected] }, () => sync(q.id)); return;
     }
-    if (action === 'view') { if (scene.viewMode === 'army') scene.focus(scene.focusedIndex); else scene.wholeArmy(); return; }
     if (action === 'create') {
       const used = new Set(army.squads.map(s => s.name)); let number = 1;
       while (used.has(`Squad ${number}`)) number++;
       state.assembly = { id: makeId(), name: `Squad ${number}`, fresh: true };
-      state.page = 'leader'; sync('unassigned'); scene.focusId('unassigned'); return;
+      state.go('leader'); scene.setSelection(state.selected); sync('unassigned'); scene.focusId('unassigned'); return;
     }
     if (action === 'unassigned') { scene.focusId('unassigned'); return; }
     if (action === 'assembly' && state.assembly) { scene.focusId(state.assembly.id); return; }
     if (action === 'add' && q) { state.assembly = { id: q.id, name: q.name, fresh: false }; state.page = 'add'; scene.focusId('unassigned'); return; }
-    if (action === 'add5' && q) { void perform({ type: 'add', id: q.id, soldiers: free().slice(0, 5).map(s => s.id) }, () => sync('unassigned')); return; }
     if (action === 'finish-add' && q) { const id = q.id; state.assembly = undefined; state.page = 'home'; sync(id); scene.focusId(id); return; }
     if (action === 'all' && q) { q.members.forEach(id => state.selected.add(id)); scene.setSelection(state.selected); render(); return; }
     if (action === 'clear') { state.selected.clear(); scene.setSelection(state.selected); render(); return; }
@@ -200,7 +203,14 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
   void SquadHangarScene.open(stage, army, render, events.signal).then(loaded => {
     if (events.signal.aborted) { loaded.dispose(); return; }
     scene = loaded; scene.onSoldierTap = tapSoldier;
-    scene.onRectangle = ids => { if (state.pending || !equipping()) return; ids.forEach(id => state.selected.add(id)); scene?.setSelection(state.selected); render(); };
+    scene.onRectangle = ids => {
+      if (state.pending || state.message) return;
+      const q = squad();
+      if (state.assembly && q) {
+        const available = new Set(free().map(s => s.id)), recruits = ids.filter(id => available.has(id));
+        if (recruits.length) void perform({ type: 'add', id: q.id, soldiers: recruits }, () => sync('unassigned'));
+      } else if (equipping()) { ids.forEach(id => state.selected.add(id)); scene?.setSelection(state.selected); render(); }
+    };
     scene.focusId(state.activeId);
     if (state.viewMode === 'army') scene.wholeArmy();
     scene.setSelection(state.selected);
