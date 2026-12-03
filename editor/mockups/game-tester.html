@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Tester · Plutonian Tactics Editor (mockup)</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .body { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 0; }
+  .body > .panel { border-right: 1px solid var(--line); }
+
+  .stage { position: relative; min-height: 0; display: grid; place-items: center; padding: 28px; overflow: hidden;
+    background:
+      radial-gradient(ellipse 60% 55% at 50% 45%, #3a1f6a40, transparent 70%),
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--bg);
+    background-blend-mode: normal, soft-light, soft-light, normal; }
+  .stage::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, var(--bg) 100%); pointer-events: none; }
+
+  .device { position: relative; z-index: 1; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; justify-items: center; align-items: center; height: 100%; width: 100%; min-height: 0; }
+  .phone { height: 100%; max-height: 900px; max-width: 100%; aspect-ratio: 390 / 844; padding: 10px; border-radius: 46px; background: #050407;
+    box-shadow: 0 0 0 1px #2e2640, 0 0 0 2px #050407, 0 30px 80px #000c, 0 0 120px #9a6bff22; position: relative; }
+  .phone .screen { width: 100%; height: 100%; border-radius: 37px; overflow: hidden; background: #0c1821; }
+  .screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .desktop { width: min(100%, calc((100vh - 230px) * 1.44 + 2px)); display: grid; grid-template-rows: 30px auto; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 0 0 1px #2e2640, 0 30px 80px #000c, 0 0 120px #9a6bff22; background: #050407; }
+  .desktop .chrome { display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #0e0c13; border-bottom: 1px solid var(--line); }
+  .desktop .chrome i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); }
+  .desktop .chrome span { margin-left: 10px; font: 11px var(--mono); color: var(--faint); }
+  .desktop .screen { aspect-ratio: 1440 / 1000; }
+
+  .caption { font: 11px var(--mono); color: var(--faint); letter-spacing: .04em; }
+  .caption b { color: var(--muted); font-weight: 500; }
+
+  .placeholder { width: 100%; height: 100%; display: grid; place-content: center; gap: 8px; text-align: center; color: var(--muted);
+    background: repeating-linear-gradient(135deg, #0f0d15 0 12px, #13101b 12px 24px); }
+  .placeholder strong { font: 600 13px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
+
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7" fill="#1c1824" stroke="#3a3049"/><rect x="7.5" y="8" width="9" height="2.4" rx="1.2" fill="#9dff4f"/></svg>
+      Plutonian Tactics <small>Editor · mockup</small>
+    </div>
+    <nav class="tools">
+      <a class="tool-tab active" href="game-tester.html"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 4 10 6-10 6z"/></svg>Game Tester</a>
+      <a class="tool-tab" href="level-editor.html"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m2 15 5-9 3 5 2-3 6 7z"/></svg>Level Editor</a>
+    </nav>
+  </header>
+
+  <div class="toolbar">
+    <div class="group">
+      <span class="label">Device</span>
+      <div class="seg" id="device">
+        <button aria-pressed="true" data-value="phone"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="2" width="8" height="16" rx="2"/></svg>Phone</button>
+        <button aria-pressed="false" data-value="desktop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="16" height="10" rx="1.5"/><path d="M7 17h6"/></svg>Desktop</button>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="group">
+      <span class="label">Player</span>
+      <div class="select"><select id="profile">
+        <option>New player</option>
+        <option>Everything unlocked</option>
+      </select></div>
+    </div>
+    <div class="divider"></div>
+    <div class="group">
+      <span class="label">Mode</span>
+      <div class="seg" id="mode">
+        <button aria-pressed="true" data-value="campaign">Campaign</button>
+        <button aria-pressed="false" data-value="sandbox">Sandbox</button>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.6 5a7 7 0 1 1-1.3 7M4 1v5h5"/></svg>Restart game</button>
+  </div>
+
+  <div class="body">
+    <aside class="panel" aria-label="Screens">
+      <div class="panel-head"><h2>Screens</h2></div>
+      <div class="list-section">Ship</div>
+      <ul class="list" id="screens">
+        <li><button data-screen="start"><span class="dot"></span>Start screen</button></li>
+        <li><button data-screen="bridge" aria-current="true"><span class="dot"></span>Choose a planet</button></li>
+        <li><button data-screen="armory"><span class="dot"></span>Armory</button></li>
+        <li><button data-screen="squads"><span class="dot"></span>Squads</button></li>
+      </ul>
+      <div class="list-section">Mission</div>
+      <ul class="list">
+        <li><button data-screen="deploy"><span class="dot"></span>Deploy</button></li>
+        <li><button data-screen="battle"><span class="dot"></span>Battle</button></li>
+        <li><button data-screen="report"><span class="dot"></span>Mission report</button></li>
+      </ul>
+      <div class="list-section">Sandbox</div>
+      <ul class="list">
+        <li><button data-screen="simulator"><span class="dot"></span>Simulator</button></li>
+        <li><button data-screen="sandbox"><span class="dot"></span>Sandbox</button></li>
+      </ul>
+    </aside>
+
+    <main class="stage" id="stage">
+      <div class="device" id="frame"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+  const REF = '../../skills/pluto-battle-visuals/references/';
+  const shots = {
+    phone: { bridge: REF + 'bridge-mobile.png', battle: REF + 'battlefield-mobile.png', sandbox: REF + 'battlefield-mobile.png' },
+    desktop: { battle: REF + 'battlefield-desktop.png', sandbox: REF + 'battlefield-desktop.png' },
+  };
+  const names = { start: 'Start screen', bridge: 'Choose a planet', armory: 'Armory', squads: 'Squads', deploy: 'Deploy', battle: 'Battle',
+    report: 'Mission report', simulator: 'Simulator', sandbox: 'Sandbox' };
+  const state = { device: 'phone', screen: 'bridge' };
+  const frame = document.getElementById('frame');
+
+  function screenHtml() {
+    const src = shots[state.device][state.screen];
+    return src ? `<img src="${src}" alt="">` :
+      `<div class="placeholder"><strong>${names[state.screen]}</strong><span>Live game view</span></div>`;
+  }
+  function render() {
+    frame.innerHTML = state.device === 'phone'
+      ? `<div class="phone"><div class="screen">${screenHtml()}</div></div><div class="caption"><b>Phone</b> · 390 × 844 · portrait</div>`
+      : `<div class="desktop"><div class="chrome"><i></i><i></i><i></i><span>localhost:5181</span></div><div class="screen">${screenHtml()}</div></div><div class="caption"><b>Desktop</b> · 1440 × 1000</div>`;
+    document.querySelectorAll('[data-screen]').forEach(b => b.setAttribute('aria-current', b.dataset.screen === state.screen));
+    document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed',
+      (b.dataset.value === 'sandbox') === (state.screen === 'sandbox' || state.screen === 'simulator')));
+  }
+  function seg(id, fn) {
+    document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', x === b)); fn(b.dataset.value); render();
+    }));
+  }
+  seg('device', v => state.device = v);
+  seg('mode', v => state.screen = v === 'sandbox' ? 'sandbox' : 'bridge');
+  document.querySelectorAll('[data-screen]').forEach(b => b.addEventListener('click', () => { state.screen = b.dataset.screen; render(); }));
+  render();
+</script>
+</body>
+</html>

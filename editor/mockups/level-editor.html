@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Level Editor · Plutonian Tactics Editor (mockup)</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .app { grid-template-rows: 48px 56px minmax(0, 1fr); }
+  .body { display: grid; grid-template-columns: 244px minmax(0, 1fr) 316px; min-height: 0; }
+  .body > .panel:first-child { border-right: 1px solid var(--line); }
+  .body > .panel:last-child { border-left: 1px solid var(--line); }
+
+  .subnav { display: flex; gap: 2px; }
+  .subnav button { border: 0; background: transparent; color: var(--muted); padding: 6px 11px; border-radius: 7px; font-weight: 500; }
+  .subnav button:hover { color: var(--ink); background: var(--panel); }
+  .subnav button[aria-current=true] { color: var(--ink); background: var(--panel-2); }
+  .title { display: grid; line-height: 1.15; }
+  .title h1 { margin: 0; font: 600 17px var(--display); letter-spacing: .02em; }
+  .title span { font-size: 11.5px; color: var(--muted); }
+  .title span b { color: var(--ink); font-weight: 500; }
+  .unsaved { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--gold); }
+  .unsaved::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+
+  /* Map */
+  .viewport { position: relative; min-height: 0; display: grid; place-items: center; padding: 26px 26px 26px 78px; overflow: hidden;
+    background: radial-gradient(ellipse 70% 60% at 50% 50%, #24124066, transparent 70%), var(--bg); }
+  .map { position: relative; height: 100%; max-height: 100%; aspect-ratio: 56 / 68; max-width: 100%; border-radius: 6px;
+    box-shadow: 0 0 0 1px #3a3049, 0 24px 70px #000b; }
+  .map canvas { width: 100%; height: 100%; display: block; border-radius: 6px; }
+  .overlay { position: absolute; inset: 0; }
+
+  .palette { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); z-index: 2; display: grid; gap: 4px; padding: 5px;
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: 11px; box-shadow: 0 10px 30px #000a; }
+  .palette button { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--muted); }
+  .palette button:hover { color: var(--ink); background: var(--panel-2); }
+  .palette button[aria-pressed=true] { color: var(--lime); background: var(--lime-dim); border-color: #9dff4f55; }
+  .palette button svg { width: 18px; height: 18px; }
+  .palette hr { border: 0; border-top: 1px solid var(--line); margin: 2px 4px; }
+  .palette button::after { content: attr(data-tip); position: absolute; left: 48px; white-space: nowrap; padding: 4px 8px; border-radius: 6px;
+    background: var(--panel-2); border: 1px solid var(--line-2); color: var(--ink); font-size: 11.5px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  .palette button:hover::after { opacity: 1; }
+
+  .map-actions { position: absolute; right: 16px; top: 16px; z-index: 2; display: flex; gap: 6px; }
+  .map-actions .btn { background: #121019e6; backdrop-filter: blur(6px); }
+  .legend { position: absolute; left: 78px; bottom: 16px; z-index: 2; display: flex; gap: 14px; padding: 7px 12px; border-radius: 8px;
+    background: #121019e6; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); backdrop-filter: blur(6px); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .scale { position: absolute; right: 16px; bottom: 16px; z-index: 2; font: 11px var(--mono); color: var(--faint); }
+
+  .marker { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 3px; cursor: pointer; }
+  .marker .ring { position: absolute; left: 50%; top: 9px; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed #ff6a3d99;
+    background: #ff6a3d14; pointer-events: none; }
+  .marker .pin { position: relative; width: 18px; height: 18px; border-radius: 50%; background: var(--enemy); border: 2px solid #1a0d08;
+    box-shadow: 0 0 0 1px #ff6a3d, 0 0 14px #ff6a3d99; }
+  .marker .tag { position: relative; padding: 2px 7px; border-radius: 5px; background: #0b0910e6; border: 1px solid #ff6a3d88; color: #ffb39a;
+    font: 600 11px var(--mono); white-space: nowrap; }
+  .marker.selected .pin { box-shadow: 0 0 0 1px #fff, 0 0 0 5px #9a6bff, 0 0 18px #9a6bffaa; }
+  .marker.selected .tag { border-color: var(--purple); color: #fff; background: #2a1b4ae6; }
+  .cover { position: absolute; transform: translate(-50%, -50%); height: 6px; border-radius: 2px; background: #2a2333; }
+  .cover.low { width: 22px; box-shadow: 0 0 0 1.5px var(--gold); }
+  .cover.full { width: 16px; height: 9px; box-shadow: 0 0 0 1.5px #fff; }
+
+  /* Inspector */
+  .inspector-head { display: flex; align-items: center; gap: 10px; padding: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; font: 600 10px var(--display); letter-spacing: .14em; text-transform: uppercase; }
+  .chip.enemy { color: var(--enemy); background: #ff6a3d1a; border: 1px solid #ff6a3d55; }
+  .inspector-head h3 { margin: 0; font: 600 15px var(--display); }
+  .inspector-head .icon-btn { margin-left: auto; }
+  .bars { display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .bar .track { position: relative; height: 6px; border-radius: 3px; background: var(--field); }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: linear-gradient(90deg, #6b44c9, var(--purple-soft)); }
+  .bar .fill::after { content: ''; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; border-radius: 50%; transform: translateY(-50%);
+    background: var(--ink); box-shadow: 0 0 0 3px var(--panel); }
+  .bar .fill.zero::after { right: -6px; }
+  .bar output { font: 12px var(--mono); color: var(--ink); text-align: right; }
+  .seg.full { display: flex; }
+  .seg.full button { flex: 1; justify-content: center; padding: 6px 4px; font-size: 12px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .check { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .check.on { color: var(--ink); border-color: #9dff4f44; background: var(--lime-dim); }
+  .check i { width: 13px; height: 13px; border-radius: 3px; border: 1.5px solid var(--line-2); flex: none; }
+  .check.on i { background: var(--lime); border-color: var(--lime); box-shadow: inset 0 0 0 2px #0b1205; }
+  .foot { padding: 14px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7" fill="#1c1824" stroke="#3a3049"/><rect x="7.5" y="8" width="9" height="2.4" rx="1.2" fill="#9dff4f"/></svg>
+      Plutonian Tactics <small>Editor · mockup</small>
+    </div>
+    <nav class="tools">
+      <a class="tool-tab" href="game-tester.html"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 4 10 6-10 6z"/></svg>Game Tester</a>
+      <a class="tool-tab active" href="level-editor.html"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m2 15 5-9 3 5 2-3 6 7z"/></svg>Level Editor</a>
+    </nav>
+  </header>
+
+  <div class="toolbar">
+    <nav class="subnav">
+      <button aria-current="true">Levels</button>
+      <button>Campaigns</button>
+      <button>Game settings</button>
+    </nav>
+    <div class="divider"></div>
+    <div class="title">
+      <h1>Zenobia 3-way</h1>
+      <span>Canyon · <b>44</b> enemies · <b>3</b> groups</span>
+    </div>
+    <div class="spacer"></div>
+    <span class="unsaved">Unsaved changes</span>
+    <button class="btn">Save</button>
+    <button class="btn primary"><svg viewBox="0 0 20 20" fill="currentColor"><path d="m6 3 11 7-11 7z"/></svg>Test level</button>
+  </div>
+
+  <div class="body">
+    <!-- Level list -->
+    <aside class="panel" aria-label="Levels">
+      <div class="panel-head"><h2>Levels</h2><button class="btn small">+ New</button></div>
+      <ul class="list" id="levels"></ul>
+    </aside>
+
+    <!-- Map -->
+    <main class="viewport">
+      <div class="palette" role="toolbar" aria-label="Map tools">
+        <button aria-pressed="true" data-tip="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 3l11 6-5 1.5L8 16z"/></svg></button>
+        <hr>
+        <button data-tip="Player spawn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg></button>
+        <button data-tip="Enemy group"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="5" height="11" rx="2.5"/><rect x="11" y="5" width="5" height="11" rx="2.5"/><path d="M5.5 8h2M12.5 8h2" stroke-linecap="round"/></svg></button>
+        <button data-tip="Cover"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 15V9l3-3h8l3 3v6z"/></svg></button>
+      </div>
+
+      <div class="map-actions">
+        <button class="btn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.6 5a7 7 0 1 1-1.3 7M4 1v5h5"/></svg>Generate terrain</button>
+      </div>
+
+      <div class="map" id="map">
+        <canvas id="terrain" width="560" height="680"></canvas>
+        <div class="overlay" id="overlay"></div>
+      </div>
+
+      <div class="legend">
+        <span><i style="background:var(--enemy)"></i>Enemy group</span>
+        <span><i style="background:transparent;border:1.5px dashed #ff6a3d"></i>No-spawn margin</span>
+        <span><i style="background:transparent;box-shadow:0 0 0 1.5px var(--gold)"></i>Low cover</span>
+        <span><i style="background:transparent;box-shadow:0 0 0 1.5px #fff"></i>Full cover</span>
+      </div>
+      <div class="scale">56 × 68 u</div>
+    </main>
+
+    <!-- Inspector -->
+    <aside class="panel" aria-label="Inspector">
+      <div class="inspector-head">
+        <span class="chip enemy">Group</span>
+        <h3>Enemy group 2</h3>
+        <button class="icon-btn" title="Delete group"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg></button>
+      </div>
+      <div class="section-body">
+        <label class="field"><span>Name</span><input class="input" value="Enemy group 2"></label>
+        <div class="fields">
+          <label class="field"><span>Soldiers</span><input class="input num" value="16"></label>
+          <label class="field"><span>Crew rank</span><input class="input num" value="1"></label>
+          <label class="field"><span>X from left (%)</span><input class="input num" value="93"></label>
+          <label class="field"><span>Y from top (%)</span><input class="input num" value="11"></label>
+        </div>
+      </div>
+      <details class="section" open>
+        <summary>Equipment</summary>
+        <div class="section-body bars">
+          <div class="bar">Laser rifle<div class="track"><div class="fill" style="width:100%"></div></div><output>100%</output></div>
+          <div class="bar">Sniper rifle<div class="track"><div class="fill" style="width:5%"></div></div><output>5%</output></div>
+          <div class="bar">Shotgun<div class="track"><div class="fill" style="width:0"></div></div><output>0%</output></div>
+          <div class="bar">Rocket<div class="track"><div class="fill" style="width:0"></div></div><output>0%</output></div>
+          <div class="bar">In trucks<div class="track"><div class="fill" style="width:6%"></div></div><output>6%</output></div>
+          <div class="bar">In walkers<div class="track"><div class="fill" style="width:0"></div></div><output>0%</output></div>
+        </div>
+      </details>
+
+      <details class="section" open>
+        <summary>Battlefield</summary>
+        <div class="section-body">
+          <div class="fields">
+            <label class="field"><span>Terrain</span><span class="select"><select><option>Canyon</option><option>Terraces</option><option>Crater Field</option><option>Mountain</option><option>Rift Valley</option><option>Mesa Archipelago</option><option>Bladed Ridges</option><option>Nitrogen Plains</option><option>Badlands</option></select></span></label>
+            <label class="field"><span>Seed</span><input class="input num" value="2823943730"></label>
+            <label class="field"><span>Width (u)</span><input class="input num" value="56"></label>
+            <label class="field"><span>Length (u)</span><input class="input num" value="68"></label>
+          </div>
+          <label class="field"><span>Enemy AI</span><span class="select"><select><option>Built-in (built-in behaviour)</option></select></span></label>
+        </div>
+      </details>
+
+      <details class="section" open>
+        <summary>Player spawn</summary>
+        <div class="section-body">
+          <div class="seg full"><button>Fixed point</button><button>Choose a zone</button><button aria-pressed="true">Draw zones</button></div>
+          <label class="field"><span>No-spawn margin around enemies (u)</span><input class="input num" value="0"></label>
+          <p class="hint">Before battle the player draws spawn zones outside the margins around enemy groups. Bigger zones take more soldiers.</p>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Cover <span class="count">3 placed · 100% generated</span></summary>
+        <div class="section-body">
+          <div class="seg full"><button aria-pressed="true">Human</button><button>Sectoid</button></div>
+          <div class="fields">
+            <label class="field"><span>Piece</span><span class="select"><select><option>Barricade</option></select></span></label>
+            <label class="field"><span>Generated density (%)</span><input class="input num" value="100"></label>
+          </div>
+          <div class="row"><button class="btn small">Rotate 45°</button><button class="btn small">Move</button><button class="btn small danger">Delete</button></div>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Test army <span class="count">100 soldiers</span></summary>
+        <div class="section-body"><p class="hint">Soldiers, starting rank, credits and equipment for Test level.</p></div>
+      </details>
+
+      <details class="section" open>
+        <summary>Player upgrades <span class="count">2 of 10</span></summary>
+        <div class="section-body checks">
+          <span class="check on"><i></i>Sniper rifle</span>
+          <span class="check"><i></i>Shotgun</span>
+          <span class="check"><i></i>Rocket launcher</span>
+          <span class="check"><i></i>Armored truck</span>
+          <span class="check on"><i></i>Plasma bombard.</span>
+          <span class="check"><i></i>Smokescreen</span>
+          <span class="check"><i></i>Teleport beam</span>
+          <span class="check"><i></i>Reinforcements</span>
+          <span class="check"><i></i>Jumpjets</span>
+          <span class="check"><i></i>Assault walker</span>
+        </div>
+      </details>
+
+      <div class="foot"><button class="btn danger">Delete level</button></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+  // Level list (real names and terrain from content/library.json)
+  const levels = [['Zenobia 3-way','Canyon',3],['Zenovia 2','Canyon',1],['Zenovia 3','Fortress',3],['Zenobia 4-Way','Canyon',4],['Crater Field','Crater Field',4],
+    ['Broken Ridge','Terraces',1],['Landing Zone','Mesa Archipelago',1],['High Ground','Terraces',1],['Sectoid Prime I','Crater Field',3],
+    ['Sectoid Prime II','Crater Field',6],['Sectoid Prime Alpha','Terraces',4],['Editor-Test-11-23','Canyon',1]];
+  document.getElementById('levels').innerHTML = levels.map(([n, t, g], i) =>
+    `<li><button ${i === 0 ? 'aria-current="true"' : ''}><span class="dot"></span><span>${n}<span class="sub">${t}</span></span><span class="meta">${g} grp</span></button></li>`).join('');
+
+  document.querySelectorAll('.palette button').forEach(b => b.addEventListener('click', () =>
+    document.querySelectorAll('.palette button').forEach(x => x.setAttribute('aria-pressed', x === b))));
+  document.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.addEventListener('click', () =>
+    s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)))));
+
+  // Stand-in canyon heightmap: value noise, terraced, hill-shaded in the game's purples.
+  const cv = document.getElementById('terrain'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const hash = (i, j) => { let h = (i * 374761393 + j * 668265263 + 2823943730) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const lerp = (a, b, t) => a + (b - a) * t, sm = t => t * t * (3 - 2 * t);
+  function noise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), tx = sm(x - xi), ty = sm(y - yi);
+    return lerp(lerp(hash(xi, yi), hash(xi + 1, yi), tx), lerp(hash(xi, yi + 1), hash(xi + 1, yi + 1), tx), ty);
+  }
+  function height(u, v) {
+    const n = noise(u * 3, v * 3.6) * .7 + noise(u * 7, v * 8.5) * .3;
+    const floor = Math.abs(u - (.5 + Math.sin(v * 6) * .13));      // winding canyon floor
+    const side = Math.abs(v - (.45 + u * .12));                    // side canyon
+    const walls = Math.min(1, Math.min(floor * 3.4, side * 4.5 + .1));
+    const h = walls * .72 + n * .38;
+    return Math.round(h * 6) / 6; // flat terraces with cliffs, like the game's faceted ground
+  }
+  const img = ctx.createImageData(W, H), hm = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) hm[y * W + x] = height(x / W, y / H);
+  const lo = [44, 26, 66], mid = [112, 70, 146], hi = [214, 190, 230];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const at = (a, b) => hm[Math.min(H - 1, Math.max(0, b)) * W + Math.min(W - 1, Math.max(0, a))];
+    const h = at(x, y), dx = at(x + 2, y) - at(x - 2, y), dy = at(x, y + 2) - at(x, y - 2);
+    const cliff = Math.abs(dx) + Math.abs(dy) > 0;
+    const shade = cliff ? (dx + dy < 0 ? 1.28 : .55) : 1 - (x / W) * .06 + (y / H) * .02;
+    const t = Math.min(1, h / 1.05);
+    const c = t < .5 ? lo.map((v, i) => lerp(v, mid[i], t / .5)) : mid.map((v, i) => lerp(v, hi[i], (t - .5) / .5));
+    const k = (y * W + x) * 4; img.data[k] = c[0] * shade; img.data[k + 1] = c[1] * shade; img.data[k + 2] = c[2] * shade; img.data[k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Overlay: real group positions from the level; three example cover pieces.
+  const overlay = document.getElementById('overlay');
+  const groups = [['G1 · 14', 10, 13], ['G2 · 16', 93, 11, true], ['G3 · 14', 46, 87]];
+  overlay.innerHTML =
+    groups.map(([l, x, z, sel]) => `<div class="marker ${sel ? 'selected' : ''}" style="left:${x}%;top:${z}%">
+      <div class="ring" style="width:110px;height:110px"></div><div class="pin"></div><div class="tag">${l}</div></div>`).join('') +
+    [[38, 40, 'low', 20], [60, 55, 'full', -30], [30, 70, 'low', 60]].map(([x, z, k, a]) =>
+      `<div class="cover ${k}" style="left:${x}%;top:${z}%;transform:translate(-50%,-50%) rotate(${a}deg)"></div>`).join('');
+</script>
+</body>
+</html>
