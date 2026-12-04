@@ -12,7 +12,7 @@
     #screen { position: relative; overflow: hidden; background: #05020a;
       width: min(390px, calc((100dvh - 32px) * 390 / 844)); aspect-ratio: 390 / 844;
       border-radius: 28px; box-shadow: 0 0 0 1px #3a2f4a, 0 20px 60px #000a; }
-    #screen canvas { display: block; width: 100%; height: 100%; }
+    #screen canvas { display: block; width: 100%; height: 100%; touch-action: none; } /* the scene handles taps and swipes */
     /* Top button row. Colours from src/mission.css (panel #14242e, edge #395460, accent #a1ddd7, text #eaf0f3). */
     #topbar { position: absolute; z-index: 1; top: 0; left: 0; right: 0; display: flex; gap: 8px;
       padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px;

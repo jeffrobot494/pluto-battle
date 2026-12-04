@@ -34,4 +34,4 @@ The tower's blocks (command module) have a faint teal outline (`#a1ddd7`) that p
 
 URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone*.png` (390 x 844 viewport: orbit, orbit zoomed to the command module, top view, top view zoomed) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
 
-`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with the `.glb` inlined as `window.SHIP_URL`).
+`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with the `.glb` inlined as base64 in `window.SHIP_GLB_BASE64`). The standalone page parses that directly with `GLTFLoader.parse` instead of fetching a `data:` URL. Sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.

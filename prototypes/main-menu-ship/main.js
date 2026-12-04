@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -101,18 +101,69 @@ scene.add(shipRoot);
 // Edge lines for the top view. From straight above every flat deck faces the light the same way, so
 // levels only read apart when their outlines are drawn, like a plan drawing.
 const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc7b3ff, transparent: true, opacity: 0, depthWrite: false });
-// Command module: invisible boxes matching the tower's blocks in the model (ship-model space, Y up).
-// They are only drawn by the outline pass and used for tap hit-testing; the visible tower is part of the model.
-const proxyMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-const commandModule = new THREE.Group();
-commandModule.position.set(-6.5, 0, 0);
-for (const [sx, sy, sz, y] of [[3.2, 1.2, 3.6, 3.0], [2.6, 0.9, 3.0, 4.05], [2.2, 0.6, 3.4, 4.8], [1.4, 0.4, 1.8, 5.3]]) {
-  const box = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), proxyMaterial);
-  box.position.y = y;
-  box.scale.setScalar(1.02); // just outside the real surfaces so the outline isn't hidden by them
-  commandModule.add(box);
+
+// ---------------------------------------------------------------------------------------------
+// Tappable sections. Each one is a set of invisible proxy shapes matching part of the model
+// (ship-model space, Y up, +X is the nose). The proxies are never drawn in the main scene: they are
+// drawn into a section-ID buffer that the outline pass reads, and they are used for tap hit-testing.
+// ---------------------------------------------------------------------------------------------
+function proxy(geometry) {
+  geometry.computeBoundingBox();
+  const c = geometry.boundingBox.getCenter(new THREE.Vector3());
+  geometry.translate(-c.x, -c.y, -c.z);
+  const mesh = new THREE.Mesh(geometry);
+  mesh.position.copy(c);
+  mesh.scale.setScalar(1.02); // just outside the real surfaces, so they win the depth test
+  return mesh;
 }
-const COMMAND_CENTER = new THREE.Vector3(-6.5, 3.9, 0); // ship-model space
+const boxAt = (sx, sy, sz, x, y, z = 0) => proxy(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
+function deckGeometry() {
+  // Upper deck outline from the Forma source (x along the ship, z across), 1.5 m to 2.4 m high.
+  const shape = new THREE.Shape([[-8, -2.6], [4, -2.6], [6, -1.6], [6, 1.6], [4, 2.6], [-8, 2.6]].map(([x, z]) => new THREE.Vector2(x, z)));
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.9, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, 1.5, 0);
+}
+function hullSliceGeometry(x0, x1) {
+  // Main hull cross-section from the Forma source (z across, y up), extruded along the ship from x0 to x1.
+  const shape = new THREE.Shape([[-2.6, -1.6], [2.6, -1.6], [4, 0.6], [4, 0.8], [3.2, 1.6], [-3.2, 1.6], [-4, 0.8], [-4, 0.6]].map(([z, y]) => new THREE.Vector2(z, y)));
+  return new THREE.ExtrudeGeometry(shape, { depth: x1 - x0, bevelEnabled: false }).rotateY(Math.PI / 2).translate(x0, 0, 0);
+}
+const SECTIONS = [
+  { key: 'command', label: 'Command module',
+    meshes: [boxAt(3.2, 1.2, 3.6, -6.5, 3.0), boxAt(2.6, 0.9, 3.0, -6.5, 4.05), boxAt(2.2, 0.6, 3.4, -6.5, 4.8), boxAt(1.4, 0.4, 1.8, -6.5, 5.3)] },
+  { key: 'module-1', label: 'Deck module 1', meshes: [boxAt(1.8, 0.8, 2.0, -2.6, 2.8)] },
+  { key: 'module-2', label: 'Deck module 2', meshes: [boxAt(1.8, 0.8, 2.0, -0.3, 2.8)] },
+  { key: 'module-3', label: 'Deck module 3', meshes: [boxAt(1.8, 0.8, 2.0, 2.0, 2.8)] },
+  // Swipe anchors sit where these sections are exposed rather than at their centres: the deck's open
+  // forward end (its centre is under the modules), and the hangar on the hull's flank (the deck covers its middle).
+  { key: 'deck', label: 'Upper deck', meshes: [proxy(deckGeometry())], anchor: new THREE.Vector3(4.9, 2.4, 0) },
+  { key: 'hangar', label: 'Forward hangar', meshes: [proxy(hullSliceGeometry(2.5, 6.0))], anchor: new THREE.Vector3(4.25, 0.1, 3.6) },
+];
+const MIN_FOCUS_RADIUS = 2.2; // small modules still get some context around them when zoomed
+for (const [i, section] of SECTIONS.entries()) {
+  section.id = i + 1; // 0 means "no section"
+  const box = new THREE.Box3();
+  for (const m of section.meshes) { m.updateMatrix(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); m.userData.section = section; }
+  section.center = box.getCenter(new THREE.Vector3());
+  section.radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, MIN_FOCUS_RADIUS);
+  section.anchor ??= section.center; // where swipes measure directions from/to
+}
+const sectionByKey = Object.fromEntries(SECTIONS.map((s) => [s.key, s]));
+
+// Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
+// section's proxies in its own flat ID colour. Mirrors shipRoot's transform each frame.
+const idScene = new THREE.Scene();
+const idRoot = new THREE.Group(), idModel = new THREE.Group();
+idModel.position.copy(SHIP_CENTER).negate();
+idRoot.add(idModel);
+idScene.add(idRoot);
+const occluderMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+for (const section of SECTIONS) {
+  const material = new THREE.MeshBasicMaterial({ toneMapped: false });
+  material.color.setRGB(section.id / 255, 0, 0, THREE.LinearSRGBColorSpace);
+  for (const m of section.meshes) { m.material = material; idModel.add(m); }
+}
+const proxyMeshes = SECTIONS.flatMap((s) => s.meshes);
+const idTarget = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
 
 function onShipLoaded(gltf) {
   gltf.scene.traverse((o) => {
@@ -129,8 +180,12 @@ function onShipLoaded(gltf) {
     }
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
+    o.updateMatrixWorld();
+    const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
+    occluder.matrixAutoUpdate = false;
+    occluder.matrix.copy(o.matrixWorld); // gltf.scene is still at the origin here
+    idModel.add(occluder);
   });
-  gltf.scene.add(commandModule);
   gltf.scene.position.sub(SHIP_CENTER);
   shipRoot.add(gltf.scene);
   document.body.dataset.ready = '1';
@@ -154,23 +209,53 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
 composer.addPass(bloom);
-// Faint, slowly pulsing outline that hugs the command module's silhouette from any angle, so it reads as tappable.
-const outline = new OutlinePass(new THREE.Vector2(1, 1), scene, camera, [commandModule]);
-outline.visibleEdgeColor.set(0xa1ddd7);
-outline.hiddenEdgeColor.set(0x000000);
-outline.edgeThickness = 1.5;
-outline.edgeGlow = 0;
-outline.pulsePeriod = 3;
-const OUTLINE_STRENGTH = 4, OUTLINE_PRESSED = 10;
-outline.edgeStrength = OUTLINE_STRENGTH;
-composer.addPass(outline);
 composer.addPass(new OutputPass());
+
+// Section outlines: a line wherever the section ID changes between neighbouring pixels. Every section has its
+// own strength, so unselected sections stay faint and only the selected one is clearly outlined.
+const OUTLINE_UNSELECTED = 0.28, OUTLINE_SELECTED = 0.75, OUTLINE_PULSE = 0.2, OUTLINE_PRESSED = 1.0;
+const outlinePass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    tIds: { value: null }, // set below: ShaderPass clones its uniforms and drops render-target textures
+    texel: { value: new THREE.Vector2() },
+    color: { value: new THREE.Color(0xa1ddd7) },
+    strengths: { value: new Array(16).fill(0) },
+    selectedId: { value: 0 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse, tIds; uniform vec2 texel; uniform vec3 color; uniform float strengths[16]; uniform int selectedId;
+    varying vec2 vUv;
+    int idAt(vec2 uv) { return int(texture2D(tIds, uv).r * 255.0 + 0.5); }
+    float strengthOf(int id) { return id > 0 && id < 16 ? strengths[id] : 0.0; }
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      int id0 = idAt(vUv);
+      float a = 0.0;
+      vec2 o[8] = vec2[](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1), vec2(1,1), vec2(-1,1), vec2(1,-1), vec2(-1,-1));
+      for (int i = 0; i < 8; i++) {
+        int idn = idAt(vUv + o[i] * texel);
+        if (idn != id0) a = max(a, max(strengthOf(id0), strengthOf(idn)));
+        // Second, wider ring only for the selected section's edges, so its outline is twice as thick.
+        int idw = idAt(vUv + o[i] * texel * 2.0);
+        if (selectedId > 0 && idw != id0 && (idw == selectedId || id0 == selectedId)) a = max(a, strengthOf(selectedId));
+      }
+      gl_FragColor = vec4(mix(base.rgb, color, a), base.a);
+    }`,
+});
+outlinePass.uniforms.tIds.value = idTarget.texture;
+composer.addPass(outlinePass);
 
 // The game is portrait only: size everything to the phone screen element, not the window.
 function resize() {
   const w = screen.clientWidth, h = screen.clientHeight;
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  const dpr = renderer.getPixelRatio();
+  idTarget.setSize(Math.round(w * dpr), Math.round(h * dpr));
+  // Neighbour offset in UV units: lines ~1.5 CSS px wide whatever the pixel ratio.
+  outlinePass.uniforms.texel.value.set(1.5 / w, 1.5 / h);
   camera.aspect = w / h;
   // Portrait screens are narrow: pull back so the ship's full length stays in frame on any phone aspect.
   camera.userData.distance = ORBIT_RADIUS * Math.max(1, 1.15 / camera.aspect);
@@ -202,52 +287,104 @@ const orbitPos = new THREE.Vector3(), topPos = new THREE.Vector3();
 const orbitUp = new THREE.Vector3(0, 1, 0), topUp = new THREE.Vector3(1, 0, 0); // +X (the nose) is screen-up from above
 const ease = (x) => x * x * (3 - 2 * x);
 
-// Focus: tapping the command module zooms the camera to it; tapping anywhere else zooms back out.
-// The view mode is kept: orbit keeps circling (tighter, around the module) and the top view stays overhead.
+// Selection: tapping a section selects it and zooms the camera to it; tapping another section moves there;
+// tapping empty space deselects and zooms back out. The view mode is kept: orbit keeps circling (tighter,
+// around the section) and the top view stays overhead.
 const FOCUS_SECONDS = 1.0;
-const FOCUS_WIDTH = 9; // world units across the screen when zoomed in on the module
-let focused = params.get('focus') === 'command';
-let focusBlend = focused ? 1 : 0;
-const target = new THREE.Vector3(), commandWorld = new THREE.Vector3();
+const FOCUS_FRAME = 1.6; // how much of the screen's width the section's bounding sphere fills (1 = edge to edge)
+let selected = sectionByKey[params.get('focus')] ?? null;
+let pressed = null;
+let focusBlend = selected ? 1 : 0;
+const focusCenter = (selected ?? sectionByKey.command).center.clone(); // eased towards the selected section
+let focusRadius = (selected ?? sectionByKey.command).radius;
+const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 
 const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
-function hitsCommand(event) {
+function sectionAt(event) {
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  return raycaster.intersectObject(commandModule, true).length > 0;
+  const hit = raycaster.intersectObjects(proxyMeshes, false)[0];
+  return hit ? hit.object.userData.section : null;
 }
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  down = { x: e.clientX, y: e.clientY, onModule: hitsCommand(e) };
-  if (down.onModule) outline.edgeStrength = OUTLINE_PRESSED;
+  down = { x: e.clientX, y: e.clientY, section: sectionAt(e) };
+  pressed = down.section;
 });
+// Swipe (with a section selected): move to the nearest section in that direction on screen. Like a carousel,
+// content follows the finger, so swiping left brings in the section to the right. Directions come from where the
+// sections are on screen right now, so they follow the camera: up/down along the ship in the top view, and
+// changing as the orbit turns.
+const SWIPE_MIN_PX = 40;
+const MAX_SWIPE_ANGLE = THREE.MathUtils.degToRad(60); // candidates must lie within this of the swipe direction
+function screenPoint(section) {
+  const p = section.anchor.clone();
+  idModel.localToWorld(p);
+  p.project(camera);
+  const r = renderer.domElement.getBoundingClientRect();
+  return new THREE.Vector2((p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height);
+}
+function sectionInDirection(from, dir) {
+  const origin = screenPoint(from);
+  let best = null, bestScore = Infinity;
+  for (const s of SECTIONS) {
+    if (s === from) continue;
+    const v = screenPoint(s).sub(origin);
+    const len = v.length();
+    if (len < 1) continue;
+    const angle = Math.acos(THREE.MathUtils.clamp(v.dot(dir) / len, -1, 1));
+    if (angle > MAX_SWIPE_ANGLE) continue;
+    const score = len * (1 + 2 * angle); // prefer close and straight ahead
+    if (score < bestScore) { best = s; bestScore = score; }
+  }
+  return best;
+}
 renderer.domElement.addEventListener('pointerup', (e) => {
-  outline.edgeStrength = OUTLINE_STRENGTH;
+  pressed = null;
   if (!down) return;
-  const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12;
-  if (tap) focused = down.onModule && hitsCommand(e);
+  const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
+  if (moved < 12) {
+    const section = sectionAt(e);
+    selected = section && section === down.section ? section : null;
+  } else if (selected && moved >= SWIPE_MIN_PX) {
+    const next = sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize());
+    if (next) selected = next;
+  }
   down = null;
 });
-renderer.domElement.addEventListener('pointercancel', () => { outline.edgeStrength = OUTLINE_STRENGTH; down = null; });
+renderer.domElement.addEventListener('pointercancel', () => { pressed = null; down = null; });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse') renderer.domElement.style.cursor = hitsCommand(e) ? 'pointer' : '';
+  if (e.pointerType === 'mouse') renderer.domElement.style.cursor = sectionAt(e) ? 'pointer' : '';
 });
 
-// Test hook: where the command module is on screen, in CSS pixels (used by the screenshot script).
+// Test hook for the screenshot script: a section's centre on screen in CSS pixels, and the selection.
 window.__menu = {
-  commandScreenPoint() {
-    const p = commandWorld.clone().project(camera), r = renderer.domElement.getBoundingClientRect();
+  sectionScreenPoint(key) {
+    const p = sectionByKey[key].center.clone();
+    idModel.localToWorld(p);
+    p.project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
     return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
   },
-  get focused() { return focused; },
+  get selected() { return selected?.key ?? null; },
+  // Which section a swipe would move to from the selected one (dx, dy: the finger's movement in px).
+  swipeTarget(dx, dy) { return selected ? sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize())?.key ?? null : null; },
+  sections: SECTIONS.map((s) => s.key),
+  // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
+  idAt(x, y) {
+    const dpr = renderer.getPixelRatio(), px = new Uint8Array(4);
+    renderer.readRenderTargetPixels(idTarget, Math.round(x * dpr), Math.round(idTarget.height - y * dpr), 1, 1, px);
+    return px[0];
+  },
+  strengths: () => [...outlinePass.uniforms.strengths.value.slice(0, 8)],
 };
 
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   blend = THREE.MathUtils.clamp(blend + (view === 'top' ? 1 : -1) * dt / TRANSITION_SECONDS, 0, 1);
-  focusBlend = THREE.MathUtils.clamp(focusBlend + (focused ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
+  focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
   // The orbit pauses while the top view is showing, then carries on from where it stopped.
   if (!params.has('still') && blend === 0) angle += ORBIT_SPEED * dt;
@@ -255,23 +392,30 @@ function frame() {
   // Gentle hover in orbit; held still in the top view.
   shipRoot.position.y = Math.sin(t * 0.6) * 0.35 * (1 - k);
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
-  shipRoot.updateMatrixWorld();
+  idRoot.position.copy(shipRoot.position);
+  idRoot.rotation.copy(shipRoot.rotation);
+  idScene.updateMatrixWorld();
 
-  // What the camera looks at: the ship's centre, or the command module when focused.
-  commandWorld.copy(COMMAND_CENTER);
-  if (commandModule.parent) commandModule.parent.localToWorld(commandWorld);
-  target.set(0, 0, 0).lerp(commandWorld, f);
+  // Glide between sections when the selection changes; keep the last one while zooming out.
+  if (selected) {
+    const s = 1 - Math.exp(-dt * 5);
+    focusCenter.lerp(selected.center, s);
+    focusRadius += (selected.radius - focusRadius) * s;
+  }
+  focusWorld.copy(focusCenter);
+  idModel.localToWorld(focusWorld);
+  target.set(0, 0, 0).lerp(focusWorld, f);
 
-  // Zoomed-in orbit distance: far enough that FOCUS_WIDTH fits across the narrow portrait screen.
-  const focusOrbitR = FOCUS_WIDTH / (2 * Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2) * camera.aspect);
+  // Zoomed-in distances: far enough that the section's bounding sphere fits across the narrow portrait screen.
+  const focusWidth = focusRadius * 2 * FOCUS_FRAME;
+  const focusOrbitR = focusWidth / (2 * Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2) * camera.aspect);
   const orbitR = THREE.MathUtils.lerp(camera.userData.distance, focusOrbitR, f);
   const orbitH = THREE.MathUtils.lerp(ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, focusOrbitR * 0.3, f);
   orbitPos.set(Math.cos(angle) * orbitR, orbitH, Math.sin(angle) * orbitR);
 
-  // High enough that the ship's full length fits the screen height with a margin, or the module fits its width.
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
   const shipTopHeight = (SHIP_LENGTH * 1.25) / (2 * tanHalf);
-  const focusTopHeight = FOCUS_WIDTH / (2 * tanHalf * camera.aspect);
+  const focusTopHeight = focusWidth / (2 * tanHalf * camera.aspect);
   const topHeight = THREE.MathUtils.lerp(shipTopHeight, focusTopHeight, f);
   topPos.set(0.0001, topHeight, 0);
 
@@ -284,9 +428,21 @@ function frame() {
   camera.up.lerpVectors(orbitUp, topUp, k).normalize();
   camera.lookAt(target);
 
+  // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
+  const strengths = outlinePass.uniforms.strengths.value;
+  const pulse = OUTLINE_SELECTED + OUTLINE_PULSE * Math.sin(t * (2 * Math.PI / 3));
+  outlinePass.uniforms.selectedId.value = selected?.id ?? 0;
+  for (const s of SECTIONS) strengths[s.id] = s === pressed ? OUTLINE_PRESSED : s === selected ? pulse : OUTLINE_UNSELECTED;
+
   edgeMaterial.opacity = 0.75 * k;
   edgeMaterial.visible = k > 0.01;
   planet.rotation.y += dt * 0.004;
+
+  renderer.setRenderTarget(idTarget);
+  renderer.setClearColor(0x000000, 1);
+  renderer.clear();
+  renderer.render(idScene, camera);
+  renderer.setRenderTarget(null);
   composer.render();
   requestAnimationFrame(frame);
 }
