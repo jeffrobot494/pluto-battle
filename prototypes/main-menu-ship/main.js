@@ -143,9 +143,12 @@ const MIN_FOCUS_RADIUS = 1.1; // the smallest modules still get a little context
 // Ships that can be shown. Each is centred on the origin by its bounding box, and the camera framing is worked
 // out from its size, so a tall portrait ship and a long flat one both fit the phone screen.
 const SHIPS = [
-  { key: 'assault', label: 'Assault ship', file: 'assault-ship-v1.glb', sections: ASSAULT_SECTIONS, hover: 0.35 },
-  // Portrait mothership from art/mothership-model (made in another session). No tappable sections yet.
-  { key: 'mothership', label: 'Mothership', file: 'mothership-v2.glb', sections: [], hover: 1.0 },
+  // topUp: the ship's front, which points up the screen in the top view.
+  { key: 'assault', label: 'Assault ship', file: 'assault-ship-v1.glb', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
+  // Portrait motherships from art/mothership-model (made in another session). No tappable sections yet.
+  { key: 'mothership', label: 'Mothership v2', file: 'mothership-v2.glb', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
+  // v3 is modelled with its front face towards -Y in Forma, which is +Z here.
+  { key: 'mothership-v3', label: 'Mothership v3', file: 'mothership-v3.glb', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -331,13 +334,15 @@ function orbitFit(ship) {
   return Math.max(ship.size.y * ORBIT_MARGIN / (2 * tanV), across * ORBIT_MARGIN / (2 * tanV * camera.aspect));
 }
 function topFit(ship) {
-  // From above the nose (+X) points up the screen: length against the screen height, beam against its width.
+  // From above the ship's front points up the screen: its length against the screen height, beam against the width.
   const tanV = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
-  return Math.max(ship.size.x * TOP_MARGIN / (2 * tanV), ship.size.z * TOP_MARGIN / (2 * tanV * camera.aspect));
+  const alongX = Math.abs(ship.topUp.x) > 0.5;
+  const length = alongX ? ship.size.x : ship.size.z, beam = alongX ? ship.size.z : ship.size.x;
+  return Math.max(length * TOP_MARGIN / (2 * tanV), beam * TOP_MARGIN / (2 * tanV * camera.aspect));
 }
 
 const orbitPos = new THREE.Vector3(), topPos = new THREE.Vector3();
-const orbitUp = new THREE.Vector3(0, 1, 0), topUp = new THREE.Vector3(1, 0, 0); // +X (the nose) is screen-up from above
+const orbitUp = new THREE.Vector3(0, 1, 0); // from above, each ship's topUp (its front) is screen-up
 const ease = (x) => x * x * (3 - 2 * x);
 
 // Selection: tapping a section selects it and zooms the camera to it; tapping another section moves there;
@@ -480,7 +485,7 @@ function frame() {
   const shipTopHeight = framing.top;
   const focusTopHeight = focusWidth / (2 * tanHalf * camera.aspect);
   const topHeight = THREE.MathUtils.lerp(shipTopHeight, focusTopHeight, f);
-  topPos.set(0.0001, topHeight, 0);
+  topPos.set(0, topHeight, 0).addScaledVector(current.topUp, -0.0001); // tiny tilt keeps lookAt stable straight down
 
   // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
   const fov = THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
@@ -488,7 +493,7 @@ function frame() {
   // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
   const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
   camera.position.lerpVectors(orbitPos.normalize(), topPos.normalize(), k).normalize().multiplyScalar(dist).add(target);
-  camera.up.lerpVectors(orbitUp, topUp, k).normalize();
+  camera.up.lerpVectors(orbitUp, current.topUp, k).normalize();
   camera.lookAt(target);
 
   // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
