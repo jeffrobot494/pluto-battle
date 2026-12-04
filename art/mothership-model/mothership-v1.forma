@@ -1,0 +1,39 @@
+# Plutonian mothership v1 blockout (Forma-Pipe). Z up, +X is the bow, units m.
+# The main ship the game takes place on. Portrait silhouette (~42 m long, ~104 m tall):
+# flat command deck on top with towers and modules, icicle spires hanging below.
+# Palette matches the assault ship: purple hull, lime emissive lights, flat shading.
+_oct = [(-20,-6),(-14,-12),(14,-12),(20,-6),(20,6),(14,12),(-14,12),(-20,6)]
+_deck = extrude2d(_oct, -1.5, 1.5) | bevel("outer_rim", 0.6)
+_rim = extrude2d([(-21,-6.5),(-14.5,-12.8),(14.5,-12.8),(21,-6.5),(21,6.5),(14.5,12.8),(-14.5,12.8),(-21,6.5)], -2.4, -1.5)
+_keel = loft([(-1.5,[(-18,-5),(-12,-10),(12,-10),(18,-5),(18,5),(12,10),(-12,10),(-18,5)]),(-10,[(-13,-4),(-9,-7.5),(9,-7.5),(13,-4),(13,4),(9,7.5),(-9,7.5),(-13,4)]),(-22,[(-7,-2.5),(-4.5,-4.5),(4.5,-4.5),(7,-2.5),(7,2.5),(4.5,4.5),(-4.5,4.5),(-7,2.5)]),(-34,[(-2.5,-1),(-1.5,-1.8),(1.5,-1.8),(2.5,-1),(2.5,1),(1.5,1.8),(-1.5,1.8),(-2.5,1)])])
+hull = _deck | add(_rim) | add(_keel) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
+
+# Icicle spires: sp(x, y, top z, length, radius), each with a root collar and a mid band.
+def sp(x=0,y=0,top=0,L=10,r=1) = cone(0.12, r, L, segs=6, z0=top-L, at=(x,y,0)) | add(cyl(r*1.25, 1.2, segs=6, z0=top-1.0, at=(x,y,0))) | add(cyl(r*1.1, 0.5, segs=6, z0=top-L*0.35, at=(x,y,0)))
+_core = sp(0,0,-31,52,2.8)
+_r1 = sp(5,0,-19,40,1.9) | add(sp(-5,0,-19,34,1.7)) | add(sp(0,3.6,-20,30,1.5)) | add(sp(0,-3.6,-20,36,1.6)) | add(sp(3.4,2.8,-18,27,1.2)) | add(sp(-3.4,-2.8,-18,29,1.2)) | add(sp(3.4,-2.8,-18,22,1.1)) | add(sp(-3.4,2.8,-18,24,1.1))
+_r2 = sp(11,0,-8,30,1.6) | add(sp(-11,0,-8,26,1.5)) | add(sp(9,5.5,-8,20,1.2)) | add(sp(-9,-5.5,-8,22,1.2)) | add(sp(9,-5.5,-8,17,1.1)) | add(sp(-9,5.5,-8,19,1.1)) | add(sp(0,7,-9,18,1.2)) | add(sp(0,-7,-9,21,1.2)) | add(sp(5,6.5,-8,14,0.9)) | add(sp(-5,-6.5,-8,15,0.9))
+_r3 = sp(18,0,-2,18,1.2) | add(sp(-18,0,-2,15,1.1)) | add(sp(16,7,-2,12,0.9)) | add(sp(-16,-7,-2,13,0.9)) | add(sp(16,-7,-2,10,0.8)) | add(sp(-16,7,-2,11,0.8)) | add(sp(11,10.5,-2,9,0.8)) | add(sp(-11,-10.5,-2,10,0.8)) | add(sp(11,-10.5,-2,8,0.7)) | add(sp(-11,10.5,-2,8,0.7)) | add(sp(4,11.2,-2,7,0.6)) | add(sp(-4,-11.2,-2,7,0.6))
+spires = _core | add(_r1) | add(_r2) | add(_r3) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
+
+# Command deck: raised plateau, stepped bridge tower, comms mast, side towers, domes, modules, turrets.
+_plat = extrude2d([(-14,-7),(-10,-9),(10,-9),(14,-7),(14,7),(10,9),(-10,9),(-14,7)], 1.5, 2.6)
+_bridge = box(9,10,3, z0=2.6, at=(-4,0,0)) | add(box(7,8,2.6, z0=5.6, at=(-4,0,0))) | add(box(5,6,3.2, z0=8.2, at=(-4,0,0))) | add(box(7.5,9,1.6, z0=11.4, at=(-3.6,0,0))) | add(box(3,4,1.2, z0=13.0, at=(-4,0,0)))
+_mast = cyl(1.4,6,segs=6, z0=2.6, at=(8,0,0)) | add(cone(0.6,1.2,6, segs=6, z0=8.6, at=(8,0,0))) | add(cyl(2.2,0.6,segs=6, z0=7.0, at=(8,0,0))) | add(cyl(0.15,6,segs=6, z0=14.6, at=(8,0,0)))
+_ant = cyl(0.12,4,segs=6, z0=14.2, at=(-4,1.2,0)) | add(cyl(0.12,2.6,segs=6, z0=14.2, at=(-4,-1.2,0))) | add(box(0.2,5,0.2, z0=16.0, at=(-4,0,0)))
+_domes = sphere(2.4) | cut(box(6,6,3), at=(0,0,-1.5)) | move(-12,5.5,2.6) | add(sphere(1.8) | cut(box(4,4,2), at=(0,0,-1)) | move(-12,-5.5,2.6)) | add(sphere(1.6) | cut(box(4,4,2), at=(0,0,-1)) | move(13,6.5,1.5)) | add(sphere(1.6) | cut(box(4,4,2), at=(0,0,-1)) | move(13,-6.5,1.5))
+_mods = box(2.6,2.2,1.4, z0=2.6, at=(3,6,0)) | array(3,(0,-6,0)) | add(box(3.4,2.4,2.2, z0=2.6, at=(-12,0,0))) | add(box(2,3,1.0, z0=1.5, at=(17,0,0))) | add(box(1.6,1.6,1.8, z0=2.6, at=(9.5,6.5,0))) | add(box(1.6,1.6,1.8, z0=2.6, at=(9.5,-6.5,0)))
+_guns = cyl(0.9,0.8,segs=8, z0=1.5, at=(15,9,0)) | add(box(2.6,0.3,0.3, at=(16.4,9,2.6))) | add(cyl(0.9,0.8,segs=8, z0=1.5, at=(15,-9,0))) | add(box(2.6,0.3,0.3, at=(16.4,-9,2.6))) | add(cyl(0.9,0.8,segs=8, z0=1.5, at=(-17,9,0))) | add(box(2.6,0.3,0.3, at=(-18.4,9,2.6))) | add(cyl(0.9,0.8,segs=8, z0=1.5, at=(-17,-9,0))) | add(box(2.6,0.3,0.3, at=(-18.4,-9,2.6)))
+_towers = box(2.4,2.4,5, z0=2.6, at=(-9,7,0)) | add(box(3.2,3.2,0.8, z0=7.6, at=(-9,7,0))) | add(cyl(0.12,3,segs=6, z0=8.4, at=(-9,7,0))) | add(box(2.4,2.4,4, z0=2.6, at=(-9,-7,0))) | add(box(3.2,3.2,0.8, z0=6.6, at=(-9,-7,0))) | add(cyl(0.12,2.4,segs=6, z0=7.4, at=(-9,-7,0)))
+top = _plat | add(_bridge) | add(_mast) | add(_ant) | add(_domes) | add(_mods) | add(_guns) | add(_towers) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
+
+# Lights: bridge windows, deck edge strip, mast ring, spire collars and tips, tower bands, beacon.
+def tip(x=0,y=0,bot=0) = cone(0.12,0.4,1.4,segs=6, z0=bot, at=(x,y,0))
+_win = box(7.6,9.1,0.35, z0=12.0, at=(-3.6,0,0)) | add(box(5.1,6.1,0.3, z0=10.0, at=(-4,0,0)))
+_edge = box(0.6,0.15,0.3, at=(-12,-12.85,0)) | array(9,(3,0,0)) | add(box(0.6,0.15,0.3, at=(-12,12.85,0)) | array(9,(3,0,0)))
+_ring = pipe(2.25,2.0,0.25, segs=6, z0=7.2, at=(8,0,0))
+_tips = tip(0,0,-83) | add(cyl(3.55,0.3,segs=6, z0=-31.4, at=(0,0,0))) | add(cyl(2.4,0.3,segs=6, z0=-19.4, at=(5,0,0))) | add(cyl(2.4,0.3,segs=6, z0=-19.4, at=(-5,0,0)))
+_tips2 = tip(5,0,-59) | add(tip(-5,0,-53)) | add(tip(0,3.6,-50)) | add(tip(0,-3.6,-56)) | add(tip(11,0,-38)) | add(tip(-11,0,-34)) | add(tip(18,0,-20)) | add(tip(-18,0,-17))
+_twl = box(3.26,3.26,0.2, z0=7.9, at=(-9,7,0)) | add(box(3.26,3.26,0.2, z0=6.9, at=(-9,-7,0)))
+_beacon = sphere(0.35) | move(8,0,20.8)
+lights = _win | add(_edge) | add(_ring) | add(_tips) | add(_tips2) | add(_twl) | add(_beacon) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat()
