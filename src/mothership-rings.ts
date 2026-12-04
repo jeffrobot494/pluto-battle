@@ -1,8 +1,8 @@
-// Spins the orbiting rings of mothership v5 (art/mothership-v5-model/mothership-v5.glb).
+// Spins the orbiting ring of mothership v5 (art/mothership-v5-model/mothership-v5.glb).
 //
-// The GLB has three ring groups, ship/rings/r1..r3, with vertices baked in rest-pose space and identity
-// node transforms. Each ring spins about its own tilted axis through the ship's centre line, and that axis
-// slowly precesses around the ship's vertical, so the rings look like they are orbiting the body.
+// The GLB has one ring group, ship/rings/r1: a flat ring just under the head, with vertices baked in
+// rest-pose space and an identity node transform. It spins about the ship's vertical axis. The code
+// handles any number of rings, each with its own axis and an optional precession of that axis.
 // The arms of v5 are the same as v4's, so animate them with MothershipArms from ./mothership-arms.
 //
 // Usage:
@@ -26,9 +26,7 @@ interface RingRest {
 
 // From art/mothership-v5-model/mothership-v5.forma (Forma Z-up -> glTF Y-up: x, z, -y).
 const RINGS: RingRest[] = [
-  { name: 'r1', center: [0, -4, 0], axis: [0, 0.96126, 0.27564], spin: 0.14, precess: 0.04 },
-  { name: 'r2', center: [0, 3, 0], axis: [-0.30686, 0.92718, 0.21487], spin: -0.09, precess: -0.03 },
-  { name: 'r3', center: [0, 15, 0], axis: [-0.07111, 0.97815, -0.19537], spin: 0.2, precess: 0.05 },
+  { name: 'r1', center: [0, -8, 0], axis: [0, 1, 0], spin: 0.12, precess: 0 },
 ];
 
 const UP = new THREE.Vector3(0, 1, 0);

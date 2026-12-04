@@ -1,7 +1,7 @@
 # Plutonian mothership v5 / assault base (Forma-Pipe). Z up, +X right, front face is -Y, units m.
 # Built from mothership v4 (octopus base, with the armoured citadel). Changes: a smaller front hangar plus one
 # hangar on each side, set at uneven angles; a "frown" brow bar of armour panels across the front, angled down
-# in the middle, with a lime slit; three tilted rings orbiting the body (ship/rings/r1..r3, spun in code by
+# in the middle, with a lime slit; one flat ring orbiting the body (ship/rings/r1, spun in code by
 # src/mothership-rings.ts). Arms are unchanged from v4 (see mothership-v5-arm-pivots.json).
 def O(w=1,d=1,c=0.3) = [(-w/2+c,-d/2),(w/2-c,-d/2),(w/2,-d/2+c),(w/2,d/2-c),(w/2-c,d/2),(-w/2+c,d/2),(-w/2,d/2-c),(-w/2,-d/2+c)]
 def cb(w=1,d=1,h=1,c=0.3,x=0,y=0,z=0) = extrude2d(O(w,d,c), z, z+h) | bevel("outer_rim", c*0.5) | move(x,y,0)
@@ -55,16 +55,10 @@ frown = _frown | add(_fpan) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85
 frownl = extrude2d([(-19,6.5),(-8,6.5),(0,2.3),(8,6.5),(19,6.5),(19,6.05),(8,6.05),(0,1.85),(-8,6.05),(-19,6.05)], 26.15, 26.4) | rot(90,0,0) | add(box(1.2,0.3,0.9, at=(-20.2,-26.35,4.2))) | add(box(1.2,0.3,0.9, at=(20.2,-26.35,4.2))) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat() | group("ship/hull")
 frownb = extrude2d([(-21,7.6),(-8,7.6),(0,3.4),(8,7.6),(21,7.6),(21,7.15),(8,7.15),(0,2.95),(-8,7.15),(-21,7.15)], 26.15, 26.5) | rot(90,0,0) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat() | group("ship/hull")
 
-# ---- Rings: three tilted rings orbiting the body; each is spun about its own axis in code ----
-r1 = pipe(40.9,39.1,1.4,segs=64) | add(box(3.2,2.8,2.4) | radial(12, r=40)) | rot(16,0,0) | rot(0,0,0) | rot(0,0,0) | move(0,0,-4) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat() | group("ship/rings/r1")
-r1_b = box(3.4,3.0,0.5) | radial(12, r=40) | move(0,0,1.25) | rot(16,0,0) | rot(0,0,0) | rot(0,0,0) | move(0,0,-4) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat() | group("ship/rings/r1")
-r1_l = box(0.7,1.2,0.4) | radial(4, r=40) | rot(0,0,15) | move(0,0,1.6) | rot(16,0,0) | rot(0,0,0) | rot(0,0,0) | move(0,0,-4) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat() | group("ship/rings/r1")
-r2 = pipe(46.9,45.1,1.4,segs=64) | add(box(3.2,2.8,2.4) | radial(14, r=46)) | rot(0,0,0) | rot(0,-22,0) | rot(0,0,35) | move(0,0,3) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat() | group("ship/rings/r2")
-r2_b = box(3.4,3.0,0.5) | radial(14, r=46) | move(0,0,1.25) | rot(0,0,0) | rot(0,-22,0) | rot(0,0,35) | move(0,0,3) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat() | group("ship/rings/r2")
-r2_l = box(0.7,1.2,0.4) | radial(4, r=46) | rot(0,0,12.8571) | move(0,0,1.6) | rot(0,0,0) | rot(0,-22,0) | rot(0,0,35) | move(0,0,3) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat() | group("ship/rings/r2")
-r3 = pipe(31.9,30.1,1.4,segs=64) | add(box(3.2,2.8,2.4) | radial(10, r=31)) | rot(-12,0,0) | rot(0,0,0) | rot(0,0,20) | move(0,0,15) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat() | group("ship/rings/r3")
-r3_b = box(3.4,3.0,0.5) | radial(10, r=31) | move(0,0,1.25) | rot(-12,0,0) | rot(0,0,0) | rot(0,0,20) | move(0,0,15) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat() | group("ship/rings/r3")
-r3_l = box(0.7,1.2,0.4) | radial(4, r=31) | rot(0,0,18) | move(0,0,1.6) | rot(-12,0,0) | rot(0,0,0) | rot(0,0,20) | move(0,0,15) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat() | group("ship/rings/r3")
+# ---- Ring: one flat ring orbiting the body just under the head, spun about the vertical axis in code ----
+r1 = pipe(40.9,39.1,1.4,segs=64) | add(box(3.2,2.8,2.4) | radial(12, r=40)) | move(0,0,-8) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat() | group("ship/rings/r1")
+r1_b = box(3.4,3.0,0.5) | radial(12, r=40) | move(0,0,1.25) | move(0,0,-8) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat() | group("ship/rings/r1")
+r1_l = box(0.7,1.2,0.4) | radial(4, r=40) | rot(0,0,15) | move(0,0,1.6) | move(0,0,-8) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat() | group("ship/rings/r1")
 
 # ---- Citadel: a smaller, raked, armoured compartment on the head that lifts the command deck ----
 # Breaks up the single wide, squat head. Tapers and leans back (+Y) as it rises, sharp-chamfered,

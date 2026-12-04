@@ -9,9 +9,9 @@ What changed from v4:
 - **Frown:** a brow bar of armour panels across the front of the head, angled down to a point in the
   middle, with a lime slit following the same line and a bronze top edge. The front belt lights
   were removed so it dominates.
-- **Rings:** three tilted rings orbit the body (`ship/rings/r1..r3`, radii 40, 46 and 31 m), each
-  with armour blocks, bronze plates and four lime pips. `src/mothership-rings.ts` spins each one
-  about its own axis while the axis slowly precesses.
+- **Ring:** one flat ring (`ship/rings/r1`, 40 m radius) orbits the body just under the head, with
+  armour blocks, bronze plates and four lime pips. `src/mothership-rings.ts` spins it about the
+  ship's vertical axis.
 - Arms are unchanged from v4, so `src/mothership-arms.ts` animates them as before
   (`mothership-v5-arm-pivots.json` is a copy of v4's).
 
