@@ -45,6 +45,13 @@ _frame = box(0.6,1,4.0, at=(-5.3,-21.6,-1.3)) | add(box(0.6,1,4.0, at=(5.3,-21.6
 _lb = box(10.6,4.6,0.5, at=(0,-11.2,-14))
 _plates = box(5,1.6,0.15, at=(-12,-14.6,11.05)) | add(box(5,1.6,0.15, at=(12,14.6,11.05))) | add(box(1.6,5,0.15, at=(-20.6,0,11.05))) | add(box(1.6,5,0.15, at=(20.6,0,11.05))) | add(box(4,1.4,0.15, at=(-4,14.8,11.05))) | add(box(4,1.4,0.15, at=(8,-14.8,11.05)))
 headb = _frame | add(_lb) | add(_plates) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat() | group("ship/hull")
+# Near-black "dark" material (the prototype sets it to #120b16): 0.1 m liners on the side walls, floor and ceiling
+# of the three hangar cut-outs (trimmed to the hull), and a recessed bezel behind the brow bar's lime slit.
+_hf = box(10,12,3.6, at=(0,-21,-1.3)) | cut(box(9.8,14,3.4), at=(0,-21,-1.3))
+_hlft = box(12,8,4.4, at=(-29,-5,0.6)) | cut(box(14,7.8,4.2), at=(-29,-5,0.6))
+_hrgt = box(12,8,4.4, at=(29,3.5,0.6)) | cut(box(14,7.8,4.2), at=(29,3.5,0.6))
+_fbz = extrude2d([(-19.4,6.85),(-8,6.85),(0,2.65),(8,6.85),(19.4,6.85),(19.4,5.7),(8,5.7),(0,1.5),(-8,5.7),(-19.4,5.7)], 26.15, 26.3) | rot(90,0,0)
+headd = _hf | add(_hlft) | add(_hrgt) | intersect(_head | add(_belt)) | add(_fbz) | mat("dark", color=(0.006,0.0035,0.008), roughness=0.9) | flat() | group("ship/hull")
 
 
 # ---- Frown: a brow bar of armour panels across the front, dipping in the middle, with a lime slit ----

@@ -11,7 +11,7 @@ import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
 
-const LIME = 0x75ff32;
+const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -88,24 +88,25 @@ const atmosphere = new THREE.Mesh(
 atmosphere.position.copy(planet.position);
 scene.add(atmosphere);
 
-// Lighting, tuned toward the concept art: warm-white key, magenta-purple fill and rim, and a warm orange-pink
-// glow from below (the lava planet) so undersides stay dark purple instead of going black. Ambient light is kept
-// low so the key light still carves the facets. Lime comes only from the ship's own lights. A soft room
-// environment gives the faceted armour varied highlights.
-scene.add(new THREE.HemisphereLight(0xb27ae0, 0x4a1d3a, 0.45));
-const key = new THREE.DirectionalLight(0xfff0e4, 2.6);
-key.position.set(30, 40, 25);
+// Lighting, tuned toward the concept art's deep value range: a strong, high, pink-white key so top faces catch
+// bright magenta while vertical faces fall to mid purple, a magenta rim on the silhouette, and almost no fill
+// (dim hemisphere with a near-black ground, a faint purple light from below, a whisper of room environment) so
+// undersides and recesses go near-black instead of being lifted to a flat maroon. Lime comes only from the ship's
+// own lights.
+scene.add(new THREE.HemisphereLight(0x9a5ad0, 0x0e0618, 0.22));
+const key = new THREE.DirectionalLight(0xffc4ee, 6.0);
+key.position.set(25, 60, 25);
 scene.add(key);
-const rim = new THREE.DirectionalLight(0xc67cff, 1.6);
+const rim = new THREE.DirectionalLight(0xd890ff, 2.2);
 rim.position.set(-40, 10, -30);
 scene.add(rim);
-const under = new THREE.DirectionalLight(0xff7a5a, 0.7);
+const under = new THREE.DirectionalLight(0x8a3aa0, 0.12);
 under.position.set(15, -40, 20);
 scene.add(under);
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.15;
+  scene.environmentIntensity = 0.04;
   pmrem.dispose();
 }
 
@@ -170,7 +171,9 @@ const SHIPS = [
   // Its eight jointed arms sway (src/mothership-arms.ts). Its orbiting ring is hidden for now (hide removes named
   // nodes from the loaded model; set animatedRings: true and drop 'rings' from hide to bring it back).
   { key: 'mothership-v5', label: 'Mothership v5', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    recolor: { bronze: { color: 0xe8902e, emissive: 0xff7a14, emissiveIntensity: 0.3 } }, animatedArms: true, animatedRings: false,
+    // Amber is a lit matte ochre, not a glow, so it shades to brown and catches hot highlights like the concept's.
+    // The faint emissive is only a warm floor that keeps its shaded faces brown, not maroon, under the magenta lights.
+    recolor: { bronze: { color: 0xcc9440, emissive: 0x3a1a04, emissiveIntensity: 1, roughness: 0.5, metalness: 0.25 } }, animatedArms: true, animatedRings: false,
     hide: ['rings'] },
 ];
 
@@ -213,20 +216,24 @@ function onShipLoaded(ship, gltf) {
     if (m.name === 'lime') {
       m.color.set(LIME);
       m.emissive.set(LIME);
-      m.emissiveIntensity = 1.6;
+      m.emissiveIntensity = 2.2;
     } else if (m.name === 'hull') {
-      m.color.set(0x6c2e96); // concept-art magenta-purple; was 0x4a2c6a, which read near-black and indigo
-      m.roughness = 0.55;
-      m.metalness = 0.1;
+      m.color.set(0x7a3aaa); // concept-art magenta-purple; was 0x4a2c6a, which read near-black and indigo
+      m.roughness = 0.65;
+      m.metalness = 0;
+    } else if (m.name === 'dark') {
+      m.color.set(0x120b16); // near-black recesses, bezels and hangar walls (v5), so the ship has real blacks
+      m.roughness = 0.9;
+      m.metalness = 0;
     } // other materials (the motherships' bronze antennas and dark bays) keep their exported colours
     const recolor = ship.recolor?.[m.name];
     if (recolor !== undefined) {
-      // A plain colour, or { color, emissive, emissiveIntensity } for parts that need to read brighter.
+      // A plain colour, or { color, emissive, emissiveIntensity, roughness, metalness }.
       const r = typeof recolor === 'object' ? recolor : { color: recolor };
       m.color.set(r.color);
       if (r.emissive !== undefined) { m.emissive.set(r.emissive); m.emissiveIntensity = r.emissiveIntensity ?? 1; }
-      m.metalness = 0;
-      m.roughness = 0.6;
+      m.metalness = r.metalness ?? 0;
+      m.roughness = r.roughness ?? 0.6;
     }
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
@@ -278,7 +285,10 @@ for (const ship of SHIPS) {
 // Bloom so the lime lights and engines glow.
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
+// Tight glow: radius 0 with fast-falling mip weights, so the lights glow without a wide lime veil over the whole
+// frame (the veil lifted every dark to a green-grey and, through the tone mapper's toe, desaturated the hull).
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0, 0.95);
+bloom.compositeMaterial.uniforms.bloomFactors.value = [1, 0.5, 0.18, 0.04, 0];
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
