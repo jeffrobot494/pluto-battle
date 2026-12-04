@@ -18,11 +18,20 @@ A row of buttons sits across the top of the screen, styled with the tokens from 
 
 `?view=top` starts the page in the top view.
 
+## Command module (first tappable room)
+
+The tower's blocks (command module) have a faint teal outline (`#a1ddd7`) that pulses slowly, so it reads as a button. `OutlinePass` draws it from invisible boxes that match the tower's blocks (`commandModule` in `main.js`). The outline traces their on-screen shape, so it follows the module's silhouette at any camera angle and in both views. It brightens while pressed. The same boxes are used for tap hit-testing.
+
+- Tapping inside the outline zooms the camera to the module over 1 s and keeps the current view mode. Orbit keeps circling, tighter, around the module. The top view stays fixed overhead, closer. In both cases about 9 m of ship fits across the screen.
+- Tapping empty space zooms back out. Switching views keeps the zoom.
+
+`?focus=command` starts zoomed in. `window.__menu` is a small test hook used by the screenshot script.
+
 ## Run it
 
 - **Standalone:** open `standalone.html` in a browser. Everything (three.js 0.170 and the model) is bundled into that one file, so it also works sent to a phone.
 - **Dev server:** run `npm run dev` from the repo root and open `/prototypes/main-menu-ship/`. This loads `main.js` and the `.glb` file directly, so edits show up immediately.
 
-URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone.png` and `preview-phone-top.png` (390 x 844 viewport) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
+URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone*.png` (390 x 844 viewport: orbit, orbit zoomed to the command module, top view, top view zoomed) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
 
 `standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with the `.glb` inlined as `window.SHIP_URL`).

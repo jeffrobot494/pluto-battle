@@ -114,8 +114,7 @@ for (const [sx, sy, sz, y] of [[3.2, 1.2, 3.6, 3.0], [2.6, 0.9, 3.0, 4.05], [2.2
 }
 const COMMAND_CENTER = new THREE.Vector3(-6.5, 3.9, 0); // ship-model space
 
-const shipUrl = window.SHIP_URL ?? new URL('./assault-ship-v1.glb', import.meta.url).href;
-new GLTFLoader().load(shipUrl, (gltf) => {
+function onShipLoaded(gltf) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
@@ -135,7 +134,20 @@ new GLTFLoader().load(shipUrl, (gltf) => {
   gltf.scene.position.sub(SHIP_CENTER);
   shipRoot.add(gltf.scene);
   document.body.dataset.ready = '1';
-});
+}
+function onShipError(err) {
+  console.error('Ship model failed to load', err);
+  document.body.dataset.ready = 'error';
+}
+// standalone.html embeds the model as base64 and parses it directly: no fetch, so it also runs in
+// sandboxed previews that can't proxy fetch requests. Otherwise load the .glb next to this file.
+const loader = new GLTFLoader();
+if (window.SHIP_GLB_BASE64) {
+  const bytes = Uint8Array.from(atob(window.SHIP_GLB_BASE64), (c) => c.charCodeAt(0));
+  loader.parse(bytes.buffer, '', onShipLoaded, onShipError);
+} else {
+  loader.load(new URL('./assault-ship-v1.glb', import.meta.url).href, onShipLoaded, undefined, onShipError);
+}
 
 // Bloom so the lime lights and engines glow.
 const composer = new EffectComposer(renderer);
