@@ -38,10 +38,17 @@ for a in ARMS:
         if a.get("launcher")==k:
             h+=" | add(podh(%s,%s))"%(f(L*0.55),f((wa+wb)/2)); l+=" | add(podl(%s,%s))"%(f(L*0.55),f((wa+wb)/2)); b+=" | add(podb(%s,%s))"%(f(L*0.55),f((wa+wb)/2))
         out.append('%s = %s %s | %s | group("%s")'%(nm,h,xf,HULL,path))
-        out.append('%s_l = %s %s | %s | group("%s")'%(nm,l,xf,LIME,path))
+        lp=[]
+        if k%2==1: lp.append("segl(%s,%s,%s)"%(f(L),f(wa),f(wb)))
+        if last and a["tip"]=="thruster": lp.append("tipl(%s,%s)"%(f(L),f(wb)))
+        if a.get("turret")==k: lp.append("turl(%s,%s,%s)"%(f(L*0.45),f((wa+wb)/2),f(ph)))
+        lparts=[nm,nm+"_b"]
+        if lp:
+            out.append('%s_l = %s %s | %s | group("%s")'%(nm," | add(".join(lp)+")"*(len(lp)-1),xf,LIME,path))
+            lparts.append(nm+"_l")
         out.append('%s_b = %s %s | %s | group("%s")'%(nm,b,xf,BRZ,path))
         ax=[-s,c,0]  # hinge axis: local Y after heading rotation (tangential); +angle curls segment outward
-        pivots[path]=dict(pivot=[round(v,3) for v in P], hinge_axis=[round(v,4) for v in ax], parts=[nm,nm+"_l",nm+"_b"], rest_pitch_deg=ph, length=L, heading_deg=a["th"])
+        pivots[path]=dict(pivot=[round(v,3) for v in P], hinge_axis=[round(v,4) for v in ax], parts=lparts, rest_pitch_deg=ph, length=L, heading_deg=a["th"])
         phr=math.radians(ph)
         P=[P[0]+L*math.sin(phr)*c, P[1]+L*math.sin(phr)*s, P[2]-L*math.cos(phr)]
     print("# %s tip at %s"%(a["n"],[round(v,2) for v in P]), file=sys.stderr)
