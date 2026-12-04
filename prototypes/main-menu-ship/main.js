@@ -16,7 +16,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
-document.body.appendChild(renderer.domElement);
+const screen = document.getElementById('screen');
+screen.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 4000);
@@ -124,16 +125,17 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
+// The game is portrait only: size everything to the phone screen element, not the window.
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = screen.clientWidth, h = screen.clientHeight;
   renderer.setSize(w, h);
   composer.setSize(w, h);
   camera.aspect = w / h;
-  // Pull back on narrow (portrait) screens so the whole ship stays in frame.
+  // Portrait screens are narrow: pull back so the ship's full length stays in frame on any phone aspect.
   camera.userData.distance = ORBIT_RADIUS * Math.max(1, 1.15 / camera.aspect);
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(screen);
 resize();
 
 const params = new URLSearchParams(location.search);

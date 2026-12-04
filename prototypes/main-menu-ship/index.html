@@ -5,11 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Main menu · Assault ship orbit</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #05020a; overflow: hidden; }
-    canvas { display: block; }
+    /* Portrait phone screen. On a phone it fills the display; on a desktop it is a 390 x 844 frame
+       (iPhone 14-class) scaled to fit the window height. */
+    html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d0a12; }
+    body { display: grid; place-items: center; }
+    #screen { position: relative; overflow: hidden; background: #05020a;
+      width: min(390px, calc((100dvh - 32px) * 390 / 844)); aspect-ratio: 390 / 844;
+      border-radius: 28px; box-shadow: 0 0 0 1px #3a2f4a, 0 20px 60px #000a; }
+    #screen canvas { display: block; width: 100%; height: 100%; }
+    @media (max-width: 500px) {
+      #screen { width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+    }
   </style>
 </head>
 <body>
+  <div id="screen"></div>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
