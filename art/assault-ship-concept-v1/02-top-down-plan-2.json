@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T16:20:32.496Z",
+  "mode": "generate",
+  "prompt": "Use case: concept art for the EXISTING game PLUTONIAN TACTICS (Pluto Battle), a mobile sci-fi RTS. Subject: the Plutonian ARMY ASSAULT SHIP, a massive capital-class troop carrier carrying the whole Plutonian army between planets; the player's home base. This view will later become the game's main menu, so show the ship from DIRECTLY ABOVE (top-down orthographic plan view), nose pointing up, the whole ship filling a portrait frame.\nReference image 1 is the game's established key art: match its faceted low-poly dark purple/charcoal warship (angular stacked hull blocks, lime-green light strips, lime #75ff32 engine glow) and purple space mood. Reference image 2 is established bridge art: use its dark plum angular architecture and restrained green lighting only, NOT its humanoid officers or title text.\nDesign: long, wide, blunt, armoured hull built from clearly separate faceted modules that suggest distinct rooms underneath: command bridge near the nose, large central hangar/drop bay with lime-lit doors, barracks blocks, armory, cargo sections, engine block at the stern with lime thrusters. Symmetrical but not perfectly mirrored, lime running lights outlining the hull sections, a few small escort fighters for scale. Flat-shaded low-poly, matte, simple readable shapes suitable for a mobile game, not greebled photoreal sci-fi. Dark starfield background with faint purple nebula. Portrait. No text, no labels, no UI, no characters.",
+  "image": "02-top-down-plan-2.png",
+  "sha256": "ff5407f7d7e97dbca255edb9b774c9b766bcd9c02f9bea2a23ab60dfd18e4fbc",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\images\\Plutonian Tactics_ Lower Bridge Revealed.png"
+  ],
+  "codex_session_id": "01a241da-97bd-7a32-9d82-7dbdeda9d659",
+  "duration_ms": 58297
+}
