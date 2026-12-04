@@ -4,4 +4,5 @@ export const SHIP_FILES = {
   assault: '../../art/assault-ship-model/assault-ship-v1.glb',
   mothership: '../../art/mothership-model/mothership-v2.glb',
   'mothership-v3': '../../art/mothership-model/mothership-v3.glb',
+  'mothership-v4': '../../art/mothership-v4-model/mothership-v4.glb',
 };

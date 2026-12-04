@@ -16,12 +16,13 @@ The third top button shows the current ship and cycles through them in order:
 - **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`. It has the tappable sections below.
 - **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session).
 - **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session).
+- **Mothership v4:** `art/mothership-v4-model/mothership-v4.glb` (the octopus-style base: a broad head and eight jointed arms). Its arms are built for animation but are shown at rest here.
 
 The models are not copied here: `ship-files.js` points at the originals under `art/`. The dev server always loads their latest export; `standalone.html` has them embedded, so rebuild it after re-exporting a ship (see below).
 
-Neither mothership has tappable sections yet.
+None of the motherships have tappable sections yet.
 
-Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +X for the assault ship and v2, +Z for v3 (modelled facing -Y in Forma). Switching ships clears the selection. `?ship=mothership` or `?ship=mothership-v3` starts on that ship.
+Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +X for the assault ship and v2, +Z for v3 and v4 (modelled facing -Y in Forma). Switching ships clears the selection. `?ship=mothership`, `?ship=mothership-v3` or `?ship=mothership-v4` starts on that ship.
 
 ## Top buttons
 

@@ -148,8 +148,10 @@ const SHIPS = [
   { key: 'assault', label: 'Assault ship', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
   // Portrait motherships from art/mothership-model (made in another session). No tappable sections yet.
   { key: 'mothership', label: 'Mothership v2', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
-  // v3 is modelled with its front face towards -Y in Forma, which is +Z here.
+  // v3 and v4 are modelled with their front face towards -Y in Forma, which is +Z here.
   { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
+  // v4: the octopus-style base, eight jointed arms (built for animation; see art/mothership-v4-model/README.md).
+  { key: 'mothership-v4', label: 'Mothership v4', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -182,6 +184,7 @@ for (const ship of SHIPS) {
 }
 
 function onShipLoaded(ship, gltf) {
+  gltf.scene.updateMatrixWorld(true); // nested nodes (v4's arm segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
@@ -196,7 +199,6 @@ function onShipLoaded(ship, gltf) {
     } // other materials (the mothership's bronze antennas and dark bays) keep their exported colours
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
-    o.updateMatrixWorld();
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
     occluder.matrixAutoUpdate = false;
     occluder.matrix.copy(o.matrixWorld); // gltf.scene is still at the origin here
