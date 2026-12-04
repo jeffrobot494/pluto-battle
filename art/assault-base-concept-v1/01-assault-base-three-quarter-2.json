@@ -1,0 +1,21 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T17:04:41.713Z",
+  "mode": "generate",
+  "prompt": "Concept art for the Plutonian Tactics mobile game: a massive Plutonian warship that serves as a mobile assault base, floating in orbit above a faceted purple alien planet with glowing lava cracks, deep purple and green nebula sky.\n\nShape: the ship is much LONGER than it is tall, a long horizontal capital ship shown in a side three-quarter view from slightly below, so its underside is clearly visible.\n\nTOP of the ship: command structures only. A stepped bridge tower with an overhanging lime-green window band, smaller command towers and modules, thin bronze/orange antenna spires, a fairly flat upper deck.\n\nUNDERSIDE of the ship: all the heavy hardware. Open hangar bays glowing lime inside with dropships and small fighters launching, lowered deployment ramps, drop pods and troop deployment chutes, huge heavy cannon turrets and long gun barrels hanging below, landing gear, cargo clamps, big blocky machinery. The underside is dense and bristling; the top stays clean and commanding.\n\nStyle (match the references): stylized low-poly faceted 3D, chunky chamfered blocky hull segments, muted purple/plum hull with dark charcoal panels, sparse lime-green emissive light strips and dashes, lime-green engine thrusters at the stern, gold/bronze accents. Clean readable silhouette, soft cinematic lighting, no text, no logo, no title.\n\nReference roles: image 1 (assault ship concept) = ship hull language, chamfered faceted blocks, hangar bays, ramps, lime lights; image 2 (app icon key art) = faceted purple capital ship silhouette with bronze spires and the overall purple/lime world palette, ignore the soldiers and title; image 3 (Lower Bridge art) = world mood and the capital ship's towers, ignore the bridge officers and title.",
+  "image": "01-assault-base-three-quarter-2.png",
+  "sha256": "7b7c7d9152046be70d52778d6debc7554225716a055760cfbec8ef2ec274fd38",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-ship-concept-v1\\01-exterior-three-quarter-1.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\images\\Plutonian Tactics_ Lower Bridge Revealed.png"
+  ],
+  "codex_session_id": "01a24203-29bb-7ba1-8369-8ea296882cdb",
+  "duration_ms": 48768
+}
