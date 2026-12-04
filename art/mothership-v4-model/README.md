@@ -4,6 +4,8 @@ Forma blockout of `art/assault-base-concept-v2/01-assault-base-octopus-2.png`.
 
 - `mothership-v4.forma`: full source. `gen-arms.py` regenerates the arm section
   (`python3 gen-arms.py arms.forma pivots.json`) if arm lengths or angles change.
+- Head: wide faceted saucer topped by a smaller armoured citadel (raked, blade buttresses); the command
+  deck (bridge, window band, satellite towers) sits on the citadel.
 - `mothership-v4.glb`: export. Node tree: `ship/hull`, `ship/command`,
   `ship/arms/aN/s1/s2/...`. Each arm segment group holds hull, lime (`_l`) and bronze (`_b`)
   meshes, and children nest so rotating a segment carries the rest of the arm.
