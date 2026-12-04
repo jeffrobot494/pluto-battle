@@ -1,0 +1,710 @@
+{
+ "_notes": {
+  "units": "metres, Z up, front is -Y, +X right",
+  "hierarchy": "Each arm is a chain of glTF groups ship/arms/aN/s1/s2/...; each segment group holds three meshes (hull, _l lime, _b bronze). Rotating a segment group moves all its children.",
+  "pivot": "World-space hinge position of the segment's top joint (centre of its hinge hub).",
+  "hinge_axis": "World-space unit axis through the pivot (tangential to the ship). Rotating by a NEGATIVE angle about this axis (right-hand rule) swings the segment outward/up; positive curls it inward/down.",
+  "rest_pitch_deg": "Modelled angle of the segment from straight down, outward positive.",
+  "mesh_space": "Vertices are baked in world space; node transforms are identity, so set each group's pivot to 'pivot' before rotating."
+ },
+ "ship/arms/a1/s1": {
+  "pivot": [
+   -9.176,
+   -2.459,
+   -14
+  ],
+  "hinge_axis": [
+   0.2588,
+   -0.9659,
+   0
+  ],
+  "parts": [
+   "a1_s1",
+   "a1_s1_l",
+   "a1_s1_b"
+  ],
+  "rest_pitch_deg": 72,
+  "length": 10,
+  "heading_deg": 195
+ },
+ "ship/arms/a1/s1/s2": {
+  "pivot": [
+   -18.363,
+   -4.92,
+   -17.09
+  ],
+  "hinge_axis": [
+   0.2588,
+   -0.9659,
+   0
+  ],
+  "parts": [
+   "a1_s2",
+   "a1_s2_l",
+   "a1_s2_b"
+  ],
+  "rest_pitch_deg": 62,
+  "length": 9,
+  "heading_deg": 195
+ },
+ "ship/arms/a1/s1/s2/s3": {
+  "pivot": [
+   -26.039,
+   -6.977,
+   -21.315
+  ],
+  "hinge_axis": [
+   0.2588,
+   -0.9659,
+   0
+  ],
+  "parts": [
+   "a1_s3",
+   "a1_s3_l",
+   "a1_s3_b"
+  ],
+  "rest_pitch_deg": 35,
+  "length": 9,
+  "heading_deg": 195
+ },
+ "ship/arms/a1/s1/s2/s3/s4": {
+  "pivot": [
+   -31.025,
+   -8.313,
+   -28.688
+  ],
+  "hinge_axis": [
+   0.2588,
+   -0.9659,
+   0
+  ],
+  "parts": [
+   "a1_s4",
+   "a1_s4_l",
+   "a1_s4_b"
+  ],
+  "rest_pitch_deg": 8,
+  "length": 8,
+  "heading_deg": 195
+ },
+ "ship/arms/a2/s1": {
+  "pivot": [
+   9.176,
+   -2.459,
+   -14
+  ],
+  "hinge_axis": [
+   0.2588,
+   0.9659,
+   0
+  ],
+  "parts": [
+   "a2_s1",
+   "a2_s1_l",
+   "a2_s1_b"
+  ],
+  "rest_pitch_deg": 74,
+  "length": 10,
+  "heading_deg": -15
+ },
+ "ship/arms/a2/s1/s2": {
+  "pivot": [
+   18.461,
+   -4.947,
+   -16.756
+  ],
+  "hinge_axis": [
+   0.2588,
+   0.9659,
+   0
+  ],
+  "parts": [
+   "a2_s2",
+   "a2_s2_l",
+   "a2_s2_b"
+  ],
+  "rest_pitch_deg": 60,
+  "length": 9,
+  "heading_deg": -15
+ },
+ "ship/arms/a2/s1/s2/s3": {
+  "pivot": [
+   25.99,
+   -6.964,
+   -21.256
+  ],
+  "hinge_axis": [
+   0.2588,
+   0.9659,
+   0
+  ],
+  "parts": [
+   "a2_s3",
+   "a2_s3_l",
+   "a2_s3_b"
+  ],
+  "rest_pitch_deg": 30,
+  "length": 9,
+  "heading_deg": -15
+ },
+ "ship/arms/a2/s1/s2/s3/s4": {
+  "pivot": [
+   30.337,
+   -8.129,
+   -29.051
+  ],
+  "hinge_axis": [
+   0.2588,
+   0.9659,
+   0
+  ],
+  "parts": [
+   "a2_s4",
+   "a2_s4_l",
+   "a2_s4_b"
+  ],
+  "rest_pitch_deg": 4,
+  "length": 7,
+  "heading_deg": -15
+ },
+ "ship/arms/a3/s1": {
+  "pivot": [
+   -5.541,
+   -7.092,
+   -16
+  ],
+  "hinge_axis": [
+   0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a3_s1",
+   "a3_s1_l",
+   "a3_s1_b"
+  ],
+  "rest_pitch_deg": 48,
+  "length": 9,
+  "heading_deg": 232
+ },
+ "ship/arms/a3/s1/s2": {
+  "pivot": [
+   -9.659,
+   -12.363,
+   -22.022
+  ],
+  "hinge_axis": [
+   0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a3_s2",
+   "a3_s2_l",
+   "a3_s2_b"
+  ],
+  "rest_pitch_deg": 52,
+  "length": 9,
+  "heading_deg": 232
+ },
+ "ship/arms/a3/s1/s2/s3": {
+  "pivot": [
+   -14.025,
+   -17.951,
+   -27.563
+  ],
+  "hinge_axis": [
+   0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a3_s3",
+   "a3_s3_l",
+   "a3_s3_b"
+  ],
+  "rest_pitch_deg": 40,
+  "length": 8,
+  "heading_deg": 232
+ },
+ "ship/arms/a3/s1/s2/s3/s4": {
+  "pivot": [
+   -17.191,
+   -22.003,
+   -33.691
+  ],
+  "hinge_axis": [
+   0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a3_s4",
+   "a3_s4_l",
+   "a3_s4_b"
+  ],
+  "rest_pitch_deg": 18,
+  "length": 7,
+  "heading_deg": 232
+ },
+ "ship/arms/a3/s1/s2/s3/s4/s5": {
+  "pivot": [
+   -18.523,
+   -23.708,
+   -40.349
+  ],
+  "hinge_axis": [
+   0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a3_s5",
+   "a3_s5_l",
+   "a3_s5_b"
+  ],
+  "rest_pitch_deg": 0,
+  "length": 6,
+  "heading_deg": 232
+ },
+ "ship/arms/a4/s1": {
+  "pivot": [
+   6.022,
+   -6.688,
+   -16
+  ],
+  "hinge_axis": [
+   0.7431,
+   0.6691,
+   0
+  ],
+  "parts": [
+   "a4_s1",
+   "a4_s1_l",
+   "a4_s1_b"
+  ],
+  "rest_pitch_deg": 42,
+  "length": 9,
+  "heading_deg": -48
+ },
+ "ship/arms/a4/s1/s2": {
+  "pivot": [
+   10.052,
+   -11.164,
+   -22.688
+  ],
+  "hinge_axis": [
+   0.7431,
+   0.6691,
+   0
+  ],
+  "parts": [
+   "a4_s2",
+   "a4_s2_l",
+   "a4_s2_b"
+  ],
+  "rest_pitch_deg": 50,
+  "length": 9,
+  "heading_deg": -48
+ },
+ "ship/arms/a4/s1/s2/s3": {
+  "pivot": [
+   14.665,
+   -16.287,
+   -28.473
+  ],
+  "hinge_axis": [
+   0.7431,
+   0.6691,
+   0
+  ],
+  "parts": [
+   "a4_s3",
+   "a4_s3_l",
+   "a4_s3_b"
+  ],
+  "rest_pitch_deg": 55,
+  "length": 8,
+  "heading_deg": -48
+ },
+ "ship/arms/a4/s1/s2/s3/s4": {
+  "pivot": [
+   19.05,
+   -21.157,
+   -33.062
+  ],
+  "hinge_axis": [
+   0.7431,
+   0.6691,
+   0
+  ],
+  "parts": [
+   "a4_s4",
+   "a4_s4_l",
+   "a4_s4_b"
+  ],
+  "rest_pitch_deg": 62,
+  "length": 7,
+  "heading_deg": -48
+ },
+ "ship/arms/a5/s1": {
+  "pivot": [
+   -1.216,
+   -6.894,
+   -20
+  ],
+  "hinge_axis": [
+   0.9848,
+   -0.1736,
+   0
+  ],
+  "parts": [
+   "a5_s1",
+   "a5_s1_l",
+   "a5_s1_b"
+  ],
+  "rest_pitch_deg": 14,
+  "length": 9,
+  "heading_deg": -100
+ },
+ "ship/arms/a5/s1/s2": {
+  "pivot": [
+   -1.594,
+   -9.038,
+   -28.733
+  ],
+  "hinge_axis": [
+   0.9848,
+   -0.1736,
+   0
+  ],
+  "parts": [
+   "a5_s2",
+   "a5_s2_l",
+   "a5_s2_b"
+  ],
+  "rest_pitch_deg": 9,
+  "length": 9,
+  "heading_deg": -100
+ },
+ "ship/arms/a5/s1/s2/s3": {
+  "pivot": [
+   -1.838,
+   -10.424,
+   -37.622
+  ],
+  "hinge_axis": [
+   0.9848,
+   -0.1736,
+   0
+  ],
+  "parts": [
+   "a5_s3",
+   "a5_s3_l",
+   "a5_s3_b"
+  ],
+  "rest_pitch_deg": 4,
+  "length": 9,
+  "heading_deg": -100
+ },
+ "ship/arms/a5/s1/s2/s3/s4": {
+  "pivot": [
+   -1.947,
+   -11.043,
+   -46.6
+  ],
+  "hinge_axis": [
+   0.9848,
+   -0.1736,
+   0
+  ],
+  "parts": [
+   "a5_s4",
+   "a5_s4_l",
+   "a5_s4_b"
+  ],
+  "rest_pitch_deg": 0,
+  "length": 8,
+  "heading_deg": -100
+ },
+ "ship/arms/a5/s1/s2/s3/s4/s5": {
+  "pivot": [
+   -1.947,
+   -11.043,
+   -54.6
+  ],
+  "hinge_axis": [
+   0.9848,
+   -0.1736,
+   0
+  ],
+  "parts": [
+   "a5_s5",
+   "a5_s5_l",
+   "a5_s5_b"
+  ],
+  "rest_pitch_deg": -6,
+  "length": 7,
+  "heading_deg": -100
+ },
+ "ship/arms/a6/s1": {
+  "pivot": [
+   2.81,
+   -6.954,
+   -19
+  ],
+  "hinge_axis": [
+   0.9272,
+   0.3746,
+   0
+  ],
+  "parts": [
+   "a6_s1",
+   "a6_s1_l",
+   "a6_s1_b"
+  ],
+  "rest_pitch_deg": 22,
+  "length": 9,
+  "heading_deg": -68
+ },
+ "ship/arms/a6/s1/s2": {
+  "pivot": [
+   4.073,
+   -10.08,
+   -27.345
+  ],
+  "hinge_axis": [
+   0.9272,
+   0.3746,
+   0
+  ],
+  "parts": [
+   "a6_s2",
+   "a6_s2_l",
+   "a6_s2_b"
+  ],
+  "rest_pitch_deg": 26,
+  "length": 9,
+  "heading_deg": -68
+ },
+ "ship/arms/a6/s1/s2/s3": {
+  "pivot": [
+   5.55,
+   -13.738,
+   -35.434
+  ],
+  "hinge_axis": [
+   0.9272,
+   0.3746,
+   0
+  ],
+  "parts": [
+   "a6_s3",
+   "a6_s3_l",
+   "a6_s3_b"
+  ],
+  "rest_pitch_deg": 14,
+  "length": 9,
+  "heading_deg": -68
+ },
+ "ship/arms/a6/s1/s2/s3/s4": {
+  "pivot": [
+   6.366,
+   -15.757,
+   -44.166
+  ],
+  "hinge_axis": [
+   0.9272,
+   0.3746,
+   0
+  ],
+  "parts": [
+   "a6_s4",
+   "a6_s4_l",
+   "a6_s4_b"
+  ],
+  "rest_pitch_deg": 2,
+  "length": 8,
+  "heading_deg": -68
+ },
+ "ship/arms/a6/s1/s2/s3/s4/s5": {
+  "pivot": [
+   6.471,
+   -16.016,
+   -52.162
+  ],
+  "hinge_axis": [
+   0.9272,
+   0.3746,
+   0
+  ],
+  "parts": [
+   "a6_s5",
+   "a6_s5_l",
+   "a6_s5_b"
+  ],
+  "rest_pitch_deg": -12,
+  "length": 7,
+  "heading_deg": -68
+ },
+ "ship/arms/a7/s1": {
+  "pivot": [
+   -5.233,
+   6.698,
+   -16
+  ],
+  "hinge_axis": [
+   -0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a7_s1",
+   "a7_s1_l",
+   "a7_s1_b"
+  ],
+  "rest_pitch_deg": 36,
+  "length": 9,
+  "heading_deg": 128
+ },
+ "ship/arms/a7/s1/s2": {
+  "pivot": [
+   -8.49,
+   10.867,
+   -23.281
+  ],
+  "hinge_axis": [
+   -0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a7_s2",
+   "a7_s2_l",
+   "a7_s2_b"
+  ],
+  "rest_pitch_deg": 30,
+  "length": 9,
+  "heading_deg": 128
+ },
+ "ship/arms/a7/s1/s2/s3": {
+  "pivot": [
+   -11.26,
+   14.413,
+   -31.075
+  ],
+  "hinge_axis": [
+   -0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a7_s3",
+   "a7_s3_l",
+   "a7_s3_b"
+  ],
+  "rest_pitch_deg": 20,
+  "length": 8,
+  "heading_deg": 128
+ },
+ "ship/arms/a7/s1/s2/s3/s4": {
+  "pivot": [
+   -12.945,
+   16.569,
+   -38.593
+  ],
+  "hinge_axis": [
+   -0.788,
+   -0.6157,
+   0
+  ],
+  "parts": [
+   "a7_s4",
+   "a7_s4_l",
+   "a7_s4_b"
+  ],
+  "rest_pitch_deg": 8,
+  "length": 8,
+  "heading_deg": 128
+ },
+ "ship/arms/a8/s1": {
+  "pivot": [
+   4.504,
+   7.208,
+   -16
+  ],
+  "hinge_axis": [
+   -0.848,
+   0.5299,
+   0
+  ],
+  "parts": [
+   "a8_s1",
+   "a8_s1_l",
+   "a8_s1_b"
+  ],
+  "rest_pitch_deg": 40,
+  "length": 9,
+  "heading_deg": 58
+ },
+ "ship/arms/a8/s1/s2": {
+  "pivot": [
+   7.57,
+   12.114,
+   -22.894
+  ],
+  "hinge_axis": [
+   -0.848,
+   0.5299,
+   0
+  ],
+  "parts": [
+   "a8_s2",
+   "a8_s2_l",
+   "a8_s2_b"
+  ],
+  "rest_pitch_deg": 34,
+  "length": 8,
+  "heading_deg": 58
+ },
+ "ship/arms/a8/s1/s2/s3": {
+  "pivot": [
+   9.941,
+   15.908,
+   -29.527
+  ],
+  "hinge_axis": [
+   -0.848,
+   0.5299,
+   0
+  ],
+  "parts": [
+   "a8_s3",
+   "a8_s3_l",
+   "a8_s3_b"
+  ],
+  "rest_pitch_deg": 22,
+  "length": 8,
+  "heading_deg": 58
+ },
+ "ship/arms/a8/s1/s2/s3/s4": {
+  "pivot": [
+   11.529,
+   18.45,
+   -36.944
+  ],
+  "hinge_axis": [
+   -0.848,
+   0.5299,
+   0
+  ],
+  "parts": [
+   "a8_s4",
+   "a8_s4_l",
+   "a8_s4_b"
+  ],
+  "rest_pitch_deg": 6,
+  "length": 7,
+  "heading_deg": 58
+ }
+}
