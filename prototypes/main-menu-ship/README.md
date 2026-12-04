@@ -16,13 +16,13 @@ The third top button shows the current ship and cycles through them in order:
 - **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`. It has the tappable sections below.
 - **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session).
 - **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session).
-- **Mothership v4:** `art/mothership-v4-model/mothership-v4.glb` (the octopus-style base: a broad head and eight jointed arms). Its arms sway, driven by `src/mothership-arms.ts`, and settle to their rest pose as the camera moves to the top view. The section-ID occluders follow the moving arms. Its bronze parts are recoloured near-black in the prototype only (`recolor` in `SHIPS`); the model file is unchanged.
+- **Mothership v5:** `art/mothership-v5-model/mothership-v5.glb` (the octopus-style base from the other session: v4 with its armoured citadel, plus three orbiting rings, a smaller front hangar with one more on each side, and a frowning brow bar). It replaced v4 in the cycle. Its arms sway (`src/mothership-arms.ts`) and settle to their rest pose in the top view. Its rings orbit (`src/mothership-rings.ts`), driven by their own clock, which slows to a stop in the top view so they freeze in place. Its bronze parts are recoloured near-black in the prototype only (`recolor` in `SHIPS`); the model file is unchanged. The section-ID occluders follow the moving arms and rings.
 
 The models are not copied here: `ship-files.js` points at the originals under `art/`. The dev server always loads their latest export; `standalone.html` has them embedded, so rebuild it after re-exporting a ship (see below).
 
 None of the motherships have tappable sections yet.
 
-Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +X for the assault ship and v2, +Z for v3 and v4 (modelled facing -Y in Forma). Switching ships clears the selection. `?ship=mothership`, `?ship=mothership-v3` or `?ship=mothership-v4` starts on that ship.
+Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +X for the assault ship and v2, +Z for v3 and v5 (modelled facing -Y in Forma). Switching ships clears the selection. `?ship=mothership`, `?ship=mothership-v3` or `?ship=mothership-v5` starts on that ship.
 
 ## Top buttons
 

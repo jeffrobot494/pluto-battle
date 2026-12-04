@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms } from '../../src/mothership-arms.ts';
+import { MothershipRings } from '../../src/mothership-rings.ts';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -149,12 +150,13 @@ const SHIPS = [
   { key: 'assault', label: 'Assault ship', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
   // Portrait motherships from art/mothership-model (made in another session). No tappable sections yet.
   { key: 'mothership', label: 'Mothership v2', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
-  // v3 and v4 are modelled with their front face towards -Y in Forma, which is +Z here.
+  // v3 and v5 are modelled with their front face towards -Y in Forma, which is +Z here.
   { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
-  // v4: the octopus-style base. Its eight jointed arms sway, driven by src/mothership-arms.ts.
+  // v5: the octopus-style base (v4 with its citadel, plus rings, three hangars and a brow bar).
+  // Its eight jointed arms sway (src/mothership-arms.ts) and three rings orbit the body (src/mothership-rings.ts).
   // Its bronze parts are shown black (a near-black charcoal, so their shapes still read).
-  { key: 'mothership-v4', label: 'Mothership v4', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    recolor: { bronze: 0x17141c }, animatedArms: true },
+  { key: 'mothership-v5', label: 'Mothership v5', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
+    recolor: { bronze: 0x17141c }, animatedArms: true, animatedRings: true },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -187,7 +189,7 @@ for (const ship of SHIPS) {
 }
 
 function onShipLoaded(ship, gltf) {
-  gltf.scene.updateMatrixWorld(true); // nested nodes (v4's arm segments) need their full transforms for the occluders
+  gltf.scene.updateMatrixWorld(true); // nested nodes (v5's arm and ring segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
@@ -213,8 +215,9 @@ function onShipLoaded(ship, gltf) {
     occluder.userData.source = o; // animated ships re-copy this every frame (see syncOccluders)
     ship.idModel.add(occluder);
   });
-  if (ship.animatedArms) {
-    ship.arms = new MothershipArms(gltf.scene);
+  if (ship.animatedArms || ship.animatedRings) {
+    if (ship.animatedArms) ship.arms = new MothershipArms(gltf.scene);
+    if (ship.animatedRings) { ship.rings = new MothershipRings(gltf.scene); ship.ringTime = 0; }
     ship.gltfScene = gltf.scene;
     ship.occluders = ship.idModel.children.filter((c) => c.userData.source);
   }
@@ -529,8 +532,14 @@ function frame() {
   if (current.arms) {
     current.arms.intensity = 1 - k;
     current.arms.update(t);
-    syncOccluders(current);
   }
+  // Rings: their own clock slows to a stop as the camera goes overhead, so they freeze in place. (Their
+  // intensity setting scales the total angle turned, which would whip them backwards through every turn.)
+  if (current.rings) {
+    current.ringTime += dt * (1 - k);
+    current.rings.update(current.ringTime);
+  }
+  if (current.arms || current.rings) syncOccluders(current);
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
   idScene.updateMatrixWorld();
