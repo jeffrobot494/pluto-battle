@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
+import { MothershipArms } from '../../src/mothership-arms.ts';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -150,10 +151,10 @@ const SHIPS = [
   { key: 'mothership', label: 'Mothership v2', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
   // v3 and v4 are modelled with their front face towards -Y in Forma, which is +Z here.
   { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
-  // v4: the octopus-style base, eight jointed arms (built for animation; see art/mothership-v4-model/README.md).
+  // v4: the octopus-style base. Its eight jointed arms sway, driven by src/mothership-arms.ts.
   // Its bronze parts are shown black (a near-black charcoal, so their shapes still read).
   { key: 'mothership-v4', label: 'Mothership v4', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    recolor: { bronze: 0x17141c } },
+    recolor: { bronze: 0x17141c }, animatedArms: true },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -209,8 +210,14 @@ function onShipLoaded(ship, gltf) {
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
     occluder.matrixAutoUpdate = false;
     occluder.matrix.copy(o.matrixWorld); // gltf.scene is still at the origin here
+    occluder.userData.source = o; // animated ships re-copy this every frame (see syncOccluders)
     ship.idModel.add(occluder);
   });
+  if (ship.animatedArms) {
+    ship.arms = new MothershipArms(gltf.scene);
+    ship.gltfScene = gltf.scene;
+    ship.occluders = ship.idModel.children.filter((c) => c.userData.source);
+  }
   const box = new THREE.Box3().setFromObject(gltf.scene);
   ship.center = box.getCenter(new THREE.Vector3());
   ship.size = box.getSize(new THREE.Vector3());
@@ -488,6 +495,15 @@ window.__menu = {
   strengths: () => [...outlinePass.uniforms.strengths.value.slice(0, 8)],
 };
 
+// Keep an animated ship's ID-buffer occluders on its moving parts: each occluder takes its source mesh's
+// transform relative to the model root, which matches how the occluders sit under idModel.
+const rootInverse = new THREE.Matrix4();
+function syncOccluders(ship) {
+  ship.gltfScene.updateMatrixWorld(true);
+  rootInverse.copy(ship.gltfScene.matrixWorld).invert();
+  for (const occluder of ship.occluders) occluder.matrix.multiplyMatrices(rootInverse, occluder.userData.source.matrixWorld);
+}
+
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
@@ -509,6 +525,12 @@ function frame() {
   // Gentle hover in orbit; held still in the top view.
   shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k);
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
+  // Arm sway; the arms settle to their rest pose as the camera goes overhead (k = top-view blend).
+  if (current.arms) {
+    current.arms.intensity = 1 - k;
+    current.arms.update(t);
+    syncOccluders(current);
+  }
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
   idScene.updateMatrixWorld();
