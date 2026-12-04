@@ -1,0 +1,22 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T16:24:33.930Z",
+  "mode": "generate",
+  "prompt": "Use case: CONCEPT ART REFERENCE SHEET (orthographic model sheet) for the EXISTING game PLUTONIAN TACTICS (Pluto Battle), a mobile sci-fi RTS. Subject: ONE single design, the Plutonian ARMY ASSAULT SHIP, a massive capital-class troop carrier that carries the entire Plutonian army between planets; the player's home base. Every view on the sheet must show the SAME ship with identical proportions, modules and light placement.\nReference image 1 is the game's established key art: match its faceted low-poly dark purple/charcoal warship, lime #75ff32 light strips and engine glow. Reference image 2 is established bridge art: dark plum angular architecture and restrained green lighting only. Reference image 3 is an earlier top-down exploration of this ship: keep its layout (pointed armoured nose with command bridge, central hangar/drop bay with lime-lit doors, barracks pods down both flanks, armory and cargo blocks, three-engine stern), and reference image 4 is an earlier side exploration: keep its long blunt fortress silhouette, belly drop-bay ramps and raised command tower.\nSheet layout on a plain dark neutral background, clean evenly spaced views aligned to each other like a modeling sheet: large TOP view (nose pointing up or left), SIDE profile view aligned to it, FRONT view and REAR view, plus one small three-quarter perspective hero view. Tiny escort fighter beside the side view for scale. Flat-shaded low-poly, matte, simple readable shapes suitable for a stylised 3D mobile game asset, no greebling, no photoreal detail. No text, labels, numbers, title or UI; no characters.",
+  "image": "03-reference-sheet.png",
+  "sha256": "d970c16c71c7a838884c60a4075175633a4b1c5737e2eef2dccb5b3aecd4e1d9",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "2048x1360",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\images\\Plutonian Tactics_ Lower Bridge Revealed.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-ship-concept-v1\\02-top-down-plan-2.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-ship-concept-v1\\01-exterior-three-quarter-2.png"
+  ],
+  "codex_session_id": "01a241de-3a0f-7273-80dd-e1be92ec6814",
+  "duration_ms": 61524
+}

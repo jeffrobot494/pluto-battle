@@ -14,3 +14,7 @@ References supplied, per `skills/pluto-battle-visuals/SKILL.md`:
 | `02-top-down-plan-1.png`, `-2.png` | Top-down plan, nose up, portrait. Hull modules read as rooms (bridge, central hangar, barracks, armory, cargo, engines) and are the basis for the menu cross-section |
 
 Notes: these are more saturated purple than the in-game ship interior (`src/mission.css` teal/charcoal), matching the key art instead. No infantry appear, so the capsule-soldier rules aren't tested here.
+
+## Reference sheet
+
+`03-reference-sheet.png`: one ship on one sheet, generated in a single pass with images 01-2 and 02-2 as extra references. It has a top view, a side profile, a front view, a rear view (three engines) and a near-side perspective view. Known mismatches: the nose comes to a point in the top view but is blunt in the side views, and the last view is close to a second side profile rather than a true three-quarter view.
