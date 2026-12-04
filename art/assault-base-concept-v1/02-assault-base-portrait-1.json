@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T17:07:13.862Z",
+  "mode": "generate",
+  "prompt": "Concept art for the Plutonian Tactics mobile game: a NEW massive Plutonian warship used as an assault base, floating above a faceted purple alien planet with glowing lava cracks, deep purple and green nebula sky. Portrait composition, the whole ship visible.\n\nShape: the ship is TALLER than it is long, a vertical capital ship. A wide, fairly flat top deck carries the command structures: a stepped bridge tower with an overhanging lime-green window band, smaller command towers and modules, thin bronze antenna spires. Below the deck the hull hangs downward in a long mass that narrows toward the bottom, and all the heavy hardware is on that underside: open hangar bays glowing lime with dropships launching, deployment ramps, drop-pod launch tubes with pods falling, huge downward-pointing cannon turrets with long barrels, blocky reactor and machinery modules, long hanging pylons of different lengths.\n\nThe second reference (an untextured blockout render) gives only the overall silhouette and proportions: flat top, long hanging elements of different lengths. Do NOT copy it literally and do NOT make it look like an icicle or a cluster of spikes: the hanging parts should be blocky, mechanical, chamfered hull modules and hardware, reading clearly as a traditional spaceship turned vertical.\n\nStyle (from the first reference, the game's key art): stylized low-poly faceted 3D, chunky chamfered blocky hull segments, purple/plum hull with dark charcoal panels, sparse lime-green emissive light strips and dashes, lime thrusters, gold/bronze accents, soft cinematic lighting. Ignore the soldiers, battlefield and title in the key art; use only its ship design language and palette. No text, no logo, no title.",
+  "image": "02-assault-base-portrait-1.png",
+  "sha256": "dc876a968cabf003d7553a1ce9c17ca97544444776f8061c168c896a29403bf0",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\mothership-model\\wip-iso.png"
+  ],
+  "codex_session_id": "01a24205-6204-7f51-afcc-0ec56d7cc695",
+  "duration_ms": 55283
+}
