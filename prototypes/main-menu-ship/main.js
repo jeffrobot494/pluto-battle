@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms } from '../../src/mothership-arms.ts';
@@ -15,8 +16,9 @@ const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+// Neutral tone mapping keeps the hull's magenta-purple; ACES darkened it and shifted it toward indigo.
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
 const screen = document.getElementById('screen');
 screen.appendChild(renderer.domElement);
 
@@ -86,14 +88,26 @@ const atmosphere = new THREE.Mesh(
 atmosphere.position.copy(planet.position);
 scene.add(atmosphere);
 
-// Lighting: warm-white key light, purple fill and a lavender rim. Lime comes only from the ship's own lights.
-scene.add(new THREE.HemisphereLight(0x8a70c8, 0x1a0b2a, 0.9));
-const key = new THREE.DirectionalLight(0xfff2e8, 2.4);
+// Lighting, tuned toward the concept art: warm-white key, magenta-purple fill and rim, and a warm orange-pink
+// glow from below (the lava planet) so undersides stay dark purple instead of going black. Ambient light is kept
+// low so the key light still carves the facets. Lime comes only from the ship's own lights. A soft room
+// environment gives the faceted armour varied highlights.
+scene.add(new THREE.HemisphereLight(0xb27ae0, 0x4a1d3a, 0.45));
+const key = new THREE.DirectionalLight(0xfff0e4, 2.6);
 key.position.set(30, 40, 25);
 scene.add(key);
-const rim = new THREE.DirectionalLight(0x9b7bff, 1.2);
+const rim = new THREE.DirectionalLight(0xc67cff, 1.6);
 rim.position.set(-40, 10, -30);
 scene.add(rim);
+const under = new THREE.DirectionalLight(0xff7a5a, 0.7);
+under.position.set(15, -40, 20);
+scene.add(under);
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.15;
+  pmrem.dispose();
+}
 
 // Ship.
 const shipRoot = new THREE.Group();
@@ -198,8 +212,9 @@ function onShipLoaded(ship, gltf) {
       m.emissive.set(LIME);
       m.emissiveIntensity = 1.6;
     } else if (m.name === 'hull') {
-      m.color.set(0x4a2c6a);
-      m.roughness = 0.8;
+      m.color.set(0x6c2e96); // concept-art magenta-purple; was 0x4a2c6a, which read near-black and indigo
+      m.roughness = 0.55;
+      m.metalness = 0.1;
     } // other materials (the motherships' bronze antennas and dark bays) keep their exported colours
     const recolor = ship.recolor?.[m.name];
     if (recolor !== undefined) {
