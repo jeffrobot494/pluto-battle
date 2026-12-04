@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T17:49:42.413Z",
+  "mode": "generate",
+  "prompt": "Concept art for the Plutonian Tactics mobile game: a massive, menacing Plutonian warship that serves as the army's mobile assault base, hanging in the sky above a faceted purple alien planet with glowing lava cracks, under a dark purple and green nebula. Portrait composition, the whole ship visible, the ship much TALLER than it is wide.\n\nMood: deadly, predatory and dangerous, a war machine that terrifies, not cute and not cartoonish. Sharp angles, armored blades, aggressive forward lean.\n\nShape: inspired by a squid more than an octopus, kept understated and mechanical. The head (main hull) is TALL and ELONGATED, a long tapered armored mantle like a squid's, rising to a sharp pointed crest, with two angled blade-like fins near the top. NOT a squat, wide saucer. Command structures are set into the upper mantle: a narrow stepped bridge with a thin lime window slit, slim bronze antenna spires. Below the mantle, a cluster of long, rigid, segmented mechanical arms hangs downward, mostly straight and tight to the body, with two much longer tentacle arms that end in armored barbed claw-blades. Some arms carry long-barreled cannons and drop-pod launchers; a glowing lime hangar opening on the lower mantle with a dropship leaving.\n\nStyle (match the references): stylized low-poly faceted 3D, chunky chamfered hard-surface armor plates, dark purple/plum and charcoal hull, gold/bronze accents. Lime-green glow kept SPARSE: only a few thin window slits, the hangar, and thruster tips, so the ship reads dark and threatening. Clean readable silhouette, dramatic low-angle lighting. No text, no logo, no title, no face, no eyes.\n\nReference roles: image 1 (app icon key art) = the game's art style, materials and purple/lime/bronze palette only; ignore the soldiers, battlefield and title. Image 2 (current ship concept) = the design to evolve: keep its idea of armored segmented arms carrying cannons and launchers, but REPLACE its squat round head with the tall squid-like mantle and make the whole ship leaner, sharper and more dangerous. Do not just redraw image 2.",
+  "image": "01-assault-base-squid-2.png",
+  "sha256": "1fbeea6c3824e711bd656a0216b3bba6fa1eaa724fdee2fd56f05cc702347970",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-base-concept-v2\\01-assault-base-octopus-2.png"
+  ],
+  "codex_session_id": "01a2422c-17cf-70a3-9333-b806b70436fe",
+  "duration_ms": 66926
+}
