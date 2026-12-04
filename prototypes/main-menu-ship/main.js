@@ -1,0 +1,154 @@
+// Main menu prototype: the assault ship in space with a slow orbiting camera.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const LIME = 0x75ff32;
+const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
+const ORBIT_RADIUS = 34;
+const ORBIT_HEIGHT = 9;
+const SHIP_CENTER = new THREE.Vector3(-1.8, 1.6, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 4000);
+
+// Space backdrop: a big inside-out sphere with a purple/green nebula shader.
+scene.add(new THREE.Mesh(
+  new THREE.SphereGeometry(1500, 48, 24),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {},
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `
+      varying vec3 vDir;
+      float hash(vec3 p){ p = fract(p*0.3183099+0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+      float noise(vec3 x){ vec3 i=floor(x); vec3 f=fract(x); f=f*f*(3.0-2.0*f);
+        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+      float fbm(vec3 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.03; a*=0.5; } return v; }
+      void main(){
+        vec3 d = normalize(vDir);
+        vec3 col = vec3(0.012, 0.006, 0.03);
+        float n1 = fbm(d*2.2 + vec3(3.0));
+        float n2 = fbm(d*3.1 + vec3(11.0));
+        float band = smoothstep(0.55, 0.0, abs(d.y + 0.15*sin(d.x*3.0)));
+        col += vec3(0.32, 0.08, 0.5) * pow(n1, 2.2) * (0.35 + 0.9*band);
+        col += vec3(0.05, 0.35, 0.12) * pow(smoothstep(0.5, 0.85, n2), 1.5) * 0.6 * band;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }),
+));
+
+// Stars.
+{
+  const count = 3500, pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  const tints = [new THREE.Color(0xffffff), new THREE.Color(0xd8c8ff), new THREE.Color(0xb8ffd0)];
+  for (let i = 0; i < count; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(900 + Math.random() * 400);
+    pos.set([v.x, v.y, v.z], i * 3);
+    const c = tints[Math.random() < 0.7 ? 0 : Math.random() < 0.6 ? 1 : 2].clone().multiplyScalar(0.4 + Math.random() * 0.9);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+}
+
+// Faceted purple planet far below the ship.
+const planet = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(220, 4),
+  new THREE.MeshStandardMaterial({ color: 0x5a2f86, roughness: 0.95, flatShading: true }),
+);
+{
+  const p = planet.geometry.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + (Math.random() - 0.5) * 0.02); p.setXYZ(i, v.x, v.y, v.z); }
+  planet.geometry.computeVertexNormals();
+}
+planet.position.set(80, -330, -160);
+scene.add(planet);
+const atmosphere = new THREE.Mesh(
+  new THREE.SphereGeometry(228, 64, 32),
+  new THREE.MeshBasicMaterial({ color: 0x9a5cff, transparent: true, opacity: 0.12, side: THREE.BackSide, depthWrite: false }),
+);
+atmosphere.position.copy(planet.position);
+scene.add(atmosphere);
+
+// Lighting: warm-white key light, purple fill and a lavender rim. Lime comes only from the ship's own lights.
+scene.add(new THREE.HemisphereLight(0x8a70c8, 0x1a0b2a, 0.9));
+const key = new THREE.DirectionalLight(0xfff2e8, 2.4);
+key.position.set(30, 40, 25);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x9b7bff, 1.2);
+rim.position.set(-40, 10, -30);
+scene.add(rim);
+
+// Ship.
+const shipRoot = new THREE.Group();
+scene.add(shipRoot);
+const shipUrl = window.SHIP_URL ?? new URL('./assault-ship-v1.glb', import.meta.url).href;
+new GLTFLoader().load(shipUrl, (gltf) => {
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    m.flatShading = true;
+    if (m.name === 'lime') {
+      m.color.set(LIME);
+      m.emissive.set(LIME);
+      m.emissiveIntensity = 1.6;
+    } else {
+      m.color.set(0x4a2c6a);
+      m.roughness = 0.8;
+    }
+    m.needsUpdate = true;
+  });
+  gltf.scene.position.sub(SHIP_CENTER);
+  shipRoot.add(gltf.scene);
+  document.body.dataset.ready = '1';
+});
+
+// Bloom so the lime lights and engines glow.
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  // Pull back on narrow (portrait) screens so the whole ship stays in frame.
+  camera.userData.distance = ORBIT_RADIUS * Math.max(1, 1.15 / camera.aspect);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const params = new URLSearchParams(location.search);
+let angle = Number(params.get('angle') ?? 0.6);
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  if (!params.has('still')) angle += ORBIT_SPEED * dt;
+  const r = camera.userData.distance;
+  camera.position.set(Math.cos(angle) * r, ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, Math.sin(angle) * r);
+  camera.lookAt(0, 0, 0);
+  shipRoot.position.y = Math.sin(t * 0.6) * 0.35; // gentle hover
+  shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015;
+  planet.rotation.y += dt * 0.004;
+  composer.render();
+  requestAnimationFrame(frame);
+}
+frame();
