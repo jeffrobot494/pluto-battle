@@ -97,6 +97,9 @@ scene.add(rim);
 // Ship.
 const shipRoot = new THREE.Group();
 scene.add(shipRoot);
+// Edge lines for the top view. From straight above every flat deck faces the light the same way, so
+// levels only read apart when their outlines are drawn, like a plan drawing.
+const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc7b3ff, transparent: true, opacity: 0, depthWrite: false });
 const shipUrl = window.SHIP_URL ?? new URL('./assault-ship-v1.glb', import.meta.url).href;
 new GLTFLoader().load(shipUrl, (gltf) => {
   gltf.scene.traverse((o) => {
@@ -112,6 +115,7 @@ new GLTFLoader().load(shipUrl, (gltf) => {
       m.roughness = 0.8;
     }
     m.needsUpdate = true;
+    if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
   });
   gltf.scene.position.sub(SHIP_CENTER);
   shipRoot.add(gltf.scene);
@@ -140,15 +144,54 @@ resize();
 
 const params = new URLSearchParams(location.search);
 let angle = Number(params.get('angle') ?? 0.6);
+
+// Camera views. "orbit" circles the ship; "top" is a fixed overhead view with the nose pointing up the screen.
+const TRANSITION_SECONDS = 1.2;
+const ORBIT_FOV = 40;
+const TOP_FOV = 14; // narrow lens from far away: a near-flat, plan-like overhead view
+let view = params.get('view') === 'top' ? 'top' : 'orbit';
+let blend = view === 'top' ? 1 : 0; // 0 = orbit pose, 1 = top pose
+const buttons = { top: document.getElementById('btn-top'), orbit: document.getElementById('btn-orbit') };
+function setView(next) {
+  view = next;
+  for (const [name, el] of Object.entries(buttons)) el.setAttribute('aria-pressed', String(name === view));
+}
+buttons.top.addEventListener('click', () => setView('top'));
+buttons.orbit.addEventListener('click', () => setView('orbit'));
+setView(view);
+
+const SHIP_LENGTH = 24; // nose to engine glow
+const orbitPos = new THREE.Vector3(), topPos = new THREE.Vector3();
+const orbitUp = new THREE.Vector3(0, 1, 0), topUp = new THREE.Vector3(1, 0, 0); // +X (the nose) is screen-up from above
+const ease = (x) => x * x * (3 - 2 * x);
+
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
-  if (!params.has('still')) angle += ORBIT_SPEED * dt;
+  blend = THREE.MathUtils.clamp(blend + (view === 'top' ? 1 : -1) * dt / TRANSITION_SECONDS, 0, 1);
+  const k = ease(blend);
+  // The orbit pauses while the top view is showing, then carries on from where it stopped.
+  if (!params.has('still') && blend === 0) angle += ORBIT_SPEED * dt;
+
   const r = camera.userData.distance;
-  camera.position.set(Math.cos(angle) * r, ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, Math.sin(angle) * r);
+  orbitPos.set(Math.cos(angle) * r, ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, Math.sin(angle) * r);
+  // High enough that the ship's full length fits the screen height with a margin.
+  const topHeight = (SHIP_LENGTH * 1.25) / (2 * Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2));
+  // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
+  const fov = THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  topPos.set(0.0001, topHeight, 0);
+  // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
+  const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
+  camera.position.lerpVectors(orbitPos.normalize(), topPos.normalize(), k).normalize().multiplyScalar(dist);
+  camera.up.lerpVectors(orbitUp, topUp, k).normalize();
   camera.lookAt(0, 0, 0);
-  shipRoot.position.y = Math.sin(t * 0.6) * 0.35; // gentle hover
-  shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015;
+
+  // Gentle hover in orbit; held still in the top view.
+  shipRoot.position.y = Math.sin(t * 0.6) * 0.35 * (1 - k);
+  shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
+  edgeMaterial.opacity = 0.75 * k;
+  edgeMaterial.visible = k > 0.01;
   planet.rotation.y += dt * 0.004;
   composer.render();
   requestAnimationFrame(frame);

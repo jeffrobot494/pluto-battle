@@ -13,13 +13,26 @@
       width: min(390px, calc((100dvh - 32px) * 390 / 844)); aspect-ratio: 390 / 844;
       border-radius: 28px; box-shadow: 0 0 0 1px #3a2f4a, 0 20px 60px #000a; }
     #screen canvas { display: block; width: 100%; height: 100%; }
+    /* Top button row. Colours from src/mission.css (panel #14242e, edge #395460, accent #a1ddd7, text #eaf0f3). */
+    #topbar { position: absolute; z-index: 1; top: 0; left: 0; right: 0; display: flex; gap: 8px;
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px;
+      background: linear-gradient(#0c1821e6, #0c182100); }
+    #topbar button { flex: 1; min-height: 44px; padding: 0 10px; border-radius: 10px; cursor: pointer;
+      font: 600 14px/1 system-ui, sans-serif; letter-spacing: .02em; color: #eaf0f3;
+      background: #14242ed9; border: 1px solid #395460; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    #topbar button[aria-pressed="true"] { background: #a1ddd7; border-color: #a1ddd7; color: #0c1821; }
     @media (max-width: 500px) {
       #screen { width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
     }
   </style>
 </head>
 <body>
-  <div id="screen"></div>
+  <div id="screen">
+    <nav id="topbar" aria-label="Ship views">
+      <button id="btn-top" type="button" aria-pressed="false">Top view</button>
+      <button id="btn-orbit" type="button" aria-pressed="true">Orbit</button>
+    </nav>
+  </div>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
