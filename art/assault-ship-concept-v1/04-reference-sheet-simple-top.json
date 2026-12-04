@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T16:27:15.779Z",
+  "mode": "edit",
+  "prompt": "Redraw ONLY the large TOP VIEW on the left of this reference sheet. Keep the side profile, front view, rear view, lower view, background and overall layout exactly unchanged.\nNew top view: the same ship seen from directly above, matching the side and front views: same blunt, chamfered nose as in the side profile (not a pointed spike), same length and proportions, three engines at the stern, command tower near the stern as in the side view. Make it MUCH SIMPLER: a few large, clean, faceted hull plates instead of many small boxes. Divide the hull into only about 5-6 big, clearly readable sections (nose section, one central hangar/drop bay with lime-outlined doors, a broad mid-hull deck on each flank, the command tower, the engine block). Remove the rows of small pods, crates, ammo racks, parked fighters, little vents and scattered window dots. Keep only a few long lime #75ff32 light strips along section edges. Flat-shaded low-poly, matte, same dark purple palette as the other views. No text or labels.",
+  "image": "04-reference-sheet-simple-top.png",
+  "sha256": "4f3e1851d889139a31a20757ac18578bbba400b62e255c3082fb7f6a1c806d45",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-ship-concept-v1\\03-reference-sheet.png",
+  "reference_images": [],
+  "codex_session_id": "01a241e0-d217-77e3-b1a5-bb02cd40aa4f",
+  "duration_ms": 53354
+}
