@@ -1,0 +1,21 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T17:54:08.635Z",
+  "mode": "generate",
+  "prompt": "Concept art for the Plutonian Tactics mobile game: a COLOSSAL Plutonian warship, a travelling invasion force the size of a city, descending over a faceted purple alien planet with glowing lava cracks under a dark purple and green nebula. Portrait composition, the whole ship visible, the ship much TALLER than it is wide.\n\nSCALE IS THE POINT: the ship is kilometres tall and utterly dwarfs everything around it. Show the scale clearly:\n- The ship's dropships and tanks are tiny specks: a swarm of dozens of small craft streaming out of several small hangar slots, each craft barely a few pixels long compared with the ship.\n- Rows of many tiny hangar bays and pinpoint window lights along the hull, like a city skyline.\n- Its long arms reach down through a layer of clouds and smoke, and the tips nearly touch the mountains far below; the mountains look small next to them.\n- Atmospheric haze: the lower parts of the ship fade slightly into the air because they are so far away.\n\nShip design (keep from the reference concepts): menacing and predatory, squid-inspired. A tall, elongated armoured mantle rising to a sharp pointed crest, with two angled blade fins near the top. Narrow stepped bridge and slim bronze antenna spires set into the upper mantle. Below the mantle, a cluster of long, rigid, segmented mechanical arms hangs downward tight to the body, with two much longer tentacle arms ending in barbed claw-blades. Some arms carry long-barreled cannons and drop-pod launchers.\n\nStyle (match the references): stylized low-poly faceted 3D, chunky chamfered hard-surface armour plates, dark purple/plum and charcoal hull, gold/bronze accents. Lime-green glow kept sparse: small window slits, hangar slots, thruster tips. Dramatic low-angle lighting, looking up at the ship. No text, no logo, no title, no face, no eyes.\n\nReference roles: image 1 (app icon key art) = art style, materials and palette only; ignore the soldiers, battlefield and title. Images 2 and 3 (current ship concepts) = the ship's design to keep; but the previous concepts made it look too small, with a single big hangar and a large dropship. Make the ship read roughly three times bigger relative to its craft and the landscape.",
+  "image": "02-assault-base-squid-colossal-1.png",
+  "sha256": "1128682ca825f17fb0d4939442087a7bc71bd6768584cbfb0f3c4159cfa20966",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-base-concept-v3\\01-assault-base-squid-1.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-base-concept-v3\\01-assault-base-squid-2.png"
+  ],
+  "codex_session_id": "01a24230-5cf2-78f0-bf3b-f0d4e9751af4",
+  "duration_ms": 53315
+}

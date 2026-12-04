@@ -12,3 +12,12 @@ Reference images supplied (roles per `skills/pluto-battle-visuals`):
 1. `art/plutonian-tactics-app-icon.png`: art style, materials and palette only.
 2. `art/assault-base-concept-v2/01-assault-base-octopus-2.png`: the design to evolve
    (arm hardware ideas kept; head and silhouette replaced).
+
+## 02: colossal scale (current direction)
+
+- `02-assault-base-squid-colossal-1.png`, `-2.png`: the same design at roughly three times
+  the scale relative to its craft and the landscape. The ship is a city-sized travelling
+  invasion force: swarms of tiny dropships streaming from rows of small hangar slots, a hull
+  covered in pinpoint lights, and arms reaching down through the cloud layer toward the
+  mountains. The 01 images made the ship read too small (one big hangar, a large dropship).
+- References: the app icon (style and palette only) plus both 01 images (design to keep).
