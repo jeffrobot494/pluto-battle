@@ -16,7 +16,7 @@ The third top button shows the current ship and cycles through them in order:
 - **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`. It has the tappable sections below.
 - **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session).
 - **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session).
-- **Mothership v4:** `art/mothership-v4-model/mothership-v4.glb` (the octopus-style base: a broad head and eight jointed arms). Its arms are built for animation but are shown at rest here.
+- **Mothership v4:** `art/mothership-v4-model/mothership-v4.glb` (the octopus-style base: a broad head and eight jointed arms). Its arms are built for animation but are shown at rest here. Its bronze parts are recoloured near-black in the prototype only (`recolor` in `SHIPS`); the model file is unchanged.
 
 The models are not copied here: `ship-files.js` points at the originals under `art/`. The dev server always loads their latest export; `standalone.html` has them embedded, so rebuild it after re-exporting a ship (see below).
 

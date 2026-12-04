@@ -151,7 +151,9 @@ const SHIPS = [
   // v3 and v4 are modelled with their front face towards -Y in Forma, which is +Z here.
   { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
   // v4: the octopus-style base, eight jointed arms (built for animation; see art/mothership-v4-model/README.md).
-  { key: 'mothership-v4', label: 'Mothership v4', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
+  // Its bronze parts are shown black (a near-black charcoal, so their shapes still read).
+  { key: 'mothership-v4', label: 'Mothership v4', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
+    recolor: { bronze: 0x17141c } },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -196,7 +198,12 @@ function onShipLoaded(ship, gltf) {
     } else if (m.name === 'hull') {
       m.color.set(0x4a2c6a);
       m.roughness = 0.8;
-    } // other materials (the mothership's bronze antennas and dark bays) keep their exported colours
+    } // other materials (the motherships' bronze antennas and dark bays) keep their exported colours
+    if (ship.recolor?.[m.name] !== undefined) {
+      m.color.set(ship.recolor[m.name]);
+      m.metalness = 0;
+      m.roughness = 0.7;
+    }
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
