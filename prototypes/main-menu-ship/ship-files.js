@@ -5,5 +5,4 @@ export const SHIP_FILES = {
   mothership: '../../art/mothership-model/mothership-v2.glb',
   'mothership-v3': '../../art/mothership-model/mothership-v3.glb',
   'mothership-v4': '../../art/mothership-v4-model/mothership-v4.glb',
-  'octopus-gen': '../../art/octopus-mothership-3d/octopus-mothership-game.glb',
 };

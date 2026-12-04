@@ -8,7 +8,6 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms } from '../../src/mothership-arms.ts';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -156,10 +155,6 @@ const SHIPS = [
   // Its bronze parts are shown black (a near-black charcoal, so their shapes still read).
   { key: 'mothership-v4', label: 'Mothership v4', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
     recolor: { bronze: 0x17141c }, animatedArms: true },
-  // AI-generated textured octopus mothership (art/octopus-mothership-3d, image-to-3D from v4's concept art).
-  // One smooth 40k-triangle mesh with PBR textures, no rig: scaled to v4's height, no flat shading or edge lines.
-  { key: 'octopus-gen', label: 'Octopus (generated)', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    textured: true, targetHeight: 100 },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -191,37 +186,13 @@ for (const ship of SHIPS) {
   ship.sectionByKey = Object.fromEntries(ship.sections.map((s) => [s.key, s]));
 }
 
-// Reflections for the textured (PBR) ship: without an environment its metal surfaces render nearly black.
-let envMap = null;
-function getEnvMap() {
-  if (!envMap) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
-  }
-  return envMap;
-}
-
 function onShipLoaded(ship, gltf) {
-  if (ship.targetHeight) {
-    // Generated models come in arbitrary units: scale to a set height so hover and framing behave like the others.
-    gltf.scene.updateMatrixWorld(true);
-    const h = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y;
-    gltf.scene.scale.multiplyScalar(ship.targetHeight / h);
-  }
   gltf.scene.updateMatrixWorld(true); // nested nodes (v4's arm segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
-    if (ship.textured) {
-      m.envMap = getEnvMap();
-      m.envMapIntensity = 0.25;
-    } else {
-      m.flatShading = true;
-    }
-    if (ship.textured) {
-      // keep the generated textures and smooth shading as they are
-    } else if (m.name === 'lime') {
+    m.flatShading = true;
+    if (m.name === 'lime') {
       m.color.set(LIME);
       m.emissive.set(LIME);
       m.emissiveIntensity = 1.6;
@@ -235,7 +206,7 @@ function onShipLoaded(ship, gltf) {
       m.roughness = 0.7;
     }
     m.needsUpdate = true;
-    if (m.name !== 'lime' && !ship.textured) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
+    if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
     occluder.matrixAutoUpdate = false;
     occluder.matrix.copy(o.matrixWorld); // gltf.scene is still at the origin here
