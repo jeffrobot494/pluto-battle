@@ -50,7 +50,7 @@ const ARM_FEEL: Record<string, { amp: number; speed: number; phase: number }> = 
 export interface MothershipArmsOptions {
   /** Peak swing of a tip segment, in degrees. Default 7. */
   amplitudeDeg?: number;
-  /** Seconds for one slow sway cycle. Default 9. */
+  /** Seconds for one sway cycle. Default 4.5. */
   periodSeconds?: number;
   /** Phase delay between neighbouring segments, in radians; makes the motion travel down the arm. Default 0.6. */
   lag?: number;
@@ -88,7 +88,7 @@ export class MothershipArms {
 
   constructor(root: THREE.Object3D, options: MothershipArmsOptions = {}) {
     this.amplitude = (options.amplitudeDeg ?? 7) * DEG;
-    this.omega = (2 * Math.PI) / (options.periodSeconds ?? 9);
+    this.omega = (2 * Math.PI) / (options.periodSeconds ?? 4.5);
     this.lag = options.lag ?? 0.6;
     const armsNode = root.getObjectByName('arms');
     if (!armsNode) throw new Error('MothershipArms: no "arms" node; is this mothership-v4.glb?');
