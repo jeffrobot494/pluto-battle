@@ -1,4 +1,4 @@
-// Main menu prototype: the assault ship in space with a slow orbiting camera.
+// Main menu prototype: the player's ship in space with a slow orbiting camera. Two ships can be switched.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -9,9 +9,6 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
-const ORBIT_RADIUS = 34;
-const ORBIT_HEIGHT = 9;
-const SHIP_CENTER = new THREE.Vector3(-1.8, 1.6, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -127,9 +124,12 @@ function hullSliceGeometry(x0, x1) {
   const shape = new THREE.Shape([[-2.6, -1.6], [2.6, -1.6], [4, 0.6], [4, 0.8], [3.2, 1.6], [-3.2, 1.6], [-4, 0.8], [-4, 0.6]].map(([z, y]) => new THREE.Vector2(z, y)));
   return new THREE.ExtrudeGeometry(shape, { depth: x1 - x0, bevelEnabled: false }).rotateY(Math.PI / 2).translate(x0, 0, 0);
 }
-const SECTIONS = [
+const ASSAULT_SECTIONS = [
   { key: 'command', label: 'Command module',
-    meshes: [boxAt(3.2, 1.2, 3.6, -6.5, 3.0), boxAt(2.6, 0.9, 3.0, -6.5, 4.05), boxAt(2.2, 0.6, 3.4, -6.5, 4.8), boxAt(1.4, 0.4, 1.8, -6.5, 5.3)] },
+    meshes: [boxAt(2.6, 0.9, 3.0, -6.5, 4.05), boxAt(2.2, 0.6, 3.4, -6.5, 4.8), boxAt(1.4, 0.4, 1.8, -6.5, 5.3)] },
+  // The tower's large base block is its own section. From above it only shows as a rim around the command
+  // module, so its swipe anchor is its aft edge.
+  { key: 'tower-base', label: 'Tower base', meshes: [boxAt(3.2, 1.2, 3.6, -6.5, 3.0)], anchor: new THREE.Vector3(-7.9, 3.0, 0) },
   { key: 'module-1', label: 'Deck module 1', meshes: [boxAt(1.8, 0.8, 2.0, -2.6, 2.8)] },
   { key: 'module-2', label: 'Deck module 2', meshes: [boxAt(1.8, 0.8, 2.0, -0.3, 2.8)] },
   { key: 'module-3', label: 'Deck module 3', meshes: [boxAt(1.8, 0.8, 2.0, 2.0, 2.8)] },
@@ -138,34 +138,46 @@ const SECTIONS = [
   { key: 'deck', label: 'Upper deck', meshes: [proxy(deckGeometry())], anchor: new THREE.Vector3(4.9, 2.4, 0) },
   { key: 'hangar', label: 'Forward hangar', meshes: [proxy(hullSliceGeometry(2.5, 6.0))], anchor: new THREE.Vector3(4.25, 0.1, 3.6) },
 ];
-const MIN_FOCUS_RADIUS = 2.2; // small modules still get some context around them when zoomed
-for (const [i, section] of SECTIONS.entries()) {
-  section.id = i + 1; // 0 means "no section"
-  const box = new THREE.Box3();
-  for (const m of section.meshes) { m.updateMatrix(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); m.userData.section = section; }
-  section.center = box.getCenter(new THREE.Vector3());
-  section.radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, MIN_FOCUS_RADIUS);
-  section.anchor ??= section.center; // where swipes measure directions from/to
-}
-const sectionByKey = Object.fromEntries(SECTIONS.map((s) => [s.key, s]));
+const MIN_FOCUS_RADIUS = 1.1; // the smallest modules still get a little context around them when zoomed
+
+// Ships that can be shown. Each is centred on the origin by its bounding box, and the camera framing is worked
+// out from its size, so a tall portrait ship and a long flat one both fit the phone screen.
+const SHIPS = [
+  { key: 'assault', label: 'Assault ship', file: 'assault-ship-v1.glb', sections: ASSAULT_SECTIONS, hover: 0.35 },
+  // Portrait mothership from art/mothership-model (made in another session). No tappable sections yet.
+  { key: 'mothership', label: 'Mothership', file: 'mothership-v2.glb', sections: [], hover: 1.0 },
+];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
 // section's proxies in its own flat ID colour. Mirrors shipRoot's transform each frame.
 const idScene = new THREE.Scene();
-const idRoot = new THREE.Group(), idModel = new THREE.Group();
-idModel.position.copy(SHIP_CENTER).negate();
-idRoot.add(idModel);
+const idRoot = new THREE.Group();
 idScene.add(idRoot);
 const occluderMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
-for (const section of SECTIONS) {
-  const material = new THREE.MeshBasicMaterial({ toneMapped: false });
-  material.color.setRGB(section.id / 255, 0, 0, THREE.LinearSRGBColorSpace);
-  for (const m of section.meshes) { m.material = material; idModel.add(m); }
-}
-const proxyMeshes = SECTIONS.flatMap((s) => s.meshes);
 const idTarget = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
 
-function onShipLoaded(gltf) {
+for (const ship of SHIPS) {
+  ship.model = new THREE.Group();   // the visible model, under shipRoot
+  ship.idModel = new THREE.Group(); // its occluders and section proxies, under idRoot
+  ship.model.visible = ship.idModel.visible = false;
+  shipRoot.add(ship.model);
+  idRoot.add(ship.idModel);
+  for (const [i, section] of ship.sections.entries()) {
+    section.id = i + 1; // 0 means "no section"
+    const box = new THREE.Box3();
+    for (const m of section.meshes) { m.updateMatrix(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); m.userData.section = section; }
+    section.center = box.getCenter(new THREE.Vector3());
+    section.radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, MIN_FOCUS_RADIUS);
+    section.anchor ??= section.center; // where swipes measure directions from/to
+    const material = new THREE.MeshBasicMaterial({ toneMapped: false });
+    material.color.setRGB(section.id / 255, 0, 0, THREE.LinearSRGBColorSpace);
+    for (const m of section.meshes) { m.material = material; ship.idModel.add(m); }
+  }
+  ship.proxyMeshes = ship.sections.flatMap((s) => s.meshes);
+  ship.sectionByKey = Object.fromEntries(ship.sections.map((s) => [s.key, s]));
+}
+
+function onShipLoaded(ship, gltf) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
@@ -174,34 +186,47 @@ function onShipLoaded(gltf) {
       m.color.set(LIME);
       m.emissive.set(LIME);
       m.emissiveIntensity = 1.6;
-    } else {
+    } else if (m.name === 'hull') {
       m.color.set(0x4a2c6a);
       m.roughness = 0.8;
-    }
+    } // other materials (the mothership's bronze antennas and dark bays) keep their exported colours
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
     o.updateMatrixWorld();
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
     occluder.matrixAutoUpdate = false;
     occluder.matrix.copy(o.matrixWorld); // gltf.scene is still at the origin here
-    idModel.add(occluder);
+    ship.idModel.add(occluder);
   });
-  gltf.scene.position.sub(SHIP_CENTER);
-  shipRoot.add(gltf.scene);
-  document.body.dataset.ready = '1';
+  const box = new THREE.Box3().setFromObject(gltf.scene);
+  ship.center = box.getCenter(new THREE.Vector3());
+  ship.size = box.getSize(new THREE.Vector3());
+  gltf.scene.position.copy(ship.center).negate();
+  ship.idModel.position.copy(ship.center).negate();
+  ship.model.add(gltf.scene);
+  ship.loaded = true;
+  if (SHIPS.every((s) => s.loaded)) {
+    setShip(current);
+    const focus = current.sectionByKey[params.get('focus')];
+    if (focus) { selected = focus; focusBlend = 1; focusCenter.copy(focus.center); focusRadius = focus.radius; }
+    document.body.dataset.ready = '1';
+  }
 }
 function onShipError(err) {
   console.error('Ship model failed to load', err);
   document.body.dataset.ready = 'error';
 }
-// standalone.html embeds the model as base64 and parses it directly: no fetch, so it also runs in
-// sandboxed previews that can't proxy fetch requests. Otherwise load the .glb next to this file.
+// standalone.html embeds the models as base64 and parses them directly: no fetch, so it also runs in
+// sandboxed previews that can't proxy fetch requests. Otherwise load the .glb files next to this file.
 const loader = new GLTFLoader();
-if (window.SHIP_GLB_BASE64) {
-  const bytes = Uint8Array.from(atob(window.SHIP_GLB_BASE64), (c) => c.charCodeAt(0));
-  loader.parse(bytes.buffer, '', onShipLoaded, onShipError);
-} else {
-  loader.load(new URL('./assault-ship-v1.glb', import.meta.url).href, onShipLoaded, undefined, onShipError);
+for (const ship of SHIPS) {
+  const embedded = window.SHIP_GLBS?.[ship.key];
+  if (embedded) {
+    const bytes = Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0));
+    loader.parse(bytes.buffer, '', (g) => onShipLoaded(ship, g), onShipError);
+  } else {
+    loader.load(new URL(`./${ship.file}`, import.meta.url).href, (g) => onShipLoaded(ship, g), undefined, onShipError);
+  }
 }
 
 // Bloom so the lime lights and engines glow.
@@ -257,8 +282,6 @@ function resize() {
   // Neighbour offset in UV units: lines ~1.5 CSS px wide whatever the pixel ratio.
   outlinePass.uniforms.texel.value.set(1.5 / w, 1.5 / h);
   camera.aspect = w / h;
-  // Portrait screens are narrow: pull back so the ship's full length stays in frame on any phone aspect.
-  camera.userData.distance = ORBIT_RADIUS * Math.max(1, 1.15 / camera.aspect);
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(screen);
@@ -282,7 +305,37 @@ buttons.top.addEventListener('click', () => setView('top'));
 buttons.orbit.addEventListener('click', () => setView('orbit'));
 setView(view);
 
-const SHIP_LENGTH = 24; // nose to engine glow
+// Ship switching. The button shows the current ship; tapping it switches to the next one.
+let current = SHIPS.find((s) => s.key === params.get('ship')) ?? SHIPS[0];
+const shipButton = document.getElementById('btn-ship');
+function setShip(ship) {
+  current = ship;
+  for (const s of SHIPS) s.model.visible = s.idModel.visible = s === ship;
+  shipButton.textContent = `${ship.label} ⇄`;
+  shipButton.setAttribute('aria-label', `Ship: ${ship.label}. Tap to switch ship.`);
+  selected = null;
+  focusBlend = 0;
+  framing.ready = false; // snap the camera framing to the new ship's size
+}
+shipButton.addEventListener('click', () => {
+  if (!SHIPS.every((s) => s.loaded)) return;
+  setShip(SHIPS[(SHIPS.indexOf(current) + 1) % SHIPS.length]);
+});
+
+// Camera framing for the current ship, from its size and the screen's aspect.
+const ORBIT_MARGIN = 1.15, TOP_MARGIN = 1.25;
+const framing = { ready: false, orbit: 1, top: 1 };
+function orbitFit(ship) {
+  const tanV = Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2);
+  const across = Math.hypot(ship.size.x, ship.size.z); // the widest it can look while the camera circles
+  return Math.max(ship.size.y * ORBIT_MARGIN / (2 * tanV), across * ORBIT_MARGIN / (2 * tanV * camera.aspect));
+}
+function topFit(ship) {
+  // From above the nose (+X) points up the screen: length against the screen height, beam against its width.
+  const tanV = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
+  return Math.max(ship.size.x * TOP_MARGIN / (2 * tanV), ship.size.z * TOP_MARGIN / (2 * tanV * camera.aspect));
+}
+
 const orbitPos = new THREE.Vector3(), topPos = new THREE.Vector3();
 const orbitUp = new THREE.Vector3(0, 1, 0), topUp = new THREE.Vector3(1, 0, 0); // +X (the nose) is screen-up from above
 const ease = (x) => x * x * (3 - 2 * x);
@@ -291,12 +344,14 @@ const ease = (x) => x * x * (3 - 2 * x);
 // tapping empty space deselects and zooms back out. The view mode is kept: orbit keeps circling (tighter,
 // around the section) and the top view stays overhead.
 const FOCUS_SECONDS = 1.0;
-const FOCUS_FRAME = 1.6; // how much of the screen's width the section's bounding sphere fills (1 = edge to edge)
-let selected = sectionByKey[params.get('focus')] ?? null;
+// Zoom: the section's bounding sphere is FOCUS_FRAME times the screen width. Below 1 it overflows the screen:
+// the camera is meant to get close enough to see (later, cut-away) interiors and tap the consoles inside.
+const FOCUS_FRAME = 0.8;
+let selected = null; // set from ?focus= once the ships have loaded
 let pressed = null;
-let focusBlend = selected ? 1 : 0;
-const focusCenter = (selected ?? sectionByKey.command).center.clone(); // eased towards the selected section
-let focusRadius = (selected ?? sectionByKey.command).radius;
+let focusBlend = 0;
+const focusCenter = new THREE.Vector3(); // eased towards the selected section
+let focusRadius = 5;
 const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 
 const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
@@ -304,7 +359,7 @@ function sectionAt(event) {
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(proxyMeshes, false)[0];
+  const hit = raycaster.intersectObjects(current.proxyMeshes, false)[0];
   return hit ? hit.object.userData.section : null;
 }
 let down = null;
@@ -320,7 +375,7 @@ const SWIPE_MIN_PX = 40;
 const MAX_SWIPE_ANGLE = THREE.MathUtils.degToRad(60); // candidates must lie within this of the swipe direction
 function screenPoint(section) {
   const p = section.anchor.clone();
-  idModel.localToWorld(p);
+  current.idModel.localToWorld(p);
   p.project(camera);
   const r = renderer.domElement.getBoundingClientRect();
   return new THREE.Vector2((p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height);
@@ -328,7 +383,7 @@ function screenPoint(section) {
 function sectionInDirection(from, dir) {
   const origin = screenPoint(from);
   let best = null, bestScore = Infinity;
-  for (const s of SECTIONS) {
+  for (const s of current.sections) {
     if (s === from) continue;
     const v = screenPoint(s).sub(origin);
     const len = v.length();
@@ -361,8 +416,8 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 // Test hook for the screenshot script: a section's centre on screen in CSS pixels, and the selection.
 window.__menu = {
   sectionScreenPoint(key) {
-    const p = sectionByKey[key].center.clone();
-    idModel.localToWorld(p);
+    const p = current.sectionByKey[key].center.clone();
+    current.idModel.localToWorld(p);
     p.project(camera);
     const r = renderer.domElement.getBoundingClientRect();
     return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
@@ -370,7 +425,8 @@ window.__menu = {
   get selected() { return selected?.key ?? null; },
   // Which section a swipe would move to from the selected one (dx, dy: the finger's movement in px).
   swipeTarget(dx, dy) { return selected ? sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize())?.key ?? null : null; },
-  sections: SECTIONS.map((s) => s.key),
+  get sections() { return current.sections.map((s) => s.key); },
+  get ship() { return current.key; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
   idAt(x, y) {
     const dpr = renderer.getPixelRatio(), px = new Uint8Array(4);
@@ -383,6 +439,7 @@ window.__menu = {
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  if (!current.loaded) { requestAnimationFrame(frame); return; }
   blend = THREE.MathUtils.clamp(blend + (view === 'top' ? 1 : -1) * dt / TRANSITION_SECONDS, 0, 1);
   focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
@@ -390,7 +447,7 @@ function frame() {
   if (!params.has('still') && blend === 0) angle += ORBIT_SPEED * dt;
 
   // Gentle hover in orbit; held still in the top view.
-  shipRoot.position.y = Math.sin(t * 0.6) * 0.35 * (1 - k);
+  shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k);
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
@@ -403,18 +460,24 @@ function frame() {
     focusRadius += (selected.radius - focusRadius) * s;
   }
   focusWorld.copy(focusCenter);
-  idModel.localToWorld(focusWorld);
+  current.idModel.localToWorld(focusWorld);
+
+  // Ease the framing towards the current ship's size (snapping after a ship switch).
+  const fitOrbit = orbitFit(current), fitTop = topFit(current), sf = framing.ready ? 1 - Math.exp(-dt * 3) : 1;
+  framing.orbit += (fitOrbit - framing.orbit) * sf;
+  framing.top += (fitTop - framing.top) * sf;
+  framing.ready = true;
   target.set(0, 0, 0).lerp(focusWorld, f);
 
   // Zoomed-in distances: far enough that the section's bounding sphere fits across the narrow portrait screen.
   const focusWidth = focusRadius * 2 * FOCUS_FRAME;
   const focusOrbitR = focusWidth / (2 * Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2) * camera.aspect);
-  const orbitR = THREE.MathUtils.lerp(camera.userData.distance, focusOrbitR, f);
-  const orbitH = THREE.MathUtils.lerp(ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, focusOrbitR * 0.3, f);
+  const orbitR = THREE.MathUtils.lerp(framing.orbit, focusOrbitR, f);
+  const orbitH = THREE.MathUtils.lerp(framing.orbit * (0.1 + Math.sin(angle * 0.5) * 0.025), focusOrbitR * 0.3, f);
   orbitPos.set(Math.cos(angle) * orbitR, orbitH, Math.sin(angle) * orbitR);
 
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
-  const shipTopHeight = (SHIP_LENGTH * 1.25) / (2 * tanHalf);
+  const shipTopHeight = framing.top;
   const focusTopHeight = focusWidth / (2 * tanHalf * camera.aspect);
   const topHeight = THREE.MathUtils.lerp(shipTopHeight, focusTopHeight, f);
   topPos.set(0.0001, topHeight, 0);
@@ -432,7 +495,8 @@ function frame() {
   const strengths = outlinePass.uniforms.strengths.value;
   const pulse = OUTLINE_SELECTED + OUTLINE_PULSE * Math.sin(t * (2 * Math.PI / 3));
   outlinePass.uniforms.selectedId.value = selected?.id ?? 0;
-  for (const s of SECTIONS) strengths[s.id] = s === pressed ? OUTLINE_PRESSED : s === selected ? pulse : OUTLINE_UNSELECTED;
+  strengths.fill(0);
+  for (const s of current.sections) strengths[s.id] = s === pressed ? OUTLINE_PRESSED : s === selected ? pulse : OUTLINE_UNSELECTED;
 
   edgeMaterial.opacity = 0.75 * k;
   edgeMaterial.visible = k > 0.01;

@@ -1,6 +1,6 @@
-# Main menu prototype: assault ship orbit
+# Main menu prototype: ship orbit
 
-A 3D scene of the assault ship (`art/assault-ship-model/assault-ship-v1.glb`, copied here) in space, with the camera slowly circling it. This is the backdrop idea for the main menu, which will later become a top-down cross-section of rooms on the ship.
+A 3D scene of the player's ship in space, with the camera slowly circling it. This is the backdrop idea for the main menu, which will later become a top-down cross-section of rooms on the ship.
 
 The scene has:
 - a purple/green nebula drawn by a shader on a large sphere, 3,500 stars, and a faceted purple planet far below;
@@ -8,6 +8,15 @@ The scene has:
 - a camera that circles at 0.07 rad/s (about 90 seconds per lap), pulled back far enough that the ship's full length fits a portrait screen.
 
 Portrait only, mobile first. On a phone the scene fills the screen. On a desktop it shows a 390 x 844 phone frame that shrinks to fit shorter windows. The renderer sizes itself to that frame (`#screen`), not to the window.
+
+## Ships
+
+The third top button shows the current ship and switches to the next one:
+
+- **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`, copied here. It has the tappable sections below.
+- **Mothership:** `art/mothership-model/mothership-v2.glb` (the portrait ship from another session), copied here. It has no tappable sections yet.
+
+Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Switching ships clears the selection. `?ship=mothership` starts on the mothership.
 
 ## Top buttons
 
@@ -18,20 +27,21 @@ A row of buttons sits across the top of the screen, styled with the tokens from 
 
 `?view=top` starts the page in the top view.
 
-## Command module (first tappable room)
+## Tappable sections
 
-The tower's blocks (command module) have a faint teal outline (`#a1ddd7`) that pulses slowly, so it reads as a button. `OutlinePass` draws it from invisible boxes that match the tower's blocks (`commandModule` in `main.js`). The outline traces their on-screen shape, so it follows the module's silhouette at any camera angle and in both views. It brightens while pressed. The same boxes are used for tap hit-testing.
+Seven sections of the assault ship can be tapped: the **command module** (the tower's upper three blocks), the **tower base** (its large bottom block), **deck modules 1-3** (the three boxes on top), the **upper deck** they all rest on, and the **forward hangar** (a slice of the main hull around the forward side hangars). Each is a set of invisible proxy shapes that match that part of the model (`ASSAULT_SECTIONS` in `main.js`). If the ship model changes, these proxies need updating.
 
-- Tapping inside the outline zooms the camera to the module over 1 s and keeps the current view mode. Orbit keeps circling, tighter, around the module. The top view stays fixed overhead, closer. In both cases about 9 m of ship fits across the screen.
-- Tapping empty space zooms back out. Switching views keeps the zoom.
+- **Outlines:** every section has a faint teal outline, and the selected one gets a stronger, thicker, slowly pulsing outline. A section flashes bright while pressed. The outlines come from a section-ID buffer. Each frame the proxies are drawn in flat ID colours, with the real ship drawn black in front so hidden parts stay hidden. One screen pass then draws a line wherever the ID changes, with a strength per section. This means touching sections, such as the boxes on the deck, keep separate outlines, and the outlines follow the silhouettes from any angle. It costs one extra render, not one outline pass per section.
+- **Tap a section:** selects it and zooms in close. The section's bounding sphere is 0.8 times the screen width (`FOCUS_FRAME`), so larger sections overflow the screen. This is deliberate: the exterior will later be cut away to show interiors with tappable consoles. The zoom keeps the current view (orbit keeps circling, the top view stays overhead). Tapping another section glides there. Tapping empty space deselects and zooms out.
+- **Swipe, with a section selected:** moves to the nearest section in that direction on screen, carousel style (swipe left to bring in the section on the right). Directions are measured from each section's current position on screen, so they follow the camera. In the top view the sections run up and down the ship; in orbit their directions change as the camera turns. The deck, hangar and tower base use swipe anchors where they are actually exposed: the deck's open forward end, the hangar on the hull's flank, and the tower base's aft edge.
 
-`?focus=command` starts zoomed in. `window.__menu` is a small test hook used by the screenshot script.
+`?focus=<key>` (`command`, `tower-base`, `module-1`..`module-3`, `deck`, `hangar`) starts zoomed in on a section. `window.__menu` is a test hook used by the screenshot scripts.
 
 ## Run it
 
 - **Standalone:** open `standalone.html` in a browser. Everything (three.js 0.170 and the model) is bundled into that one file, so it also works sent to a phone.
 - **Dev server:** run `npm run dev` from the repo root and open `/prototypes/main-menu-ship/`. This loads `main.js` and the `.glb` file directly, so edits show up immediately.
 
-URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone*.png` (390 x 844 viewport: orbit, orbit zoomed to the command module, top view, top view zoomed) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
+URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone*.png` (390 x 844 viewport: overview, top view, mothership, and zoomed-in sections) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
 
-`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with the `.glb` inlined as base64 in `window.SHIP_GLB_BASE64`). The standalone page parses that directly with `GLTFLoader.parse` instead of fetching a `data:` URL. Sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.
+`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with both `.glb` files inlined as base64 in `window.SHIP_GLBS`). The standalone page parses that directly with `GLTFLoader.parse` instead of fetching a `data:` URL. Sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.

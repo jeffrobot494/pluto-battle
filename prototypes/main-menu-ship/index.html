@@ -17,8 +17,8 @@
     #topbar { position: absolute; z-index: 1; top: 0; left: 0; right: 0; display: flex; gap: 8px;
       padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px;
       background: linear-gradient(#0c1821e6, #0c182100); }
-    #topbar button { flex: 1; min-height: 44px; padding: 0 10px; border-radius: 10px; cursor: pointer;
-      font: 600 14px/1 system-ui, sans-serif; letter-spacing: .02em; color: #eaf0f3;
+    #topbar button { flex: 1; white-space: nowrap; min-height: 44px; padding: 0 10px; border-radius: 10px; cursor: pointer;
+      font: 600 13px/1 system-ui, sans-serif; letter-spacing: .02em; color: #eaf0f3;
       background: #14242ed9; border: 1px solid #395460; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     #topbar button[aria-pressed="true"] { background: #a1ddd7; border-color: #a1ddd7; color: #0c1821; }
     @media (max-width: 500px) {
@@ -31,6 +31,7 @@
     <nav id="topbar" aria-label="Ship views">
       <button id="btn-top" type="button" aria-pressed="false">Top view</button>
       <button id="btn-orbit" type="button" aria-pressed="true">Orbit</button>
+      <button id="btn-ship" type="button">Assault ship ⇄</button>
     </nav>
   </div>
   <script type="module" src="./main.js"></script>
