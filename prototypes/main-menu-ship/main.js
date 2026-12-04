@@ -340,6 +340,7 @@ function setShip(ship) {
   selected = null;
   focusBlend = 0;
   framing.ready = false; // snap the camera framing to the new ship's size
+  zoom = zoomTarget = 1;
 }
 shipButton.addEventListener('click', () => {
   if (!SHIPS.every((s) => s.loaded)) return;
@@ -402,10 +403,38 @@ let autoRamp = 1; // 0..1, eases auto-rotation back in
 const now = () => performance.now() / 1000;
 const canRotateManually = () => !selected && view === 'orbit' && blend === 0;
 
+// Zoom: the mouse wheel and a two-finger pinch scale the camera's distance in every mode (orbit, top view,
+// zoomed into a section). It counts as a manual adjustment, so auto-rotation holds as after a drag.
+const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
+let zoom = 1, zoomTarget = 1; // zoom eases towards zoomTarget (wheel); a pinch sets both directly
+function setZoom(value, immediate = false) {
+  zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
+  if (immediate) zoom = zoomTarget;
+  lastManual = now();
+  autoRamp = 0;
+}
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  setZoom(zoomTarget * Math.exp(px * 0.0008)); // wheel down: zoom out (a trackpad pinch arrives as ctrl+wheel, same rule)
+}, { passive: false });
+
+const pointers = new Map(); // active pointers, for pinch
+let pinch = null; // { d0, z0 } while two fingers are down
+const pointerSpread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (down) return; // ignore extra fingers
-  renderer.domElement.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* synthetic or already-released pointer */ }
+  if (pointers.size >= 2) {
+    // A second finger turns the gesture into a pinch: cancel whatever the first finger was doing.
+    if (pointers.size === 2) pinch = { d0: Math.max(pointerSpread(), 1), z0: zoomTarget };
+    if (down) { if (down.dragging) lastManual = now(); down.cancelled = true; }
+    pressed = null;
+    spin = 0;
+    return;
+  }
   down = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now(), section: sectionAt(e), dragging: false };
   pressed = down.section;
   spin = 0;
@@ -438,11 +467,18 @@ function sectionInDirection(from, dir) {
   }
   return best;
 }
+function releasePointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+}
 renderer.domElement.addEventListener('pointerup', (e) => {
+  releasePointer(e);
   pressed = null;
   if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
-  if (down.dragging) {
+  if (down.cancelled) {
+    // part of a pinch: no tap, swipe or coast
+  } else if (down.dragging) {
     lastManual = now(); // the camera was rotated by hand: coast, then hold for MANUAL_HOLD_SECONDS
   } else if (moved < 12) {
     const section = sectionAt(e);
@@ -453,9 +489,20 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   }
   down = null;
 });
-renderer.domElement.addEventListener('pointercancel', () => { pressed = null; if (down?.dragging) lastManual = now(); down = null; });
+renderer.domElement.addEventListener('pointercancel', (e) => {
+  releasePointer(e);
+  pressed = null;
+  if (down?.dragging) lastManual = now();
+  if (down && e.pointerId === down.id) down = null;
+});
 renderer.domElement.addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pointers.size >= 2) {
+    setZoom(pinch.z0 * pinch.d0 / Math.max(pointerSpread(), 1), true); // fingers apart: zoom in
+    return;
+  }
   if (down && e.pointerId === down.id) {
+    if (down.cancelled) return;
     if (!down.dragging && canRotateManually() && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 12) {
       down.dragging = true;
       pressed = null;
@@ -488,7 +535,7 @@ window.__menu = {
   swipeTarget(dx, dy) { return selected ? sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize())?.key ?? null : null; },
   get sections() { return current.sections.map((s) => s.key); },
   get ship() { return current.key; },
-  get camera() { return { angle, elevation, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
+  get camera() { return { angle, elevation, zoom, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
   idAt(x, y) {
     const dpr = renderer.getPixelRatio(), px = new Uint8Array(4);
@@ -563,14 +610,15 @@ function frame() {
   // Zoomed-in distances: far enough that the section's bounding sphere fits across the narrow portrait screen.
   const focusWidth = focusRadius * 2 * FOCUS_FRAME;
   const focusOrbitR = focusWidth / (2 * Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2) * camera.aspect);
-  const orbitR = THREE.MathUtils.lerp(framing.orbit, focusOrbitR, f);
+  zoom += (zoomTarget - zoom) * (1 - Math.exp(-dt * 12));
+  const orbitR = THREE.MathUtils.lerp(framing.orbit, focusOrbitR, f) * zoom;
   const el = THREE.MathUtils.lerp(elevation, Math.atan(0.3), f); // zoomed in: a fixed, slightly raised angle
   orbitPos.set(Math.cos(angle) * Math.cos(el) * orbitR, Math.sin(el) * orbitR, Math.sin(angle) * Math.cos(el) * orbitR);
 
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
   const shipTopHeight = framing.top;
   const focusTopHeight = focusWidth / (2 * tanHalf * camera.aspect);
-  const topHeight = THREE.MathUtils.lerp(shipTopHeight, focusTopHeight, f);
+  const topHeight = THREE.MathUtils.lerp(shipTopHeight, focusTopHeight, f) * zoom;
   topPos.set(0, topHeight, 0).addScaledVector(current.topUp, -0.0001); // tiny tilt keeps lookAt stable straight down
 
   // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.

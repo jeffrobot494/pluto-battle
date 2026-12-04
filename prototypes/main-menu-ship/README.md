@@ -37,6 +37,10 @@ A row of buttons sits across the top of the screen, styled with the tokens from 
 
 With nothing selected in the orbit view, dragging rotates the camera. Left and right spin it around the ship; up and down tilt it, from slightly below the ship to steeply above. It coasts briefly after release. Auto-rotation resumes 10 seconds after the last manual adjustment (`MANUAL_HOLD_SECONDS`), easing back in from where the camera was left, and the tilt drifts back to the default. With a section selected, swipes still move between sections instead (see below), and the top view stays fixed.
 
+## Zoom
+
+The mouse wheel and a two-finger pinch zoom the camera in every mode: orbit, top view, and zoomed into a section. Zoom scales the camera's distance from about 3x closer to 2x farther (`ZOOM_MIN`/`ZOOM_MAX`). The wheel eases; a pinch follows the fingers directly. Zooming counts as a manual adjustment, so auto-rotation holds for 10 seconds as after a drag. A second finger cancels whatever the first was doing, so a pinch never also rotates, taps or swipes. Switching ships resets the zoom.
+
 ## Tappable sections
 
 Seven sections of the assault ship can be tapped: the **command module** (the tower's upper three blocks), the **tower base** (its large bottom block), **deck modules 1-3** (the three boxes on top), the **upper deck** they all rest on, and the **forward hangar** (a slice of the main hull around the forward side hangars). Each is a set of invisible proxy shapes that match that part of the model (`ASSAULT_SECTIONS` in `main.js`). If the ship model changes, these proxies need updating.
