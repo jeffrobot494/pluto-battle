@@ -167,9 +167,11 @@ const SHIPS = [
   // v3 and v5 are modelled with their front face towards -Y in Forma, which is +Z here.
   { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
   // v5: the octopus-style base (v4 with its citadel, plus rings, three hangars and a brow bar).
-  // Its eight jointed arms sway (src/mothership-arms.ts) and three rings orbit the body (src/mothership-rings.ts).
+  // Its eight jointed arms sway (src/mothership-arms.ts). Its orbiting ring is hidden for now (hide removes named
+  // nodes from the loaded model; set animatedRings: true and drop 'rings' from hide to bring it back).
   { key: 'mothership-v5', label: 'Mothership v5', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    recolor: { bronze: { color: 0xe8902e, emissive: 0xff7a14, emissiveIntensity: 0.3 } }, animatedArms: true, animatedRings: true },
+    recolor: { bronze: { color: 0xe8902e, emissive: 0xff7a14, emissiveIntensity: 0.3 } }, animatedArms: true, animatedRings: false,
+    hide: ['rings'] },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -202,6 +204,7 @@ for (const ship of SHIPS) {
 }
 
 function onShipLoaded(ship, gltf) {
+  for (const name of ship.hide ?? []) gltf.scene.getObjectByName(name)?.removeFromParent();
   gltf.scene.updateMatrixWorld(true); // nested nodes (v5's arm and ring segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -248,6 +251,7 @@ function onShipLoaded(ship, gltf) {
   ship.loaded = true;
   if (SHIPS.every((s) => s.loaded)) {
     setShip(current);
+    if (params.has('zoom')) zoom = zoomTarget = Number(params.get('zoom')); // setShip resets zoom; keep ?zoom= for review shots
     const focus = current.sectionByKey[params.get('focus')];
     if (focus) { selected = focus; focusBlend = 1; focusCenter.copy(focus.center); focusRadius = focus.radius; }
     document.body.dataset.ready = '1';
@@ -414,7 +418,7 @@ const MANUAL_HOLD_SECONDS = 10;
 const DRAG_RADIANS_PER_PX = 0.008, TILT_RADIANS_PER_PX = 0.005; // tilt is gentler: its range is much smaller
 const ELEVATION_MIN = -0.6, ELEVATION_MAX = 1.2; // radians: a little from below up to steeply above
 const autoElevation = () => Math.atan(0.1 + Math.sin(angle * 0.5) * 0.025); // the gentle bob of the auto orbit
-let elevation = autoElevation();
+let elevation = params.has('elev') ? Number(params.get('elev')) : autoElevation(); // ?elev= (radians) for review shots
 let lastManual = -Infinity; // performance.now() seconds of the last manual adjustment
 let spin = 0; // coasting angular velocity after a drag, radians per second
 let autoRamp = 1; // 0..1, eases auto-rotation back in
@@ -424,7 +428,7 @@ const canRotateManually = () => !selected && view === 'orbit' && blend === 0;
 // Zoom: the mouse wheel and a two-finger pinch scale the camera's distance in every mode (orbit, top view,
 // zoomed into a section). It counts as a manual adjustment, so auto-rotation holds as after a drag.
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
-let zoom = 1, zoomTarget = 1; // zoom eases towards zoomTarget (wheel); a pinch sets both directly
+let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
 function setZoom(value, immediate = false) {
   zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
   if (immediate) zoom = zoomTarget;
