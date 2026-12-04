@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SHIP_FILES } from './ship-files.js';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -144,11 +145,11 @@ const MIN_FOCUS_RADIUS = 1.1; // the smallest modules still get a little context
 // out from its size, so a tall portrait ship and a long flat one both fit the phone screen.
 const SHIPS = [
   // topUp: the ship's front, which points up the screen in the top view.
-  { key: 'assault', label: 'Assault ship', file: 'assault-ship-v1.glb', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
+  { key: 'assault', label: 'Assault ship', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
   // Portrait motherships from art/mothership-model (made in another session). No tappable sections yet.
-  { key: 'mothership', label: 'Mothership v2', file: 'mothership-v2.glb', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
+  { key: 'mothership', label: 'Mothership v2', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
   // v3 is modelled with its front face towards -Y in Forma, which is +Z here.
-  { key: 'mothership-v3', label: 'Mothership v3', file: 'mothership-v3.glb', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
+  { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -220,7 +221,8 @@ function onShipError(err) {
   document.body.dataset.ready = 'error';
 }
 // standalone.html embeds the models as base64 and parses them directly: no fetch, so it also runs in
-// sandboxed previews that can't proxy fetch requests. Otherwise load the .glb files next to this file.
+// sandboxed previews that can't proxy fetch requests. Otherwise load the original .glb files under art/
+// (paths in ship-files.js), so the dev server always shows the latest export.
 const loader = new GLTFLoader();
 for (const ship of SHIPS) {
   const embedded = window.SHIP_GLBS?.[ship.key];
@@ -228,7 +230,7 @@ for (const ship of SHIPS) {
     const bytes = Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0));
     loader.parse(bytes.buffer, '', (g) => onShipLoaded(ship, g), onShipError);
   } else {
-    loader.load(new URL(`./${ship.file}`, import.meta.url).href, (g) => onShipLoaded(ship, g), undefined, onShipError);
+    loader.load(new URL(SHIP_FILES[ship.key], import.meta.url).href, (g) => onShipLoaded(ship, g), undefined, onShipError);
   }
 }
 

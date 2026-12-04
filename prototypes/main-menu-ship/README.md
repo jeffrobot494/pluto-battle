@@ -13,9 +13,11 @@ Portrait only, mobile first. On a phone the scene fills the screen. On a desktop
 
 The third top button shows the current ship and cycles through them in order:
 
-- **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`, copied here. It has the tappable sections below.
-- **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session), copied here.
-- **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session), copied here.
+- **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`. It has the tappable sections below.
+- **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session).
+- **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session).
+
+The models are not copied here: `ship-files.js` points at the originals under `art/`. The dev server always loads their latest export; `standalone.html` has them embedded, so rebuild it after re-exporting a ship (see below).
 
 Neither mothership has tappable sections yet.
 
@@ -46,9 +48,15 @@ Seven sections of the assault ship can be tapped: the **command module** (the to
 
 ## Run it
 
-- **Standalone:** open `standalone.html` in a browser. Everything (three.js 0.170 and the model) is bundled into that one file, so it also works sent to a phone.
-- **Dev server:** run `npm run dev` from the repo root and open `/prototypes/main-menu-ship/`. This loads `main.js` and the `.glb` file directly, so edits show up immediately.
+- **Standalone:** open `standalone.html` in a browser. Everything (three.js 0.170 and the ship models) is bundled into that one file, so it also works sent to a phone.
+- **Dev server:** run `npm run dev` from the repo root and open `/prototypes/main-menu-ship/`. This loads `main.js` and the ship models from `art/` directly, so edits and re-exports show up on reload.
 
 URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone*.png` (390 x 844 viewport: overview, top view, mothership, and zoomed-in sections) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
 
-`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with all three `.glb` files inlined as base64 in `window.SHIP_GLBS`). The standalone page parses that directly with `GLTFLoader.parse` instead of fetching a `data:` URL. Sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.
+**Rebuilding `standalone.html`:** it is a snapshot. It bundles `main.js` with three.js and embeds every ship model as base64, so it must be rebuilt after changing `main.js` or re-exporting a ship. From the repo root, run:
+
+```
+node prototypes/main-menu-ship/build-standalone.mjs
+```
+
+The script uses the esbuild that comes with vite and prints each model's path and save time, so you can confirm it picked up your latest export. The page parses the embedded models with `GLTFLoader.parse` instead of fetching them, because sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.
