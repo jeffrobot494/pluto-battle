@@ -67,3 +67,10 @@ _bml = box(4,0.3,0.4, at=(-5,11.35,-27)) | add(box(4,0.3,0.4, at=(-5,11.35,-28.2
 _t2b = box(1.2,0.3,0.4, at=(-10,9.15,-19)) | array(6,(4,0,0))
 _dkb = box(3,0.3,0.5, at=(-6,12.55,3.2)) | add(box(2.4,0.3,0.5, at=(6,12.55,2.9)))
 lights = lights | add(_bwin) | add(_doorl) | add(_thrg) | add(_bml) | add(_t2b) | add(_dkb) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat()
+
+# Cannon highlights: lime barrel bands, muzzle glow and housing slits; bronze barrel collars.
+# Same placement arguments as tur() above.
+def tl(x=0,y=0,z=0,s=7,ang=0,L=14,r=0.55) = box(r*2.3,r*2.3,0.4, at=(r*1.35,0,-s*0.8-L*0.55)) | add(box(r*2.3,r*2.3,0.4, at=(-r*1.35,0,-s*0.8-L*0.55))) | add(box(r*1.5,r*1.5,0.2, at=(r*1.35,0,-s*0.8-L-0.08))) | add(box(r*1.5,r*1.5,0.2, at=(-r*1.35,0,-s*0.8-L-0.08))) | add(box(s*0.6,0.3,s*0.1, at=(0,-s/2-0.08,0))) | add(box(s*0.4,0.3,s*0.08, at=(0,-s*0.375-0.08,-s*0.62))) | rot(0,ang,0) | move(x,y,z)
+def tb(x=0,y=0,z=0,s=7,ang=0,L=14,r=0.55) = box(r*2.6,r*2.6,0.8, at=(r*1.35,0,-s*0.8-2.4)) | add(box(r*2.6,r*2.6,0.8, at=(-r*1.35,0,-s*0.8-2.4))) | rot(0,ang,0) | move(x,y,z)
+gunlights = tl(-15.5,-2,-28,8,34,11,0.95) | add(tl(15.5,-1,-23,8,-32,12,0.95)) | add(tl(-9,-6,-42,6,12,8,0.72)) | add(tl(8.5,-6,-45,6,-10,7.5,0.72)) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat()
+guntrim = tb(-15.5,-2,-28,8,34,11,0.95) | add(tb(15.5,-1,-23,8,-32,12,0.95)) | add(tb(-9,-6,-42,6,12,8,0.72)) | add(tb(8.5,-6,-45,6,-10,7.5,0.72)) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat()
