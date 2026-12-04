@@ -154,9 +154,8 @@ const SHIPS = [
   { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
   // v5: the octopus-style base (v4 with its citadel, plus rings, three hangars and a brow bar).
   // Its eight jointed arms sway (src/mothership-arms.ts) and three rings orbit the body (src/mothership-rings.ts).
-  // Its bronze parts are shown black (a near-black charcoal, so their shapes still read).
   { key: 'mothership-v5', label: 'Mothership v5', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    recolor: { bronze: 0x17141c }, animatedArms: true, animatedRings: true },
+    recolor: { bronze: { color: 0xe8902e, emissive: 0xff7a14, emissiveIntensity: 0.3 } }, animatedArms: true, animatedRings: true },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -202,10 +201,14 @@ function onShipLoaded(ship, gltf) {
       m.color.set(0x4a2c6a);
       m.roughness = 0.8;
     } // other materials (the motherships' bronze antennas and dark bays) keep their exported colours
-    if (ship.recolor?.[m.name] !== undefined) {
-      m.color.set(ship.recolor[m.name]);
+    const recolor = ship.recolor?.[m.name];
+    if (recolor !== undefined) {
+      // A plain colour, or { color, emissive, emissiveIntensity } for parts that need to read brighter.
+      const r = typeof recolor === 'object' ? recolor : { color: recolor };
+      m.color.set(r.color);
+      if (r.emissive !== undefined) { m.emissive.set(r.emissive); m.emissiveIntensity = r.emissiveIntensity ?? 1; }
       m.metalness = 0;
-      m.roughness = 0.7;
+      m.roughness = 0.6;
     }
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
