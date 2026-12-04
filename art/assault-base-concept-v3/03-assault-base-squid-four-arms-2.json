@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T17:58:13.662Z",
+  "mode": "generate",
+  "prompt": "Concept art for the Plutonian Tactics mobile game: a colossal, menacing Plutonian warship, a travelling invasion force the size of a city, hanging in the sky above a faceted purple alien planet with glowing lava cracks under a dark purple and green nebula. Portrait composition, the whole ship visible, the ship much TALLER than it is wide.\n\nDesign: predatory and dangerous, squid-inspired but clearly a hard-surface machine. A tall, elongated armoured mantle rising to a sharp pointed crest, with two angled blade fins near the top. A narrow stepped bridge and a few slim bronze antenna spires set into the upper mantle. Below the mantle hang EXACTLY FOUR ARMS in total, no more: two shorter, heavy segmented arms each carrying a huge long-barreled twin cannon, and two very long segmented tentacle arms ending in barbed claw-blades that reach far down. The arms are thick, massive and armoured, with clear gaps between them so each one reads on its own.\n\nScale: show the size only through the environment. The ship's lower hull and arms pass through a layer of cloud and smoke, the lower parts fade slightly into atmospheric haze, and the claw tips hang above a mountain range that looks small beneath them. Low camera looking up at the ship.\n\nDo NOT draw any small craft: no dropships, no fighters, no vehicles, no swarms, no lines or streams of ships, no drop pods in flight. The sky around the ship is empty apart from clouds and smoke.\n\nStyle (match the references): stylized low-poly faceted 3D, chunky chamfered armour plates, dark purple/plum and charcoal hull, gold/bronze accents. Lime-green glow very sparse: a thin bridge window slit, a few small slits on the mantle, the cannon muzzles. Clean, readable silhouette. No text, no logo, no title, no face, no eyes.\n\nReference roles: image 1 (app icon key art) = art style, materials and palette only; ignore the soldiers, battlefield and title. Image 2 (earlier concept) = the mantle, crest, fins and claw-blade design to keep; ignore its number of arms, its hangar and its dropship.",
+  "image": "03-assault-base-squid-four-arms-2.png",
+  "sha256": "a3e902c0e448bfbdf99fd25f517520cf278489b57c626afd57e075308b41c246",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\plutonian-tactics-app-icon.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\assault-base-concept-v3\\01-assault-base-squid-2.png"
+  ],
+  "codex_session_id": "01a24234-34d8-7ba1-a7ef-f1159753b720",
+  "duration_ms": 46455
+}
