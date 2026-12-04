@@ -30,13 +30,12 @@ top = _bridge | add(_dmods) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85
 # Twin-cannon turrets: two big ones angled out, two smaller ones lower down
 guns = tur(-15.5,-2,-28,8,34,11,0.95) | add(tur(15.5,-1,-23,8,-32,12,0.95)) | add(tur(-9,-6,-42,6,12,8,0.72)) | add(tur(8.5,-6,-45,6,-10,7.5,0.72)) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
 
-# Bronze: antenna spires, deck plates, hangar ramps, pipes, frames
+# Bronze: antenna spires, deck plates, pipes, frames
 _spires = box(1.2,1.2,6, z0=14.3, at=(-3.5,0,0)) | add(box(0.7,0.7,3, z0=20.3, at=(-3.5,0,0))) | add(box(1.2,1.2,4, z0=14.3, at=(-0.4,0,0))) | add(box(1.0,1.0,5, z0=5, at=(14,-8,0))) | add(box(0.6,0.6,2, z0=10, at=(14,-8,0))) | add(box(0.8,0.8,2.5, z0=4.4, at=(-16,-8,0)))
 _trim = box(4,1.2,0.12, at=(-12,-12,2.06)) | add(box(3,1.2,0.12, at=(10,-12.5,2.06))) | add(box(2.5,1.0,0.12, at=(-18,0,2.06)))
-_ramps = box(8,6,0.4, at=(-9,-11.8,-13), rot=(20,0,0)) | add(box(8,6,0.4, at=(6,-11.8,-13), rot=(20,0,0)))
 _pipes = tube([(1,-11.2,-17),(1,-11.2,-22),(7.5,-11.2,-22),(7.5,-11.2,-27)], r=0.45) | add(tube([(-4,-9.2,-33),(-4,-9.2,-38),(1,-9.2,-38)], r=0.4)) | add(tube([(17,-6.2,-8),(17,-6.2,-15)], r=0.4))
 _frames = box(10.4,9.4,0.6, at=(0,-1,-49.5)) | add(box(2.6,0.3,2.6, at=(0,-5.6,-51))) | add(box(5.2,3.2,0.4, at=(-6,-11.1,-27)))
-bronze = _spires | add(_trim) | add(_ramps) | add(_pipes) | add(_frames) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat()
+bronze = _spires | add(_trim) | add(_pipes) | add(_frames) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat()
 
 # Hangar back walls, dimmer glow than the light strips
 bays = box(8.6,0.1,5.6, at=(-9,-9.05,-9)) | add(box(8.6,0.1,5.6, at=(6,-9.05,-9))) | mat("baylight", color=(0.22,0.42,0.1), emissive=(0.25,0.55,0.1), roughness=0.9) | flat()
