@@ -1,0 +1,53 @@
+# Plutonian mothership v3 / assault base (Forma-Pipe). Z up, +X right, front face is -Y, units m.
+# Modelled from ../assault-base-concept-v1/02-assault-base-portrait-2.png.
+# Portrait silhouette (~50 m wide, ~93 m tall): wide flat command deck with a stepped
+# bridge and bronze spires on top; hangars, drop tubes, machinery tiers, twin-cannon
+# turrets and side pods on the underside, narrowing to a keel.
+def O(w=1,d=1,c=0.3) = [(-w/2+c,-d/2),(w/2-c,-d/2),(w/2,-d/2+c),(w/2,d/2-c),(w/2-c,d/2),(-w/2+c,d/2),(-w/2,d/2-c),(-w/2,-d/2+c)]
+def cb(w=1,d=1,h=1,c=0.3,x=0,y=0,z=0) = extrude2d(O(w,d,c), z, z+h) | bevel("outer_rim", c*0.5) | move(x,y,0)
+def tipb(x=0,y=0,top=0,L=4,w=3,d=3) = loft([(top,O(w,d,w*0.2)),(top-L,O(w*0.35,d*0.45,w*0.08))]) | move(x,y,0)
+def bar(L=12,r=0.5,g=0.75) = box(r*2,r*2,L, at=(g,0,-L/2)) | add(box(r*2,r*2,L, at=(-g,0,-L/2))) | add(box(r*2.5,r*2.5,1.4, at=(g,0,-L+0.7))) | add(box(r*2.5,r*2.5,1.4, at=(-g,0,-L+0.7))) | add(box(r*5.2,r*2.8,1.6, at=(0,0,-1.0)))
+def tur(x=0,y=0,z=0,s=7,ang=0,L=14,r=0.55) = cb(s,s,s*0.85,s*0.2,0,0,-s*0.42) | add(cb(s*0.7,s*0.75,s*0.45,s*0.12,0,0,-s*0.85)) | add(bar(L,r,r*1.35) | move(0,0,-s*0.8)) | rot(0,ang,0) | move(x,y,z)
+
+# Deck and under-deck stalactites
+_deck = extrude2d(O(48,30,6), -3, 2) | bevel("outer_rim", 1.2)
+_stal = tipb(-21,-10,-3,7,3,3) | add(tipb(21,-10,-3,6,3,3)) | add(tipb(-21,10,-3,6,3,3)) | add(tipb(21,10,-3,8,3,3)) | add(tipb(-23,0,-3,5,2.5,3))
+# Hull tiers (hangar openings cut into the front of T1), keel, side pods, front modules
+_t1 = cb(36,22,14,3,0,0,-17) | cut(box(9,4,6), at=(-9,-11,-9)) | cut(box(9,4,6), at=(6,-11,-9))
+_t2 = cb(24,18,16,3,0,0,-33)
+_t3 = cb(16,13,14,2.5,0,0,-47)
+_pod = cb(10,9,8,2,0,-1,-55)
+_keel = loft([(-55,O(9,8,2.2)),(-63,O(6,5.5,1.6)),(-69,O(2.6,2.6,0.8))])
+_sp = cb(5,6,16,1.2,19.5,-3,-19) | add(tipb(19.5,-3,-19,6,5,6)) | add(cb(4,5,10,1,-19.5,-4,-13)) | add(tipb(-19.5,-4,-13,5,4,5)) | add(cb(4,5,18,1,-9.8,3,-50)) | add(tipb(-9.8,3,-50,6,4,5)) | add(cb(4,4,14,1,9.8,2,-46)) | add(tipb(9.8,2,-46,5,4,4))
+_fmods = cb(6,3,6,1,4,-9.6,-30) | add(cb(5,3,5,1,-6,-9.6,-31)) | add(cb(3.6,3.6,6,0.8,-11.5,-8.5,-23)) | add(cb(3.6,3.6,6,0.8,-7,-8.5,-23)) | add(cb(5,3,4,1,3,-7.2,-44)) | add(cb(4,3,4,1,-3,-7.2,-43))
+hull = _deck | add(_stal) | add(_t1) | add(_t2) | add(_t3) | add(_pod) | add(_keel) | add(_sp) | add(_fmods) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
+
+# Command structures
+_bridge = cb(14,12,3,2,-2,0,2) | add(cb(11,10,3,1.6,-2,0,5)) | add(cb(20,16,3.2,3.5,-2,0,8)) | add(cb(12,10,1.6,2,-2,0,11.2)) | add(cb(6,6,1.5,1,-2,0,12.8))
+_dmods = cb(6,5,2.4,1,-16,-8,2) | add(cb(5,5,3,1,14,-8,2)) | add(cb(6,5,2.4,1,16,6,2)) | add(cb(5,4,2,0.8,-15,7,2)) | add(cb(3,3,1.2,0.6,8,-11,2)) | add(cb(3,3,1.2,0.6,-9,-11,2)) | add(cb(2.4,2.4,1.0,0.5,21,-3,2))
+top = _bridge | add(_dmods) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
+
+# Twin-cannon turrets: two big ones angled out, two smaller ones lower down
+guns = tur(-15.5,-2,-28,8,34,11,0.95) | add(tur(15.5,-1,-23,8,-32,12,0.95)) | add(tur(-9,-6,-42,6,12,8,0.72)) | add(tur(8.5,-6,-45,6,-10,7.5,0.72)) | mat("hull", color=(0.24,0.13,0.32), roughness=0.85) | flat()
+
+# Bronze: antenna spires, deck plates, hangar ramps, pipes, frames
+_spires = box(1.2,1.2,6, z0=14.3, at=(-3.5,0,0)) | add(box(0.7,0.7,3, z0=20.3, at=(-3.5,0,0))) | add(box(1.2,1.2,4, z0=14.3, at=(-0.4,0,0))) | add(box(1.0,1.0,5, z0=5, at=(14,-8,0))) | add(box(0.6,0.6,2, z0=10, at=(14,-8,0))) | add(box(0.8,0.8,2.5, z0=4.4, at=(-16,-8,0)))
+_trim = box(4,1.2,0.12, at=(-12,-12,2.06)) | add(box(3,1.2,0.12, at=(10,-12.5,2.06))) | add(box(2.5,1.0,0.12, at=(-18,0,2.06)))
+_ramps = box(8,6,0.4, at=(-9,-11.8,-13), rot=(20,0,0)) | add(box(8,6,0.4, at=(6,-11.8,-13), rot=(20,0,0)))
+_pipes = tube([(1,-11.2,-17),(1,-11.2,-22),(7.5,-11.2,-22),(7.5,-11.2,-27)], r=0.45) | add(tube([(-4,-9.2,-33),(-4,-9.2,-38),(1,-9.2,-38)], r=0.4)) | add(tube([(17,-6.2,-8),(17,-6.2,-15)], r=0.4))
+_frames = box(10.4,9.4,0.6, at=(0,-1,-49.5)) | add(box(2.6,0.3,2.6, at=(0,-5.6,-51))) | add(box(5.2,3.2,0.4, at=(-6,-11.1,-27)))
+bronze = _spires | add(_trim) | add(_ramps) | add(_pipes) | add(_frames) | mat("bronze", color=(0.62,0.38,0.16), roughness=0.6) | flat()
+
+# Hangar back walls, dimmer glow than the light strips
+bays = box(8.6,0.1,5.6, at=(-9,-9.05,-9)) | add(box(8.6,0.1,5.6, at=(6,-9.05,-9))) | mat("baylight", color=(0.22,0.42,0.1), emissive=(0.25,0.55,0.1), roughness=0.9) | flat()
+
+# Lime lights
+_win = cb(20.3,16.3,1.1,3.5,-2,0,9.2)
+_dash = box(1.6,30.2,0.45, at=(-16.5,0,-0.4)) | array(12,(3,0,0))
+_bayl = box(8.4,0.25,0.3, at=(-9,-9.2,-6.4)) | array(3,(0,0,-0.9)) | add(box(8.4,0.25,0.3, at=(6,-9.2,-6.4)) | array(3,(0,0,-0.9)))
+_tubes = box(3.0,3.0,0.3, at=(-11.5,-8.5,-23.1)) | add(box(3.0,3.0,0.3, at=(-7,-8.5,-23.1))) | add(box(1.2,0.3,3.5, at=(-11.5,-10.35,-20)) | add(box(1.2,0.3,3.5, at=(-7,-10.35,-20))))
+_modl = box(4,0.3,0.4, at=(4,-11.15,-26)) | add(box(4,0.3,0.4, at=(4,-11.15,-27.2))) | add(box(3.4,0.3,0.4, at=(-6,-11.15,-28)) | add(box(1.2,0.3,3, at=(0,-6.6,-37)) | add(box(1.2,0.3,3, at=(1.8,-6.6,-37)))))
+_podl = box(5.4,0.3,0.4, at=(19.5,-6.1,-8)) | add(box(3.4,0.3,0.4, at=(19.5,-6.1,-14))) | add(box(2.6,0.3,0.4, at=(-19.5,-6.6,-6))) | add(box(2.6,0.3,0.4, at=(-9.8,-0.6,-40))) | add(box(2.6,0.3,0.4, at=(9.8,-0.1,-38))) | add(box(3.4,0.3,0.4, at=(3,-8.75,-42)))
+_deckl = box(4,0.3,0.6, at=(-16,-10.6,3.4)) | add(box(3,0.3,0.6, at=(14,-10.6,3.8))) | add(box(4,0.3,0.6, at=(16,3.4,3.4))) | add(box(5,0.3,0.6, at=(-2,-5.1,6.5))) | add(box(0.6,0.6,0.6, at=(-3.5,0,23.6))) | add(box(0.5,0.5,0.5, at=(14,-8,12.3)))
+_keell = box(1.8,0.3,2.2, at=(0,-2.75,-61)) | add(box(4,0.3,0.4, at=(0,-5.6,-46)))
+lights = _win | add(_dash) | add(_bayl) | add(_tubes) | add(_modl) | add(_podl) | add(_deckl) | add(_keell) | mat("lime", color=(0.46,1.0,0.2), emissive=(0.46,1.0,0.2)) | flat()
