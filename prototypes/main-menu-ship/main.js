@@ -367,10 +367,27 @@ function sectionAt(event) {
   const hit = raycaster.intersectObjects(current.proxyMeshes, false)[0];
   return hit ? hit.object.userData.section : null;
 }
+// Manual camera: with nothing selected in the orbit view, dragging rotates the camera (left/right spins
+// around the ship, up/down tilts it), with a little coast after release. Auto-rotate resumes MANUAL_HOLD_SECONDS
+// after the last manual adjustment, easing back in from wherever the camera was left.
+const MANUAL_HOLD_SECONDS = 10;
+const DRAG_RADIANS_PER_PX = 0.008, TILT_RADIANS_PER_PX = 0.005; // tilt is gentler: its range is much smaller
+const ELEVATION_MIN = -0.6, ELEVATION_MAX = 1.2; // radians: a little from below up to steeply above
+const autoElevation = () => Math.atan(0.1 + Math.sin(angle * 0.5) * 0.025); // the gentle bob of the auto orbit
+let elevation = autoElevation();
+let lastManual = -Infinity; // performance.now() seconds of the last manual adjustment
+let spin = 0; // coasting angular velocity after a drag, radians per second
+let autoRamp = 1; // 0..1, eases auto-rotation back in
+const now = () => performance.now() / 1000;
+const canRotateManually = () => !selected && view === 'orbit' && blend === 0;
+
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  down = { x: e.clientX, y: e.clientY, section: sectionAt(e) };
+  if (down) return; // ignore extra fingers
+  renderer.domElement.setPointerCapture(e.pointerId);
+  down = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now(), section: sectionAt(e), dragging: false };
   pressed = down.section;
+  spin = 0;
 });
 // Swipe (with a section selected): move to the nearest section in that direction on screen. Like a carousel,
 // content follows the finger, so swiping left brings in the section to the right. Directions come from where the
@@ -402,9 +419,11 @@ function sectionInDirection(from, dir) {
 }
 renderer.domElement.addEventListener('pointerup', (e) => {
   pressed = null;
-  if (!down) return;
+  if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
-  if (moved < 12) {
+  if (down.dragging) {
+    lastManual = now(); // the camera was rotated by hand: coast, then hold for MANUAL_HOLD_SECONDS
+  } else if (moved < 12) {
     const section = sectionAt(e);
     selected = section && section === down.section ? section : null;
   } else if (selected && moved >= SWIPE_MIN_PX) {
@@ -413,8 +432,24 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   }
   down = null;
 });
-renderer.domElement.addEventListener('pointercancel', () => { pressed = null; down = null; });
+renderer.domElement.addEventListener('pointercancel', () => { pressed = null; if (down?.dragging) lastManual = now(); down = null; });
 renderer.domElement.addEventListener('pointermove', (e) => {
+  if (down && e.pointerId === down.id) {
+    if (!down.dragging && canRotateManually() && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 12) {
+      down.dragging = true;
+      pressed = null;
+    }
+    if (down.dragging) {
+      const ddx = e.clientX - down.lastX, ddy = e.clientY - down.lastY, t = now(), dt = Math.max(t - down.lastT, 1 / 120);
+      angle += ddx * DRAG_RADIANS_PER_PX; // drag right: the camera swings right around the ship
+      elevation = THREE.MathUtils.clamp(elevation + ddy * TILT_RADIANS_PER_PX, ELEVATION_MIN, ELEVATION_MAX); // drag down: look from higher
+      spin = THREE.MathUtils.lerp(spin, (ddx * DRAG_RADIANS_PER_PX) / dt, 0.5);
+      down.lastX = e.clientX; down.lastY = e.clientY; down.lastT = t;
+      lastManual = t;
+      autoRamp = 0;
+    }
+    return;
+  }
   if (e.pointerType === 'mouse') renderer.domElement.style.cursor = sectionAt(e) ? 'pointer' : '';
 });
 
@@ -432,6 +467,7 @@ window.__menu = {
   swipeTarget(dx, dy) { return selected ? sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize())?.key ?? null : null; },
   get sections() { return current.sections.map((s) => s.key); },
   get ship() { return current.key; },
+  get camera() { return { angle, elevation, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
   idAt(x, y) {
     const dpr = renderer.getPixelRatio(), px = new Uint8Array(4);
@@ -448,8 +484,16 @@ function frame() {
   blend = THREE.MathUtils.clamp(blend + (view === 'top' ? 1 : -1) * dt / TRANSITION_SECONDS, 0, 1);
   focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
-  // The orbit pauses while the top view is showing, then carries on from where it stopped.
-  if (!params.has('still') && blend === 0) angle += ORBIT_SPEED * dt;
+  // Auto-rotation pauses in the top view and for MANUAL_HOLD_SECONDS after a manual adjustment, then eases back in.
+  const dragging = !!down?.dragging;
+  if (!dragging && spin) { angle += spin * dt; spin *= Math.exp(-dt * 4); if (Math.abs(spin) < 0.002) spin = 0; }
+  const manualHold = dragging || now() - lastManual < MANUAL_HOLD_SECONDS;
+  if (!params.has('still') && blend === 0 && !manualHold) {
+    autoRamp = Math.min(1, autoRamp + dt / 2);
+    const r = ease(autoRamp);
+    angle += ORBIT_SPEED * dt * r;
+    elevation += (autoElevation() - elevation) * (1 - Math.exp(-dt * 1.2 * r)); // drift back to the default tilt
+  }
 
   // Gentle hover in orbit; held still in the top view.
   shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k);
@@ -478,8 +522,8 @@ function frame() {
   const focusWidth = focusRadius * 2 * FOCUS_FRAME;
   const focusOrbitR = focusWidth / (2 * Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2) * camera.aspect);
   const orbitR = THREE.MathUtils.lerp(framing.orbit, focusOrbitR, f);
-  const orbitH = THREE.MathUtils.lerp(framing.orbit * (0.1 + Math.sin(angle * 0.5) * 0.025), focusOrbitR * 0.3, f);
-  orbitPos.set(Math.cos(angle) * orbitR, orbitH, Math.sin(angle) * orbitR);
+  const el = THREE.MathUtils.lerp(elevation, Math.atan(0.3), f); // zoomed in: a fixed, slightly raised angle
+  orbitPos.set(Math.cos(angle) * Math.cos(el) * orbitR, Math.sin(el) * orbitR, Math.sin(angle) * Math.cos(el) * orbitR);
 
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
   const shipTopHeight = framing.top;

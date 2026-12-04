@@ -11,12 +11,15 @@ Portrait only, mobile first. On a phone the scene fills the screen. On a desktop
 
 ## Ships
 
-The third top button shows the current ship and switches to the next one:
+The third top button shows the current ship and cycles through them in order:
 
 - **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`, copied here. It has the tappable sections below.
-- **Mothership:** `art/mothership-model/mothership-v2.glb` (the portrait ship from another session), copied here. It has no tappable sections yet.
+- **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session), copied here.
+- **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session), copied here.
 
-Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Switching ships clears the selection. `?ship=mothership` starts on the mothership.
+Neither mothership has tappable sections yet.
+
+Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +X for the assault ship and v2, +Z for v3 (modelled facing -Y in Forma). Switching ships clears the selection. `?ship=mothership` or `?ship=mothership-v3` starts on that ship.
 
 ## Top buttons
 
@@ -26,6 +29,10 @@ A row of buttons sits across the top of the screen, styled with the tokens from 
 - **Orbit:** returns to the circling camera, which carries on from where it paused.
 
 `?view=top` starts the page in the top view.
+
+## Manual camera
+
+With nothing selected in the orbit view, dragging rotates the camera. Left and right spin it around the ship; up and down tilt it, from slightly below the ship to steeply above. It coasts briefly after release. Auto-rotation resumes 10 seconds after the last manual adjustment (`MANUAL_HOLD_SECONDS`), easing back in from where the camera was left, and the tilt drifts back to the default. With a section selected, swipes still move between sections instead (see below), and the top view stays fixed.
 
 ## Tappable sections
 
@@ -44,4 +51,4 @@ Seven sections of the assault ship can be tapped: the **command module** (the to
 
 URL options: `?still` stops the orbit, and `?angle=<radians>` sets the camera's starting angle. `preview-phone*.png` (390 x 844 viewport: overview, top view, mothership, and zoomed-in sections) and `preview-desktop-frame.png` (1280 x 900 window) are screenshots taken with these options.
 
-`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with both `.glb` files inlined as base64 in `window.SHIP_GLBS`). The standalone page parses that directly with `GLTFLoader.parse` instead of fetching a `data:` URL. Sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.
+`standalone.html` is generated from `main.js`, so re-bundle it after editing (esbuild `--bundle --format=esm`, with all three `.glb` files inlined as base64 in `window.SHIP_GLBS`). The standalone page parses that directly with `GLTFLoader.parse` instead of fetching a `data:` URL. Sandboxed previews such as the Claude chat preview can't proxy `fetch(Request)` and fail with `DataCloneError`.
