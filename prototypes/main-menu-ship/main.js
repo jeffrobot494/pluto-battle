@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 
 const LIME = 0x75ff32;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -100,6 +101,19 @@ scene.add(shipRoot);
 // Edge lines for the top view. From straight above every flat deck faces the light the same way, so
 // levels only read apart when their outlines are drawn, like a plan drawing.
 const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc7b3ff, transparent: true, opacity: 0, depthWrite: false });
+// Command module: invisible boxes matching the tower's blocks in the model (ship-model space, Y up).
+// They are only drawn by the outline pass and used for tap hit-testing; the visible tower is part of the model.
+const proxyMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const commandModule = new THREE.Group();
+commandModule.position.set(-6.5, 0, 0);
+for (const [sx, sy, sz, y] of [[3.2, 1.2, 3.6, 3.0], [2.6, 0.9, 3.0, 4.05], [2.2, 0.6, 3.4, 4.8], [1.4, 0.4, 1.8, 5.3]]) {
+  const box = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), proxyMaterial);
+  box.position.y = y;
+  box.scale.setScalar(1.02); // just outside the real surfaces so the outline isn't hidden by them
+  commandModule.add(box);
+}
+const COMMAND_CENTER = new THREE.Vector3(-6.5, 3.9, 0); // ship-model space
+
 const shipUrl = window.SHIP_URL ?? new URL('./assault-ship-v1.glb', import.meta.url).href;
 new GLTFLoader().load(shipUrl, (gltf) => {
   gltf.scene.traverse((o) => {
@@ -117,6 +131,7 @@ new GLTFLoader().load(shipUrl, (gltf) => {
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
   });
+  gltf.scene.add(commandModule);
   gltf.scene.position.sub(SHIP_CENTER);
   shipRoot.add(gltf.scene);
   document.body.dataset.ready = '1';
@@ -127,6 +142,16 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.92);
 composer.addPass(bloom);
+// Faint, slowly pulsing outline that hugs the command module's silhouette from any angle, so it reads as tappable.
+const outline = new OutlinePass(new THREE.Vector2(1, 1), scene, camera, [commandModule]);
+outline.visibleEdgeColor.set(0xa1ddd7);
+outline.hiddenEdgeColor.set(0x000000);
+outline.edgeThickness = 1.5;
+outline.edgeGlow = 0;
+outline.pulsePeriod = 3;
+const OUTLINE_STRENGTH = 4, OUTLINE_PRESSED = 10;
+outline.edgeStrength = OUTLINE_STRENGTH;
+composer.addPass(outline);
 composer.addPass(new OutputPass());
 
 // The game is portrait only: size everything to the phone screen element, not the window.
@@ -165,31 +190,88 @@ const orbitPos = new THREE.Vector3(), topPos = new THREE.Vector3();
 const orbitUp = new THREE.Vector3(0, 1, 0), topUp = new THREE.Vector3(1, 0, 0); // +X (the nose) is screen-up from above
 const ease = (x) => x * x * (3 - 2 * x);
 
+// Focus: tapping the command module zooms the camera to it; tapping anywhere else zooms back out.
+// The view mode is kept: orbit keeps circling (tighter, around the module) and the top view stays overhead.
+const FOCUS_SECONDS = 1.0;
+const FOCUS_WIDTH = 9; // world units across the screen when zoomed in on the module
+let focused = params.get('focus') === 'command';
+let focusBlend = focused ? 1 : 0;
+const target = new THREE.Vector3(), commandWorld = new THREE.Vector3();
+
+const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+function hitsCommand(event) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  return raycaster.intersectObject(commandModule, true).length > 0;
+}
+let down = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, onModule: hitsCommand(e) };
+  if (down.onModule) outline.edgeStrength = OUTLINE_PRESSED;
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  outline.edgeStrength = OUTLINE_STRENGTH;
+  if (!down) return;
+  const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12;
+  if (tap) focused = down.onModule && hitsCommand(e);
+  down = null;
+});
+renderer.domElement.addEventListener('pointercancel', () => { outline.edgeStrength = OUTLINE_STRENGTH; down = null; });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') renderer.domElement.style.cursor = hitsCommand(e) ? 'pointer' : '';
+});
+
+// Test hook: where the command module is on screen, in CSS pixels (used by the screenshot script).
+window.__menu = {
+  commandScreenPoint() {
+    const p = commandWorld.clone().project(camera), r = renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+  },
+  get focused() { return focused; },
+};
+
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   blend = THREE.MathUtils.clamp(blend + (view === 'top' ? 1 : -1) * dt / TRANSITION_SECONDS, 0, 1);
-  const k = ease(blend);
+  focusBlend = THREE.MathUtils.clamp(focusBlend + (focused ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
+  const k = ease(blend), f = ease(focusBlend);
   // The orbit pauses while the top view is showing, then carries on from where it stopped.
   if (!params.has('still') && blend === 0) angle += ORBIT_SPEED * dt;
-
-  const r = camera.userData.distance;
-  orbitPos.set(Math.cos(angle) * r, ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, Math.sin(angle) * r);
-  // High enough that the ship's full length fits the screen height with a margin.
-  const topHeight = (SHIP_LENGTH * 1.25) / (2 * Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2));
-  // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
-  const fov = THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
-  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  topPos.set(0.0001, topHeight, 0);
-  // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
-  const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
-  camera.position.lerpVectors(orbitPos.normalize(), topPos.normalize(), k).normalize().multiplyScalar(dist);
-  camera.up.lerpVectors(orbitUp, topUp, k).normalize();
-  camera.lookAt(0, 0, 0);
 
   // Gentle hover in orbit; held still in the top view.
   shipRoot.position.y = Math.sin(t * 0.6) * 0.35 * (1 - k);
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
+  shipRoot.updateMatrixWorld();
+
+  // What the camera looks at: the ship's centre, or the command module when focused.
+  commandWorld.copy(COMMAND_CENTER);
+  if (commandModule.parent) commandModule.parent.localToWorld(commandWorld);
+  target.set(0, 0, 0).lerp(commandWorld, f);
+
+  // Zoomed-in orbit distance: far enough that FOCUS_WIDTH fits across the narrow portrait screen.
+  const focusOrbitR = FOCUS_WIDTH / (2 * Math.tan(THREE.MathUtils.degToRad(ORBIT_FOV) / 2) * camera.aspect);
+  const orbitR = THREE.MathUtils.lerp(camera.userData.distance, focusOrbitR, f);
+  const orbitH = THREE.MathUtils.lerp(ORBIT_HEIGHT + Math.sin(angle * 0.5) * 2, focusOrbitR * 0.3, f);
+  orbitPos.set(Math.cos(angle) * orbitR, orbitH, Math.sin(angle) * orbitR);
+
+  // High enough that the ship's full length fits the screen height with a margin, or the module fits its width.
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(TOP_FOV) / 2);
+  const shipTopHeight = (SHIP_LENGTH * 1.25) / (2 * tanHalf);
+  const focusTopHeight = FOCUS_WIDTH / (2 * tanHalf * camera.aspect);
+  const topHeight = THREE.MathUtils.lerp(shipTopHeight, focusTopHeight, f);
+  topPos.set(0.0001, topHeight, 0);
+
+  // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
+  const fov = THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
+  const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
+  camera.position.lerpVectors(orbitPos.normalize(), topPos.normalize(), k).normalize().multiplyScalar(dist).add(target);
+  camera.up.lerpVectors(orbitUp, topUp, k).normalize();
+  camera.lookAt(target);
+
   edgeMaterial.opacity = 0.75 * k;
   edgeMaterial.visible = k > 0.01;
   planet.rotation.y += dt * 0.004;
