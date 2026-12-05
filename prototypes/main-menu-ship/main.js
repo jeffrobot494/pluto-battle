@@ -689,7 +689,7 @@ function frame() {
       u.peak = Math.max(u.peak * Math.exp(-dt * 0.2), Math.abs(vy), 0.2);
       const target = 1 + 0.75 * THREE.MathUtils.clamp(vy / u.peak, -1, 1); // 0.25 (sinking) .. 1.75 (rising)
       u.flare += (target - u.flare) * (1 - Math.exp(-dt * 6));
-      const flicker = 0.9 + 0.1 * Math.sin(t * 23 + i * 1.7);
+      const flicker = 0.9 + 0.1 * Math.sin(t * 11.5 + i * 1.7);
       p.scale.set(0.75 + 0.25 * u.flare, u.flare * flicker, 0.75 + 0.25 * u.flare);
       p.material.opacity = (u.core ? 0.75 : 0.32) * THREE.MathUtils.clamp(0.35 + 0.65 * u.flare, 0.2, 1.3) * flicker;
     }
