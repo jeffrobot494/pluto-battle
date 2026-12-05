@@ -3,7 +3,7 @@
 // Each arm keeps its segments (with their turret, cargo, claw or thruster) and gains EXTRA plain segments
 // cloned from its last plain one, each scaled by the arm's taper. Pitches are resampled along the longer
 // arm with an S-shaped wiggle, so the arm snakes out. Output nodes are armm_a<N>_s<K>_<mat> (world space)
-// The arm cannons (turrets) move from segment 2 to TURRET_AT, halfway down the longer arms.
+// The arm cannons (turrets) move from segment 2 to TURRET_AT, past halfway down, angled down.
 // for assemble-v6.mjs; thruster tips get armm_..._plume (translucent outer flame) and _plumecore (hot core).
 import { NodeIO, Document } from '@gltf-transform/core';
 import fs from 'node:fs';
@@ -15,8 +15,8 @@ const segs = {};
 for (const ln of fs.readFileSync(formaPath, 'utf8').split('\n')) {
   const m = ln.match(/^_a(\d)(\d) = arm_seg\(([\d.]+),([\d.]+),([\d.]+)\)(.*?)\| rot\(0,(-?[\d.]+),0\) \| rot\(0,0,(-?[\d.]+)\) \| move\((.*)\)$/);
   if (!m) continue;
-  const extra = (m[6].match(/arm_(\w+)\(/) || [])[1] || null;
-  (segs[m[1]] ??= [])[+m[2] - 1] = { L: +m[3], w: +m[4], w2: +m[5], kind: extra, p: +m[7], h: +m[8], piv: m[9].split(',').map(Number) };
+  const em = m[6].match(/arm_(\w+)\(([^)]*)\)/), extra = em ? em[1] : null, eargs = em ? em[2].split(',').map(Number) : [];
+  (segs[m[1]] ??= [])[+m[2] - 1] = { L: +m[3], w: +m[4], w2: +m[5], kind: extra, args: eargs, p: +m[7], h: +m[8], piv: m[9].split(',').map(Number) };
 }
 const rad = (d) => d * Math.PI / 180;
 const mul = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
@@ -54,7 +54,8 @@ function lathe(prof, z0, len, sides = 12) {
 const plumeMat = doc.createMaterial('plume').setBaseColorFactor([0.72, 1, 0.1, 0.35]).setEmissiveFactor([0.72, 1, 0.1]).setAlphaMode('BLEND').setDoubleSided(true);
 const coreMat = doc.createMaterial('plumecore').setBaseColorFactor([0.92, 1, 0.7, 0.8]).setEmissiveFactor([0.92, 1, 0.7]).setAlphaMode('BLEND').setDoubleSided(true);
 const pivots = {};
-const TURRET_AT = 4;   // new segment the arm cannons (old segment 2) are moved to: halfway down the longer arms
+const TURRET_AT = 5;   // new segment the arm cannons (old segment 2) are moved to, past halfway down the longer arms
+const TURRET_DOWN = 25; // cannon barrels point this many degrees below horizontal
 for (const N of Object.keys(segs).sort()) {
   const S = segs[N], n = S.length, h = S[0].h;
   let src = n - 2; while (S[src].kind) src--;          // last plain segment to clone
@@ -84,11 +85,11 @@ for (const N of Object.keys(segs).sort()) {
     const d = app(q.M, [0, 0, -s.L * q.sc]); piv = [piv[0] + d[0], piv[1] + d[1], piv[2] + d[2]];
   }
   // pass 2: move a cannon to TURRET_AT. Its triangles are the ones outside the segment's own sleeve box;
-  // it is rescaled to the new segment's width and turned so its barrels keep their old level.
+  // it is rescaled to the new segment's width and turned so its barrels point TURRET_DOWN below horizontal.
   const from = plan.find((q) => q.s.kind === 'turret'), to = plan[TURRET_AT - 1];
   if (from && to && from !== to) {
     const w = from.s.w * from.sc, L = from.s.L * from.sc, inSleeve = (v) => Math.abs(v[0]) < 0.6 * w && Math.abs(v[1]) < 0.6 * w && v[2] > -L - 0.5 && v[2] < 0.35 * w;
-    const k = (to.s.w * to.sc) / w, mount = [from.s.w * 0.5, 0, -4.05], R = Ry(from.p - to.p);
+    const k = (to.s.w * to.sc) / w, [tp, tw, tph] = from.s.args, mount = [tw * 0.5, 0, -tp], R = Ry(TURRET_DOWN - tph - to.p);
     for (const part of from.parts) {
       const keep = [], move = [];
       for (let t = 0; t < part.idx.length; t += 3) {
