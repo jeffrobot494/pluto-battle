@@ -262,6 +262,17 @@ function onShipLoaded(ship, gltf) {
       o.material = new THREE.MeshBasicMaterial({ name: m.name, color: core ? 0xeaffb0 : LIME, transparent: true,
         opacity: core ? 0.75 : 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
       o.renderOrder = 2;
+      // Re-pivot the flame on its nozzle so it can stretch along its own axis: the lathe's first ring is the
+      // nozzle end and its last vertex is the tip (art/mothership-v6-model/extend-arms.mjs).
+      const pos = o.geometry.attributes.position, base = new THREE.Vector3();
+      for (let i = 0; i < 12; i++) base.add(new THREE.Vector3().fromBufferAttribute(pos, i));
+      base.multiplyScalar(1 / 12);
+      const axis = new THREE.Vector3().fromBufferAttribute(pos, pos.count - 1).sub(base).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(axis, new THREE.Vector3(0, 1, 0));
+      o.geometry = o.geometry.clone().translate(-base.x, -base.y, -base.z).applyQuaternion(q);
+      o.position.copy(base);
+      o.quaternion.copy(q).invert();
+      o.userData.plume = { core, flare: 1, peak: 0.5, lastY: null };
       (ship.plumes ??= []).push(o);
       return;
     }
@@ -639,6 +650,7 @@ function syncOccluders(ship) {
 }
 
 const clock = new THREE.Clock();
+const plumeInverse = new THREE.Matrix4(), plumeTip = new THREE.Vector3();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!current.loaded) { requestAnimationFrame(frame); return; }
@@ -660,11 +672,27 @@ function frame() {
   shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k);
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
   // Arm sway; the arms settle to their rest pose as the camera goes overhead (k = top-view blend).
-  // Afterburner flicker.
-  for (const [i, p] of (current.plumes ?? []).entries()) p.material.opacity = (p.material.name === 'plumecore' ? 0.75 : 0.32) * (0.85 + 0.15 * Math.sin(t * 23 + i * 1.7));
   if (current.arms) {
     current.arms.intensity = 1 - k;
     current.arms.update(t);
+  }
+  // Afterburners flare while their arm tip rises and die down while it sinks. Vertical speed is measured in the
+  // model's own Y-up space (so the hover bob and ship turning don't count) and scaled by each flame's recent peak.
+  if (current.plumes && dt > 0) {
+    current.gltfScene.updateMatrixWorld(true);
+    plumeInverse.copy(current.gltfScene.matrixWorld).invert();
+    for (const [i, p] of current.plumes.entries()) {
+      const u = p.userData.plume;
+      const y = plumeTip.setFromMatrixPosition(p.matrixWorld).applyMatrix4(plumeInverse).y;
+      const vy = u.lastY === null ? 0 : (y - u.lastY) / dt;
+      u.lastY = y;
+      u.peak = Math.max(u.peak * Math.exp(-dt * 0.2), Math.abs(vy), 0.2);
+      const target = 1 + 0.75 * THREE.MathUtils.clamp(vy / u.peak, -1, 1); // 0.25 (sinking) .. 1.75 (rising)
+      u.flare += (target - u.flare) * (1 - Math.exp(-dt * 6));
+      const flicker = 0.9 + 0.1 * Math.sin(t * 23 + i * 1.7);
+      p.scale.set(0.75 + 0.25 * u.flare, u.flare * flicker, 0.75 + 0.25 * u.flare);
+      p.material.opacity = (u.core ? 0.75 : 0.32) * THREE.MathUtils.clamp(0.35 + 0.65 * u.flare, 0.2, 1.3) * flicker;
+    }
   }
   // Rings: their own clock slows to a stop as the camera goes overhead, so they freeze in place. (Their
   // intensity setting scales the total angle turned, which would whip them backwards through every turn.)
