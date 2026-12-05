@@ -104,24 +104,77 @@ const under = new THREE.DirectionalLight(0x8a3aa0, 0.12);
 under.position.set(15, -40, 20);
 scene.add(under);
 
-// Sweeping spotlights, on top of the fixed lighting above: two white and one green spot sit out around the ship
-// and aim at points that pan back and forth across the hull, so soft pools of light sweep over its surfaces.
+// Sweeping spotlights, on top of the fixed lighting above: two white spots and one green beam sit out around the
+// ship and aim at points that pan back and forth across the hull, so pools of light sweep over its surfaces.
 // Positions, aim, reach and power scale with the current ship's size (R = half its bounding-box diagonal).
 // ?lights=0 turns them off.
 const SPOTS = [
   // orbit: source distance from the centre in R; height: source height in R; drift: how fast the source circles
-  // (rad/s, sign = direction); pan: how fast the aim point sweeps; phase: offset; power: relative brightness.
+  // (rad/s, sign = direction); pan: how fast the aim point sweeps; phase: offset; power: relative brightness;
+  // cone: beam half-angle in degrees (default 12); edge: penumbra softness 0..1 (default 0.6).
   { color: 0xf2f6ff, orbit: 2.2, height: 1.0, drift: 0.05, pan: 0.42, phase: 0.0, power: 1.0 }, // white
   { color: 0xf2f6ff, orbit: 2.4, height: -0.4, drift: -0.04, pan: 0.33, phase: 2.6, power: 0.8 }, // white, low
-  { color: 0x9dff5a, orbit: 2.0, height: 0.5, drift: 0.035, pan: 0.5, phase: 4.4, power: 0.9 }, // green
 ].map((sp) => {
-  const light = new THREE.SpotLight(sp.color, 0, 1, THREE.MathUtils.degToRad(12), 0.6, 2);
+  const light = new THREE.SpotLight(sp.color, 0, 1, THREE.MathUtils.degToRad(sp.cone ?? 12), sp.edge ?? 0.6, 2);
   scene.add(light, light.target);
   return { ...sp, light };
 });
 const SPOT_POWER = 9; // intensity = SPOT_POWER * power * R^2 * orbit^2, roughly a key-light-bright pool on the hull
+
+// Green beam: a stylised light wash rather than a real SpotLight. The purple hull reflects almost no green, so a
+// physically lit green spot only darkens it. Instead the hull's shader adds green light in a narrow panning cone
+// without multiplying it by the surface colour (only a little of it, so the hull's detail still shows), on faces
+// turned toward the beam. Like the concept art's green glows, it reads as green on purple.
+// The source stays on the camera's side of the ship, swinging up to `swing` radians either way, so the pool lands
+// on faces the player can see (a beam from the far side would only light hidden faces).
+const GREEN_BEAM = { color: 0x8dff3a, strength: 1.5, orbit: 2.0, height: 0.6, swing: 1.0, drift: 0.11, pan: 0.5, phase: 4.4, cone: 7, edge: 0.4 };
+const washUniforms = {
+  uWashPos: { value: new THREE.Vector3() }, // view space
+  uWashDir: { value: new THREE.Vector3(0, 0, -1) }, // view space
+  uWashCosOuter: { value: Math.cos(THREE.MathUtils.degToRad(GREEN_BEAM.cone)) },
+  uWashCosInner: { value: Math.cos(THREE.MathUtils.degToRad(GREEN_BEAM.cone * (1 - GREEN_BEAM.edge))) },
+  uWashColor: { value: new THREE.Color(0, 0, 0) }, // colour * strength, black when off
+  uWashRange: { value: 1 },
+};
+function addGreenWash(material) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, washUniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uWashPos; uniform vec3 uWashDir; uniform float uWashCosOuter; uniform float uWashCosInner;
+uniform vec3 uWashColor; uniform float uWashRange;`)
+      .replace('#include <opaque_fragment>', `{
+  vec3 toFrag = -vViewPosition - uWashPos;
+  float d = length(toFrag);
+  vec3 wl = toFrag / max(d, 1e-4);
+  float cone = smoothstep(uWashCosOuter, uWashCosInner, dot(wl, uWashDir));
+  float facing = max(dot(normal, -wl), 0.0);
+  float fall = clamp(1.0 - d / uWashRange, 0.0, 1.0);
+  outgoingLight += uWashColor * cone * facing * fall * mix(vec3(1.0), diffuseColor.rgb, 0.35);
+}
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => 'green-wash';
+}
+const washPos = new THREE.Vector3(), washAim = new THREE.Vector3();
+function updateGreenBeam(t, on, R) {
+  if (!on) { washUniforms.uWashColor.value.setRGB(0, 0, 0); return; }
+  const b = GREEN_BEAM;
+  const camAzimuth = Math.atan2(camera.position.z - target.z, camera.position.x - target.x);
+  const a = camAzimuth + b.swing * Math.sin(b.drift * t + b.phase);
+  washPos.set(Math.cos(a) * R * b.orbit, R * b.height, Math.sin(a) * R * b.orbit);
+  washAim.set(Math.sin(t * b.pan + b.phase) * R * 0.7, Math.sin(t * b.pan * 0.63 + b.phase * 2) * R * 0.3, Math.cos(t * b.pan * 0.81 + b.phase) * R * 0.7);
+  camera.updateMatrixWorld();
+  const view = camera.matrixWorldInverse;
+  washUniforms.uWashDir.value.copy(washAim).sub(washPos).normalize().transformDirection(view);
+  washUniforms.uWashPos.value.copy(washPos).applyMatrix4(view);
+  washUniforms.uWashRange.value = R * 6;
+  washUniforms.uWashColor.value.set(b.color).multiplyScalar(b.strength);
+}
+
 function updateAccentLights(t, on) {
   const R = current.size.length() / 2;
+  updateGreenBeam(t, on, R);
   for (const sp of SPOTS) {
     sp.light.visible = on;
     if (!on) continue;
@@ -298,6 +351,7 @@ function onShipLoaded(ship, gltf) {
       m.metalness = r.metalness ?? 0;
       m.roughness = r.roughness ?? 0.6;
     }
+    if (m.name !== 'lime' && m.isMeshStandardMaterial) addGreenWash(m);
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
@@ -689,7 +743,7 @@ function frame() {
       u.peak = Math.max(u.peak * Math.exp(-dt * 0.2), Math.abs(vy), 0.2);
       const target = 1 + 0.75 * THREE.MathUtils.clamp(vy / u.peak, -1, 1); // 0.25 (sinking) .. 1.75 (rising)
       u.flare += (target - u.flare) * (1 - Math.exp(-dt * 6));
-      const flicker = 0.9 + 0.1 * Math.sin(t * 11.5 + i * 1.7);
+      const flicker = 0.9 + 0.1 * Math.sin(t * 23 + i * 1.7);
       p.scale.set(0.75 + 0.25 * u.flare, u.flare * flicker, 0.75 + 0.25 * u.flare);
       p.material.opacity = (u.core ? 0.75 : 0.32) * THREE.MathUtils.clamp(0.35 + 0.65 * u.flare, 0.2, 1.3) * flicker;
     }

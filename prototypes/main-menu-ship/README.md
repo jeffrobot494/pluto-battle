@@ -39,7 +39,7 @@ With nothing selected in the orbit view, dragging rotates the camera. Left and r
 
 ## Sweeping spotlights
 
-On top of the fixed lighting, two white spotlights and one green one sit out around the ship and aim at points that pan back and forth across the hull, so soft-edged pools of light sweep over its surfaces (12° cones with soft edges). The sources also drift slowly around the ship. Positions, aim, reach and power scale with the current ship's size (`SPOTS`, `SPOT_POWER` and `updateAccentLights` in `main.js`). `?lights=0` turns them off for comparison.
+On top of the fixed lighting, two white spotlights and one green beam sit out around the ship and aim at points that pan back and forth across the hull, so soft-edged pools of light sweep over its surfaces (the white spots have soft 12° cones). The green beam is a narrow 6° cone, and it is a stylised light wash rather than a real spotlight: the purple hull reflects almost no green, so a physically lit green spot only darkens it. Instead the hull's shader adds green light inside the panning cone without multiplying it by the surface colour (`GREEN_BEAM` and `addGreenWash`), on faces turned toward the beam. Its source stays on the camera's side of the ship, swinging up to about 60° either way, so the pool always lands on visible faces. It reads as a green pool on purple, like the concept art's green glows. The sources also drift slowly around the ship. Positions, aim, reach and power scale with the current ship's size (`SPOTS`, `SPOT_POWER` and `updateAccentLights` in `main.js`). `?lights=0` turns them off for comparison.
 
 ## Zoom
 
