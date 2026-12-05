@@ -264,11 +264,11 @@ const SHIPS = [
     hide: ['rings'] },
   // v6: rebuilt from per-piece Forma models (art/mothership-v6-pieces, assembled by art/mothership-v6-model/
   // assemble-v6.mjs): wider head, fortress top, jutting bridge, arm roots spread under the head.
-  { key: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
+  { key: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, limeGlow: 0.5, topUp: new THREE.Vector3(0, 0, 1),
     recolor: { bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
     animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
   // v6 with the purple armour swapped for dark charcoal (same model; only the hull material is recoloured).
-  { key: 'mothership-v6-charcoal', file: 'mothership-v6', label: 'Mothership v6 (charcoal)', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
+  { key: 'mothership-v6-charcoal', file: 'mothership-v6', label: 'Mothership v6 (charcoal)', sections: [], hover: 1.0, limeGlow: 0.5, topUp: new THREE.Vector3(0, 0, 1),
     recolor: { hull: { color: 0x2b2a2e, roughness: 0.6, metalness: 0.15 }, bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
     animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
 ];
@@ -332,7 +332,7 @@ function onShipLoaded(ship, gltf) {
     if (m.name === 'lime') {
       m.color.set(LIME);
       m.emissive.set(LIME);
-      m.emissiveIntensity = 2.2;
+      m.emissiveIntensity = 2.2 * (ship.limeGlow ?? 1); // limeGlow: per-ship scale for the windows and hull lights
     } else if (m.name === 'hull') {
       m.color.set(0x7a3aaa); // concept-art magenta-purple; was 0x4a2c6a, which read near-black and indigo
       m.roughness = 0.65;
