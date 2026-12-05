@@ -37,9 +37,9 @@ A row of buttons sits across the top of the screen, styled with the tokens from 
 
 With nothing selected in the orbit view, dragging rotates the camera. Left and right spin it around the ship; up and down tilt it, from slightly below the ship to steeply above. It coasts briefly after release. Auto-rotation resumes 10 seconds after the last manual adjustment (`MANUAL_HOLD_SECONDS`), easing back in from where the camera was left, and the tilt drifts back to the default. With a section selected, swipes still move between sections instead (see below), and the top view stays fixed.
 
-## Dynamic lights
+## Sweeping spotlights
 
-On top of the fixed lighting, three coloured point lights (nebula lime, cyan, hot magenta) wander around the ship on slow looping paths, swinging in close to the hull and back out at different speeds and pulsing in brightness, so splashes of colour play across the surfaces. A flickering amber light below stands in for the planet's lava and catches the undersides. Paths, reach and brightness scale with the current ship's size (`ACCENTS`, `ACCENT_POWER` and `updateAccentLights` in `main.js`). `?lights=0` turns them off for comparison.
+On top of the fixed lighting, two white spotlights and one green one sit out around the ship and aim at points that pan back and forth across the hull, so soft-edged pools of light sweep over its surfaces (12° cones with soft edges). The sources also drift slowly around the ship. Positions, aim, reach and power scale with the current ship's size (`SPOTS`, `SPOT_POWER` and `updateAccentLights` in `main.js`). `?lights=0` turns them off for comparison.
 
 ## Zoom
 
