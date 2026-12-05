@@ -37,6 +37,10 @@ A row of buttons sits across the top of the screen, styled with the tokens from 
 
 With nothing selected in the orbit view, dragging rotates the camera. Left and right spin it around the ship; up and down tilt it, from slightly below the ship to steeply above. It coasts briefly after release. Auto-rotation resumes 10 seconds after the last manual adjustment (`MANUAL_HOLD_SECONDS`), easing back in from where the camera was left, and the tilt drifts back to the default. With a section selected, swipes still move between sections instead (see below), and the top view stays fixed.
 
+## Dynamic lights
+
+On top of the fixed lighting, three coloured point lights (nebula lime, cyan, hot magenta) wander around the ship on slow looping paths, swinging in close to the hull and back out at different speeds and pulsing in brightness, so splashes of colour play across the surfaces. A flickering amber light below stands in for the planet's lava and catches the undersides. Paths, reach and brightness scale with the current ship's size (`ACCENTS`, `ACCENT_POWER` and `updateAccentLights` in `main.js`). `?lights=0` turns them off for comparison.
+
 ## Zoom
 
 The mouse wheel and a two-finger pinch zoom the camera in every mode: orbit, top view, and zoomed into a section. Zoom scales the camera's distance from about 3x closer to 2x farther (`ZOOM_MIN`/`ZOOM_MAX`). The wheel eases; a pinch follows the fingers directly. Zooming counts as a manual adjustment, so auto-rotation holds for 10 seconds as after a drag. A second finger cancels whatever the first was doing, so a pinch never also rotates, taps or swipes. Switching ships resets the zoom.

@@ -103,6 +103,42 @@ scene.add(rim);
 const under = new THREE.DirectionalLight(0x8a3aa0, 0.12);
 under.position.set(15, -40, 20);
 scene.add(under);
+
+// Dynamic accent lights, on top of the fixed lighting above: coloured point lights that wander around the ship on
+// slow looping paths, swinging in close and back out, and pulse, so splashes of colour play across the hull and
+// widen its colour range. A flickering amber glow from below stands in for the planet's lava. Paths, reach and
+// power scale with the current ship's size (R = half its bounding-box diagonal). ?lights=0 turns them off.
+const ACCENTS = [
+  // radius: orbit distance from the centre in R (near the hull: R is generous, the hull sits well inside it); swing: how far it
+  // dives in and out; height: vertical wander in R; speed in rad/s (sign = direction); power: relative brightness.
+  { color: 0x8dff3a, radius: 0.95, swing: 0.2, height: 0.45, speed: 0.23, phase: 0.0, power: 1.0 }, // nebula lime
+  { color: 0x38d8ff, radius: 1.0, swing: 0.25, height: 0.35, speed: -0.17, phase: 2.1, power: 0.9 }, // cyan
+  { color: 0xff3ad0, radius: 0.9, swing: 0.2, height: 0.6, speed: 0.13, phase: 4.2, power: 1.1 }, // hot magenta
+].map((a) => ({ ...a, light: new THREE.PointLight(a.color, 0, 1, 2) }));
+const lava = { light: new THREE.PointLight(0xff6a1a, 0, 1, 2), power: 1.4 };
+for (const a of [...ACCENTS, lava]) scene.add(a.light);
+const ACCENT_POWER = 5; // intensity = ACCENT_POWER * power * R^2: a splash comparable to the key light when it passes close
+function updateAccentLights(t, on) {
+  const R = current.size.length() / 2;
+  for (const a of ACCENTS) {
+    a.light.visible = on;
+    if (!on) continue;
+    const ang = a.phase + a.speed * t;
+    const r = R * (a.radius + a.swing * Math.sin(t * 0.31 + a.phase * 1.7));
+    a.light.position.set(Math.cos(ang) * r, R * a.height * Math.sin(t * 0.27 * Math.sign(a.speed) + a.phase), Math.sin(ang) * r);
+    // A slow swell with a faster shimmer on top, never fully out.
+    const pulse = (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.9 + a.phase * 1.3))) * (0.8 + 0.2 * Math.sin(t * 2.7 + a.phase));
+    a.light.intensity = ACCENT_POWER * a.power * R * R * pulse;
+    a.light.distance = R * 3;
+  }
+  lava.light.visible = on;
+  if (on) {
+    lava.light.position.set(Math.sin(t * 0.11) * R * 0.5, -R * 1.05, Math.cos(t * 0.13) * R * 0.5);
+    const flicker = 0.75 + 0.15 * Math.sin(t * 5.3) + 0.1 * Math.sin(t * 8.9 + 1.1);
+    lava.light.intensity = ACCENT_POWER * lava.power * R * R * flicker;
+    lava.light.distance = R * 3;
+  }
+}
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -692,6 +728,7 @@ function frame() {
   edgeMaterial.opacity = 0.75 * k;
   edgeMaterial.visible = k > 0.01;
   planet.rotation.y += dt * 0.004;
+  updateAccentLights(t, params.get('lights') !== '0');
 
   renderer.setRenderTarget(idTarget);
   renderer.setClearColor(0x000000, 1);
