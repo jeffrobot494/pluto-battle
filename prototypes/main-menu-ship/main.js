@@ -248,29 +248,18 @@ const MIN_FOCUS_RADIUS = 1.1; // the smallest modules still get a little context
 // Ships that can be shown. Each is centred on the origin by its bounding box, and the camera framing is worked
 // out from its size, so a tall portrait ship and a long flat one both fit the phone screen.
 const SHIPS = [
+  // The two ships kept for the main menu; the first one is the default. The Switch Ship button toggles between them.
   // topUp: the ship's front, which points up the screen in the top view.
-  { key: 'assault', label: 'Assault ship', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
-  // Portrait motherships from art/mothership-model (made in another session). No tappable sections yet.
-  { key: 'mothership', label: 'Mothership v2', sections: [], hover: 1.0, topUp: new THREE.Vector3(1, 0, 0) },
-  // v3 and v5 are modelled with their front face towards -Y in Forma, which is +Z here.
-  { key: 'mothership-v3', label: 'Mothership v3', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1) },
-  // v5: the octopus-style base (v4 with its citadel, plus rings, three hangars and a brow bar).
-  // Its eight jointed arms sway (src/mothership-arms.ts). Its orbiting ring is hidden for now (hide removes named
-  // nodes from the loaded model; set animatedRings: true and drop 'rings' from hide to bring it back).
-  { key: 'mothership-v5', label: 'Mothership v5', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
-    // Amber is a lit matte ochre, not a glow, so it shades to brown and catches hot highlights like the concept's.
-    // The faint emissive is only a warm floor that keeps its shaded faces brown, not maroon, under the magenta lights.
-    recolor: { bronze: { color: 0xcc9440, emissive: 0x3a1a04, emissiveIntensity: 1, roughness: 0.5, metalness: 0.25 } }, animatedArms: true, animatedRings: false,
-    hide: ['rings'] },
-  // v6: rebuilt from per-piece Forma models (art/mothership-v6-pieces, assembled by art/mothership-v6-model/
-  // assemble-v6.mjs): wider head, fortress top, jutting bridge, arm roots spread under the head.
-  { key: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, limeGlow: 0.5, topUp: new THREE.Vector3(0, 0, 1),
-    recolor: { bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
-    animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
-  // v6 with the purple armour swapped for dark charcoal (same model; only the hull material is recoloured).
-  { key: 'mothership-v6-charcoal', file: 'mothership-v6', label: 'Mothership v6 (charcoal)', sections: [], hover: 1.0, limeGlow: 0.5, topUp: new THREE.Vector3(0, 0, 1),
+  //
+  // Mothership v6 in charcoal: the chosen design. Rebuilt from per-piece Forma models (art/mothership-v6-pieces,
+  // assembled by art/mothership-v6-model/assemble-v6.mjs): wider head, fortress top, jutting bridge, arm roots spread
+  // under the head. The model's purple armour is recoloured dark charcoal here (only the hull material). It is
+  // modelled with its front face towards -Y in Forma, which is +Z here. Its arms sway (src/mothership-arms.ts).
+  { key: 'mothership-v6-charcoal', file: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, limeGlow: 0.5, topUp: new THREE.Vector3(0, 0, 1),
     recolor: { hull: { color: 0x2b2a2e, roughness: 0.6, metalness: 0.15 }, bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
     animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
+  // The original rectangular assault ship, with the tappable sections.
+  { key: 'assault', label: 'Assault ship', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every

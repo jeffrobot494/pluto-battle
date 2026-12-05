@@ -11,18 +11,16 @@ Portrait only, mobile first. On a phone the scene fills the screen. On a desktop
 
 ## Ships
 
-The third top button shows the current ship and cycles through them in order:
+Two ships are kept. The prototype opens on the first; the third top button shows the current ship and toggles between them:
 
-- **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`. It has the tappable sections below.
-- **Mothership v2:** `art/mothership-model/mothership-v2.glb` (a portrait ship from another session).
-- **Mothership v3:** `art/mothership-model/mothership-v3.glb` (the fancier portrait assault base from the same session).
-- **Mothership v5:** `art/mothership-v5-model/mothership-v5.glb` (the octopus-style base from the other session: v4 with its armoured citadel, plus a flat ring orbiting under the head, a smaller front hangar with one more on each side, and a frowning brow bar). It replaced v4 in the cycle. Its arms sway (`src/mothership-arms.ts`) and settle to their rest pose in the top view. Its ring spins (`src/mothership-rings.ts`), driven by its own clock, which slows to a stop in the top view so it freezes in place. Its bronze parts are recoloured a bright amber orange matched to the concept art (`art/assault-base-concept-v2`), base `#e8902e` with a faint orange emissive so they read as orange rather than brown under the dark lighting. This is in the prototype only (`recolor` in `SHIPS`); the model file is unchanged. The section-ID occluders follow the moving arms and rings.
+- **Mothership v6 (charcoal), the default and the chosen design:** `art/mothership-v6-model/mothership-v6.glb`, rebuilt from per-piece Forma models (`art/mothership-v6-pieces`, assembled by `art/mothership-v6-model/assemble-v6.mjs`): a wide head, fortress top, jutting bridge, and long snaking arms with afterburners. The model's purple armour is recoloured dark charcoal here (`recolor` in `SHIPS`; the model file is unchanged), and its bronze parts are an amber orange. Its arms sway (`src/mothership-arms.ts`, with `MOTHERSHIP_V6_ARMS` for v6's arm roots) and settle to their rest pose in the top view; the afterburners flare as their arm rises. The button shows it as "Mothership v6". It has no tappable sections yet.
+- **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`, the original rectangular battleship. It has the tappable sections below.
+
+The earlier motherships (v2, v3, v4, v5 and v6 in purple) were removed from the prototype; their models are still under `art/`. The code for animated rings (`src/mothership-rings.ts`) and hidden nodes (`hide`) is still in `main.js` for future ships.
 
 The models are not copied here: `ship-files.js` points at the originals under `art/`. The dev server always loads their latest export; `standalone.html` has them embedded, so rebuild it after re-exporting a ship (see below).
 
-None of the motherships have tappable sections yet.
-
-Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +X for the assault ship and v2, +Z for v3 and v5 (modelled facing -Y in Forma). Switching ships clears the selection. `?ship=mothership`, `?ship=mothership-v3` or `?ship=mothership-v5` starts on that ship.
+Each ship is centred by its bounding box, and the camera framing is worked out from its size and the screen's aspect. The orbit fits the ship's height and its widest horizontal extent; the top view fits its length against the screen height and its beam against the width. Each ship sets `topUp`, the direction its front faces, which points up the screen in the top view: +Z for the mothership (modelled facing -Y in Forma) and +X for the assault ship. Switching ships clears the selection. `?ship=assault` starts on the assault ship.
 
 ## Top buttons
 
