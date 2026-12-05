@@ -180,6 +180,10 @@ const SHIPS = [
   { key: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
     recolor: { bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
     animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
+  // v6 with the purple armour swapped for dark charcoal (same model; only the hull material is recoloured).
+  { key: 'mothership-v6-charcoal', file: 'mothership-v6', label: 'Mothership v6 (charcoal)', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
+    recolor: { hull: { color: 0x2b2a2e, roughness: 0.6, metalness: 0.15 }, bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
+    animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -218,6 +222,15 @@ function onShipLoaded(ship, gltf) {
     if (!o.isMesh) return;
     const m = o.material;
     m.flatShading = true;
+    if (m.name === 'plume' || m.name === 'plumecore') {
+      // Afterburner flames (v6 arm thrusters): additive, unlit, no depth write, no edges or occluders.
+      const core = m.name === 'plumecore';
+      o.material = new THREE.MeshBasicMaterial({ name: m.name, color: core ? 0xeaffb0 : LIME, transparent: true,
+        opacity: core ? 0.75 : 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      o.renderOrder = 2;
+      (ship.plumes ??= []).push(o);
+      return;
+    }
     if (m.name === 'lime') {
       m.color.set(LIME);
       m.emissive.set(LIME);
@@ -278,12 +291,12 @@ function onShipError(err) {
 // (paths in ship-files.js), so the dev server always shows the latest export.
 const loader = new GLTFLoader();
 for (const ship of SHIPS) {
-  const embedded = window.SHIP_GLBS?.[ship.key];
+  const embedded = window.SHIP_GLBS?.[ship.file ?? ship.key];
   if (embedded) {
     const bytes = Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0));
     loader.parse(bytes.buffer, '', (g) => onShipLoaded(ship, g), onShipError);
   } else {
-    loader.load(new URL(SHIP_FILES[ship.key], import.meta.url).href, (g) => onShipLoaded(ship, g), undefined, onShipError);
+    loader.load(new URL(SHIP_FILES[ship.file ?? ship.key], import.meta.url).href, (g) => onShipLoaded(ship, g), undefined, onShipError);
   }
 }
 
@@ -613,6 +626,8 @@ function frame() {
   shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k);
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
   // Arm sway; the arms settle to their rest pose as the camera goes overhead (k = top-view blend).
+  // Afterburner flicker.
+  for (const [i, p] of (current.plumes ?? []).entries()) p.material.opacity = (p.material.name === 'plumecore' ? 0.75 : 0.32) * (0.85 + 0.15 * Math.sin(t * 23 + i * 1.7));
   if (current.arms) {
     current.arms.intensity = 1 - k;
     current.arms.update(t);
