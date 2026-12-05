@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
-import { MothershipArms } from '../../src/mothership-arms.ts';
+import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
 
 const LIME = 0xb8ff1a;
@@ -175,6 +175,11 @@ const SHIPS = [
     // The faint emissive is only a warm floor that keeps its shaded faces brown, not maroon, under the magenta lights.
     recolor: { bronze: { color: 0xcc9440, emissive: 0x3a1a04, emissiveIntensity: 1, roughness: 0.5, metalness: 0.25 } }, animatedArms: true, animatedRings: false,
     hide: ['rings'] },
+  // v6: rebuilt from per-piece Forma models (art/mothership-v6-pieces, assembled by art/mothership-v6-model/
+  // assemble-v6.mjs): wider head, fortress top, jutting bridge, arm roots spread under the head.
+  { key: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, topUp: new THREE.Vector3(0, 0, 1),
+    recolor: { bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
+    animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
 ];
 
 // Section-ID scene: the real ship as a black occluder (so hidden parts of a section stay hidden), plus every
@@ -244,7 +249,7 @@ function onShipLoaded(ship, gltf) {
     ship.idModel.add(occluder);
   });
   if (ship.animatedArms || ship.animatedRings) {
-    if (ship.animatedArms) ship.arms = new MothershipArms(gltf.scene);
+    if (ship.animatedArms) ship.arms = new MothershipArms(gltf.scene, { rest: ship.armsRest });
     if (ship.animatedRings) { ship.rings = new MothershipRings(gltf.scene); ship.ringTime = 0; }
     ship.gltfScene = gltf.scene;
     ship.occluders = ship.idModel.children.filter((c) => c.userData.source);

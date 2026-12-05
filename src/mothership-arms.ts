@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 type Vec = [number, number, number];
 
-interface ArmRest {
+export interface ArmRest {
   name: string;
   /** Hinge axis (tangential). Rotating by a positive angle about it curls the segment inward; negative swings it out. */
   hinge: Vec;
@@ -35,6 +35,19 @@ const ARMS: ArmRest[] = [
   { name: 'a8', hinge: [-0.848,0,-0.53], radial: [0.53,0,-0.848], pivots: [[4.504,-16,-7.208], [7.57,-22.894,-12.114], [9.941,-29.527,-15.908], [11.529,-36.944,-18.45]] },
 ];
 
+// Mothership v6 (art/mothership-v6-pieces): the same arms with their roots spread out under the wider head and
+// lowered 4.5 m (art/mothership-v6-pieces/structure-fix/arm-root-shift.json). Hinge axes are unchanged.
+export const MOTHERSHIP_V6_ARMS: ArmRest[] = [
+  { name: 'a1', hinge: [0.259,0,0.966], radial: [-0.966,0,0.259], pivots: [[-15.976,-18.5,2.159], [-25.163,-21.59,4.62], [-32.839,-25.815,6.677], [-37.825,-33.188,8.013]] },
+  { name: 'a2', hinge: [0.259,0,-0.966], radial: [0.966,0,0.259], pivots: [[15.976,-18.5,2.159], [25.261,-21.256,4.647], [32.79,-25.756,6.664], [37.137,-33.551,7.829]] },
+  { name: 'a3', hinge: [0.788,0,0.616], radial: [-0.616,0,0.788], pivots: [[-12.541,-20.5,10.192], [-16.659,-26.522,15.463], [-21.025,-32.063,21.051], [-24.191,-38.191,25.103], [-25.523,-44.849,26.808]] },
+  { name: 'a4', hinge: [0.743,0,-0.669], radial: [0.669,0,0.743], pivots: [[13.022,-20.5,9.788], [17.052,-27.188,14.264], [21.665,-32.973,19.387], [26.05,-37.562,24.257]] },
+  { name: 'a5', hinge: [0.985,0,0.174], radial: [-0.174,0,0.985], pivots: [[-4.016,-24.5,10.794], [-4.394,-33.233,12.938], [-4.638,-42.122,14.324], [-4.747,-51.1,14.943], [-4.747,-59.1,14.943]] },
+  { name: 'a6', hinge: [0.927,0,-0.375], radial: [0.375,0,0.927], pivots: [[5.01,-23.5,10.554], [6.273,-31.845,13.68], [7.75,-39.934,17.338], [8.566,-48.666,19.357], [8.671,-56.662,19.616]] },
+  { name: 'a7', hinge: [-0.788,0,0.616], radial: [-0.616,0,-0.788], pivots: [[-9.533,-20.5,-9.398], [-12.79,-27.781,-13.567], [-15.56,-35.575,-17.113], [-17.245,-43.093,-19.269]] },
+  { name: 'a8', hinge: [-0.848,0,-0.53], radial: [0.53,0,-0.848], pivots: [[8.504,-20.5,-9.808], [11.57,-27.394,-14.714], [13.941,-34.027,-18.508], [15.529,-41.444,-21.05]] },
+];
+
 /** Per-arm feel. Cannon arms (a1, a2) move less so the turrets stay steady; the long front arms move most. */
 const ARM_FEEL: Record<string, { amp: number; speed: number; phase: number }> = {
   a1: { amp: 0.55, speed: 0.9, phase: 0.0 },
@@ -54,6 +67,8 @@ export interface MothershipArmsOptions {
   periodSeconds?: number;
   /** Phase delay between neighbouring segments, in radians; makes the motion travel down the arm. Default 0.6. */
   lag?: number;
+  /** Rest-pose hinge data. Default: the v4/v5 arms; pass MOTHERSHIP_V6_ARMS for mothership v6. */
+  rest?: ArmRest[];
 }
 
 interface Segment {
@@ -92,7 +107,7 @@ export class MothershipArms {
     this.lag = options.lag ?? 0.6;
     const armsNode = root.getObjectByName('arms');
     if (!armsNode) throw new Error('MothershipArms: no "arms" node; is this mothership-v4.glb?');
-    for (const rest of ARMS) {
+    for (const rest of options.rest ?? ARMS) {
       const armNode = armsNode.children.find((c) => c.name === rest.name);
       if (!armNode) throw new Error(`MothershipArms: arm ${rest.name} not found`);
       const segments: Segment[] = [];

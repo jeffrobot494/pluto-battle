@@ -1,0 +1,3 @@
+# body materials (bodym_)
+Parts: bodym_m_hull (body_preview minus hangar liners/deck grooves, decimate 0.75 = near-lossless) 8088 tris; bodym_m_dark (slightly oversized copies of the rim/lower/upper cores so block gaps, tier seams and the underside read black; hangar liners + interiors; deck seam fills; 4 dark window slits) 1178; bodym_m_lime (18 window slits, hangar back/ceiling strips, V brow line) 360; bodym_m_bronze (8 rim-block corner plates, 4 tier-A corner plates) 774. Total 10,400 (budget 12k).
+Source: body-materials.forma (needs body_preview from body.forma). Previews: /root/loop/shots/body-mat-{iso,front,below}.png (cloud container).
