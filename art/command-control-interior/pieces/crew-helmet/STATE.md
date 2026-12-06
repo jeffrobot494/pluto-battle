@@ -12,3 +12,10 @@ cchm_visor_lime (visor + 3 lime slots per pod).
 Known differences from the sheet: the sheet's side view shows the visor reaching y -0.05 (the front view and the side view of the sheet
 disagree, the front view wins); the sheet's pods have a dark outline; the sheet's facets are slightly softer.
 Round 2b: the centre (outer-face) ear light removed per the user; each pod keeps only its front and back slots.
+
+Round 3 (user: the helmet looked like a square; on the sheet the front angles down anchored by the chin and the face is more concave):
+The old shell was the intersection of three straight extrusions with a flat cut at z 0.078, so it was a box with a flat bottom.
+Now the shell is a loft of chamfered octagon rows (half-width from the sheet's front view, depth from its side view) intersected with the side
+silhouette, retraced with the neck removed below the sloped underside. Result: underside slopes up about 5 cm from the chin toward the back, chin angled
+down and back, brow overhangs, face recessed, chamfered corners. Neck is now 0.14 tall so it reaches the sloped underside. 1022 tris.
+Still not formally locked.
