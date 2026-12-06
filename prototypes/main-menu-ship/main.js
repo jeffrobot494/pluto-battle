@@ -638,6 +638,7 @@ function enterDeck(section) {
   if (!section?.deck || dive.section || roomView.section) return;
   dive.section = section;
   dive.goal = 1;
+  spin = 0;
   selected = null;
   setView('orbit');
   overlay.setRoom(section.label, []);
@@ -690,7 +691,7 @@ function applyRoomCamera(c) {
 // The dive, outside part: the camera turns to face the Deck's window and flies at it (ease-in, so it is moving as it crosses),
 // c = 0..1. Same construction as applyRoomCamera: one slerp, the look-at point glides to the window, distance falls exponentially.
 const DIVE_STANDOFF = 4; // m from the window at c = 1
-const diveWin = new THREE.Vector3(), diveOut = new THREE.Vector3(), diveEnd = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const diveWin = new THREE.Vector3(), diveOut = new THREE.Vector3(), diveEnd = new THREE.Vector3(), diveStart = new THREE.Vector3(), diveCtl = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function applyDiveExterior(c) {
   const ship = current, w = dive.section.dive;
   ship.sceneRoot.updateWorldMatrix(true, false);
@@ -698,25 +699,27 @@ function applyDiveExterior(c) {
   diveOut.set(w.point[0] - ship.center.x, 0, w.point[2] - ship.center.z).normalize().transformDirection(ship.sceneRoot.matrixWorld); // outward from the ship's centre
   diveEnd.copy(diveWin).addScaledVector(diveOut, DIVE_STANDOFF);
   startQ.copy(camera.quaternion);
-  const startDist = camera.position.distanceTo(target);
+  diveStart.copy(camera.position);
+  // A quadratic curve from where the camera was to the end point, whose control point sits straight out from the window,
+  // so the last stretch is a straight run along the window's normal. The ship is held still (no hover or roll, no orbit)
+  // as the dive starts, so none of this is moving under the camera.
+  diveCtl.copy(diveEnd).addScaledVector(diveOut, diveStart.distanceTo(diveEnd) * 0.3);
   endQ.setFromRotationMatrix(lookM.lookAt(diveEnd, diveWin, UP));
   camera.quaternion.slerpQuaternions(startQ, endQ, c);
-  viewDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  blendTarget.copy(target).lerp(diveWin, THREE.MathUtils.smoothstep(c, 0, 0.7));
-  camera.position.copy(blendTarget).addScaledVector(viewDir, -Math.exp(THREE.MathUtils.lerp(Math.log(startDist), Math.log(DIVE_STANDOFF), c)));
+  const u = 1 - c;
+  camera.position.set(0, 0, 0).addScaledVector(diveStart, u * u).addScaledVector(diveCtl, 2 * u * c).addScaledVector(diveEnd, c * c);
 }
 // The dive, inside part: from just outside the interior's entry window, through it, then curving up and turning down to the squad
 // camera `pose`. s = 0..1 (ease-out, so it settles).
-const entryP0 = new THREE.Vector3(), entryC = new THREE.Vector3(), entryQ0 = new THREE.Quaternion(), entryQ1 = new THREE.Quaternion(), entryAhead = new THREE.Vector3();
+const entryP0 = new THREE.Vector3(), entryQ0 = new THREE.Quaternion(), entryQ1 = new THREE.Quaternion(), entryAhead = new THREE.Vector3();
 function applyDeckEntry(pose, s) {
-  const entry = interiorView.entry;
-  entryP0.copy(entry).add(entryAhead.set(0, 0, DIVE_STANDOFF + 1));
-  entryC.set(THREE.MathUtils.lerp(entryP0.x, pose.position.x, 0.5), entry.y, entry.z - 9);
-  entryQ0.setFromRotationMatrix(lookM.lookAt(entryP0, entryAhead.copy(entryP0).add(new THREE.Vector3(0, 0, -10)), UP));
+  // At the squad camera's own height and along its line: a straight glide in through the window while the view tilts down.
+  const entry = interiorView.entry, slide = THREE.MathUtils.smoothstep(s, 0.35, 1); // x and height only move once through the window (they differ if you swiped to another squad before leaving)
+  entryP0.set(entry.x, entry.y, entry.z + DIVE_STANDOFF + 1);
+  camera.position.set(THREE.MathUtils.lerp(entry.x, pose.position.x, slide), THREE.MathUtils.lerp(entry.y, pose.position.y, slide), THREE.MathUtils.lerp(entryP0.z, pose.position.z, s));
+  entryQ0.setFromRotationMatrix(lookM.lookAt(entryP0, entryAhead.copy(entryP0).setZ(entryP0.z - 10), UP));
   entryQ1.setFromRotationMatrix(lookM.lookAt(pose.position, pose.target, UP));
-  const u = 1 - s;
-  camera.position.set(0, 0, 0).addScaledVector(entryP0, u * u).addScaledVector(entryC, 2 * u * s).addScaledVector(pose.position, s * s);
-  camera.quaternion.slerpQuaternions(entryQ0, entryQ1, THREE.MathUtils.smoothstep(s, 0.12, 1));
+  camera.quaternion.slerpQuaternions(entryQ0, entryQ1, THREE.MathUtils.smoothstep(s, 0.1, 1));
   camera.up.set(0, 1, 0);
 }
 // Lift a room's roof off and dissolve it: lift 0 (on) .. 1 (gone).
@@ -905,6 +908,7 @@ window.__menu = {
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),
   leaveDeck,
+  get cameraPose() { return { position: camera.position.toArray(), quaternion: camera.quaternion.toArray() }; }, // review aid
   get dive() { return { key: dive.section?.key ?? null, p: dive.p, goal: dive.goal }; },
   holdDive(p) { dive.hold = p; }, // freeze the dive at p (null lets it run), for review shots
   showInterior(key) { if (key) { dive.section = current.sectionByKey[key]; dive.p = dive.goal = 1; } else { dive.section = null; dive.p = dive.goal = 0; } }, // jump straight inside / back out
@@ -957,13 +961,15 @@ function frame() {
   if (!params.has('still') && blend === 0 && !manualHold) {
     autoRamp = Math.min(1, autoRamp + dt / 2);
     const r = ease(autoRamp);
-    angle += ORBIT_SPEED * dt * r;
-    elevation += (autoElevation() - elevation) * (1 - Math.exp(-dt * 1.2 * r)); // drift back to the default tilt
+    const orbiting = 1 - windowOf(dp, [0, 0.15]); // the dive stops the orbit
+    angle += ORBIT_SPEED * dt * r * orbiting;
+    elevation += (autoElevation() - elevation) * (1 - Math.exp(-dt * 1.2 * r * orbiting)); // drift back to the default tilt
   }
 
   // Gentle hover in orbit; held still in the top view.
-  shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k);
-  shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k);
+  const still = 1 - windowOf(dp, [0, 0.25]); // the dive holds the ship still
+  shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k) * still;
+  shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k) * still;
   // Arm sway; the arms settle to their rest pose as the camera goes overhead (k = top-view blend).
   if (current.arms) {
     current.arms.intensity = 1 - k;

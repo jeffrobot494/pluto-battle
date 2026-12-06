@@ -113,9 +113,9 @@ The hall runs **left and right** with a wall behind: squads stand in square form
 
 **Fly-in.** Tap the front-left block (it needs the ship at an angle where the block is on screen) and one progress value `dive.p` (0 outside .. 1 inside, 2.4 s, reversible) runs the whole thing:
 
-1. 0 to 0.6: the camera turns to face the pod's glowing window and flies at it, ease-in, so it is moving as it arrives. It is the same one-slerp move as the Command & Control zoom, aimed at the lower lime slit (`dive.point` in the room's entry in `main.js`, in model coordinates, looking along the outward direction from the ship's centre, stopping 4 m off).
+1. 0 to 0.6: the ship is held still (hover, roll and orbit ease to a stop over the first quarter), then the camera flies at the pod's glowing window along one curve whose end is a straight run along the window's outward normal, turning to face it as it goes, ease-in so it is moving as it arrives. It is aimed at the lower lime slit (`dive.point` in the room's entry in `main.js`, in model coordinates), stopping 4 m off.
 2. 0.44 to 0.9: a lime-white flash (a div over the canvas) rises to full by 0.58 and fades by 0.9.
 3. At 0.6, under the flash, the ship is hidden, its lights are dimmed and the hall scene is shown (`setInterior`).
-4. 0.6 to 1: the camera starts just outside the hall's entry window (in the wall behind the squad camera), flies in through it on a curve, and rises and turns down to the squad camera, easing out so it settles. The Back overlay fades in at the end.
+4. 0.6 to 1: the camera starts just outside the hall's entry window and glides straight in through it at constant height, easing out to the squad camera while the view tilts down. The entry window is placed at the squad camera's height and x when the hall is entered (`reset`), so the move has no climb. The Back overlay fades in at the end.
 
 Back, or Esc, runs it in reverse. Swiping and the arrow keys only work once it has arrived. In `window.__menu`: `enterDeck('front-left')`, `leaveDeck()`, `dive` (key, p, goal), `holdDive(p)` freezes it at p for review shots, `showInterior(key)` jumps straight inside (null jumps out), `setInteriorCamera(position, target, fov)` is a free camera for looking round (`null` resets), and `interior` reports the soldier count, the focused squad and the squad count.

@@ -21,7 +21,7 @@ export const DECK = {
   fov: 45, pitch: Math.PI / 3, // the squad hangar's camera
   endMargin: 16, // floor beyond the first and last squad, m
   backGap: 9, // from the formations' back edge to the back wall, m
-  entryWindow: { x: 0, y: 9, width: 12, height: 2 }, // in the south wall (+z, behind the camera): where the fly-in comes through
+  entryWindow: { width: 12, height: 4 }, // in the south wall (+z, behind the camera): where the fly-in comes through; reset() puts it at the squad camera's height and x
 };
 
 // The squad hangar's camera for a view `x` along the row with `vertical` metres of floor in frame.
@@ -73,10 +73,11 @@ export function createDeckInterior(spec = DECK) {
   for (const z of [zBack + 8, (zBack + zFront) / 2, zFront - 8]) box(W - 8, 0.25, 0.5, 0, H - 1.2, z, lime); // ceiling light strips
 
   // Windows: lime panels on the end walls, and the entry window in the south wall (behind the camera).
-  const windowAt = (x, y, z, w, h, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lime); m.position.set(x, y, z); m.rotation.y = ry; group.add(m); };
+  const windowAt = (x, y, z, w, h, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lime); m.position.set(x, y, z); m.rotation.y = ry; group.add(m); return m; };
   for (const y of [7, 13]) { windowAt(-W / 2 + 0.05, y, (zBack + zFront) / 2, 12, 1.4, Math.PI / 2); windowAt(W / 2 - 0.05, y, (zBack + zFront) / 2, 12, 1.4, -Math.PI / 2); }
   const ew = spec.entryWindow;
-  windowAt(ew.x, ew.y, zFront - 0.05, ew.width, ew.height, Math.PI);
+  const entryPane = windowAt(0, 9, zFront - 0.05, ew.width, ew.height, Math.PI);
+  const entry = new THREE.Vector3(0, 9, zFront); // the middle of the entry window: the fly-in comes through it looking along -z
 
   // Formation corner marks (as in the squad hangar) and the stand-in soldiers at the real slot positions.
   const marks = [], corner = 0.7;
@@ -113,13 +114,17 @@ export function createDeckInterior(spec = DECK) {
     layout,
     soldierCount: slots.length,
     size: { width: W, height: H, depth: D },
-    entry: new THREE.Vector3(ew.x, ew.y, zFront), // the middle of the entry window, which the fly-in comes through (looking along -z)
+    entry,
     get index() { return index; },
     get focused() { return formations[index]; },
     // Move to a squad (clamped); returns whether it moved.
     focus(next) { const i = THREE.MathUtils.clamp(next, 0, formations.length - 1); const moved = i !== index; index = i; return moved; },
     // Snap the camera to the focused squad (on entering).
-    reset(aspect) { retarget(aspect); Object.assign(current, desired); },
+    reset(aspect) {
+      retarget(aspect); Object.assign(current, desired);
+      const pose = hangarCamera(layout, current.x, current.vertical, spec); // the entry window sits at this camera's height and x, so the fly-in is level
+      entry.set(pose.position.x, pose.position.y, zFront); entryPane.position.set(entry.x, entry.y, zFront - 0.05);
+    },
     // One frame of camera easing; returns the room camera pose.
     step(dt, aspect) {
       retarget(aspect);
