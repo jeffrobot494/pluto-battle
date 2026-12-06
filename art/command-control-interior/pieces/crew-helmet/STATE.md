@@ -19,3 +19,6 @@ Now the shell is a loft of chamfered octagon rows (half-width from the sheet's f
 silhouette, retraced with the neck removed below the sloped underside. Result: underside slopes up about 5 cm from the chin toward the back, chin angled
 down and back, brow overhangs, face recessed, chamfered corners. Neck is now 0.14 tall so it reaches the sloped underside. 1022 tris.
 Still not formally locked.
+
+Round 4 (user: the face and visor were too flat): the face is pushed forward. The shell sections have a centre front panel (half-width 0.055) with angled cheek facets
+3 cm behind it, the side silhouette below the brow is moved 2 cm forward, the visor skin is thicker (1.08 scale, about 1.3 cm at the front) and the dark frame 1.045. 1130 tris.
