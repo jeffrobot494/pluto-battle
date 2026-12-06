@@ -7,9 +7,10 @@
 // Pass deck=17.6 to lift the room onto the v6 body deck (game integration); the review viewer uses 0.
 // Placements (user settled, Dec 6): command station rot 180, scale 0.5 at room (0,-19.4) (back wall, faces the front
 // windows and the map); projector and map centred at room y -23.8; four workstations on the front chamfers and the
-// sides facing the wall; floor and windows at their own origin. Back wall (ccbw) and crew are added later.
+// sides facing the wall; floor and windows at their own origin. Back wall (ccbw) is added later. Crew: cc-crew.mjs (soldier-model rank bodies; run with node --experimental-strip-types).
 import { NodeIO, Document } from '@gltf-transform/core';
 import { mergeDocuments, unpartition } from '@gltf-transform/functions';
+import { addCrew } from './cc-crew.mjs';
 const [,, dir, outPath, deckArg] = process.argv;
 const DECK = Number(deckArg ?? 0), FL = 5.1 + DECK, SLAB = 4.95 + DECK, CY = -23.8;
 const io = new NodeIO();
@@ -41,6 +42,7 @@ place('command', 'command', [0, -19.4, FL], 180, 0.5);
 // workstations: origin at the console centre, operator on +Y facing -Y; heading 0 faces the front. [x, y, heading]
 const WS = [[-8.75, -27.95, -45], [8.75, -27.95, 45], [-9.25, -23.0, -90], [9.25, -23.0, 90]];
 WS.forEach(([x, y, h], i) => place('workstation', `workstation${i + 1}`, [x, y, FL], h, 1));
+await addCrew(out, root, { FL, WS, mul, F2G, G2F, TRS });
 for (const n of pieces.floor.concat(pieces.windows, pieces.projector, pieces.map, pieces.command, pieces.workstation)) n.dispose();
 await out.transform(unpartition());
 await io.write(outPath, out);

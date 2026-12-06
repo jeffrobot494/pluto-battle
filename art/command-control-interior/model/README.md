@@ -21,4 +21,12 @@ To show it in the game the renderer needs to:
 - draw material `holo` additive and transparent (opacity about 0.1, no depth write), like the afterburner plumes;
 - leave `sun` and `planet*` materials with their exported colours (they carry their own emissive).
 
-Not modelled: the crew (soldiers come from `src/soldier-model.ts`), window glass, the view outside.
+- `cc-crew.mjs`: the crew. Dec 6 decision: the hand-modelled and mesh-generated crew attempts were dropped; the crew are the
+  game's own soldier bodies (`makeRankBody` in `src/rank-armor.ts` plus the visor box), so they match the battle soldiers
+  and CLAUDE.md's soldier rule holds. Five soldiers (`CREW` list): commander seated on the command chair (rank 14, cape and
+  crown), operators at workstations 1, 3 and 4 (workstation 2 left empty), one standing at the system map looking at it.
+  Poses are body squash (seated), forward lean and yaw. Run `cc-assemble2.mjs` with `node --experimental-strip-types`
+  (from a folder with @gltf-transform installed; set `PLUTO_SRC=<repo>/src` if the scripts are copied elsewhere).
+  Materials: `crew` (vertex colours) and `lime` (visor). Preview: `room-crew-preview.png`, `crew-closeups.png`.
+
+Not modelled: window glass, the view outside.

@@ -193,3 +193,8 @@ Open items: lock helmet when approved; update the room README about the crew pro
   the belt and pouches belong to this piece and must cover the torso's bottom edge (start the belt about 0.03 above the cut).
 - Lessons: three straight silhouette extrusions intersected give a boxy, flat-bottomed shape; use lofts of chamfered sections for body parts and use the silhouettes only to trim them.
   Skins (visor, bands) must not be clipped to a hull of the sheet's amber outline, because that trims the sides; use a full ring cut by planes.
+
+### Crew: final approach (Dec 6, supersedes everything above about the crew)
+The hand-modelled pieces (`pieces/crew*`) and the mesh-generation attempt (`pieces/crew-meshgen`) are abandoned. The user's call: use the
+game's soldier model. `model/cc-crew.mjs` builds five soldiers from `src/rank-armor.ts` and places them (commander on the command chair,
+operators at workstations 1, 3, 4, one watching the map); `cc-assemble2.mjs` calls it. See model/README.md.
