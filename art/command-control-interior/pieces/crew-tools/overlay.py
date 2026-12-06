@@ -15,7 +15,7 @@ for n,v in V.items():
 json.dump(views,open('/tmp/cr/_ov.json','w'))
 subprocess.run(['python3','/tmp/cr/ortho-fixed.py',glb,'/tmp/cr/_ov.json','/tmp/cr/_ovr'],check=True)
 def amber(a):
-    hsv=cv2.cvtColor(a,cv2.COLOR_BGR2HSV); return ((hsv[...,0]>=5)&(hsv[...,0]<=22)&(hsv[...,1]>140)&(hsv[...,2]>120))
+    hsv=cv2.cvtColor(a,cv2.COLOR_BGR2HSV); return ((hsv[...,0]>=5)&(hsv[...,0]<=22)&(hsv[...,1]>95)&(hsv[...,2]>110))
 rep={}; tiles=[]
 for n,v in V.items():
     x0,x1,y0,y1=v['box']; sh=im[y0:y1,x0:x1]; mo=cv2.imread(f'/tmp/cr/_ovr-{n}.png')

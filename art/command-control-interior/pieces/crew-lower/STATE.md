@@ -13,3 +13,9 @@ Status: round 2 (after an independent QA agent compared model vs sheet twice and
 - Deliberately kept: hip depth 0.36-0.40 m (wider than the sheet) so the belt and pelvis cover the 0.35 m deep upper torso edge.
 - Remaining small gaps: separate toe-cap block, sloped band bottoms, pouch tilt, oval (vs squarish) top-view ring.
 - Compare images: compare-r1.png (before), compare-r2.png (after).
+
+## Round 3 (overlay-driven)
+- Tool: `crew-tools/overlay.py` registers the sheet and model at 0.00164 m/px (front/side/back) and reports silhouette and amber IoU. Latest: front 0.96 / side 0.90 / back 0.95 silhouette; amber 0.71 / 0.72 / 0.70. Image: `overlay-r3.png`.
+- Fixed the pelvis/belt/pouch widths and depth to the sheet (hip depth no longer padded). To keep the join clean the UPPER torso is now tapered at the bottom (ring hw 0.145, hd 0.13 at the cut) and trimmed to end at z -0.395 where the belt starts. This changed `pieces/crew-upper/upper.glb` and `helmet-on-upper.glb`; the Forma torso edit is not in `upper.forma` yet (it is an `intersect` of ccup_torso_hull with a tapered loft, then a z >= -0.395 box).
+- Added: V pelvis plate, back plate, pouch flaps, boot toe cap, tilted shin bands (front lower than back), knee pads pulled back.
+- Still missing vs the sheet: thigh inner/outer panel lines, heel step, pouch tilt/rounding, sloped outer band bottoms, belt colour contrast.
