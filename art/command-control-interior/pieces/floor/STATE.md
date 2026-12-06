@@ -6,3 +6,5 @@ Lime strips: 2 per long side (x +-9.2, y -26.5 and -21.5, 1.4 long along y), 2 n
 Sheets: v1-v5 superseded; v6 (dais 3.5 x 2.3, projector at mid-depth; current, awaiting approval).
 Parts: slab_hull, trim_bronze (perimeter, 0.18 wide), ring_bronze (octagon r3.0), zone_bronze + zone_hulllt (command dais outline and slab), chevron_bronze (two, pointing -Y), pad_dark (r2.5 under the projector), seams_dark (grooves), strips_lime (4 side + 2 back). Source floor.forma, export via strip-ccfl.mjs (~/gt).
 Preview: floor-top.png, floor-game.png.
+
+User (Dec 6): the map and projector move 2 ft (0.61 m) toward the windows, so the ring and pad moved to local y -0.61 (room y -24.41). Chevrons, dais zone, seams and strips unchanged.

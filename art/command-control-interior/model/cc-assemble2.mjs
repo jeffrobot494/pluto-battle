@@ -34,8 +34,9 @@ const place = (piece, name, t, deg = 0, s = 1) => { const g = out.createNode(nam
   for (const n of pieces[piece]) g.addChild(clone(n)); };
 place('floor', 'floor', [0, CY, SLAB]);
 place('windows', 'windows', [0, CY, SLAB]);
-place('projector', 'projector', [0, CY, FL + 0.01]);
-place('map', 'map', [0, CY, FL + 0.01]);
+const PY = CY - 0.61; // user, Dec 6: map and projector 2 ft toward the windows
+place('projector', 'projector', [0, PY, FL + 0.01]);
+place('map', 'map', [0, PY, FL + 0.01]);
 place('command', 'command', [0, -19.4, FL], 180, 0.5);
 // workstations: origin at the console centre, operator on +Y facing -Y; heading 0 faces the front. [x, y, heading]
 const WS = [[-8.75, -27.95, -45], [8.75, -27.95, 45], [-9.25, -23.0, -90], [9.25, -23.0, 90]];
