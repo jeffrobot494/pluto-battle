@@ -618,7 +618,7 @@ function enterRoom(section) {
   overlay.setRoom(section.label, section.menu);
 }
 function leaveRoom() { roomView.goal = 0; }
-window.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (interiorView) showInterior(null); else if (roomView.section) leaveRoom(); });
+window.addEventListener('keydown', (e) => { if (interiorView && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) interiorView.focus(interiorView.index + (e.key === 'ArrowRight' ? 1 : -1)); if (e.key !== 'Escape') return; if (interiorView) showInterior(null); else if (roomView.section) leaveRoom(); });
 // Interior preview (temporary, until the fly-in through the window exists): shows a room's interior scene on its own, with
 // the ship hidden and its lights dimmed, from the interior's own room camera. Back returns to the ship.
 const interiors = {}; // room key -> interior ({ group, pose(aspect), ... }), made on first use
@@ -640,6 +640,8 @@ function showInterior(key) {
     interiorView = interiors[key];
     interiorView.group.visible = true;
     overlay.setRoom(section.label, []);
+    interiorView.focus(0);
+    interiorView.reset(camera.aspect);
   }
   current.model.visible = current.idModel.visible = !interiorView;
   const inside = !!interiorView;
@@ -780,6 +782,10 @@ function releasePointer(e) {
 renderer.domElement.addEventListener('pointerup', (e) => {
   releasePointer(e);
   pressed = null;
+  if (interiorView && down && e.pointerId === down.id && !down.cancelled) { // swipe left/right: move between squads
+    const sx = e.clientX - down.x;
+    if (Math.abs(sx) >= SWIPE_MIN_PX && Math.abs(sx) > Math.abs(e.clientY - down.y)) interiorView.focus(interiorView.index + (sx < 0 ? 1 : -1));
+  }
   if (roomView.section || interiorView) { down = null; return; } // taps inside a room go to the room (none yet)
   if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
@@ -854,7 +860,7 @@ window.__menu = {
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   showInterior, // preview a room's interior scene (the Deck: 'front-left'); null returns to the ship
-  get interior() { return interiorView ? { soldiers: interiorView.soldierCount, slots: interiorView.slotCount } : null; },
+  get interior() { return interiorView ? { soldiers: interiorView.soldierCount, squad: interiorView.index, squads: interiorView.layout.formations.length } : null; },
   get camera() { return { angle, elevation, zoom, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
   idAt(x, y) {
@@ -980,7 +986,8 @@ function frame() {
   topPos.set(0, topHeight, 0).addScaledVector(current.topUp, -0.0001); // tiny tilt keeps lookAt stable straight down
 
   // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
-  const fov = interiorView ? (interiorOverride ?? interiorView.pose(camera.aspect)).fov : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
+  const interiorPose = interiorView ? interiorView.step(dt, camera.aspect) : null;
+  const fov = interiorView ? (interiorOverride ?? interiorPose).fov : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
   const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
@@ -990,7 +997,7 @@ function frame() {
   const swing = windowOf(rp, WINDOWS.camera);
   if (swing > 0) applyRoomCamera(swing);
   if (interiorView) { // the interior's own room camera
-    const pose = interiorOverride ?? interiorView.pose(camera.aspect);
+    const pose = interiorOverride ?? interiorPose;
     camera.position.copy(pose.position);
     camera.up.set(0, 1, 0);
     camera.lookAt(pose.target);
