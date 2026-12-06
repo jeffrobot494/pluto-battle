@@ -17,7 +17,7 @@ try {
     pathToFileURL(resolve('prototypes/main-menu-ship/standalone.html')).href,
     `http://127.0.0.1:${server.httpServer.address().port}/prototypes/main-menu-ship/index.html`,
   ]) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     page.on('pageerror', e => errors.push(e.message));
     page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     await page.goto(`${url}?still`);
@@ -26,7 +26,30 @@ try {
     await page.waitForFunction(() => window.__menu.room.p === 1);
     assert.equal(await page.evaluate(() => window.__menu.room.model), 'command-control-interior');
     assert.equal(await page.locator('#room-ui').isVisible(), true);
-    if (url.startsWith('file:')) await page.screenshot({ path: 'prototypes/main-menu-ship/cc-after.png' });
+    if (url.startsWith('file:')) await page.screenshot({ path: 'prototypes/main-menu-ship/cc-first-person.png' });
+    const touch = await page.context().newCDPSession(page);
+    const swipe = async (dx, dy = 0) => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 400 }] });
+      for (let step = 1; step <= 8; step++) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 + dx * step / 8, y: 400 + dy * step / 8 }] });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const start = await page.evaluate(() => ({ room: window.__menu.room, pose: window.__menu.cameraPose }));
+    await swipe(156);
+    const rotated = await page.evaluate(() => ({ room: window.__menu.room, pose: window.__menu.cameraPose }));
+    assert.ok(Math.abs(rotated.room.azimuth - start.room.azimuth + Math.PI * 0.4) < 0.03, 'touch drag orbits by screen width');
+    assert.notDeepEqual(rotated.pose.quaternion, start.pose.quaternion, 'camera turns toward map from new position');
+    if (url.startsWith('file:')) await page.screenshot({ path: 'prototypes/main-menu-ship/cc-map-orbit.png' });
+    // Continue around a complete lap: gestures never change the eye-height or radius.
+    for (let i = 0; i < 4; i++) await swipe(156);
+    await swipe(0, 300);
+    await swipe(0, 300);
+    assert.equal(await page.evaluate(() => window.__menu.room.lookHeight), 2.9, 'vertical look is clamped');
+    const stopped = await page.evaluate(() => window.__menu.room.azimuth);
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => window.__menu.room.azimuth), stopped, 'no unwanted automatic spin');
     await page.locator('#room-back').click();
     await page.waitForFunction(() => window.__menu.room.key === null);
     // Re-entry and Escape must restore the roof and return control to the ship again.
@@ -41,7 +64,7 @@ try {
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log('PASS: offline + Vite room loading, Back, re-entry, Escape, and Deck entry/exit; no browser errors.');
+  console.log('PASS: offline + Vite loading, mobile touch map orbit/full lap/look clamp, Back, re-entry, Escape, Deck; no browser errors.');
 } finally {
   await browser.close();
   await server.close();

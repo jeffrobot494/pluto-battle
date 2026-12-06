@@ -11,7 +11,7 @@ import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
-import { ROOM_SECONDS, WINDOWS, windowOf, fitRoomCamera, createModelInterior, createRoomOverlay } from './room-view.js';
+import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, createModelInterior, createRoomOverlay } from './room-view.js';
 
 const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -612,17 +612,19 @@ const focusCenter = new THREE.Vector3(); // eased towards the selected section
 let focusRadius = 5;
 const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 
-// Room view: tapping a room that has an `interior` zooms in, lifts its roof and swings the camera to a fixed room camera
+// Room view: tapping a room that has an `interior` zooms in, lifts its roof and moves the camera to an eye-level map orbit
 // (see room-view.js). One progress value p (0 outside .. 1 inside) drives all of it, so Back plays it in reverse.
-// While a room is open the ship's own taps, swipes, drags and zoom are off.
-const ROOM_FOV = ORBIT_FOV, ROOM_RECT = { x0: -0.94, x1: 0.94, y0: -0.7, y1: 0.8 }; // the rect leaves room for the top bar and the menus
-const roomView = { section: null, p: 0, goal: 0, hold: null, pose: null };
-const roomSide = params.get('side') === 'left' ? -1 : 1; // which way the room is turned: +1 puts the front windows on the screen's right
-const roomPitch = Number(params.get('pitch') ?? 89); // degrees down from horizontal (89: almost straight down)
+// Inside C&C, one-finger drags orbit its map. Ship selection and zoom stay off.
+const roomView = { section: null, p: 0, goal: 0, hold: null, azimuth: Math.PI, lookHeight: MAP_CAMERA.lookHeight };
+const mapReady = () => roomView.section?.key === 'command-control' && roomView.p === 1 && roomView.goal === 1;
 const topbar = document.getElementById('topbar');
 const overlay = createRoomOverlay(screen, { onBack: () => (dive.section ? leaveDeck() : leaveRoom()) });
 function enterRoom(section) {
   if (!section?.interior) return;
+  if (roomView.section !== section) {
+    roomView.azimuth = Math.PI;
+    roomView.lookHeight = MAP_CAMERA.lookHeight;
+  }
   roomView.section = section;
   roomView.goal = 1;
   selected = section;
@@ -680,17 +682,15 @@ const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = 
 // steady rate from the first frame (one slerp, so the rotation and the tilt down happen together, not in phases), the point
 // it looks at glides from the ship's centre to the room, and the distance changes exponentially, so the zoom looks even.
 // The camera sits on the line from that point back along its view, so the room stays centred while it all happens.
-// The room camera is fixed in the ship, so the ship's hover doesn't shake the room on screen.
+// The eye-height orbit is relative to the ship, so its hover doesn't shake the room on screen.
 const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4(), viewDir = new THREE.Vector3();
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
-  if (!roomView.pose || roomView.pose.aspect !== camera.aspect) {
-    roomView.pose = { aspect: camera.aspect, ...fitRoomCamera(section.interior, { fov: ROOM_FOV, aspect: camera.aspect, side: roomSide, pitch: roomPitch, rect: ROOM_RECT }) };
-  }
+  const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight);
   ship.sceneRoot.updateWorldMatrix(true, false);
-  roomPos.copy(roomView.pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
-  roomTarget.copy(roomView.pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
-  roomUp.set(roomSide, 0, 0).transformDirection(ship.sceneRoot.matrixWorld); // the room's long axis runs up the screen
+  roomPos.copy(pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
+  roomTarget.copy(pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
+  roomUp.set(0, 1, 0).transformDirection(ship.sceneRoot.matrixWorld); // upright, standing inside the room
   startQ.copy(camera.quaternion);
   const startDist = camera.position.distanceTo(target), roomDist = roomPos.distanceTo(roomTarget);
   endQ.setFromRotationMatrix(lookM.lookAt(roomPos, roomTarget, roomUp));
@@ -776,7 +776,7 @@ const canRotateManually = () => !selected && view === 'orbit' && blend === 0 && 
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
 let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
 function setZoom(value, immediate = false) {
-  if (roomView.section || dive.section) return; // a room has its own fixed camera
+  if (roomView.section || dive.section) return; // a room has its own camera controls
   zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
   if (immediate) zoom = zoomTarget;
   lastManual = now();
@@ -804,7 +804,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     spin = 0;
     return;
   }
-  down = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now(), section: sectionAt(e), dragging: false };
+  down = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now(), section: roomView.section || dive.section ? null : sectionAt(e), dragging: false };
   pressed = down.section;
   spin = 0;
 });
@@ -878,6 +878,17 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   }
   if (down && e.pointerId === down.id) {
     if (down.cancelled) return;
+    if (mapReady()) {
+      if (!down.dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) return;
+      down.dragging = true;
+      const r = renderer.domElement.getBoundingClientRect();
+      // One screen-width swipe moves half a lap, independent of device pixels. No automatic spin.
+      roomView.azimuth -= (e.clientX - down.lastX) / r.width * Math.PI;
+      roomView.lookHeight = THREE.MathUtils.clamp(roomView.lookHeight + (e.clientY - down.lastY) / r.height * 2, 1.4, 2.9);
+      down.lastX = e.clientX; down.lastY = e.clientY;
+      return;
+    }
+    if (roomView.section) return; // ignore gestures during entry/exit
     if (!down.dragging && canRotateManually() && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 12) {
       down.dragging = true;
       pressed = null;
@@ -917,7 +928,7 @@ window.__menu = {
   },
   enterRoom: (key) => enterRoom(current.sectionByKey[key]),
   leaveRoom,
-  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null }; },
+  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),
@@ -1067,7 +1078,7 @@ function frame() {
   // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
   const interiorPose = interiorView ? interiorView.step(dt, camera.aspect) : null;
   const entryS = dive.section ? 1 - Math.pow(1 - THREE.MathUtils.clamp((dive.p - DIVE_SWAP) / (1 - DIVE_SWAP), 0, 1), 3) : 1;
-  const fov = interiorView ? (interiorOverride?.fov ?? THREE.MathUtils.lerp(ORBIT_FOV, interiorPose.fov, entryS)) : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
+  const fov = roomView.section ? THREE.MathUtils.lerp(ORBIT_FOV, MAP_CAMERA.fov, windowOf(rp, WINDOWS.camera)) : interiorView ? (interiorOverride?.fov ?? THREE.MathUtils.lerp(ORBIT_FOV, interiorPose.fov, entryS)) : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
   const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
