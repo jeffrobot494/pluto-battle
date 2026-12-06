@@ -1,0 +1,11 @@
+{
+  "generationId": "2adc374a-e848-401d-8025-41354dddbdcc",
+  "provider": "hunyuan3d-v3.1-pro",
+  "mode": "image-to-3d",
+  "quality": "standard",
+  "outputPath": "out/1-helmet.glb",
+  "status": "saved",
+  "sha256": "e6f14a8ef4be98e717da2ec43f18692af15d742fef44a8cf06362dba973f8891",
+  "modelUrl": "https://storage.googleapis.com/venus-app-a037a.firebasestorage.app/threedgen/_creator/32buzDbkoghu6NSmDUFtrIFJ1Uy2/2adc374a-e848-401d-8025-41354dddbdcc/model.compressed.glb",
+  "seed": 1021723224
+}

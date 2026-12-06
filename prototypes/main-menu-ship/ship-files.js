@@ -3,4 +3,5 @@
 export const SHIP_FILES = {
   'mothership-v6': '../../art/mothership-v6-model/mothership-v6.glb',
   assault: '../../art/assault-ship-model/assault-ship-v1.glb',
+  'command-control-interior': '../../art/command-control-interior/model/cc-room.glb',
 };

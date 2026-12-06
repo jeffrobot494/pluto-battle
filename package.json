@@ -52,6 +52,8 @@
     "three": "0.170.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/three": "0.170.0",
     "playwright": "1.49.1",
     "typescript": "5.9.3",

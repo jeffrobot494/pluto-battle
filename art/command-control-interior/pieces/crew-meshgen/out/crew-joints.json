@@ -1,0 +1,65 @@
+{
+ "metres_per_sheet_px": 0.001743854720231856,
+ "joints": {
+  "helmet": {},
+  "torso": {
+   "neck": [
+    0.0,
+    0.0489,
+    0.5055
+   ],
+   "shoulder_r": [
+    -0.1467,
+    0.038,
+    0.4321
+   ],
+   "hip_r": [
+    -0.0978,
+    0.0,
+    0.0
+   ]
+  },
+  "upperarm": {
+   "elbow": [
+    0.0,
+    0.0,
+    -0.296
+   ]
+  },
+  "forearm": {},
+  "thigh": {
+   "knee": [
+    0.0,
+    0.0012,
+    -0.4182
+   ]
+  },
+  "shin": {}
+ },
+ "pieces": {
+  "helmet": {
+   "tris": 4000,
+   "height": 0.338
+  },
+  "torso": {
+   "tris": 4820,
+   "height": 0.623
+  },
+  "upperarm": {
+   "tris": 2078,
+   "height": 0.39
+  },
+  "forearm": {
+   "tris": 2200,
+   "height": 0.476
+  },
+  "thigh": {
+   "tris": 1880,
+   "height": 0.483
+  },
+  "shin": {
+   "tris": 2200,
+   "height": 0.568
+  }
+ }
+}

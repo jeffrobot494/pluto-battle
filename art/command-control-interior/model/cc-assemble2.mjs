@@ -7,7 +7,7 @@
 // Pass deck=17.6 to lift the room onto the v6 body deck (game integration); the review viewer uses 0.
 // Placements (user settled, Dec 6): command station rot 180, scale 0.5 at room (0,-19.4) (back wall, faces the front
 // windows and the map); projector and map centred at room y -23.8; four workstations on the front chamfers and the
-// sides facing the wall; floor and windows at their own origin. Back wall (ccbw) is added later. Crew: cc-crew.mjs (soldier-model rank bodies; run with node --experimental-strip-types).
+// sides facing the wall; floor, windows and back wall at their own origin. Crew: cc-crew.mjs (soldier-model rank bodies; run with node --experimental-strip-types).
 import { NodeIO, Document } from '@gltf-transform/core';
 import { mergeDocuments, unpartition } from '@gltf-transform/functions';
 import { addCrew } from './cc-crew.mjs';
@@ -21,7 +21,7 @@ const G2F = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1]; // (x,y,z)->(x,-z
 const TRS = (t, deg, s) => { const c = Math.cos(deg * Math.PI / 180) * s, n = Math.sin(deg * Math.PI / 180) * s;
   return [c, n, 0, 0, -n, c, 0, 0, 0, 0, s, 0, t[0], t[1], t[2], 1]; };
 const pieces = {};
-for (const p of ['floor', 'windows', 'projector', 'map', 'command', 'workstation']) {
+for (const p of ['floor', 'windows', 'backwall', 'projector', 'map', 'command', 'workstation']) {
   const d = await io.read(`${dir}/${p}/${p}.glb`);
   const map = mergeDocuments(out, d); // copies materials, meshes, nodes; returns Map(source -> target)
   const nodes = []; for (const sc of d.getRoot().listScenes()) for (const n of sc.listChildren()) nodes.push(map.get(n));
@@ -35,6 +35,7 @@ const place = (piece, name, t, deg = 0, s = 1) => { const g = out.createNode(nam
   for (const n of pieces[piece]) g.addChild(clone(n)); };
 place('floor', 'floor', [0, CY, SLAB]);
 place('windows', 'windows', [0, CY, SLAB]);
+place('backwall', 'backwall', [0, CY, SLAB]);
 const PY = CY - 0.61; // user, Dec 6: map and projector 2 ft toward the windows
 place('projector', 'projector', [0, PY, FL + 0.01]);
 place('map', 'map', [0, PY, FL + 0.01]);
@@ -43,7 +44,7 @@ place('command', 'command', [0, -19.4, FL], 180, 0.5);
 const WS = [[-8.75, -27.95, -45], [8.75, -27.95, 45], [-9.25, -23.0, -90], [9.25, -23.0, 90]];
 WS.forEach(([x, y, h], i) => place('workstation', `workstation${i + 1}`, [x, y, FL], h, 1));
 await addCrew(out, root, { FL, WS, mul, F2G, G2F, TRS });
-for (const n of pieces.floor.concat(pieces.windows, pieces.projector, pieces.map, pieces.command, pieces.workstation)) n.dispose();
+for (const n of Object.values(pieces).flat()) n.dispose();
 await out.transform(unpartition());
 await io.write(outPath, out);
 let tris = 0; for (const m of out.getRoot().listMeshes()) for (const p of m.listPrimitives()) tris += p.getIndices() ? p.getIndices().getCount() / 3 : 0;

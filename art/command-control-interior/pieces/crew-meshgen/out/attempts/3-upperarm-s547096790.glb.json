@@ -1,0 +1,11 @@
+{
+  "generationId": "03ec45b8-2e8b-44aa-9df5-62a058a73698",
+  "provider": "hunyuan3d-v3.1-pro",
+  "mode": "image-to-3d",
+  "quality": "standard",
+  "outputPath": "out/3-upperarm.glb",
+  "status": "saved",
+  "sha256": "4a128a4ea782b77769980b54169e53da3798c99fffc0e492bc528842dfdd2bae",
+  "modelUrl": "https://storage.googleapis.com/venus-app-a037a.firebasestorage.app/threedgen/_creator/32buzDbkoghu6NSmDUFtrIFJ1Uy2/03ec45b8-2e8b-44aa-9df5-62a058a73698/model.compressed.glb",
+  "seed": 547096790
+}

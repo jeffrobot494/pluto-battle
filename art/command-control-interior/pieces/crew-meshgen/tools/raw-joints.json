@@ -1,0 +1,10 @@
+{
+ "_note": "Raw generator coords (Blender import: Z up, front -Y). pivot = piece origin; other keys = child joints; top/bottom = raw z extent used for standing height; balls = [joint, radius] dark joint balls added to this piece.",
+ "helmet":   {"pivot": [0, 0.069, 0.0], "top": 1.01},
+ "torso":    {"pivot": [0, -0.04, 0.13], "neck": [0, 0.05, 1.06], "shoulder_r": [-0.27, 0.03, 0.925], "hip_r": [-0.18, -0.04, 0.13],
+              "balls": [["shoulder_r", 0.095], ["hip_r", 0.085]], "mirror_balls": true},
+ "upperarm": {"pivot": [0, 0, 0.95], "elbow": [0, 0, 0.06], "balls": [["elbow", 0.09]]},
+ "forearm":  {"pivot": [-0.011, 0.053, 1.13]},
+ "thigh":    {"pivot": [-0.002, 0, 1.10], "knee": [-0.002, 0.003, 0.05], "balls": [["knee", 0.12]]},
+ "shin":     {"pivot": [0, 0.01, 0.97], "bottom": 0.0}
+}
