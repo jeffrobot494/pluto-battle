@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T14:07:02.532Z",
+  "mode": "edit",
+  "prompt": "Create a clean 3D model reference sheet (turnaround) of the holographic solar-system map shown in this image, for a 3D modeller. Keep exactly this design and style: the faceted golden low-poly sun with a calm open-eyed face and short pointed rays; seven plain chunky faceted planets (blue-green with its lime dashed targeting reticle and the floating lime shield-shaped mission marker, rust red, sandy brown, purple, teal, small grey, banded orange gas giant with a flat ring), each with a thin subtle translucent golden halo circle; the translucent green holo disc with thin lime/teal orbit rings and three rings carrying flat, transparent, subtle inscription text mixed with symbols. No solid metal, no projector base, no people, no room. Show orthographic views on a plain flat neutral grey background, clearly separated and labelled: FRONT, SIDE, TOP (planet positions on the orbits exactly as in the image, text rings visible), plus one 3/4 perspective view and one CLOSE-UP of the sun face with its rays. No other text besides the view labels and the ring inscriptions. Even flat lighting so shapes are readable.",
+  "image": "reference-sheet-v2.png",
+  "sha256": "5cd612a1fd731c4fc47b46c6af8bff65e7b24541049347dfa94bbf4647add595",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\map\\concept-gothic-v3.png",
+  "reference_images": [],
+  "codex_session_id": "01a24bad-1de4-74e1-9478-ee68ffa88e80",
+  "duration_ms": 56610
+}
