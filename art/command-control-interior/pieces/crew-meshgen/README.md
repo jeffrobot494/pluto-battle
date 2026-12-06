@@ -1,6 +1,8 @@
-# Crew mesh-generation inputs
+# Crew mesh-generation inputs (ABANDONED, Dec 6)
 
-The crew is a PROP (room furniture), not a gameplay soldier: it does not use `src/soldier-model.ts`.
+The mesh generator had its own problems, so the room crew now use the game's soldier model instead (`../../model/cc-crew.mjs`,
+see `../../model/README.md`). This folder is kept only as a record; do not build on it. The notes below describe the abandoned
+attempt, which treated the crew as a separate prop that did not use `src/soldier-model.ts`.
 
 Six rigid pieces; arms and legs are generated once (right side) and mirrored for the left:
 1 helmet, 2 torso + pelvis, 3 upper arm, 4 forearm + glove, 5 thigh, 6 shin + boot.
