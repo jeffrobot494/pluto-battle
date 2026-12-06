@@ -83,7 +83,7 @@ The script uses the esbuild that comes with vite and prints each model's path an
 
 ## Room view (Command & Control)
 
-Tapping a room that has an `interior` in its `rooms` entry (so far only `command-control`) goes inside it; the other rooms still just zoom. `room-view.js` holds the timeline, the room-camera fit, the grey-box interior and the overlay; `main.js` owns the camera and the state.
+Tapping a room that has an `interior` in its `rooms` entry (so far only `command-control`) goes inside it; the other rooms still just zoom. `room-view.js` holds the timeline, the room-camera fit, the finished C&C material setup and the overlay; `main.js` owns the camera and the state.
 
 One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (1.4 s), and each effect is a window on it (`WINDOWS` in `room-view.js`). The windows overlap on purpose, so it is one continuous motion with no pause between steps:
 
@@ -99,9 +99,19 @@ Back (or Esc) drives `p` back down, so leaving is the same timeline in reverse: 
 
 **Room camera.** The room is turned 90 degrees from the ship's front so that its 24 m width runs up the portrait screen and its 14 m depth runs across it. `fitRoomCamera` pulls a camera back (89 degrees down by default: almost straight down, so the room fills about 94% of the screen's width and 72% of its height) until the floor and wall tops fit the screen (`ROOM_RECT`, which leaves room for the top bar above and the menus below). The camera lives in the ship's model space, so the ship's hover and roll don't move the room on screen. `?side=left` puts the front windows on the screen's left instead of its right, and `?pitch=<degrees>` changes the angle.
 
-**Interior.** Until the real interior exists, `createGreyBox` puts a floor, consoles, a dais and a projector base with rings under the ship's model (so it moves with the hover). The real one, `art/rooms/command-control/interior.glb`, replaces it and should name its camera `cam_room`.
+**Interior.** C&C loads `art/command-control-interior/model/cc-room.glb` through `ship-files.js`, including the finished floor, hollow windows, back wall, projector, solar-system map, command station, four workstations and five game soldiers. `createModelInterior` in `room-view.js` sets its architectural palette, preserves crew vertex colours and planet colours, and makes the hologram additive. Neutral room lighting fades in while the exterior key and sweeping lights dim. The existing room camera, roof lift and reversible transition are retained.
 
-**Cut-away shell.** The cockpit's window band is still a solid piece of the model, so while the room is open it is shown double-sided and clipped just under its top (`SHELL_CUT_Y`, `shellClipModel` in `main.js`). Remove that and the shell clone when the band is hollow.
+Rebuild the room from the piece exports (ship coordinates, deck 17.6), then rebuild the offline prototype:
+
+```sh
+node --experimental-strip-types art/command-control-interior/model/cc-assemble2.mjs art/command-control-interior/pieces art/command-control-interior/model/cc-room.glb 17.6
+node prototypes/main-menu-ship/build-standalone.mjs
+node prototypes/main-menu-ship/cc-interior-smoke.mjs
+```
+
+The smoke check covers offline and Vite loading, C&C entry/Back/re-entry/Escape, and the existing Deck transition. `cc-before.png` and `cc-after.png` show the greybox replacement in the same portrait camera.
+
+**Cut-away shell.** When the roof lifts, the original solid cockpit band is clipped below the new floor slab (`SHELL_CUT_Y = 22.54`); the finished room supplies the visible walls and windows. Exterior plan-view edges are hidden with the band. Back restores the original shell, edges and roof. The room is parented under the ship after its exterior bounds and hit proxies are calculated, so it follows the hover without changing overview framing or section selection.
 
 Test hooks: `?room=command-control` starts inside the room, `?roomp=<0..1>` holds the transition at that point (review shots), and `window.__menu` has `enterRoom(key)`, `leaveRoom()`, `holdRoom(p)`, `room` and `modelPointOnScreen(x, y, z)` (where a model point lands on screen, for measuring the motion).
 

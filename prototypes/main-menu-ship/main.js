@@ -11,7 +11,7 @@ import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
-import { ROOM_SECONDS, WINDOWS, windowOf, fitRoomCamera, createGreyBox, createRoomOverlay } from './room-view.js';
+import { ROOM_SECONDS, WINDOWS, windowOf, fitRoomCamera, createModelInterior, createRoomOverlay } from './room-view.js';
 
 const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -212,8 +212,8 @@ const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc7b3ff, transparent:
 const roofEdgeMaterial = edgeMaterial.clone(); // a room's roof dissolves, so its edge lines fade on their own
 // The window band of a room with an `interior` is still a solid piece of the model, so for now it is shown as a
 // double-sided cut-away: everything above this plane is clipped once the roof lifts (model space, set per frame).
-// Delete this (and the shell clone below) when the band is hollow.
-const SHELL_CUT_Y = 26.3;
+// The finished room supplies its own hollow window band; keep only the exterior support below its floor.
+const SHELL_CUT_Y = 22.54; // below the new floor slab: replace the entire old solid window band
 const shellClipModel = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000), shellClipWorld = new THREE.Plane();
 
 // ---------------------------------------------------------------------------------------------
@@ -276,7 +276,8 @@ const SHIPS = [
       // interior: the window band in model space (floorY/topY are heights; centre is [x, z]; floor and top are [across, deep]
       // in metres: the band leans outward), which the room camera is fitted to. Rooms with one can be entered.
       { key: 'command-control', label: 'Command & Control', // the cockpit on the top deck
-        interior: { floorY: 22.6, topY: 26.4, centre: [0, 24.5], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 } },
+        interiorFile: 'command-control-interior',
+        interior: { floorY: 22.7, topY: 26.4, centre: [0, 24.4], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 } },
       { key: 'front-left', label: 'Deck', deck: true, dive: { point: [-43.63, 0.5, 33.49] } }, // rim block 210-242 degrees: the Deck (working title), whose interior is deck-interior.js
       { key: 'front', label: 'Front block' }, // rim block 258-282 degrees, with the front hangar
       { key: 'front-right', label: 'Front-right block' }, // rim block 300-336 degrees
@@ -319,8 +320,8 @@ for (const ship of SHIPS) {
   registerSections(ship);
 }
 
-function onShipLoaded(ship, gltf) {
-  const roomMeshes = {}, roofs = {};
+function onShipLoaded(ship, gltf, roomModels) {
+  const roomMeshes = {}, roofs = {}, shellMeshes = {};
   for (const name of ship.hide ?? []) gltf.scene.getObjectByName(name)?.removeFromParent();
   gltf.scene.updateMatrixWorld(true); // nested nodes (v5's arm and ring segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
@@ -397,6 +398,7 @@ function onShipLoaded(ship, gltf) {
         const roof = (roofs[roofKey] ??= { node: o.parent, baseY: o.parent.position.y, meshes: [], materials: [], proxies: [] });
         roof.meshes.push(o); roof.materials.push(own); roof.proxies.push(shape);
       } else if (owner.interior) {
+        (shellMeshes[ownerKey] ??= []).push(o);
         const own = m.clone(); // the cut-away shell: double-sided, clipped above SHELL_CUT_Y once the roof is up
         own.flatShading = true;
         own.side = THREE.DoubleSide;
@@ -413,7 +415,7 @@ function onShipLoaded(ship, gltf) {
     ship.idModel.add(occluder);
   });
   if (ship.rooms) {
-    ship.sections = ship.rooms.filter((r) => roomMeshes[r.key]).map((r) => ({ ...r, meshes: roomMeshes[r.key], roof: roofs[r.key] ?? null }));
+    ship.sections = ship.rooms.filter((r) => roomMeshes[r.key]).map((r) => ({ ...r, meshes: roomMeshes[r.key], roof: roofs[r.key] ?? null, shellMeshes: shellMeshes[r.key] ?? [] }));
     for (const r of ship.rooms) if (!roomMeshes[r.key]) console.warn(`${ship.key}: room "${r.key}" is not in the model (run split-rooms-v6.mjs)`);
     registerSections(ship);
   }
@@ -431,9 +433,13 @@ function onShipLoaded(ship, gltf) {
   ship.idModel.position.copy(ship.center).negate();
   ship.model.add(gltf.scene);
   ship.sceneRoot = gltf.scene;
-  // Rooms with an interior get a grey-box one under the ship's model, so it moves with the ship's hover. The real
-  // interior (art/rooms/<key>/interior.glb) will replace it and should name its camera `cam_room`.
-  for (const s of ship.sections) if (s.interior) { s.greyBox = createGreyBox(s.interior); gltf.scene.add(s.greyBox.group); s.greyBox.update(0); }
+  // Attach after exterior processing: room colours and meshes have their own material handling,
+  // and must not become ship occluders or change the overview framing.
+  for (const s of ship.sections) if (s.interiorFile) {
+    s.roomModel = createModelInterior(roomModels[s.key].scene);
+    gltf.scene.add(s.roomModel.group);
+    s.roomModel.update(0);
+  }
   ship.loaded = true;
   if (SHIPS.every((s) => s.loaded)) {
     setShip(current);
@@ -458,14 +464,19 @@ function onShipError(err) {
 // sandboxed previews that can't proxy fetch requests. Otherwise load the original .glb files under art/
 // (paths in ship-files.js), so the dev server always shows the latest export.
 const loader = new GLTFLoader();
-for (const ship of SHIPS) {
-  const embedded = window.SHIP_GLBS?.[ship.file ?? ship.key];
+async function loadModel(key) {
+  const embedded = window.SHIP_GLBS?.[key];
   if (embedded) {
-    const bytes = Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0));
-    loader.parse(bytes.buffer, '', (g) => onShipLoaded(ship, g), onShipError);
-  } else {
-    loader.load(new URL(SHIP_FILES[ship.file ?? ship.key], import.meta.url).href, (g) => onShipLoaded(ship, g), undefined, onShipError);
+    const bytes = Uint8Array.from(atob(embedded), c => c.charCodeAt(0));
+    return loader.parseAsync(bytes.buffer, '');
   }
+  return loader.loadAsync(new URL(SHIP_FILES[key], import.meta.url).href);
+}
+for (const ship of SHIPS) {
+  Promise.all([
+    loadModel(ship.file ?? ship.key),
+    Promise.all((ship.rooms ?? []).filter(r => r.interiorFile).map(async r => [r.key, await loadModel(r.interiorFile)])),
+  ]).then(([gltf, rooms]) => onShipLoaded(ship, gltf, Object.fromEntries(rooms))).catch(onShipError);
 }
 
 // Bloom so the lime lights and engines glow.
@@ -906,7 +917,7 @@ window.__menu = {
   },
   enterRoom: (key) => enterRoom(current.sectionByKey[key]),
   leaveRoom,
-  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal }; },
+  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),
@@ -1009,7 +1020,11 @@ function frame() {
   for (const s of current.sections) {
     const mine = s === roomView.section;
     updateRoof(s, mine ? windowOf(rp, WINDOWS.roof) : 0);
-    s.greyBox?.update(mine ? windowOf(rp, WINDOWS.lights) : 0);
+    s.roomModel?.update(mine ? windowOf(rp, WINDOWS.lights) : 0);
+    // Exterior plan-view edges use an unclipped shared material. Hide those with the replaced shell.
+    for (const mesh of s.shellMeshes ?? []) for (const child of mesh.children) {
+      if (child.isLineSegments) child.visible = !mine || windowOf(rp, WINDOWS.roof) === 0;
+    }
   }
   topbar.style.opacity = String(1 - windowOf(Math.max(rp, dp), [0, 0.3]));
   topbar.style.pointerEvents = rp > 0 || dp > 0 ? 'none' : '';
@@ -1084,6 +1099,14 @@ function frame() {
   roofEdgeMaterial.visible = k > 0.01;
   planet.rotation.y += dt * 0.004;
   updateAccentLights(t, params.get('lights') !== '0');
+  // The room has neutral local lighting; ease away from the strong pink exterior key, then restore it on Back.
+  const roomLight = windowOf(rp, WINDOWS.lights);
+  if (!interiorView) {
+    key_.intensity = LIGHT_BASE.key * (1 - 0.9 * roomLight);
+    rim.intensity = LIGHT_BASE.rim * (1 - 0.9 * roomLight);
+    hemi.intensity = LIGHT_BASE.hemi;
+    under.intensity = LIGHT_BASE.under;
+  }
   // Inside a room the ship's sweeping lights would wash over the walls: fade them down as the camera swings in.
   if (rp > 0 || interiorView || dp > 0) {
     const calm = interiorView ? 0 : 1 - 0.9 * Math.max(windowOf(rp, WINDOWS.camera), windowOf(dp, [0, DIVE_SWAP]));

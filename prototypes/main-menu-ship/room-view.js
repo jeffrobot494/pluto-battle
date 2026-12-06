@@ -1,6 +1,6 @@
 // Room view for the main-menu prototype: what happens when the player taps a room and "goes inside" it.
 // main.js owns the camera and the state; this file holds the pieces that don't depend on its internals:
-// the timeline, the room-camera fit, a grey-box interior (a stand-in until art/rooms/<key>/interior.glb exists)
+// the timeline, the room-camera fit, the finished C&C interior materials and lighting
 // and the HTML overlay (Back and the room's menus).
 import * as THREE from 'three';
 
@@ -52,65 +52,44 @@ export function fitRoomCamera(spec, { fov, aspect, side = 1, pitch = 89, rect = 
   return { target: look, position: look.clone().addScaledVector(dir, -D), distance: D };
 }
 
-// A grey-box interior, in model space: floor, floor lines, a projector base with a few hologram rings, consoles along
-// the windows, a commander's dais at the front and two lights. Only for judging the transition and the framing.
-// The real interior (art/rooms/<key>/interior.glb) replaces it; it should name its camera `cam_room`.
-export function createGreyBox(spec) {
-  const group = new THREE.Group();
-  group.name = 'interior-greybox';
-  const [cx, cz] = spec.centre, [fw, fd] = spec.floor;
-  group.position.set(cx, spec.floorY, cz);
-  const charcoal = new THREE.MeshStandardMaterial({ color: 0x2b2a2e, roughness: 0.7, metalness: 0.15, flatShading: true });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x18141c, roughness: 0.9, flatShading: true });
-  const amber = new THREE.MeshStandardMaterial({ color: 0xb07a2e, emissive: 0x2a1203, roughness: 0.55, metalness: 0.25, flatShading: true });
-  const lime = new THREE.MeshStandardMaterial({ color: 0xb8ff1a, emissive: 0xb8ff1a, emissiveIntensity: 2.2, flatShading: true });
-  const box = (w, h, d, x, z, mat = charcoal, y = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y + h / 2 + 0.05, z);
-    group.add(m);
-    return m;
-  };
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.1, fd), floorMat);
-  floor.position.y = 0.0;
-  group.add(floor);
-  // Floor lines every 2 m.
-  const lines = [];
-  for (let x = -Math.floor(fw / 4) * 2; x <= fw / 2; x += 2) lines.push(x, 0.07, -fd / 2, x, 0.07, fd / 2);
-  for (let z = -Math.floor(fd / 4) * 2; z <= fd / 2; z += 2) lines.push(-fw / 2, 0.07, z, fw / 2, 0.07, z);
-  const lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x395460, transparent: true, opacity: 0.45 })));
-  // Consoles along the front windows (z +), both side windows (x +-), and the solid back wall (z -).
-  for (const x of [-7.5, -3.8, 3.8, 7.5]) box(3.0, 1.1, 1.2, x, fd / 2 - 1.1);
-  for (const sx of [-1, 1]) for (const z of [-3.2, 0.2, 3.4]) box(1.2, 1.1, 2.8, sx * (fw / 2 - 1.0), z);
-  for (const x of [-5, 0, 5]) box(3.6, 1.7, 1.0, x, -fd / 2 + 0.9);
-  box(5.2, 0.4, 2.4, 0, fd / 2 - 2.9, amber); // the commander's dais at the front
-  box(1.2, 1.0, 1.0, 0, fd / 2 - 2.9, charcoal, 0.4); // the commander's chair
-  // Hologram: a heavy projector base, with rings above it.
-  const cyl = (r0, r1, h, y, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 24), mat); m.position.set(0, y + h / 2 + 0.05, -0.6); group.add(m); return m; };
-  cyl(3.2, 3.6, 0.9, 0, charcoal);
-  cyl(2.6, 2.6, 0.12, 0.9, lime);
-  const holo = new THREE.Group();
-  holo.position.set(0, 3.2, -0.6);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xb8ff1a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  for (const r of [0.9, 1.6, 2.3, 3.0, 3.7]) holo.add(new THREE.Mesh(new THREE.RingGeometry(r - 0.03, r + 0.03, 64), ringMat).rotateX(-Math.PI / 2));
-  holo.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffe08a, toneMapped: false })));
-  for (const [r, a, s] of [[1.6, 0.6, 0.18], [2.3, 2.4, 0.26], [3.0, 4.1, 0.22], [3.7, 5.3, 0.3]]) {
-    const planet = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), new THREE.MeshBasicMaterial({ color: 0xb8ff1a, toneMapped: false }));
-    planet.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    holo.add(planet);
-  }
-  group.add(holo);
-  const purple = new THREE.PointLight(0xb070ff, 0, 60, 2); purple.position.set(0, 3.4, 0);
-  const green = new THREE.PointLight(0xb8ff1a, 0, 30, 2); green.position.set(0, 3.2, -0.6);
-  group.add(purple, green);
+// Finished room GLB is already in ship coordinates (cc-assemble2.mjs, deck=17.6).
+// Preserve crew vertex colours and the map's planet colours; only architectural materials are recoloured.
+export function createModelInterior(group) {
+  group.name = 'command-control-interior';
+  const glows = [];
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    m.flatShading = true;
+    if (m.name === 'holo') {
+      o.material = new THREE.MeshBasicMaterial({ name: 'holo', color: 0xb8ff1a,
+        transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide });
+      return;
+    }
+    const palette = { hull: 0x3a3040, dark: 0x1a1220, bronze: 0xd77a1a };
+    if (palette[m.name] !== undefined) {
+      m.color.set(palette[m.name]); m.roughness = 0.7; m.metalness = 0;
+    }
+    if (m.name === 'lime') {
+      m.color.set(0); m.emissive.set(0xb8ff1a); m.emissiveIntensity = 1;
+      m.toneMapped = false;
+    }
+    if (m.emissive?.getHex()) glows.push({ material: m, intensity: m.emissiveIntensity });
+    m.needsUpdate = true;
+  });
+  const fill = new THREE.PointLight(0xe8daff, 0, 40, 2);
+  fill.position.set(0, 30, 24); group.add(fill);
+  const roomKey = new THREE.DirectionalLight(0xffffff, 0);
+  roomKey.position.set(4, 35, 28); roomKey.target.position.set(0, 22.7, 24);
+  group.add(roomKey, roomKey.target);
   return {
     group,
-    // lightP 0..1: the interior lights fade in; the interior is hidden altogether until they start.
     update(lightP) {
       group.visible = lightP > 0;
-      purple.intensity = 700 * lightP;
-      green.intensity = 60 * lightP;
+      fill.intensity = 180 * lightP;
+      roomKey.intensity = 1.6 * lightP;
+      for (const {material, intensity} of glows) material.emissiveIntensity = intensity * lightP;
     },
   };
 }
