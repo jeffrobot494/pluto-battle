@@ -1,6 +1,6 @@
 # workstation state
-Status: round 5 done. Console and chair rebuilt view by view against reference-sheet-v1.png with the ortho
-compare tool (/root/ortho/compare.py, panels in /root/cc2/pieces/workstation/panels.json). Usable.
+Status: APPROVED by the user (Dec 6, round 5). Locked: change only on the user's request.
+compare tool (art/viewer/ortho-compare.py, panels in /root/cc2/pieces/workstation/panels.json). Usable.
 Owner prefix: ccws. Files: workstation.forma (full code, = session), workstation.glb (scene export),
 compare-<front|side|back|top|threequarter>.png (sheet panel left | model, same ortho camera, right).
 Sources: reference-sheet-v1.png now drives silhouette, proportion and placement; concept-crop.png only for the kept

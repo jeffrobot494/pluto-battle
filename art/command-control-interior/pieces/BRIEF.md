@@ -68,6 +68,16 @@ in room coordinates).
 Rewrite it (don't append) before you stop: Status, Size and place, Parts, Decisions, Tried and rejected, Open
 issues (most important first), Last preview. Under a page.
 
-## Settled style numbers (filled in from the calibration piece)
+## Settled style numbers (from the approved workstation, `workstation/STATE.md`)
 
-(pending: the workstation sets these)
+- Process that worked: reference sheet (pixmith edit_image from the concept crop: FRONT/SIDE/BACK/TOP/3-4 on grey)
+  -> `panels.json` -> `ortho-compare` after every change, one view at a time. Sheet wins on shape, proportion and
+  placement; the concept wins on details the sheet drops or simplifies.
+- Chunky: heavy blocks with stepped shoulders and thick (~0.19 m) orange plates, not thin trim.
+- Bevels: big slabs 0.03-0.05, small panels 0.012-0.025. Ring segments 10-18.
+- Screens: dark bezel 0.08-0.09 wide, recess 0.03; field mat `screen` colour (0.20,0.46,0.04) emissive
+  (0.17,0.42,0.02); lime graphics (0.72,1.0,0.10) emissive the same, 0.012 proud, line width 0.02-0.025.
+- Colours: hull dark charcoal; lighter plum `hulllt` (0.24,0.20,0.26) for caps/shoulders; amber = big accent plates
+  (bronze emissive (0.08,0.05,0.01)); lime keys 0.09 x 0.07 x 0.03, gap 0.02.
+- Scale: console 2.9 m wide, deck ~0.9-1.1 m high, main screen top 1.93 m; chair back top 1.30 m.
+- Reusable parts in `workstation/workstation.forma`: screen + bezel + graphics, key blocks, end L plates, chair.
