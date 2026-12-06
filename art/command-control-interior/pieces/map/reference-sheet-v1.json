@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T13:40:49.166Z",
+  "mode": "edit",
+  "prompt": "Create a clean 3D model reference sheet (turnaround) of the holographic solar-system map shown in this image (the glowing hologram floating above the projector base), for a 3D modeller. Same design, same stylised chunky low-poly game-art style and colours: a faceted bright yellow-orange sun in the centre; seven chunky faceted low-poly planets (blue-green earth-like planet with a lime dashed targeting reticle ring around it, rust-red small planet, sandy-brown planet, purple planet, teal planet, small grey planet, large banded orange gas giant with a flat ring); lime/teal thin orbit rings on a faint translucent green holo disc; a floating shield-shaped lime mission marker above the blue-green planet. Show the hologram only: no projector base, no people, no room. Show orthographic views on a plain flat neutral grey background, clearly separated and labelled: FRONT, SIDE, TOP (the TOP view shows planet positions on the orbits as in the concept), plus one 3/4 perspective view and one CLOSE-UP of the blue-green planet with its reticle and the mission marker. No other text. Even flat lighting so shapes are readable.",
+  "image": "reference-sheet-v1.png",
+  "sha256": "f19c70f907aac42a65bd993bd0c5fbf456d6105d6e3f4d6cb4b2686e867e6c61",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\map\\concept-hires.png",
+  "reference_images": [],
+  "codex_session_id": "01a24b95-35ca-7b20-960e-3ee4cf3a5d19",
+  "duration_ms": 50319
+}
