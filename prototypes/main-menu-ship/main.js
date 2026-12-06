@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
+import { ROOM_SECONDS, WINDOWS, windowOf, fitRoomCamera, createGreyBox, createRoomOverlay } from './room-view.js';
 
 const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -19,6 +20,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 // Neutral tone mapping keeps the hull's magenta-purple; ACES darkened it and shifted it toward indigo.
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
+renderer.localClippingEnabled = true; // the room's cut-away shell (see shellClip)
 const screen = document.getElementById('screen');
 screen.appendChild(renderer.domElement);
 
@@ -203,6 +205,12 @@ scene.add(shipRoot);
 // Edge lines for the top view. From straight above every flat deck faces the light the same way, so
 // levels only read apart when their outlines are drawn, like a plan drawing.
 const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xc7b3ff, transparent: true, opacity: 0, depthWrite: false });
+const roofEdgeMaterial = edgeMaterial.clone(); // a room's roof dissolves, so its edge lines fade on their own
+// The window band of a room with an `interior` is still a solid piece of the model, so for now it is shown as a
+// double-sided cut-away: everything above this plane is clipped once the roof lifts (model space, set per frame).
+// Delete this (and the shell clone below) when the band is hollow.
+const SHELL_CUT_Y = 26.3;
+const shellClipModel = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000), shellClipWorld = new THREE.Plane();
 
 // ---------------------------------------------------------------------------------------------
 // Tappable sections. Each one is a set of invisible proxy shapes matching part of the model
@@ -261,7 +269,10 @@ const SHIPS = [
     // Tappable rooms, taken from the model's own ship/rooms/<key> groups (art/mothership-v6-model/split-rooms-v6.mjs),
     // so taps, outlines and zoom framing use the real geometry. Screen names for the three rim blocks are still to come.
     rooms: [
-      { key: 'command-control', label: 'Command & Control' }, // the cockpit on the top deck
+      // interior: the window band in model space (floorY/topY are heights; centre is [x, z]; floor and top are [across, deep]
+      // in metres: the band leans outward), which the room camera is fitted to. Rooms with one can be entered.
+      { key: 'command-control', label: 'Command & Control', // the cockpit on the top deck
+        interior: { floorY: 22.6, topY: 26.4, centre: [0, 24.5], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 } },
       { key: 'front-left', label: 'Front-left block' }, // rim block 210-242 degrees
       { key: 'front', label: 'Front block' }, // rim block 258-282 degrees, with the front hangar
       { key: 'front-right', label: 'Front-right block' }, // rim block 300-336 degrees
@@ -305,7 +316,7 @@ for (const ship of SHIPS) {
 }
 
 function onShipLoaded(ship, gltf) {
-  const roomMeshes = {};
+  const roomMeshes = {}, roofs = {};
   for (const name of ship.hide ?? []) gltf.scene.getObjectByName(name)?.removeFromParent();
   gltf.scene.updateMatrixWorld(true); // nested nodes (v5's arm and ring segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
@@ -360,11 +371,35 @@ function onShipLoaded(ship, gltf) {
     // A mesh in one of the ship's rooms (ship/rooms/<key>/...) becomes that section's hit-and-outline shape, at its
     // exact place, instead of an occluder.
     const roomKey = o.parent?.parent?.name === 'rooms' ? o.parent.name : null;
-    if (roomKey && ship.rooms?.some((r) => r.key === roomKey)) {
+    // A room's roof (ship/rooms/<key>/roof/..., made by split-roof-v6.mjs) is part of the room for taps and outlines,
+    // but lifts off and dissolves when the room is entered. It gets materials of its own, so fading it doesn't fade
+    // the rest of the ship, which shares them.
+    const roofKey = o.parent?.name === 'roof' && o.parent.parent?.parent?.name === 'rooms' ? o.parent.parent.name : null;
+    const ownerKey = roomKey ?? roofKey;
+    const owner = ownerKey && ship.rooms?.find((r) => r.key === ownerKey);
+    if (owner) {
       const shape = new THREE.Mesh(o.geometry);
       o.matrixWorld.decompose(shape.position, shape.quaternion, shape.scale); // gltf.scene is still at the origin here
       o.geometry.computeBoundingBox();
-      (roomMeshes[roomKey] ??= []).push(shape);
+      (roomMeshes[ownerKey] ??= []).push(shape);
+      if (roofKey) {
+        const own = m.clone();
+        own.flatShading = true;
+        own.alphaHash = true; // a dissolve (stochastic, so no sorting problems between overlapping tiers)
+        if (m.name !== 'lime' && own.isMeshStandardMaterial) addGreenWash(own);
+        o.material = own;
+        for (const edges of o.children) if (edges.isLineSegments) edges.material = roofEdgeMaterial;
+        shape.userData.roof = true;
+        const roof = (roofs[roofKey] ??= { node: o.parent, baseY: o.parent.position.y, meshes: [], materials: [], proxies: [] });
+        roof.meshes.push(o); roof.materials.push(own); roof.proxies.push(shape);
+      } else if (owner.interior) {
+        const own = m.clone(); // the cut-away shell: double-sided, clipped above SHELL_CUT_Y once the roof is up
+        own.flatShading = true;
+        own.side = THREE.DoubleSide;
+        own.clippingPlanes = [shellClipWorld];
+        if (m.name !== 'lime' && own.isMeshStandardMaterial) addGreenWash(own);
+        o.material = own;
+      }
       return;
     }
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
@@ -374,7 +409,7 @@ function onShipLoaded(ship, gltf) {
     ship.idModel.add(occluder);
   });
   if (ship.rooms) {
-    ship.sections = ship.rooms.filter((r) => roomMeshes[r.key]).map((r) => ({ ...r, meshes: roomMeshes[r.key] }));
+    ship.sections = ship.rooms.filter((r) => roomMeshes[r.key]).map((r) => ({ ...r, meshes: roomMeshes[r.key], roof: roofs[r.key] ?? null }));
     for (const r of ship.rooms) if (!roomMeshes[r.key]) console.warn(`${ship.key}: room "${r.key}" is not in the model (run split-rooms-v6.mjs)`);
     registerSections(ship);
   }
@@ -391,12 +426,23 @@ function onShipLoaded(ship, gltf) {
   gltf.scene.position.copy(ship.center).negate();
   ship.idModel.position.copy(ship.center).negate();
   ship.model.add(gltf.scene);
+  ship.sceneRoot = gltf.scene;
+  // Rooms with an interior get a grey-box one under the ship's model, so it moves with the ship's hover. The real
+  // interior (art/rooms/<key>/interior.glb) will replace it and should name its camera `cam_room`.
+  for (const s of ship.sections) if (s.interior) { s.greyBox = createGreyBox(s.interior); gltf.scene.add(s.greyBox.group); s.greyBox.update(0); }
   ship.loaded = true;
   if (SHIPS.every((s) => s.loaded)) {
     setShip(current);
     if (params.has('zoom')) zoom = zoomTarget = Number(params.get('zoom')); // setShip resets zoom; keep ?zoom= for review shots
     const focus = current.sectionByKey[params.get('focus')];
     if (focus) { selected = focus; focusBlend = 1; focusCenter.copy(focus.center); focusRadius = focus.radius; }
+    const startRoom = current.sectionByKey[params.get('room')]; // ?room=command-control starts inside it; ?roomp=<0..1> holds the transition there (review shots)
+    if (startRoom?.interior) {
+      enterRoom(startRoom);
+      focusCenter.copy(startRoom.center); focusRadius = startRoom.radius;
+      roomView.p = params.has('roomp') ? Number(params.get('roomp')) : 1;
+      if (params.has('roomp')) roomView.hold = roomView.p;
+    }
     document.body.dataset.ready = '1';
   }
 }
@@ -549,6 +595,63 @@ const focusCenter = new THREE.Vector3(); // eased towards the selected section
 let focusRadius = 5;
 const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 
+// Room view: tapping a room that has an `interior` zooms in, lifts its roof and swings the camera to a fixed room camera
+// (see room-view.js). One progress value p (0 outside .. 1 inside) drives all of it, so Back plays it in reverse.
+// While a room is open the ship's own taps, swipes, drags and zoom are off.
+const ROOM_FOV = ORBIT_FOV, ROOM_RECT = { x0: -0.94, x1: 0.94, y0: -0.7, y1: 0.8 }; // the rect leaves room for the top bar and the menus
+const roomView = { section: null, p: 0, goal: 0, hold: null, pose: null };
+const roomSide = params.get('side') === 'left' ? -1 : 1; // which way the room is turned: +1 puts the front windows on the screen's right
+const roomPitch = Number(params.get('pitch') ?? 55); // degrees down from horizontal
+const topbar = document.getElementById('topbar');
+const overlay = createRoomOverlay(screen, { onBack: () => leaveRoom() });
+function enterRoom(section) {
+  if (!section?.interior) return;
+  roomView.section = section;
+  roomView.goal = 1;
+  selected = section;
+  setView('orbit');
+  overlay.setRoom(section.label, section.menu);
+}
+function leaveRoom() { roomView.goal = 0; }
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && roomView.section) leaveRoom(); });
+const roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3(), baseDir = new THREE.Vector3(), roomDir = new THREE.Vector3();
+const roomQ = new THREE.Quaternion(), blendQ = new THREE.Quaternion(), identityQ = new THREE.Quaternion(), blendTarget = new THREE.Vector3();
+// Swing the camera from where the ship view put it towards the room camera, c = 0..1. The swing goes round the room
+// (direction and distance eased separately), so the camera never cuts through the ship. The room camera is fixed in the
+// ship, so the ship's hover doesn't shake the room on screen.
+function applyRoomCamera(c) {
+  const ship = current, section = roomView.section;
+  if (!roomView.pose || roomView.pose.aspect !== camera.aspect) {
+    roomView.pose = { aspect: camera.aspect, ...fitRoomCamera(section.interior, { fov: ROOM_FOV, aspect: camera.aspect, side: roomSide, pitch: roomPitch, rect: ROOM_RECT }) };
+  }
+  ship.sceneRoot.updateWorldMatrix(true, false);
+  roomPos.copy(roomView.pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
+  roomTarget.copy(roomView.pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
+  baseDir.copy(camera.position).sub(target);
+  const baseDist = baseDir.length();
+  baseDir.divideScalar(baseDist);
+  roomDir.copy(roomPos).sub(roomTarget);
+  const roomDist = roomDir.length();
+  roomDir.divideScalar(roomDist);
+  roomQ.setFromUnitVectors(baseDir, roomDir);
+  blendQ.copy(identityQ).slerp(roomQ, c);
+  baseDir.applyQuaternion(blendQ);
+  blendTarget.copy(target).lerp(roomTarget, c);
+  camera.position.copy(blendTarget).addScaledVector(baseDir, THREE.MathUtils.lerp(baseDist, roomDist, c));
+  camera.up.lerp(orbitUp, c);
+  camera.lookAt(blendTarget);
+}
+// Lift a room's roof off and dissolve it: lift 0 (on) .. 1 (gone).
+function updateRoof(section, lift) {
+  const roof = section.roof;
+  if (!roof) return;
+  const alpha = 1 - lift, visible = alpha > 0.02;
+  roof.node.position.y = roof.baseY + lift * (section.interior?.roofLift ?? 5);
+  for (const mesh of roof.meshes) mesh.visible = visible;
+  for (const material of roof.materials) material.opacity = Math.max(alpha, 0.02);
+  for (const shape of roof.proxies) shape.visible = !(lift > 0.02); // out of the section-ID buffer once it lifts
+}
+
 const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
 function sectionAt(event) {
   const r = renderer.domElement.getBoundingClientRect();
@@ -578,6 +681,7 @@ const canRotateManually = () => !selected && view === 'orbit' && blend === 0;
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
 let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
 function setZoom(value, immediate = false) {
+  if (roomView.section) return; // the room has its own fixed camera
   zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
   if (immediate) zoom = zoomTarget;
   lastManual = now();
@@ -644,6 +748,7 @@ function releasePointer(e) {
 renderer.domElement.addEventListener('pointerup', (e) => {
   releasePointer(e);
   pressed = null;
+  if (roomView.section) { down = null; return; } // taps inside a room go to the room (none yet)
   if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
   if (down.cancelled) {
@@ -652,7 +757,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     lastManual = now(); // the camera was rotated by hand: coast, then hold for MANUAL_HOLD_SECONDS
   } else if (moved < 12) {
     const section = sectionAt(e);
-    selected = section && section === down.section ? section : null;
+    const tapped = section && section === down.section ? section : null;
+    if (tapped?.interior) enterRoom(tapped); else selected = tapped;
   } else if (selected && moved >= SWIPE_MIN_PX) {
     const next = sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize());
     if (next) selected = next;
@@ -705,6 +811,10 @@ window.__menu = {
   swipeTarget(dx, dy) { return selected ? sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize())?.key ?? null : null; },
   get sections() { return current.sections.map((s) => s.key); },
   get ship() { return current.key; },
+  enterRoom: (key) => enterRoom(current.sectionByKey[key]),
+  leaveRoom,
+  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal }; },
+  holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   get camera() { return { angle, elevation, zoom, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
   idAt(x, y) {
@@ -730,7 +840,14 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!current.loaded) { requestAnimationFrame(frame); return; }
   blend = THREE.MathUtils.clamp(blend + (view === 'top' ? 1 : -1) * dt / TRANSITION_SECONDS, 0, 1);
-  focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
+  // Room progress: drives the zoom, roof, lights, camera swing and overlay (see WINDOWS in room-view.js).
+  if (roomView.section) {
+    roomView.p = roomView.hold ?? THREE.MathUtils.clamp(roomView.p + (roomView.goal ? 1 : -1) * dt / ROOM_SECONDS, 0, 1);
+    if (roomView.p === 0 && roomView.goal === 0) { roomView.section = null; selected = null; } // fully back out: the ship view is free again
+  }
+  const rp = roomView.section ? roomView.p : 0;
+  if (roomView.section) focusBlend = THREE.MathUtils.clamp(rp / WINDOWS.zoom[1], 0, 1);
+  else focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
   // Auto-rotation pauses in the top view and for MANUAL_HOLD_SECONDS after a manual adjustment, then eases back in.
   const dragging = !!down?.dragging;
@@ -776,6 +893,17 @@ function frame() {
     current.rings.update(current.ringTime);
   }
   if (current.arms || current.rings) syncOccluders(current);
+  current.sceneRoot.updateWorldMatrix(true, false);
+  shellClipModel.constant = rp > 0 && windowOf(rp, WINDOWS.roof) > 0 ? SHELL_CUT_Y : 1000; // the solid band is cut open once the roof is lifting
+  shellClipWorld.copy(shellClipModel).applyMatrix4(current.sceneRoot.matrixWorld);
+  for (const s of current.sections) {
+    const mine = s === roomView.section;
+    updateRoof(s, mine ? windowOf(rp, WINDOWS.roof) : 0);
+    s.greyBox?.update(mine ? windowOf(rp, WINDOWS.lights) : 0);
+  }
+  topbar.style.opacity = String(1 - windowOf(rp, [0, 0.3]));
+  topbar.style.pointerEvents = rp > 0 ? 'none' : '';
+  overlay.setProgress(rp);
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
   idScene.updateMatrixWorld();
@@ -818,18 +946,29 @@ function frame() {
   camera.position.lerpVectors(orbitPos.normalize(), topPos.normalize(), k).normalize().multiplyScalar(dist).add(target);
   camera.up.lerpVectors(orbitUp, current.topUp, k).normalize();
   camera.lookAt(target);
+  const swing = windowOf(rp, WINDOWS.camera);
+  if (swing > 0) applyRoomCamera(swing);
 
   // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
   const strengths = outlinePass.uniforms.strengths.value;
   const pulse = OUTLINE_SELECTED + OUTLINE_PULSE * Math.sin(t * (2 * Math.PI / 3));
   outlinePass.uniforms.selectedId.value = selected?.id ?? 0;
   strengths.fill(0);
-  for (const s of current.sections) strengths[s.id] = s === pressed ? OUTLINE_PRESSED : s === selected ? pulse : OUTLINE_UNSELECTED;
+  const outlineFade = 1 - windowOf(rp, WINDOWS.outline);
+  for (const s of current.sections) strengths[s.id] = outlineFade * (s === pressed ? OUTLINE_PRESSED : s === selected ? pulse : OUTLINE_UNSELECTED);
 
   edgeMaterial.opacity = 0.75 * k;
   edgeMaterial.visible = k > 0.01;
+  roofEdgeMaterial.opacity = 0.75 * k * (roomView.section?.roof ? THREE.MathUtils.clamp(1 - windowOf(rp, WINDOWS.roof), 0, 1) : 1);
+  roofEdgeMaterial.visible = k > 0.01;
   planet.rotation.y += dt * 0.004;
   updateAccentLights(t, params.get('lights') !== '0');
+  // Inside a room the ship's sweeping lights would wash over the walls: fade them down as the camera swings in.
+  if (rp > 0) {
+    const calm = 1 - 0.9 * windowOf(rp, WINDOWS.camera);
+    washUniforms.uWashColor.value.multiplyScalar(calm);
+    for (const sp of SPOTS) sp.light.intensity *= calm;
+  }
 
   renderer.setRenderTarget(idTarget);
   renderer.setClearColor(0x000000, 1);

@@ -21,6 +21,20 @@
       font: 600 13px/1 system-ui, sans-serif; letter-spacing: .02em; color: #eaf0f3;
       background: #14242ed9; border: 1px solid #395460; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     #topbar button[aria-pressed="true"] { background: #a1ddd7; border-color: #a1ddd7; color: #0c1821; }
+    /* Room overlay (room-view.js): Back and the room's menus, over the canvas once a room is open. */
+    #room-ui { position: absolute; inset: 0; z-index: 2; pointer-events: none; --room-ui-events: none; }
+    #room-ui[hidden] { display: none; }
+    #room-ui .room-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px;
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px; background: linear-gradient(#0c1821e6, #0c182100); }
+    #room-ui button { min-height: 44px; padding: 0 16px; border-radius: 10px; cursor: pointer; pointer-events: var(--room-ui-events);
+      font: 600 13px/1 system-ui, sans-serif; letter-spacing: .02em; color: #eaf0f3; background: #14242ed9; border: 1px solid #395460;
+      touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    #room-title { font: 700 15px/1 system-ui, sans-serif; letter-spacing: .04em; color: #eaf0f3; text-shadow: 0 1px 6px #000; }
+    #room-ui .room-menu { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 8px;
+      padding: 28px 12px calc(env(safe-area-inset-bottom, 0px) + 16px); background: linear-gradient(#0c182100, #0c1821e6 45%); }
+    #room-ui .room-menu button { flex: 1; }
+    #room-ui .room-placeholder { flex: 1; text-align: center; font: 500 12px/1 system-ui, sans-serif; color: #a1ddd7aa;
+      padding: 18px 0; border: 1px dashed #395460; border-radius: 10px; }
     @media (max-width: 500px) {
       #screen { width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
     }
