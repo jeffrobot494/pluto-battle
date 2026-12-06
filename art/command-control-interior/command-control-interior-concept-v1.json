@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T04:55:04.512Z",
+  "mode": "generate",
+  "prompt": "Concept art for a mobile sci-fi strategy game: the Command & Control room inside the bridge tower of an alien mothership, shown as a dollhouse cutaway. The roof has been lifted off and we look down into the room from a high three-quarter angle (about 50 degrees down), portrait framing for a phone screen.\n\nThe room is an octagonal-cornered rectangle, wider than it is deep. Its walls are a tall, outward-leaning band of slanted window panes wrapping the front and both sides, with the cut-off top edges of the walls visible as thick charcoal rims. Through the windows: deep purple space, a purple/green nebula and stars.\n\nCentre of the room: a large round holo-table projecting a glowing 3D hologram of a solar system that dominates the scene: a bright sun in the middle, thin glowing lime-green and teal orbit rings, and 6-7 distinct planets of different colours and sizes floating on their orbits, one planet highlighted with a pulsing targeting ring and a small floating mission marker. Faint scanlines and light haze in the hologram.\n\nAround the walls: a ring of angular command consoles and screens facing inward, a raised commander's platform at the back, a few small crew figures in armour for scale. Floor with panel lines and inset lime light strips.\n\nStyle: stylised low-poly, flat-shaded faceted 3D game art, clean readable shapes, matching the exterior of the ship: dark charcoal armour, amber-orange accent panels and trim, bright lime-green emissive lights and window glow, purple ambient light, soft bloom on the lights. No text, no UI, no logos.",
+  "image": "command-control-interior-concept-v1.png",
+  "sha256": "7944bb513b253db8cd05a15c59f7911892a90180e5b468e4a87b2317c16bd770",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\prototypes\\main-menu-ship\\preview-v6-rooms.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\mothership-v6-pieces\\cockpit\\cockpit-iso.png"
+  ],
+  "codex_session_id": "01a249b4-00f4-7470-87d4-5360b4b538db",
+  "duration_ms": 42004
+}
