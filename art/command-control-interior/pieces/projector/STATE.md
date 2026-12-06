@@ -1,5 +1,5 @@
 # projector state
-Status: round 3 done (body rebuilt: near-vertical wall + 45 deg shoulder band, chunky bevelled corner blocks, height
+Status: approved (locked) by the user on Dec 6. (Round 3 notes below.)
 raised and re-matched to the sheet in the compare images). Code: projector.forma (14 parts). Owner prefix: ccpr.
 Size and place: origin, on z 0. Octagon, flats on the axes. Wall base 2.45 across-flats radius; blocks reach 2.75
 (overall ~5.5 m). Heights (final, after the _zs=0.80 factor every part applies): wall 0-0.61 (8 deg lean), shoulder
