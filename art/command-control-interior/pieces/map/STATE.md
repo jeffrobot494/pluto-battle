@@ -16,3 +16,11 @@ ROUND 4 TEXT: ccmp_text5/4/3_holotext (3 nodes, mat holotext gold-lime alpha .55
 Differs: text sits low-contrast on the pale band (renderer treats holotext as flat translucent gold-lime; real emissive look unverified); letters are the Forma default font (monospaced, 3D-text look), not the concept's engraved lettering; symbol glyphs are crude at this size. Next: coordinator assembles a viewer page and shows the user.
 
 History (user feedback, shortened): v1 rejected: no solid metal mantle or gold filigree at the rim; pure hologram; thin gilded halo per planet; text flat, transparent, part symbols, along THREE rings. Sun rays short, eyes open. Dec 6 08:23: sun must be 3D, masculine face with a beard. Round 1 review: sun one boxy gold no mouth; gas giant a stepped tower; planets striped; text rings far too fat; add earth reticle + mission marker (done round 2). Round 2 coordinator: face soft/cartoonish ellipsoid sausages, small and narrow, tiers merged into one spike (addressed round 3).
+
+FACE-UP (user, Dec 6 09:05: the game camera looks DOWN from above): map-side.glb = the authored Forma export (upright
+things face +Y, what the sheet compares against; run ortho-compare on THIS one). map.glb = FINAL, made from it by
+faceup.mjs (source of truth for the pose; rerun it after every re-export: strip -> map-side.glb -> node faceup.mjs
+map-side.glb map.glb): sun, halos, reticle and marker are turned 90 deg about X around their own centres so they face
+UP; sun forehead toward -Y, beard toward +Y; halos/reticle lie flat around their planets; marker lies flat above the
+earth (it covers part of the earth from straight above: open question whether to move it), stalk stretched to it.
+Preview: preview-faceup-top.png. Viewer page opens from above.
