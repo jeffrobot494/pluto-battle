@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T15:17:25.806Z",
+  "mode": "edit",
+  "prompt": "Create a clean 3D model reference sheet (turnaround) of the commander's dais station shown in this image, for a 3D modeller: the raised octagonal-ish dais platform with a flat top, the wide central staircase of three steps with a glowing lime light strip on the two upper step risers and heavy orange-amber blocks flanking the stairs, the two chunky flanking console wings on the left and right of the top (each with two angled glowing lime screens set into a dark bezel and a front side panel with three vertical lime light slots), the heavy commander's chair (a throne-like chair with thick armrests with orange-amber caps and a tall backrest) standing EMPTY at the top centre facing the front of the stairs. Remove the seated person, the windows, window pillars, the space background and the floor rings: nothing but the dais, stairs, consoles and the empty chair. Same stylised chunky low-poly sci-fi game-art style and colours: dark charcoal/plum armour, orange-amber accents, bright lime screens and light strips. Show orthographic views on a plain flat neutral grey background, clearly separated and labelled: FRONT (looking at the stairs), SIDE, BACK, TOP, plus one 3/4 perspective view. No other text. Even flat lighting so shapes are readable.",
+  "image": "reference-sheet-v1.png",
+  "sha256": "3f7a6dd5e77e030ea4967827f9afbf8078e177d17c32b0ac2e6a77f3d0dbd7f9",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\command\\concept-hires.png",
+  "reference_images": [],
+  "codex_session_id": "01a24bed-c035-7102-be64-b52fcf75959c",
+  "duration_ms": 44071
+}
