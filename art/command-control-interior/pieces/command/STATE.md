@@ -13,3 +13,4 @@ Tried and rejected: wing at x 1.85-2.0 (pokes into rim / past front chamfer); wi
 Open issues: 1 compare render is darker and has no glow so screens read dull (game renderer is the judge); 2 sheet front orange tabs sit more on the side flats than
 our front-chamfer tabs; 3 wing hood and rear wall read slightly tall/boxy from BACK (sheet wings are lower); 4 SIDE compare not comparable (sheet side ~2x too long).
 Last preview: preview.png (dir [0,1,1]), compare-top/threequarter/front/side/back.png
+USER DECISION (round 4): console wings face the chair, overriding the sheet. Wings centred (+-2.15,-0.5), yaw 107 deg (W() in command.forma), screens face inward to the commander; pair bent +-8 deg. Clear of chair arms (x +-0.62), rim and stair ramps.
