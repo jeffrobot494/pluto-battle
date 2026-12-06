@@ -1,0 +1,26 @@
+# Plutonian quadruped carrier modeling reference
+
+## Modeling notes
+
+- Set the neutral stance to 120 m from the foot soles to the highest point. The generated views are visual guides. Establish consistent proportions and joint positions in the 3D blockout before modeling details.
+- Use the side view for hull length and clearance, the front view for hull width and leg splay, and the underside for the four hip sockets and centered troop lift. The prow points right in the side, top, and underside views.
+- Place both twin-barrel turrets on the longitudinal centerline, one forward and one aft. The near turret obscures the far turret in the end views.
+- Inset smoked-teal cockpit glazing into the upper prow below the forward turret. Follow its trapezoidal face in front and wraparound corners from above.
+- Keep the leg sections, feet, turret mounts, and lift platform separate for articulation. Use the underside for the lift's docked position and the detail view for its deployed position and four guides.
+
+## Source and generation prompts
+
+Generated with built-in ImageGen from `art/plutonian-quadruped-carrier-concept.png`. Each revision used the preceding sheet as its reference.
+
+### Initial turnaround
+
+Use case: stylized-concept. Create one wide landscape professional game vehicle 3D modeling turnaround sheet based very closely on the attached approved Plutonian quadruped carrier concept. The attachment is the design reference; translate its geometry, do not redesign. Preserve the long dark plum faceted hull and prow, charcoal underbody, exactly four short stout splayed mechanical legs with wide beveled feet, thin lime light strips in the same places, two recessed twin-barrel sci-fi turrets arranged fore and aft, and the open belly troop bay with a flat four-corner suspended rectangular lift. Model the reference's wide low proportions and angular silhouettes closely. Plain light neutral background, orthographic clay-like flat illumination, matte original colors with enough value separation to read panel edges. No landscape, ground shadow, perspective in the technical views, or clutter.
+Layout: balanced 3 columns by 2 rows with clean space between panels and no cropping. Top row shows three whole-vehicle orthographic elevations at identical scale, shared ground line and hull height: “FRONT” (looking straight at the narrow prow), “LEFT SIDE” (the long lateral profile with prow on the right), “REAR” (opposite end, observing fore-aft differences). Bottom left “TOP” is directly overhead with the long axis horizontal and prow to the right; bottom middle “UNDERSIDE” is directly below with same orientation, showing central bay aperture and all four corner hip sockets; bottom right “DETAILS” has three enlarged separate vignettes of a single leg and foot, a twin turret with its mounting recess, and the lowered lift hanging from the bay, with simple exact captions “LEG”, “TURRET”, “LIFT”. All views depict the same stationary mesh in the same neutral stance. Show lift docked flush in the main views, lowered in its detail. Four legs total in the design, with far-side pairs occluded where naturally required by orthographic projection. No extra guns, vents, appendages, logos, grids, mock measurements or invented technical text. Clean readable panel headings only.
+
+### Turret alignment
+
+Edit attached turnaround sheet. Keep layout, labels, colors, all five views and details. Correct a single projection error in upper-left FRONT and upper-right REAR panels only: the two turret mounts are fore-and-aft along the longitudinal centerline as clearly established in TOP and LEFT SIDE. Therefore in each end view, show only ONE centered turret silhouette above the roof, with the other turret occluded in the same screen column. It must have a single pair of barrels in FRONT; in REAR show the back face of the turret housing (barrels point away from camera and are occluded). Remove both erroneous side-by-side turret blisters from each end view and continue clean roof armor across the vacated area. Keep every other panel and the vehicle stance and exterior unchanged. The TOP and LEFT SIDE panels already depict the correct layout and must remain intact.
+
+### Cockpit viewport
+
+Edit the attached 3D modeling turnaround sheet. Add one main cockpit viewport on the forward prow. FRONT panel (upper left): on the broad blank central plum armor facet immediately below the centered roof turret, inset a single wide, shallow trapezoidal armored windshield of dark smoked teal glass with subtle cool reflection and thin charcoal beveled frame. Make it clearly read as a cockpit window, around one third the hull width, and visually distinct from the thin lime marker lights. Keep it flush to the prow facets with no protruding cabin. LEFT SIDE (upper middle) and TOP (bottom left): carry the same windshield's corner onto the upper forward prow at the right end of each view, slightly below and ahead of the forward turret, where it would be visible. It must look like the same single cockpit glazing from the side and top; preserve the existing lime nose lights. Keep REAR, UNDERSIDE, all DETAILS, centered turret placements, four legs, styling, labels, framing and full layout exactly as in the input.

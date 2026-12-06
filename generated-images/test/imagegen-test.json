@@ -1,0 +1,17 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-04T16:03:16.153Z",
+  "mode": "generate",
+  "prompt": "A small sci-fi soldier icon in a futuristic armored suit with a glowing cyan visor, standing on icy Plutonian terrain, clean stylized game-art style, simple dark background",
+  "image": "imagegen-test.png",
+  "sha256": "7290bb496437f2c1c51302daa7f3d2adb214f692066be62520ce426f101cec1a",
+  "size": "1254x1254",
+  "width": 1254,
+  "height": 1254,
+  "requested_size": "1024x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [],
+  "codex_session_id": "01a241cb-2bf0-7462-8de9-e795c95498ac",
+  "duration_ms": 32725
+}

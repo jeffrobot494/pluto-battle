@@ -1,0 +1,17 @@
+Octopus mothership — Run CLI image-to-3D
+
+Recommended asset: octopus-mothership-game.glb
+Original Run output: octopus-mothership.glb
+Run CLI: 7.30.0 (started at 7.28.0; CLI automatically updated).
+Provider: hunyuan3d-v3.1-pro; mode image-to-3d; quality standard; seed 494; face_count target 40000; PBR enabled.
+Generation ID: 9d930fed-a6c8-4da3-a1a4-e60ca8654358
+
+Input: art/assault-base-concept-v2/01-assault-base-octopus-2.png. Confirmed pixel-identical to the uploaded reference, 1024 x 1536. Run image remove-bg (birefnet heavy) produced reference-isolated.png. The actual 3D generation used this isolated source and the preservation/exclusion prompt saved in generate.cjs.
+
+Game version: 39,992 triangles, one mesh, one PBR material, embedded 2048px base color / normal / metallic-roughness textures plus lime emission map. The emission map is derived from saturated green texture regions and exported with emissive strength 1.5. No external texture dependencies. Geometry is not Draco compressed in the game version; textures retain WebP compression.
+
+Verification: GLB2 header and length checked, imported into Blender 5.2, examined rendered front/back/left/oblique views. See final-verification.json for round-trip import results.
+
+Limitations: High quality was denied by the Run plan; standard quality succeeded. This is a static single-image reconstruction, with inferred hidden surfaces and softened detail. Arms have segmented mechanical geometry but no articulated rig or animations. Background and terrain are excluded. Several small flying craft/effect remnants are fused into the generated mesh and remain; the exclusion prompt did not eliminate them. Hangar detail is approximate. This asset has not been integrated or performance-tested in the game; scale and collision setup remain game-specific. Original output preserved alongside the emissive game version.
+
+Workflow documentation: https://github.com/series-ai/rundot-cli-releases#game-generate-3d

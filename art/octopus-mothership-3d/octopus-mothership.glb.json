@@ -1,0 +1,14 @@
+{
+  "generationId": "9d930fed-a6c8-4da3-a1a4-e60ca8654358",
+  "prompt": "One isolated low-poly octopus alien mothership only. Preserve angular purple armored saucer carrier, orange armor bands, lime-green luminous panels, upper command towers and antennas, recessed open hangar, long segmented mechanical tentacles, twin-barrel guns and pincer claw. Exclude all small flying ships, missiles, exhaust trails, space background, terrain, clouds and lava. No ground plane.",
+  "provider": "hunyuan3d-v3.1-pro",
+  "mode": "image-to-3d",
+  "quality": "standard",
+  "gameId": "DJ4Oxa36Nu37dumd86GS",
+  "clientRef": "octopus-mothership-20261204",
+  "outputPath": "art/octopus-mothership-3d/octopus-mothership.glb",
+  "status": "saved",
+  "sha256": "ccd1fdfddb604e175b727e16579283a1dfddaf3379c6cfda1eafda54ff740b02",
+  "modelUrl": "https://storage.googleapis.com/venus-app-a037a.firebasestorage.app/threedgen/DJ4Oxa36Nu37dumd86GS/9d930fed-a6c8-4da3-a1a4-e60ca8654358/model.compressed.glb",
+  "seed": 494
+}

@@ -1,0 +1,51 @@
+{
+  "loaded_in": "Blender 5.2",
+  "mesh_count": 1,
+  "triangles": 39992,
+  "vertices": 33773,
+  "all_positions_finite": true,
+  "all_images_loaded": true,
+  "images": [
+    {
+      "name": "lime-panel-emission",
+      "size": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "name": "texture_pbr_20250901",
+      "size": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "name": "texture_pbr_20250901_metallic-texture_pbr_20250901_roughness",
+      "size": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "name": "texture_pbr_20250901_normal",
+      "size": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "rigs": 0,
+  "bounds": {
+    "min": [
+      -0.38297635316848755,
+      -0.22650595009326935,
+      -4.3127855064994947e-08
+    ],
+    "max": [
+      0.3653513193130493,
+      0.4517168402671814,
+      0.8688111901283264
+    ]
+  }
+}
