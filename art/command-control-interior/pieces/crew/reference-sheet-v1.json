@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T18:58:18.062Z",
+  "mode": "edit",
+  "prompt": "Make a 3D modelling reference sheet of ONE chunky sci-fi crew member, same character and same flat-shaded stylised look as the concept: charcoal-purple armour, orange/amber shoulder plates and knee/elbow/waist trim, glowing lime visor, thick limbs, simple blocky shapes, boots. Neutral standing A-pose, arms slightly away from the body, about 1.8 m tall. Show five views on a flat plain light grey background in one row or grid: FRONT, SIDE, BACK, TOP (looking straight down), and 3/4 view, all the same scale, orthographic-style, no perspective, no shadows, no text labels except small view names. Keep the armour design identical to the concept.",
+  "image": "reference-sheet-v1.png",
+  "sha256": "f207d6c1d02d8b8a67d709f4783bac67f9286c599d17232519545afae1e85167",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\crew\\concept-crop.png",
+  "reference_images": [],
+  "codex_session_id": "01a24cb8-2873-7b43-87ab-0b20b412add0",
+  "duration_ms": 31361
+}
