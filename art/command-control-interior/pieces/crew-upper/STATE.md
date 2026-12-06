@@ -1,5 +1,5 @@
 # crew-upper state
-Status: round 1 built, waiting for the user's review. Not approved, not locked.
+Status: round 1b built (wrist bands now wrap fully around the arm), waiting for the user's review. Not approved, not locked.
 Piece 2 of 3 of the crew PROP (1 = crew-helmet cchm, 3 = crew-lower cclw). Prefix: ccup.
 Files: upper.forma (source), upper.glb (9 nodes, 3380 tris), reference-sheet-v1.png, concept-crop.png.
 Frame: origin = neck base centre (the helmet's origin), z 0 = neck base, collar top z 0.045, shoulder top z 0, waist cut z -0.425, hands bottom z -0.69, faces -Y.
