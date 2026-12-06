@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T16:33:08.216Z",
+  "mode": "edit",
+  "prompt": "Edit this floor reference sheet: keep everything the same (wide rectangular floor, style, colours, trim, plates, lime strips, four labelled views TOP, FRONT, SIDE, 3/4 VIEW) except: make the COMMAND DAIS ZONE at the middle of the BOTTOM (back) edge somewhat larger: 3.5 m wide and 2.3 m deep (about 17% of the floor width and 21% of its depth), same lighter plum slab with thin amber outline and amber corner ticks, with the chevron pair on its top edge pointing up. Move the octagonal amber ring and darker circle so it is centred exactly in the middle of the floor depth (50% from the top edge), same size, leaving a small gap of plain plates between the ring and the dais zone. Keep the two bottom lime strips left and right of the dais. Apply the same in the 3/4 VIEW. No text other than the four view labels.",
+  "image": "reference-sheet-v6.png",
+  "sha256": "ac18e19a49193f627de038a58526af0846efe4aa5bc8e7ed8fa85c92934bf5db",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\floor\\reference-sheet-v5.png",
+  "reference_images": [],
+  "codex_session_id": "01a24c33-13b4-7952-b5fa-525c6464cb8b",
+  "duration_ms": 42860
+}
