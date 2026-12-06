@@ -164,3 +164,23 @@ latest `preview.png`. Forma part prefix in brackets; parts are `<prefix>_<thing>
 `model/`: cc-interior.forma (shell with through window cuts `_win`, kit console/chair, map), cci-scene.glb,
 cc-assemble.mjs (kit placement `PLACE`, map nodes), cc-preview-merge.mjs, cc-interior.glb, preview-v1.png,
 README.md. Reuse the window-cut and placement code; don't reuse the box-level detailing.
+
+## Crew (revised Dec 6, supersedes item 5 and the "one model, several poses" note above)
+The first single-model crew (cccr_, files crew-stand/tablet/point/gesture/seated.glb in pieces/crew, untracked) was rejected by the user
+("isn't good enough"). The crew is now THREE pieces, each with its own concept crop, pixmith reference sheet (charcoal, approved by the user),
+model, compare and approval, in this order:
+1. crew-helmet [cchm]: helmet + ear pods + visor + neck. Round 2 built and committed (e42d618). The user said "good enough for now" but has
+   NOT formally approved or locked it. Origin = neck base centre, helmet top z 0.40, faces -Y. See pieces/crew-helmet/STATE.md.
+2. crew-upper [prefix to choose, e.g. ccup]: neck-to-belt torso, chest yoke, shoulder plates, both full arms in a slight A-pose with forearm bands and gloves.
+   Sheet: pieces/crew-upper/reference-sheet-v1.png (approved). NEXT. The belt belongs to piece 3: cut piece 2 at the waist.
+3. crew-lower [e.g. cclw]: belt with pouches, pelvis, legs, knee pads, shin bands, boots. Sheet: pieces/crew-lower/reference-sheet-v1.png (approved).
+Join heights (full crew 1.8 m, feet at z 0): helmet neck base about z 1.42 (inside the torso collar), shoulder line about z 1.46, belt about z 0.9-1.0, hip about z 0.80.
+Poses (seated, pointing, holding a tablet) come after all three exist, by posing arms/legs in the assembly script. The crew is a PROP, not a
+gameplay soldier: it does not use src/soldier-model.ts; say so in the room README (CLAUDE.md soldier rule).
+Method that worked for the helmet (the user rejected eyeballed shapes): trace silhouettes from the sheet (pieces/crew-tools/trace-silhouettes.py),
+build the solid as an intersection of extruded front/side/top outlines in Forma, add details as skins (scale-about-centre minus the shell). Use
+pieces/crew-tools/compare-sheet.py to show sheet over model. Keep each piece's parts one per material (hull/dark/bronze/lime); a union of overlapping
+limbs can fail as non-manifold, so keep arms in a separate hull part (cccr_arms_hull style). In Forma, defs cannot take functions as arguments,
+rot() is about the origin, and the session still holds old cccr_* and cchm_* parts (never reset it; export with scene=true and strip by prefix).
+Open items: lock helmet when approved; update the room README about the crew prop; assembly places crew last (concept: seated at consoles,
+4-5 standing around the map, one at the door).
