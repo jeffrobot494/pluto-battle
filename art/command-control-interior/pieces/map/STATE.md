@@ -1,5 +1,5 @@
 # map state
-Status: waiting for user (restyling: gothic concept v1 shown; reference-sheet-v1.png is of the OLD plain style and must be redone from the new concept before modelling). Owner prefix: ccmp.
+Status: waiting for user (restyling: gothic concept v2 shown, v1 REJECTED; reference-sheet-v1.png is of the OLD plain style and must be redone from the new concept before modelling). Owner prefix: ccmp.
 Size and place: centred on (0,0), sits on the projector: projector emitter field top is z ~1.2, holo cone 1.18->1.78.
 Proposed: holo disc ~radius 3.2 m (wider than the 2.45 m projector wall, as in the concept) at z ~1.8; planets float
 0.2-0.6 m above the disc; sun r ~0.55 m; gas giant r ~0.5 + ring; small planets r 0.18-0.32. Final numbers come from the
@@ -19,3 +19,9 @@ sun, gas giant lower-right, rust red lower-centre, blue-green lower-left with re
 Tried and rejected: none yet.
 Open issues: user go-ahead on the sheet; then round 1 (disc, rings, sun, planets at sheet positions).
 Last preview: reference-sheet-v1.png
+
+USER feedback on v1 (Dec 6): rejected. Remove the solid metal mantle behind the sun and ALL gold filigree/metal at the
+disc edge (not physical; must read as pure hologram). Add a subtle thin gilded circle (halo) around each planet. Text
+must be transparent, subtle, flat, part symbols (second reference: religious-style-reference-2.png); put it along THREE
+orbit rings. Concept v2 = concept-gothic-v2.png does this (face sun kept, 3 text rings: outer 'SOL SYSTEMA / ORBES SEPTEM /
+HARMONIA MUNDI', middle 'LUX VITA ORDO', outer-lower 'TERRA DOMUS CUSTODIA', with planetary/alchemical glyphs).
