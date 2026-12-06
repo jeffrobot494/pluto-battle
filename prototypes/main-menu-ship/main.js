@@ -625,7 +625,7 @@ window.addEventListener('keydown', (e) => { if (deckReady() && (e.key === 'Arrow
 // camera. One progress value dive.p (0 outside .. 1 inside) drives it, so Back plays it in reverse. The swap happens at
 // DIVE_SWAP, under the flash, and the interior never has to match the pod's real size.
 const DIVE_SECONDS = 2.4, DIVE_SWAP = 0.6;
-const DIVE_FLASH = { up: [0.44, 0.58], down: [0.63, 0.9] };
+const DIVE_FLASH = { up: [0.55, 0.595], down: [0.625, 0.9] };
 const dive = { section: null, p: 0, goal: 0, hold: null };
 const interiors = {}; // room key -> interior ({ group, step(dt, aspect), ... }), made on first use
 let interiorView = null;
@@ -690,6 +690,9 @@ function applyRoomCamera(c) {
 }
 // The dive, outside part: the camera turns to face the Deck's window and flies at it (ease-in, so it is moving as it crosses),
 // c = 0..1. Same construction as applyRoomCamera: one slerp, the look-at point glides to the window, distance falls exponentially.
+// Progress along the approach: a Hermite curve that starts from rest and arrives slowly (end speed 0.1 of the average), so the
+// last stretch to the window takes long enough for the window to be seen growing to fill the screen.
+const diveApproach = (x) => { const x2 = x * x, x3 = x2 * x; return (3 * x2 - 2 * x3) + 0.1 * (x3 - x2); };
 const DIVE_STANDOFF = 4; // m from the window at c = 1
 const diveWin = new THREE.Vector3(), diveOut = new THREE.Vector3(), diveEnd = new THREE.Vector3(), diveStart = new THREE.Vector3(), diveCtl = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function applyDiveExterior(c) {
@@ -1058,7 +1061,7 @@ function frame() {
   camera.lookAt(target);
   const swing = windowOf(rp, WINDOWS.camera);
   if (swing > 0) applyRoomCamera(swing);
-  if (dive.section && !interiorView && dp > 0) applyDiveExterior(Math.pow(THREE.MathUtils.clamp(dp / DIVE_SWAP, 0, 1), 2)); // flying at the window
+  if (dive.section && !interiorView && dp > 0) applyDiveExterior(diveApproach(THREE.MathUtils.clamp(dp / DIVE_SWAP, 0, 1))); // flying at the window
   if (interiorView) { // the interior's own camera: through the entry window and up to the squad view
     if (interiorOverride) {
       camera.position.copy(interiorOverride.position);
