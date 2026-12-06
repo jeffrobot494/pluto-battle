@@ -1,7 +1,7 @@
 // SOURCE OF TRUTH for the "face up" pose of the map. map-side.glb (the Forma export, upright things face +Y, the
 // sheet camera) -> map.glb (final): everything that stands upright and faces +Y is turned 90 deg about the X axis
-// around its own centre so it faces UP (+Z Forma / +Y glTF) for a camera looking down. Sun face: forehead ends toward
-// -Y, beard toward +Y (readable from the +Y side). Halos and the earth reticle lie flat around their planets, the
+// around its own centre so it faces UP (+Z Forma / +Y glTF) for a camera looking down. Sun face: raised SUN_TILT (60) deg
+// from horizontal, not 90, so it looks up but not straight at the camera; forehead toward -Y/up, beard toward +Y. Halos and the earth reticle lie flat around their planets, the
 // shield marker lies flat above the earth, its stalk is stretched up to it. The disc, rings, text, planets, gas
 // giant ring are untouched. Run from a folder with @gltf-transform installed:
 //   node faceup.mjs map-side.glb map.glb
@@ -10,7 +10,8 @@ import { prune } from '@gltf-transform/functions';
 const [,, inp, out] = process.argv;
 const io = new NodeIO(); const doc = await io.read(inp);
 const g2f = (x, y, z) => [x, -z, y], f2g = (x, y, z) => [x, z, -y];
-const rx90 = (x, y, z) => [x, -z, y];
+const SUN_TILT = 60; // deg the sun's face is raised from horizontal (0 = faces +Y sideways, 90 = straight up)
+const rxA = (deg) => { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180); return (x, y, z) => [x, y * c - z * s, y * s + z * c]; };
 const SUN_C = [0, 0, 2.85];
 const nodes = doc.getRoot().listNodes().filter(n => n.getMesh());
 // 1. unshare + bake node translations so every node owns its vertices
@@ -33,7 +34,7 @@ for (const n of nodes) {
 const bboxCentre = (n) => { const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   for (const p of n.getMesh().listPrimitives()) { const a = p.getAttribute('POSITION'); for (let i = 0; i < a.getCount(); i++) { const v = a.getElement(i, [0, 0, 0]); for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], v[k]); mx[k] = Math.max(mx[k], v[k]); } } }
   return [0, 1, 2].map(k => (mn[k] + mx[k]) / 2); };
-const rotate = (n, cG) => { const c = g2f(...cG);
+const rotate = (n, cG, deg = 90) => { const c = g2f(...cG); const rx90 = rxA(deg);
   for (const p of n.getMesh().listPrimitives()) {
     const a = p.getAttribute('POSITION');
     for (let i = 0; i < a.getCount(); i++) { const v = g2f(...a.getElement(i, [0, 0, 0])); const d = [v[0] - c[0], v[1] - c[1], v[2] - c[2]]; const r = rx90(...d); a.setElement(i, f2g(c[0] + r[0], c[1] + r[1], c[2] + r[2])); }
@@ -43,7 +44,7 @@ const rotate = (n, cG) => { const c = g2f(...cG);
 const log = [];
 for (const n of nodes) {
   const name = n.getName();
-  if (/^ccmp_(sun_|sunrays|sunface|beard|eyes)/.test(name)) { rotate(n, f2g(...SUN_C)); log.push('sun ' + name); }
+  if (/^ccmp_(sun_|sunrays|sunface|beard|eyes)/.test(name)) { rotate(n, f2g(...SUN_C), SUN_TILT); log.push('sun ' + name); }
   else if (/^ccmp_(halo\d|reticle|marker_)/.test(name)) { rotate(n, bboxCentre(n)); log.push('flat ' + name); }
 }
 // stalk: stretch its top up to the flat marker's height

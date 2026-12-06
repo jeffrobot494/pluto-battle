@@ -24,3 +24,4 @@ map-side.glb map.glb): sun, halos, reticle and marker are turned 90 deg about X 
 UP; sun forehead toward -Y, beard toward +Y; halos/reticle lie flat around their planets; marker lies flat above the
 earth (it covers part of the earth from straight above: open question whether to move it), stalk stretched to it.
 Preview: preview-faceup-top.png. Viewer page opens from above.
+Sun tilt (user, Dec 6 09:09): sun face raised 60 deg from horizontal (SUN_TILT in faceup.mjs), looks up but not straight at the camera; halos/reticle/marker stay at 90.
