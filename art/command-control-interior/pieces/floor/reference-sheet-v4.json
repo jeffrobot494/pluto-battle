@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T16:24:11.417Z",
+  "mode": "edit",
+  "prompt": "Edit this floor reference sheet: keep the same wide rectangular floor, style, colours, amber perimeter trim, plates, lime strips and the four labelled views (TOP, FRONT, SIDE, 3/4 VIEW). Move the reserved zones: (1) COMMAND DAIS ZONE: now flush against the middle of the BOTTOM (back) edge of the floor instead of the top edge; a rectangle 5.6 m wide and 3.7 m deep (about 28% of the floor width and 33% of its depth), the same lighter plum slab with thin orange-amber outline and small amber corner ticks, with its three thin amber chevrons now on its TOP edge pointing up toward the top of the image (where the stairs will be). (2) PROJECTOR ZONE: the octagonal amber ring and darker circle, now centred at about 37% of the depth from the TOP edge (upper half of the floor, clearly above the dais zone, with a clear gap of plain plates between), circle diameter about 45% of the floor depth. Remove the old zone at the top edge, so the top edge area is plain floor plates again. Move the two lime strips near the bottom edge outward to x about 20% and 80% of the width so they sit left and right of the dais zone (still running left-right), and add no strip at the top edge. Keep the two lime strips on each long side. Apply the same layout in the 3/4 VIEW. No text other than the four view labels.",
+  "image": "reference-sheet-v4.png",
+  "sha256": "c2f142ce7f8b965d76d65d2fcf4abebc793b6f8f3a6f27b6090be368a0a30174",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\floor\\reference-sheet-v3.png",
+  "reference_images": [],
+  "codex_session_id": "01a24c2a-c7e8-7c91-a093-4c4bdb0304f7",
+  "duration_ms": 49889
+}
