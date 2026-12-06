@@ -601,7 +601,7 @@ const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 const ROOM_FOV = ORBIT_FOV, ROOM_RECT = { x0: -0.94, x1: 0.94, y0: -0.7, y1: 0.8 }; // the rect leaves room for the top bar and the menus
 const roomView = { section: null, p: 0, goal: 0, hold: null, pose: null };
 const roomSide = params.get('side') === 'left' ? -1 : 1; // which way the room is turned: +1 puts the front windows on the screen's right
-const roomPitch = Number(params.get('pitch') ?? 55); // degrees down from horizontal
+const roomPitch = Number(params.get('pitch') ?? 89); // degrees down from horizontal (89: almost straight down)
 const topbar = document.getElementById('topbar');
 const overlay = createRoomOverlay(screen, { onBack: () => leaveRoom() });
 function enterRoom(section) {

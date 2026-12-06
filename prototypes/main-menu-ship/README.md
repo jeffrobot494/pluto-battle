@@ -85,19 +85,19 @@ The script uses the esbuild that comes with vite and prints each model's path an
 
 Tapping a room that has an `interior` in its `rooms` entry (so far only `command-control`) goes inside it; the other rooms still just zoom. `room-view.js` holds the timeline, the room-camera fit, the grey-box interior and the overlay; `main.js` owns the camera and the state.
 
-One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (2.6 s), and each effect is a window on it (`WINDOWS` in `room-view.js`):
+One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (1.4 s), and each effect is a window on it (`WINDOWS` in `room-view.js`). The windows overlap on purpose, so it is one continuous motion with no pause between steps:
 
 | p | what happens |
 |---|---|
-| 0 to 0.38 | the section zoom onto the room (the existing zoom, now driven by `p`); the outlines fade out |
-| 0.34 to 0.57 | the roof lifts 5 m and dissolves (`alphaHash`, so overlapping tiers don't sort badly); it then stays hidden, and its tap shape leaves the section-ID buffer |
-| 0.40 to 0.80 | the interior lights come up; the ship's sweeping lights and green beam fade down |
-| 0.45 to 1.0 | the camera swings round the room to the room camera (direction and distance eased separately, so it never cuts through the ship) |
-| 0.9 to 1.0 | the overlay (Back and the room's name and menus) fades in; the top bar fades out over the first 0.3 |
+| 0 to 1 | the camera swings round the room to the room camera the whole way (direction and distance eased separately, so it never cuts through the ship) |
+| 0 to 0.55 | the section zoom onto the room (the existing zoom, now driven by `p`); the outlines fade out over the first 0.15 |
+| 0.2 to 0.55 | the roof lifts 5 m and dissolves (`alphaHash`, so overlapping tiers don't sort badly) while the camera is already on its way; it then stays hidden, and its tap shape leaves the section-ID buffer |
+| 0.3 to 0.75 | the interior lights come up; the ship's sweeping lights and green beam fade down |
+| 0.8 to 1.0 | the overlay (Back and the room's name and menus) fades in; the top bar fades out over the first 0.3 |
 
 Back (or Esc) drives `p` back down, so leaving is the same timeline in reverse: the camera swings out, the roof drops back and re-solidifies, then the ship view is free again. A tap or Back mid-way reverses from wherever it is. While a room is open the ship's taps, swipes, drags, wheel and pinch are off; taps inside the room are for the room (none yet).
 
-**Room camera.** The room is turned 90 degrees from the ship's front so that its 24 m width runs up the portrait screen and its 14 m depth runs across it. `fitRoomCamera` pulls a camera back (55 degrees down by default) until the floor and wall tops fit the screen (`ROOM_RECT`, which leaves room for the top bar above and the menus below). The camera lives in the ship's model space, so the ship's hover and roll don't move the room on screen. `?side=left` puts the front windows on the screen's left instead of its right, and `?pitch=<degrees>` changes the angle.
+**Room camera.** The room is turned 90 degrees from the ship's front so that its 24 m width runs up the portrait screen and its 14 m depth runs across it. `fitRoomCamera` pulls a camera back (89 degrees down by default: almost straight down, so the room fills about 94% of the screen's width and 72% of its height) until the floor and wall tops fit the screen (`ROOM_RECT`, which leaves room for the top bar above and the menus below). The camera lives in the ship's model space, so the ship's hover and roll don't move the room on screen. `?side=left` puts the front windows on the screen's left instead of its right, and `?pitch=<degrees>` changes the angle.
 
 **Interior.** Until the real interior exists, `createGreyBox` puts a floor, consoles, a dais and a projector base with rings under the ship's model (so it moves with the hover). The real one, `art/rooms/command-control/interior.glb`, replaces it and should name its camera `cam_room`.
 

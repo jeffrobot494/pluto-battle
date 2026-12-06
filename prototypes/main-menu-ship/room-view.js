@@ -6,14 +6,15 @@ import * as THREE from 'three';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
-export const ROOM_SECONDS = 2.6; // 0 -> 1
+export const ROOM_SECONDS = 1.4; // 0 -> 1
+// The windows overlap on purpose: the zoom, the roof and the camera swing are one continuous motion, not steps.
 export const WINDOWS = {
-  zoom: [0.0, 0.38], // the ship-level zoom onto the room (the existing section zoom, about 1 s)
-  outline: [0.0, 0.2], // the section outlines fade out
-  roof: [0.34, 0.57], // the roof lifts off and dissolves (about 0.6 s)
-  lights: [0.4, 0.8], // interior lights come up
-  camera: [0.45, 1.0], // the camera swings round to the room camera
-  overlay: [0.9, 1.0], // Back and the room's menus fade in
+  zoom: [0.0, 0.55], // the ship-level zoom onto the room (the existing section zoom), finishing while the camera is still moving
+  outline: [0.0, 0.15], // the section outlines fade out
+  roof: [0.2, 0.55], // the roof lifts off and dissolves (about 0.5 s), while the camera is already on its way
+  lights: [0.3, 0.75], // interior lights come up
+  camera: [0.0, 1.0], // the camera swings round to the room camera, the whole way
+  overlay: [0.8, 1.0], // Back and the room's menus fade in as it arrives
 };
 export const smooth = (x) => x * x * (3 - 2 * x);
 export const windowOf = (p, [a, b]) => smooth(THREE.MathUtils.clamp((p - a) / (b - a), 0, 1));
@@ -21,9 +22,9 @@ export const windowOf = (p, [a, b]) => smooth(THREE.MathUtils.clamp((p - a) / (b
 // The room camera, in model space. The room is seen from one end, turned 90 degrees from the ship's front, so its
 // long axis (24 m across the ship) runs up the portrait screen and its 14 m depth runs across it. `side` +1 looks
 // along +X (the front windows are on the screen's right), -1 along -X (on the left). The camera looks down at `pitch`
-// degrees and is pulled back until the room's floor and wall tops fit the `rect` of the screen (NDC), which leaves
+// degrees (89 by default: almost straight down, so the room fills the screen) and is pulled back until the room's floor and wall tops fit the `rect` of the screen (NDC), which leaves
 // room above for the top bar and below for the room's menus.
-export function fitRoomCamera(spec, { fov, aspect, side = 1, pitch = 55, rect = { x0: -0.94, x1: 0.94, y0: -0.7, y1: 0.8 } }) {
+export function fitRoomCamera(spec, { fov, aspect, side = 1, pitch = 89, rect = { x0: -0.94, x1: 0.94, y0: -0.7, y1: 0.8 } }) {
   const [cx, cz] = spec.centre;
   const corners = [];
   for (const [y, [w, d]] of [[spec.floorY, spec.floor], [spec.topY, spec.top]]) {
