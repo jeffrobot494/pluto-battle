@@ -1,0 +1,30 @@
+# C&C rear wall, Forma Z-up metres. Author in room coordinates, then localize like windows.forma.
+# Owns y >= -18.2; shared seam and shell loft copied exactly from windows.
+def face(p,d,y)=extrude2d(p,0,d) | rot(90,0,0) | move(0,y,0)
+_outer = loft([(5,[(-8.3,-30),(8.3,-30),(10.7,-27.6),(10.7,-18.4),(9.9,-17.6),(-9.9,-17.6),(-10.7,-18.4),(-10.7,-27.6)]),(8.8,[(-9.2,-31.4),(9.2,-31.4),(12,-28.6),(12,-18.2),(11.2,-17.4),(-11.2,-17.4),(-12,-18.2),(-12,-28.6)])])
+_inner = loft([(4.9,[(-8.55,-29.4),(8.55,-29.4),(10.1,-27.85),(10.1,-18.2),(-10.1,-18.2),(-10.1,-27.85)]),(8.9,[(-9.45,-30.8),(9.45,-30.8),(11.4,-28.85),(11.4,-18),(-11.4,-18),(-11.4,-28.85)])])
+_rear = _outer | cut(_inner) | intersect(box(30,3,6, at=(0,-16.7,7)))
+_door = face([(-1.2,4.9),(1.2,4.9),(1.2,7.5),(0.9,7.8),(-0.9,7.8),(-1.2,7.5)],2,-17)
+_half = _rear | cut(box(15,30,10,at=(7.5,-20,7)))
+_rear = _half | add(_half | mirror(x))
+_shell = _rear | cut(_door)
+# Two leaves with a central seam. The bevelled upper corners match the opening.
+_left = face([(-1.17,5.12),(-0.025,5.12),(-0.025,7.77),(-0.88,7.77),(-1.17,7.48)],0.32,-17.86)
+_right = _left | mirror(x)
+ccbw_wall_hull = _shell | cut(box(30,4,0.42,at=(0,-16.9,5.21))) | add(_left) | add(_right) | move(0,23.8,-4.95) | mat("hull",color=(0.17,0.165,0.18),roughness=0.7) | flat()
+# Plinth follows the existing outward-leaning shell, not an oversized rectangular proxy.
+_base = _shell | intersect(box(30,3,0.42,at=(0,-16.9,5.21)))
+_surround = face([(-1.9,5.1),(1.9,5.1),(1.9,7.45),(1.08,8.45),(-1.08,8.45),(-1.9,7.45)],0.27,-18.06) | cut(_door)
+_vent = face([(-0.86,-0.52),(0.86,-0.52),(0.86,0.52),(-0.86,0.52)],0.28,-17.98)
+_mount = face([(-1.01,7.93),(1.01,7.93),(1.01,8.32),(-1.01,8.32)],0.34,-18.04)
+# Door backing remains visible in the leaf seam and along the threshold.
+_back = face([(-1.2,5.1),(1.2,5.1),(1.2,7.5),(0.9,7.8),(-0.9,7.8),(-1.2,7.5)],0.04,-17.98)
+ccbw_fittings_dark = _base | add(_surround) | add(_vent | move(-6.3,0,7.02)) | add(_vent | move(6.3,0,7.02)) | add(_mount) | add(_back) | move(0,23.8,-4.95) | mat("dark",color=(0.07,0.045,0.09),roughness=0.9) | flat()
+# Amber cap completes the window band's exact polygonal rim at the shared y=-18.2 seam.
+_cap = extrude2d([(-12,-18.2),(-11.2,-17.4),(11.2,-17.4),(12,-18.2),(11.3675,-18.2),(11.3675,-18),(-11.3675,-18),(-11.3675,-18.2)],8.8,8.92)
+# Faceted jamb cheeks: the back profile is wider than the front, exposing bold bevels.
+_jamb = loft([(0,[(-2.0,5.39),(-1.53,5.1),(-1.53,7.62),(-2.0,7.32)]),(0.26,[(-1.92,5.48),(-1.61,5.27),(-1.61,7.43),(-1.92,7.23)])]) | rot(90,0,0) | move(0,-18.32,0)
+ccbw_trim_bronze = _cap | add(_jamb) | add(_jamb | mirror(x)) | move(0,23.8,-4.95) | mat("bronze",color=(0.69,0.48,0.18),emissive=(0.08,0.05,0.01),roughness=0.5) | flat()
+_bar = face([(-0.68,-0.065),(0.68,-0.065),(0.71,-0.035),(0.71,0.035),(0.68,0.065),(-0.68,0.065),(-0.71,0.035),(-0.71,-0.035)],0.06,-18.245)
+_header = face([(-0.87,8.015),(0.87,8.015),(0.91,8.055),(0.91,8.205),(0.87,8.245),(-0.87,8.245),(-0.91,8.205),(-0.91,8.055)],0.055,-18.37)
+ccbw_lights_lime = _header | add(_bar | move(-6.3,0,6.72)) | add(_bar | move(-6.3,0,7.02)) | add(_bar | move(-6.3,0,7.32)) | add(_bar | move(6.3,0,6.72)) | add(_bar | move(6.3,0,7.02)) | add(_bar | move(6.3,0,7.32)) | move(0,23.8,-4.95) | mat("lime",color=(0.72,1,0.1),emissive=(0.72,1,0.1)) | flat()
