@@ -1,27 +1,15 @@
 # command state
-Status: waiting for user (reference-sheet-v1.png shown; no model yet). Owner prefix: cccm.
-Size and place (proposal; the sheet wins when measured): built at the origin on z 0, the stairs face +Y (into the room, the
-commander faces +Y), the dais backs onto the front wall. About 7.0 m wide x 3.6 m deep, top deck ~1.0 m high, 3 steps
-(~2.0 m wide, risers lime strips on the two upper ones), chair back top ~2.2 m. In the room it sits at the front wall,
-centre (0,-27.6) roughly, the assembly places it.
-Features (from the sheet): flat-topped octagonal-ish dais (chamfered corners, long front/back faces, front corners cut at
-45 deg); 3-step central staircase flanked by two heavy orange-amber blocks (stepped, chunky); each side of the stairs a
-front side panel with 3 vertical lime light slots in a recessed dark frame and a small tall slot beside it; two console
-wings on the top (left/right of the chair), each a bent pair of angled lime screens in a dark bezel with small buttons,
-angled in toward the chair; orange corner tabs on the top front-left/right chamfers; a lime light strip each side of
-the chair at the rear edge of the top; an empty throne-like commander's chair at top centre facing +Y: thick armrests
-with orange caps, tall backrest with orange cap and inset panel, chunky plinth base.
-Reuse from the approved workstation (workstation/workstation.forma): screen + bezel + graphics, orange plates, lime
-key blocks, hull/hulllt tones, chair details.
-Sheet vs concept: the sheet drops the window and the seated crew (crew is a separate piece). Concept (hires) shows
-the commander seated, feet on the top step, hands on the armrests: the chair must fit an ~1.8 m crew member (seat
-~0.5 m, arms ~0.75 m, between-arms width ~0.6 m).
-Sheet quirks: the SIDE panel shows the platform much longer than the TOP panel's depth implies (side ~2x the stair
-height; TOP depth ~0.6 x width): trust FRONT/TOP/3-4 for dimensions, use SIDE for profile (stair rise, chair profile).
-Panels (sheet-panels.json): front dir [0,1,0.4]; side dir [-1,0,0.3] (stairs on sheet-left = +Y); back dir [0,-1,0.3];
-top up [0,-1,0]; 3/4 dir [-0.5,0.8,0.6] (camera on the -X side: right face visible).
-The game camera is from ABOVE (user, Dec 6): the TOP and 3/4 views matter most; the console screens must read from above.
-Materials: hull / hulllt / bronze / lime / dark / screen as in the workstation.
-Tried and rejected: nothing yet.
-Open issues: user go-ahead on the sheet; then round 1 (dais body, stairs, wings, chair).
-Last preview: reference-sheet-v1.png
+Status: round 3 built (polish). Prefix cccm. 2692 triangles, 27 parts, command.glb is cccm_-only. Stairs and commander face +Y; built at origin on z 0.
+Anchors: stairs front edge y 2.2; treads y1.6..2.2 (top z .45), y1.0..1.6 (top z .9), riser at y 1.0; deck z 1.35; NEW back edge y -2.4 (flank
+outline x +-3.5, front corners (+-2.4,1.3)->(+-3.5,0.1), rear corners (+-3.5,-0.9)->(+-2.3,-2.4)); footprint 7.0 x 4.6 (depth:width 0.66, sheet 0.63).
+Rim z 1.35..1.55, 0.35 wide, ends at y 0.3. Chair centre (0,-1.15), seat top z 1.85, arm caps 2.10 (arms 0.26 wide), back top 2.95, back width ~0.95.
+Wings centred (+-1.72,-0.1), yawed -28 deg (outer end back, parallel to the front chamfers like the sheet TOP; pair bent +-8 deg), screen field 1.03 x 0.70,
+bezel 0.08, panel tilt 38 deg from vertical, screen tops z ~2.43 (1.08 above deck), hulllt hood cap to z 2.55, 2 bold lime bars per screen.
+Parts: plinth_dark, dais_hull, shoulder_hulllt, deck_deck, rim_hulllt, stairtread_hulllt, stairblocks_bronze, stairstrip_lime, flanksurround_hulllt, sideframe_dark,
+sideslots_lime (3 slots 0.54 tall + slim slot), tabs_bronze (front chamfers + rear chamfers on rim top), rearstrip_dark/lime, panelline_dark (back, sides, rear chamfers),
+wingbase_hull, wingcap_hulllt, wingbezel_dark, wingscreen_screen, winggfx_lime, wingkeys_lime/bronze/dark, chair_hull/bronze/hulllt/dark.
+Decisions: colours as round 2 (hull .23,.185,.25; hulllt .31,.25,.33). Wing yaw sign flipped vs round 2: the sheet TOP shows each wing's outer end toward the BACK.
+Tried and rejected: wing at x 1.85-2.0 (pokes into rim / past front chamfer); wing yaw +22 (outer end forward, opposite of sheet).
+Open issues: 1 compare render is darker and has no glow so screens read dull (game renderer is the judge); 2 sheet front orange tabs sit more on the side flats than
+our front-chamfer tabs; 3 wing hood and rear wall read slightly tall/boxy from BACK (sheet wings are lower); 4 SIDE compare not comparable (sheet side ~2x too long).
+Last preview: preview.png (dir [0,1,1]), compare-top/threequarter/front/side/back.png
