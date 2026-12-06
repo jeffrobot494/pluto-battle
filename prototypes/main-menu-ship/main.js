@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
+import { createDeckInterior } from './deck-interior.js';
 import { ROOM_SECONDS, WINDOWS, windowOf, fitRoomCamera, createGreyBox, createRoomOverlay } from './room-view.js';
 
 const LIME = 0xb8ff1a;
@@ -95,14 +96,17 @@ scene.add(atmosphere);
 // (dim hemisphere with a near-black ground, a faint purple light from below, a whisper of room environment) so
 // undersides and recesses go near-black instead of being lifted to a flat maroon. Lime comes only from the ship's
 // own lights.
-scene.add(new THREE.HemisphereLight(0x9a5ad0, 0x0e0618, 0.22));
+const hemi = new THREE.HemisphereLight(0x9a5ad0, 0x0e0618, 0.22);
+scene.add(hemi);
 const key = new THREE.DirectionalLight(0xffc4ee, 6.0);
+const key_ = key; // (alias: `key` is shadowed in some functions below)
 key.position.set(25, 60, 25);
 scene.add(key);
 const rim = new THREE.DirectionalLight(0xd890ff, 2.2);
 rim.position.set(-40, 10, -30);
 scene.add(rim);
 const under = new THREE.DirectionalLight(0x8a3aa0, 0.12);
+const LIGHT_BASE = { hemi: 0.22, key: 6.0, rim: 2.2, under: 0.12 }; // the ship's lights at full strength; an interior preview dims them
 under.position.set(15, -40, 20);
 scene.add(under);
 
@@ -273,7 +277,7 @@ const SHIPS = [
       // in metres: the band leans outward), which the room camera is fitted to. Rooms with one can be entered.
       { key: 'command-control', label: 'Command & Control', // the cockpit on the top deck
         interior: { floorY: 22.6, topY: 26.4, centre: [0, 24.5], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 } },
-      { key: 'front-left', label: 'Front-left block' }, // rim block 210-242 degrees
+      { key: 'front-left', label: 'Deck', deck: true }, // rim block 210-242 degrees: the Deck (working title), whose interior is deck-interior.js
       { key: 'front', label: 'Front block' }, // rim block 258-282 degrees, with the front hangar
       { key: 'front-right', label: 'Front-right block' }, // rim block 300-336 degrees
     ] },
@@ -547,6 +551,7 @@ setView(view);
 let current = SHIPS.find((s) => s.key === params.get('ship')) ?? SHIPS[0];
 const shipButton = document.getElementById('btn-ship');
 function setShip(ship) {
+  if (interiorView) showInterior(null);
   current = ship;
   for (const s of SHIPS) s.model.visible = s.idModel.visible = s === ship;
   shipButton.textContent = `${ship.label} ⇄`;
@@ -603,7 +608,7 @@ const roomView = { section: null, p: 0, goal: 0, hold: null, pose: null };
 const roomSide = params.get('side') === 'left' ? -1 : 1; // which way the room is turned: +1 puts the front windows on the screen's right
 const roomPitch = Number(params.get('pitch') ?? 89); // degrees down from horizontal (89: almost straight down)
 const topbar = document.getElementById('topbar');
-const overlay = createRoomOverlay(screen, { onBack: () => leaveRoom() });
+const overlay = createRoomOverlay(screen, { onBack: () => (interiorView ? showInterior(null) : leaveRoom()) });
 function enterRoom(section) {
   if (!section?.interior) return;
   roomView.section = section;
@@ -613,7 +618,37 @@ function enterRoom(section) {
   overlay.setRoom(section.label, section.menu);
 }
 function leaveRoom() { roomView.goal = 0; }
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && roomView.section) leaveRoom(); });
+window.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (interiorView) showInterior(null); else if (roomView.section) leaveRoom(); });
+// Interior preview (temporary, until the fly-in through the window exists): shows a room's interior scene on its own, with
+// the ship hidden and its lights dimmed, from the interior's own room camera. Back returns to the ship.
+const interiors = {}; // room key -> interior ({ group, pose(aspect), ... }), made on first use
+let interiorView = null;
+let interiorOverride = null; // review aid: a free camera { position, target, fov } for looking round an interior
+const deckButton = document.createElement('button');
+deckButton.type = 'button';
+deckButton.textContent = 'Preview Deck interior';
+deckButton.style.cssText = 'position:absolute;z-index:1;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);min-height:44px;padding:0 18px;border-radius:22px;cursor:pointer;font:600 13px/1 system-ui,sans-serif;letter-spacing:.02em;color:#eaf0f3;background:#14242ed9;border:1px solid #395460;touch-action:manipulation;-webkit-tap-highlight-color:transparent;';
+deckButton.addEventListener('click', () => showInterior('front-left'));
+screen.appendChild(deckButton);
+function showInterior(key) {
+  const section = key ? current.sectionByKey[key] : null;
+  if (key && !section?.deck) return;
+  if (interiorView) interiorView.group.visible = false;
+  interiorView = null;
+  if (section) {
+    interiors[key] ??= (() => { const made = createDeckInterior(); scene.add(made.group); return made; })();
+    interiorView = interiors[key];
+    interiorView.group.visible = true;
+    overlay.setRoom(section.label, []);
+  }
+  current.model.visible = current.idModel.visible = !interiorView;
+  const inside = !!interiorView;
+  hemi.intensity = LIGHT_BASE.hemi * (inside ? 1.6 : 1);
+  key_.intensity = LIGHT_BASE.key * (inside ? 0.08 : 1);
+  rim.intensity = LIGHT_BASE.rim * (inside ? 0.1 : 1);
+  under.intensity = inside ? 0 : LIGHT_BASE.under;
+}
+
 const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3(), blendTarget = new THREE.Vector3();
 // Move the camera from where the ship view put it to the room camera, c = 0..1, as ONE motion: its orientation turns at a
 // steady rate from the first frame (one slerp, so the rotation and the tilt down happen together, not in phases), the point
@@ -678,7 +713,7 @@ const canRotateManually = () => !selected && view === 'orbit' && blend === 0;
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
 let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
 function setZoom(value, immediate = false) {
-  if (roomView.section) return; // the room has its own fixed camera
+  if (roomView.section || interiorView) return; // a room has its own fixed camera
   zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
   if (immediate) zoom = zoomTarget;
   lastManual = now();
@@ -745,7 +780,7 @@ function releasePointer(e) {
 renderer.domElement.addEventListener('pointerup', (e) => {
   releasePointer(e);
   pressed = null;
-  if (roomView.section) { down = null; return; } // taps inside a room go to the room (none yet)
+  if (roomView.section || interiorView) { down = null; return; } // taps inside a room go to the room (none yet)
   if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
   if (down.cancelled) {
@@ -817,6 +852,9 @@ window.__menu = {
   leaveRoom,
   get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
+  setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
+  showInterior, // preview a room's interior scene (the Deck: 'front-left'); null returns to the ship
+  get interior() { return interiorView ? { soldiers: interiorView.soldierCount, slots: interiorView.slotCount } : null; },
   get camera() { return { angle, elevation, zoom, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
   idAt(x, y) {
@@ -903,9 +941,10 @@ function frame() {
     updateRoof(s, mine ? windowOf(rp, WINDOWS.roof) : 0);
     s.greyBox?.update(mine ? windowOf(rp, WINDOWS.lights) : 0);
   }
-  topbar.style.opacity = String(1 - windowOf(rp, [0, 0.3]));
-  topbar.style.pointerEvents = rp > 0 ? 'none' : '';
-  overlay.setProgress(rp);
+  topbar.style.opacity = interiorView ? '0' : String(1 - windowOf(rp, [0, 0.3]));
+  topbar.style.pointerEvents = rp > 0 || interiorView ? 'none' : '';
+  overlay.setProgress(interiorView ? 1 : rp);
+  deckButton.hidden = !!(roomView.section || interiorView) || !current.sections.some((s) => s.deck);
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
   idScene.updateMatrixWorld();
@@ -941,7 +980,7 @@ function frame() {
   topPos.set(0, topHeight, 0).addScaledVector(current.topUp, -0.0001); // tiny tilt keeps lookAt stable straight down
 
   // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
-  const fov = THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
+  const fov = interiorView ? (interiorOverride ?? interiorView.pose(camera.aspect)).fov : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
   const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
@@ -950,6 +989,12 @@ function frame() {
   camera.lookAt(target);
   const swing = windowOf(rp, WINDOWS.camera);
   if (swing > 0) applyRoomCamera(swing);
+  if (interiorView) { // the interior's own room camera
+    const pose = interiorOverride ?? interiorView.pose(camera.aspect);
+    camera.position.copy(pose.position);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(pose.target);
+  }
 
   // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
   const strengths = outlinePass.uniforms.strengths.value;
@@ -966,8 +1011,8 @@ function frame() {
   planet.rotation.y += dt * 0.004;
   updateAccentLights(t, params.get('lights') !== '0');
   // Inside a room the ship's sweeping lights would wash over the walls: fade them down as the camera swings in.
-  if (rp > 0) {
-    const calm = 1 - 0.9 * windowOf(rp, WINDOWS.camera);
+  if (rp > 0 || interiorView) {
+    const calm = interiorView ? 0 : 1 - 0.9 * windowOf(rp, WINDOWS.camera);
     washUniforms.uWashColor.value.multiplyScalar(calm);
     for (const sp of SPOTS) sp.light.intensity *= calm;
   }
