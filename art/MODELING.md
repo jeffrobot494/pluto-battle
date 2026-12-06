@@ -1,8 +1,8 @@
 # Modeling 3D objects for Plutonian Tactics
 
 How any agent builds a game model (ship, vehicle, structure, prop) from concept art to a GLB the game loads.
-It is distilled from the mothership v6 work (`art/mothership-v6-pieces/`, `art/mothership-v6-model/`), which is
-the worked example to copy from. Soldiers are the exception: they are defined only in `src/soldier-model.ts`
+It is distilled from the mothership v6 work (`art/mothership-v6-pieces/`, `art/mothership-v6-model/`) and the
+Command & Control interior (`art/command-control-interior/model/`, the smaller, cleaner example to copy from). Soldiers are the exception: they are defined only in `src/soldier-model.ts`
 (see CLAUDE.md), never modelled this way.
 
 Before any visual work, read `skills/pluto-battle-visuals/SKILL.md` for the game's look and references.
@@ -34,6 +34,11 @@ Iterate by changing the smallest thing that answers the feedback, re-exporting o
   between evals, so an eval that uses a def must define it again (keep defs at the top of each `.forma` file and
   paste the file whole). Parts can disappear from the session; rebuild them from the `.forma` file, which is the
   source of truth, so always save the code you evaluate to the file.
+- Forma cannot load a `.forma` file from disk (`import()` is disabled in the sandbox), so code is always sent
+  inline. Keep that small: put the big, rarely changing geometry (a shell with window cuts) in its own parts, and
+  things you will iterate on (fittings, props, hologram) in separate parts with short lines, so a tweak re-sends
+  a few lines, not the shell. Build one copy of each repeated object (a console, a chair) at the origin and
+  place the copies in the assembly script, not in Forma.
 - One eval is limited to about 2,048 function calls. Split big generated files into several evals (defs repeated).
 - Export with Windows paths into the repo, e.g.
   `C:\Users\jeffr\Documents\my-games\mobile-games\pluto-battle\art\...\x.glb`. A `~` path resolves into
@@ -85,7 +90,10 @@ from the script or `.forma` placement, never by eye.
 
 - Cloud container: a headless Chrome + Playwright screenshot of the prototype page
   (`prototypes/main-menu-ship`, `node build-standalone.mjs`, then load `standalone.html?ship=<key>&still&...`).
-  The device shell (Windows VM) cannot run that build; build in the cloud container and copy files back.
+  The device shell (a Linux VM) can run the build if esbuild's Linux binary is installed outside the repo, once
+  per session: `mkdir -p ~/tools && cd ~/tools && npm i --no-save @esbuild/linux-x64@<repo's esbuild version>`,
+  then `ESBUILD_BINARY_PATH=~/tools/node_modules/@esbuild/linux-x64/bin/esbuild node build-standalone.mjs`
+  (under 1 s). Screenshots still need the cloud container's headless Chrome; the VM has none.
 - Register the model in `prototypes/main-menu-ship/ship-files.js` and the `SHIPS` list in `main.js`. A variant
   that only recolours reuses the GLB with `file: '<other key>'`.
 - One preview sheet per change, phone-sized (390×844). Crop close for small details. Note anything the shot
