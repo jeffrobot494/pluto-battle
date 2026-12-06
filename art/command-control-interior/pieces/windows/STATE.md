@@ -7,3 +7,4 @@ Sheet differences: sheet TOP view shows 5 front panes (wrong; FRONT and 3/4 view
 Source windows.forma; export via ~/gt/strip-ccwn.mjs. Previews: windows-game.png, windows-top.png.
 
 Round 2 (user, Dec 6, after viewing): corners were uneven. Frame now authored as the x<=0 half and mirrored, so front corners and back ends are identical left/right (user liked the top-right corner and the bottom-right end). Top rim inner edge now flush with the hull; sill strip uses explicit exact points. 5 parts, 1964 tris.
+Round 3 (user, Dec 6): the orange sill strip must follow the curve of the black plinth at the two back ends (the hull's inner edge turns diagonally there). Strip is now built from the hull's own hollow (offset 0.1, sliced at z 5.6), on the x<=0 half and mirrored. 5 parts, 2012 tris.
