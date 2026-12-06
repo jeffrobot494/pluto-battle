@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T16:02:57.972Z",
+  "mode": "edit",
+  "prompt": "Create a clean 3D model reference sheet of ONLY THE FLOOR of the command room shown in this image, for a 3D modeller: the large flat octagonal-ish deck with plum/charcoal deck plates (large panel seams), thin orange-amber inlay lines forming a polygonal path ring around the central circular holo-projector area, and short bright lime floor light strips set into the deck near the edges (two on each side, one near the front centre), with a thin orange-amber raised edge trim around the perimeter. Remove everything else: no projector, no planets, no hologram, no consoles, no dais, no crew, no windows, no walls, no towers, no space background. Leave an empty circular area in the middle where the projector would sit. Same stylised chunky low-poly sci-fi game-art style and colours: dark plum/charcoal plates, orange-amber inlays, bright lime light strips. Show views on a plain flat neutral grey background, clearly separated and labelled: TOP (straight down, large, showing the layout of the inlay lines and light strips), FRONT, SIDE (showing the thickness of the slab and edge trim), plus one 3/4 perspective view from above. No other text. Even flat lighting.",
+  "image": "reference-sheet-v1.png",
+  "sha256": "62bbc09b9e5f8fa01d34cc7ba1cd70339b2d92980991257a6f8dc06cbbc2de6b",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\command-control-interior-concept-v3.png",
+  "reference_images": [],
+  "codex_session_id": "01a24c17-6c23-77a2-bc4d-1c29b658e1f2",
+  "duration_ms": 45217
+}

@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T16:08:26.311Z",
+  "mode": "edit",
+  "prompt": "Redo this floor reference sheet with the CORRECT room shape: the floor is a WIDE RECTANGLE, 20.2 m wide by 11.2 m deep (aspect ratio 1.8 : 1, almost twice as wide as deep), NOT square. In the TOP view (straight down, drawn large, filling most of the left two thirds of the sheet) the long edges run left-right; the two corners at the TOP edge of the image (the front of the room) are cut off by 45 degree chamfers about 1.55 m each (about 8% of the width), and the two corners at the BOTTOM edge (the back of the room) are plain square 90 degree corners. Keep the same style: plum/charcoal deck plates with subtle panel seams, a thin orange-amber trim line around the whole perimeter, a thin orange-amber inlay line forming an octagonal ring (about 5.2 m radius) around an empty circular area (about 4.6 m radius, slightly darker plum) centred slightly below the middle of the floor (the projector spot, left empty), and bright lime floor light strips: two short strips on the left long side and two on the right long side (each about 1.4 m long, running along the side, the pair spaced about 5 m apart and sitting well inside the edge), and two wider lime strips near the bottom (back) edge, left and right of centre, each about 1.4 m long running left-right. No strip at the top edge. Also show a FRONT view and a SIDE view (very thin 0.15 m slab, so just a thin band with the amber edge trim) and a 3/4 perspective view from above, all correctly wide and thin, not square. Labelled TOP, FRONT, SIDE, 3/4 VIEW. Plain flat neutral grey background, even flat lighting, no other text, no projector, planets, consoles, walls or crew.",
+  "image": "reference-sheet-v2.png",
+  "sha256": "677cc1e1b752bdb1aead54a0ac69020193392e948a3bf6de4ca8ae9c605df1d6",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\floor\\reference-sheet-v1.png",
+  "reference_images": [],
+  "codex_session_id": "01a24c1c-704a-7eb3-8cdb-29683d811154",
+  "duration_ms": 44816
+}
