@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
-export const ROOM_SECONDS = 1.4; // 0 -> 1
+export const ROOM_SECONDS = 2.2; // 0 -> 1
 // The windows overlap on purpose: the camera move (turn, travel and zoom together) and the roof are one continuous motion, not steps.
 export const WINDOWS = {
   outline: [0.0, 0.15], // the section outlines fade out
@@ -18,9 +18,19 @@ export const WINDOWS = {
 export const smooth = (x) => x * x * (3 - 2 * x);
 export const windowOf = (p, [a, b]) => smooth(THREE.MathUtils.clamp((p - a) / (b - a), 0, 1));
 
+// Three safe legs, reversible with the same progress: rise outside the hull, move above
+// the cockpit, then descend vertically through the open roof at the current map-orbit position.
+export function roofEntryPosition(start, end, progress, clearanceY) {
+  const raised = start.clone(); raised.y = Math.max(start.y, clearanceY);
+  const overhead = end.clone(); overhead.y = raised.y;
+  if (progress < 0.3) return start.clone().lerp(raised, windowOf(progress, [0, 0.3]));
+  if (progress < 0.65) return raised.lerp(overhead, windowOf(progress, [0.3, 0.65]));
+  return overhead.lerp(end, windowOf(progress, [0.65, 1]));
+}
+
 // Eye-height orbit around the map, in ship glTF coordinates. The map/projector centre is
 // Forma (0,-24.41), floor 22.7. Zoom stays outside the map and is limited by the room geometry at each orbit angle.
-export const MAP_CAMERA = { x: 0, z: 24.41, radius: 5.3, minRadius: 4.1, maxRadius: 5.6, eyeHeight: 2.25, lookHeight: 2.05, fov: 70 };
+export const MAP_CAMERA = { x: 0, z: 24.41, radius: 5.3, minRadius: 4.1, maxRadius: 10, eyeHeight: 4.5, lookHeight: 2.05, fov: 70 };
 export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight, radius = MAP_CAMERA.radius) {
   const target = new THREE.Vector3(MAP_CAMERA.x, spec.floorY + lookHeight, MAP_CAMERA.z);
   const position = new THREE.Vector3(
@@ -33,7 +43,7 @@ export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight,
 
 // Finished room GLB is already in ship coordinates (cc-assemble2.mjs, deck=17.6).
 // Preserve crew vertex colours and the map's planet colours; only architectural materials are recoloured.
-export function createModelInterior(group) {
+export function createModelInterior(group, exteriorScene, replacedMeshes = new Set()) {
   group.name = 'command-control-interior';
   const glows = [];
   // Static collision meshes in ship coordinates: exclude the map/projector, which are protected
@@ -50,6 +60,16 @@ export function createModelInterior(group) {
     collider.matrixWorld.copy(o.matrixWorld);
     obstacles.push(collider);
   });
+  if (exteriorScene) {
+    exteriorScene.updateWorldMatrix(true, true);
+    const rootInverse = exteriorScene.matrixWorld.clone().invert();
+    exteriorScene.traverse(o => {
+      if (!o.isMesh || replacedMeshes.has(o) || o.material.transparent || ['plume', 'plumecore'].includes(o.material.name)) return;
+      const collider = new THREE.Mesh(o.geometry, o.material);
+      collider.matrixWorld.multiplyMatrices(rootInverse, o.matrixWorld);
+      obstacles.push(collider);
+    });
+  }
   const collisionRay = new THREE.Raycaster(), rayOrigin = new THREE.Vector3(), rayDir = new THREE.Vector3();
   group.traverse(o => {
     if (!o.isMesh) return;

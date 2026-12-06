@@ -57,11 +57,11 @@ try {
     assert.equal(await page.evaluate(() => window.__menu.room.radiusTarget), 4.1);
     await page.mouse.wheel(0, 3000);
     await page.waitForFunction(() => window.__menu.room.radius > 4.5);
-    assert.equal(await page.evaluate(() => window.__menu.room.radiusTarget), 5.6);
+    assert.equal(await page.evaluate(() => window.__menu.room.radiusTarget), 10);
     for (let i = 0; i < 5; i++) {
       await swipe(156);
       const radius = await page.evaluate(() => window.__menu.room.radius);
-      assert.ok(radius >= 4.1 && radius <= 5.6, 'zoomed orbit stays within safe radial bounds');
+      assert.ok(radius >= 4.1 && radius <= 10, 'zoomed orbit stays within safe radial bounds');
     }
     const pinch = async (from, to) => {
       const points = spread => [{ id: 1, x: 195 - spread / 2, y: 400 }, { id: 2, x: 195 + spread / 2, y: 400 }];
@@ -75,7 +75,7 @@ try {
     await pinch(80, 300);
     assert.equal(await page.evaluate(() => window.__menu.room.radiusTarget), 4.1, 'fingers apart zoom in to safe minimum');
     await pinch(300, 60);
-    assert.equal(await page.evaluate(() => window.__menu.room.radiusTarget), 5.6, 'fingers together zoom out to safe maximum');
+    assert.equal(await page.evaluate(() => window.__menu.room.radiusTarget), 10, 'fingers together zoom out to safe maximum');
     await page.locator('#room-back').click();
     await page.waitForFunction(() => window.__menu.room.key === null);
     // Re-entry and Escape must restore the roof and return control to the ship again.

@@ -11,7 +11,7 @@ import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
-import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, createModelInterior, createRoomOverlay } from './room-view.js';
+import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roofEntryPosition, createModelInterior, createRoomOverlay } from './room-view.js';
 
 const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -436,7 +436,7 @@ function onShipLoaded(ship, gltf, roomModels) {
   // Attach after exterior processing: room colours and meshes have their own material handling,
   // and must not become ship occluders or change the overview framing.
   for (const s of ship.sections) if (s.interiorFile) {
-    s.roomModel = createModelInterior(roomModels[s.key].scene);
+    s.roomModel = createModelInterior(roomModels[s.key].scene, gltf.scene, new Set([...s.shellMeshes, ...(s.roof?.meshes ?? [])]));
     gltf.scene.add(s.roomModel.group);
     s.roomModel.update(0);
   }
@@ -678,27 +678,26 @@ function setInterior(key) {
   under.intensity = inside ? 0 : LIGHT_BASE.under;
 }
 
-const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3(), blendTarget = new THREE.Vector3();
-// Move the camera from where the ship view put it to the room camera, c = 0..1, as ONE motion: its orientation turns at a
-// steady rate from the first frame (one slerp, so the rotation and the tilt down happen together, not in phases), the point
-// it looks at glides from the ship's centre to the room, and the distance changes exponentially, so the zoom looks even.
-// The camera sits on the line from that point back along its view, so the room stays centred while it all happens.
-// The eye-height orbit is relative to the ship, so its hover doesn't shake the room on screen.
-const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4(), viewDir = new THREE.Vector3();
+const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3();
+// Reach the open roof before descending. Direct interpolation to the eye-height endpoint
+// cuts through the ship's side, so camera position follows explicit clearance waypoints instead.
+const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4();
+const roomStart = new THREE.Vector3(), roomPath = new THREE.Vector3();
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
   const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
   ship.sceneRoot.updateWorldMatrix(true, false);
-  roomPos.copy(pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
+  roomStart.copy(camera.position); ship.sceneRoot.worldToLocal(roomStart);
+  const clearanceY = ship.center.y + ship.size.y / 2 + section.interior.roofLift + 2;
+  roomPath.copy(roofEntryPosition(roomStart, pose.position, c, clearanceY));
+  roomPos.copy(roomPath).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomTarget.copy(pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
-  roomUp.set(0, 1, 0).transformDirection(ship.sceneRoot.matrixWorld); // upright, standing inside the room
+  roomUp.set(0, 1, 0).transformDirection(ship.sceneRoot.matrixWorld);
   startQ.copy(camera.quaternion);
-  const startDist = camera.position.distanceTo(target), roomDist = roomPos.distanceTo(roomTarget);
+  // Above the roof, look down at the map; during the vertical descent this turns naturally to eye level.
   endQ.setFromRotationMatrix(lookM.lookAt(roomPos, roomTarget, roomUp));
-  camera.quaternion.slerpQuaternions(startQ, endQ, c);
-  viewDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  blendTarget.copy(target).lerp(roomTarget, THREE.MathUtils.smoothstep(c, 0, 0.5)); // the room is centred early, so it doesn't sway across the screen
-  camera.position.copy(blendTarget).addScaledVector(viewDir, -Math.exp(THREE.MathUtils.lerp(Math.log(startDist), Math.log(roomDist), c)));
+  camera.position.copy(roomPos);
+  camera.quaternion.slerpQuaternions(startQ, endQ, windowOf(c, [0, 0.3]));
 }
 // The dive, outside part: the camera turns to face the Deck's window and flies at it (ease-in, so it is moving as it crosses),
 // c = 0..1. Same construction as applyRoomCamera: one slerp, the look-at point glides to the window, distance falls exponentially.
@@ -942,7 +941,8 @@ window.__menu = {
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),
   leaveDeck,
-  get cameraPose() { return { position: camera.position.toArray(), quaternion: camera.quaternion.toArray() }; }, // review aid
+  get cameraPose() { return { position: camera.position.toArray(), quaternion: camera.quaternion.toArray(),
+    modelPosition: current.sceneRoot.worldToLocal(camera.position.clone()).toArray() }; }, // review aid
   get dive() { return { key: dive.section?.key ?? null, p: dive.p, goal: dive.goal }; },
   holdDive(p) { dive.hold = p; }, // freeze the dive at p (null lets it run), for review shots
   showInterior(key) { if (key) { dive.section = current.sectionByKey[key]; dive.p = dive.goal = 1; } else { dive.section = null; dive.p = dive.goal = 0; } }, // jump straight inside / back out
@@ -1001,7 +1001,7 @@ function frame() {
   if (!params.has('still') && blend === 0 && !manualHold) {
     autoRamp = Math.min(1, autoRamp + dt / 2);
     const r = ease(autoRamp);
-    const orbiting = 1 - windowOf(dp, [0, 0.15]); // the dive stops the orbit
+    const orbiting = (1 - windowOf(dp, [0, 0.15])) * (1 - windowOf(rp, [0, 0.15])); // the dive stops the orbit
     angle += ORBIT_SPEED * dt * r * orbiting;
     elevation += (autoElevation() - elevation) * (1 - Math.exp(-dt * 1.2 * r * orbiting)); // drift back to the default tilt
   }

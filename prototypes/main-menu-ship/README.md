@@ -85,11 +85,11 @@ The script uses the esbuild that comes with vite and prints each model's path an
 
 Tapping a room that has an `interior` in its `rooms` entry (so far only `command-control`) goes inside it; the other rooms still just zoom. `room-view.js` holds the timeline, the eye-level map camera, the finished C&C material setup and the overlay; `main.js` owns the camera and the state.
 
-One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (1.4 s), and each effect is a window on it (`WINDOWS` in `room-view.js`). The windows overlap on purpose, so it is one continuous motion with no pause between steps:
+One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (2.2 s), and each effect is a window on it (`WINDOWS` in `room-view.js`). The windows overlap on purpose, while the camera follows a route through the open ceiling:
 
 | p | what happens |
 |---|---|
-| 0 to 1 | the camera moves to the room camera as one motion (`applyRoomCamera`): its orientation turns at a steady rate from the first frame (one quaternion slerp, so the roll and the tilt down happen together), the point it looks at glides from the ship's centre to the room (reaching it by half way, so the room stays centred), and the distance changes exponentially, so the zoom looks even. It never cuts through the ship. |
+| 0 to 1 | the camera first rises outside the hull to a height above the ship and lifted roof, crosses above the C&C arrival position, then descends vertically through the open ceiling. Each leg eases in and out. The descent begins after the roof has dissolved; Back reverses this route before the roof returns. |
 | 0 to 0.15 | the section outlines fade out |
 | 0.2 to 0.55 | the roof lifts 5 m and dissolves (`alphaHash`, so overlapping tiers don't sort badly) while the camera is already on its way; it then stays hidden, and its tap shape leaves the section-ID buffer |
 | 0.3 to 0.75 | the interior lights come up; the ship's sweeping lights and green beam fade down |
@@ -97,9 +97,9 @@ One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (
 
 Back (or Esc) drives `p` back down, so leaving is the same timeline in reverse: the camera swings out, the roof drops back and re-solidifies, then the ship view is free again. A tap or Back mid-way reverses from wherever it is. While C&C is open, one-finger swipes orbit the map; ship selection remains off; wheel and pinch zoom adjust the map distance. Gestures during entry/exit are ignored.
 
-**Room camera.** Entry now ends inside C&C beside the solar-system map, upright at a tall person's eye height (2.25 m above the floor), looking toward the map. `MAP_CAMERA` / `mapRoomCamera` in `room-view.js` define the map centre (0,24.41), a default 5.3 m orbit radius and a 70 degree vertical field of view. This replaces the overhead portrait fit. The camera stays in ship coordinates so the hover does not shake the view.
+**Room camera.** Entry now ends inside C&C beside the solar-system map, upright at 4.5 m above the floor (double the previous height), looking down over the commander and his workstation, looking toward the map. `MAP_CAMERA` / `mapRoomCamera` in `room-view.js` define the map centre (0,24.41), a default 5.3 m orbit radius and a 70 degree vertical field of view. This replaces the overhead portrait fit. The camera stays in ship coordinates so the hover does not shake the view.
 
-**Mobile map orbit.** Drag one finger horizontally to walk the camera around the map while looking at it: a full screen-width drag covers half a lap, independent of screen density. Vertical drag adjusts the look height between 1.4 and 2.9 m; the camera's eye height stays fixed inside the room walls. Dragging has a 6 px threshold; a second finger cancels it. Wheel zoom eases the distance; spread two fingers to zoom in and bring them together to zoom out. Distance is bounded to 4.1–5.6 m from the map. Five radial collision rays around the eye position keep a 0.4 m stand-off from opaque room and crew geometry, reducing the outer limit at each orbit angle. The map/projector are excluded from these rays because the inner radius already keeps the camera outside them. There is no automatic spin after release. Mouse dragging works the same way. Back reverses the entry from the current orbit angle; re-entry starts from the default side again.
+**Mobile map orbit.** Drag one finger horizontally to walk the camera around the map while looking at it: a full screen-width drag covers half a lap, independent of screen density. Vertical drag adjusts the look height between 1.4 and 2.9 m; the camera's height stays fixed above the room floor. Dragging has a 6 px threshold; a second finger cancels it. Wheel zoom eases the distance; spread two fingers to zoom in and bring them together to zoom out. Distance is bounded to 4.1–10 m from the map. Five radial collision rays around the eye position keep a 0.4 m stand-off from opaque room, crew and surrounding ship geometry, reducing the outer limit at each orbit angle. The map/projector are excluded from these rays because the inner radius already keeps the camera outside them. There is no automatic spin after release. Mouse dragging works the same way. Back reverses the entry from the current orbit angle; re-entry starts from the default side again.
 
 **Interior.** C&C loads `art/command-control-interior/model/cc-room.glb` through `ship-files.js`, including the finished floor, hollow windows, back wall, projector, solar-system map, command station, four workstations and five game soldiers. `createModelInterior` in `room-view.js` sets its architectural palette, preserves crew vertex colours and planet colours, and makes the hologram additive. Neutral room lighting fades in while the exterior key and sweeping lights dim. The roof lift and reversible transition are retained.
 
@@ -109,9 +109,10 @@ Rebuild the room from the piece exports (ship coordinates, deck 17.6), then rebu
 node --experimental-strip-types art/command-control-interior/model/cc-assemble2.mjs art/command-control-interior/pieces art/command-control-interior/model/cc-room.glb 17.6
 node prototypes/main-menu-ship/build-standalone.mjs
 node prototypes/main-menu-ship/cc-interior-smoke.mjs
+node prototypes/main-menu-ship/cc-camera-path-test.mjs
 ```
 
-The smoke check covers offline and Vite loading, C&C entry/Back/re-entry/Escape, and the existing Deck transition. `cc-before.png` and `cc-after.png` retain the greybox replacement comparison. `cc-first-person.png` and `cc-map-orbit.png` show the new eye-level arrival and a touch orbit.
+The geometry check verifies 864 ceiling entry/exit routes against ship and room meshes with camera clearance. The smoke check covers offline and Vite loading, C&C entry/Back/re-entry/Escape, and the existing Deck transition. `cc-before.png` and `cc-after.png` retain the greybox replacement comparison. `cc-first-person.png` and `cc-map-orbit.png` show the new eye-level arrival and a touch orbit.
 
 **Cut-away shell.** When the roof lifts, the original solid cockpit band is clipped below the new floor slab (`SHELL_CUT_Y = 22.54`); the finished room supplies the visible walls and windows. Exterior plan-view edges are hidden with the band. Back restores the original shell, edges and roof. The room is parented under the ship after its exterior bounds and hit proxies are calculated, so it follows the hover without changing overview framing or section selection.
 
