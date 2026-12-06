@@ -20,5 +20,5 @@ Each `.json` next to an image holds its generation settings and prompt (made wit
   `STATE.md`) and put together by `model/cc-assemble2.mjs`. Read `PLAN-v2.md` (status section first) and `model/README.md` before changing anything.
 - The crew are the game's own soldier bodies (`src/rank-armor.ts`), placed by `model/cc-crew.mjs`: one on the command chair, three at
   workstations, one at the map. The earlier hand-modelled crew (`pieces/crew*`) and mesh-generated crew (`pieces/crew-meshgen`) are abandoned.
-- Not done yet: windows and back wall (`ccbw`) are not locked or built, and the final deck-lifted `cc-interior.glb` (deck 17.6) is not rebuilt.
+- Not done yet: the windows piece is in the assembly but not formally locked, the back wall (`ccbw`) is not built, and the final deck-lifted `cc-interior.glb` (deck 17.6) is not rebuilt.
 - Preview of the current room with crew: `model/room-crew-preview.png`.
