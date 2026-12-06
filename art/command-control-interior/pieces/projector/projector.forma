@@ -1,0 +1,29 @@
+# ccpr_ holo-projector base (C&C room), round 3. Octagon (flats on the axes): near-vertical wall (8 deg lean,
+# 0 -> 0.76) + separate ~47 deg shoulder band (0.78 -> 1.08) carrying long bronze plates; 8 chunky bevelled wedge
+# corner blocks (footprint prism intersected with a side-profile prism) at the vertices up to 1.12 with square tabs
+# on their upper sloped face; taller vent block on +Y; stepped segmented tiers; rim with an overhanging lip over the
+# lime line; emitter ring + two-tone field; holo cone. All heights pre-scaled by _zs (applied per part).
+_k = 1/cos(pi/8)
+_t = tan(pi/8)
+_t16 = tan(pi/16)
+_zs = 0.80
+def _circ(r) = [(r*cos(pi/16+i*pi/8), r*sin(pi/16+i*pi/8)) for i in range(16)]
+def _seg(a,b,g) = [(a,-a*_t+g),(b,-b*_t+g),(b,b*_t-g),(a,a*_t-g)]
+def _seg16(a,b,g) = [(a,-a*_t16+g),(b,-b*_t16+g),(b,b*_t16-g),(a,a*_t16-g)]
+ccpr_wall_hull = revolve([(0,0),(2.45*_k,0),(2.34*_k,0.76),(0,0.76)],segs=8) | rot(0,0,22.5) | bevel("sharp",0.03) | scale(1,1,_zs) | flat() | mat("hull", color=(0.17,0.15,0.18), roughness=0.7)
+ccpr_shoulder_hull = revolve([(0,0.70),(2.32*_k,0.70),(2.32*_k,0.78),(2.0*_k,1.08),(0,1.08)],segs=8) | rot(0,0,22.5) | bevel("sharp",0.025) | scale(1,1,_zs) | flat() | mat("hull", color=(0.17,0.15,0.18), roughness=0.7)
+_bside = extrude2d([(1.90,0),(2.74,0),(2.70,0.50),(2.47,1.12),(1.90,1.12)],-0.7,0.7) | rot(90,0,0)
+ccpr_blocks_hull = extrude2d([(1.90,-0.40),(2.85,-0.60),(2.85,0.60),(1.90,0.40)],-0.1,1.3) | intersect(_bside) | bevel("sharp",0.05) | rot(0,0,22.5) | radial(8) | scale(1,1,_zs) | flat() | mat("hull", color=(0.17,0.15,0.18), roughness=0.7)
+ccpr_vblock_hull = extrude2d([(1.90,0),(2.68,0),(2.64,0.62),(2.40,1.02),(1.90,1.02)],-0.45,0.45) | rot(90,0,0) | bevel("sharp",0.04) | rot(0,0,90) | scale(1,1,_zs) | flat() | mat("hull", color=(0.17,0.15,0.18), roughness=0.7)
+ccpr_ventbox_dark = box(0.05,0.72,0.40) | move(2.66,0,0.30) | rot(0,0,90) | scale(1,1,_zs) | mat("dark", color=(0.07,0.045,0.085), roughness=0.8)
+ccpr_vent_lime = box(0.05,0.07,0.30) | array(5,(0,0.135,0)) | move(2.685,-0.27,0.30) | rot(0,0,90) | scale(1,1,_zs) | mat("lime", color=(0.72,1.0,0.10), emissive=(0.72,1.0,0.10))
+_lp = box(0.05,0.74,0.26) | bevel("sharp",0.012) | rot(0,-46.8,0) | move(2.174,0,0.945)
+_tab = box(0.05,0.50,0.38) | bevel("sharp",0.012) | rot(0,-20.4,0) | move(2.604,0,0.817) | rot(0,0,22.5) | radial(8)
+ccpr_plates_bronze = _tab | add(_lp) | add(_lp | rot(0,0,45)) | add(_lp | rot(0,0,135)) | add(_lp | rot(0,0,180)) | add(_lp | rot(0,0,225)) | add(_lp | rot(0,0,270)) | add(_lp | rot(0,0,315)) | add(box(0.05,0.72,0.30) | bevel("sharp",0.012) | rot(0,-31,0) | move(2.537,0,0.830) | rot(0,0,90)) | scale(1,1,_zs) | mat("bronze", color=(0.69,0.48,0.18), emissive=(0.08,0.05,0.01), roughness=0.5)
+ccpr_step_hulllt = extrude2d(_seg(1.45,1.98,0.02),1.0,1.25) | bevel("top_rim",0.035) | radial(8) | scale(1,1,_zs) | mat("hulllt", color=(0.24,0.20,0.26), roughness=0.7)
+ccpr_step2_hulllt = extrude2d(_seg(1.20,1.52,0.02),1.15,1.39) | bevel("top_rim",0.03) | radial(8) | scale(1,1,_zs) | mat("hulllt", color=(0.24,0.20,0.26), roughness=0.7)
+ccpr_rimseg_hulllt = extrude2d(_seg16(1.11,1.31,0.015),1.25,1.46) | add(extrude2d(_seg16(1.11,1.37,0.003),1.455,1.54) | bevel("top_rim",0.025)) | radial(16) | scale(1,1,_zs) | mat("hulllt", color=(0.24,0.20,0.26), roughness=0.7)
+ccpr_ring_lime = extrude2d(_circ(1.13),1.3,1.50,holes=[_circ(1.0)]) | add(extrude2d(_circ(1.345),1.395,1.44,holes=[_circ(1.30)])) | scale(1,1,_zs) | mat("lime", color=(0.72,1.0,0.10), emissive=(0.72,1.0,0.10))
+ccpr_field_screen = extrude2d(_circ(1.0),1.3,1.47) | scale(1,1,_zs) | mat("screen", color=(0.20,0.46,0.04), emissive=(0.17,0.42,0.02))
+ccpr_fieldc_screen = extrude2d(_circ(0.62),1.465,1.475) | scale(1,1,_zs) | mat("screenc", color=(0.45,0.85,0.10), emissive=(0.40,0.75,0.06))
+ccpr_cone_holo = cone(1.0,1.6,0.75,segs=16,z0=1.48) | rot(0,0,11.25) | scale(1,1,_zs) | mat("holo", color=(0.72,1.0,0.10), emissive=(0.5,0.8,0.05), alpha=0.25, double_sided=true)
