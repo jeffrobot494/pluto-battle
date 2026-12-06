@@ -1,5 +1,5 @@
 # command state
-Status: round 3 built (polish). Prefix cccm. 2692 triangles, 27 parts, command.glb is cccm_-only. Stairs and commander face +Y; built at origin on z 0.
+Status: approved (locked). Prefix cccm. 2692 triangles, 27 parts, command.glb is cccm_-only. Stairs and commander face +Y; built at origin on z 0.
 Anchors: stairs front edge y 2.2; treads y1.6..2.2 (top z .45), y1.0..1.6 (top z .9), riser at y 1.0; deck z 1.35; NEW back edge y -2.4 (flank
 outline x +-3.5, front corners (+-2.4,1.3)->(+-3.5,0.1), rear corners (+-3.5,-0.9)->(+-2.3,-2.4)); footprint 7.0 x 4.6 (depth:width 0.66, sheet 0.63).
 Rim z 1.35..1.55, 0.35 wide, ends at y 0.3. Chair centre (0,-1.15), seat top z 1.85, arm caps 2.10 (arms 0.26 wide), back top 2.95, back width ~0.95.

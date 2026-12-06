@@ -8,7 +8,7 @@ Written for the coordinating agent (Claude) to pick up after a context compactio
 - Done: setup (concept crops in every `pieces/<piece>/concept-crop.png`, `pieces/BRIEF.md`). Workstation APPROVED
   and locked (style reference; its settled numbers are at the end of BRIEF.md). Projector APPROVED and locked.
   Map APPROVED and locked (Dec 6; restyled gothic/holographic from concept-gothic-v4, 4 rounds; final pose is face-up for a
-  top camera: `pieces/map/map.glb`, made from `map-side.glb` by `faceup.mjs`). Next: command, crew, then
+  top camera: `pieces/map/map.glb`, made from `map-side.glb` by `faceup.mjs`). Command station APPROVED and locked (Dec 6; wings face the chair, per user). Next: crew, then
   floor/windows/backwall, then assembly.
 - Per piece, the coordinator:
   1. Makes a high-res concept crop and a REFERENCE SHEET with pixmith `edit_image` (FRONT/SIDE/BACK/TOP/3-4 on flat
