@@ -1,41 +1,15 @@
 # map state
-Status: waiting for user (concept v4 (concept-gothic-v4.png: 3D bearded sun) + reference-sheet-v3.png shown, awaiting go-ahead; v3/v2 sheets obsolete; v1 REJECTED; old reference-sheet-v1.png is obsolete). Owner prefix: ccmp.
-Size and place: centred on (0,0), sits on the projector: projector emitter field top is z ~1.2, holo cone 1.18->1.78.
-Proposed: holo disc ~radius 3.2 m (wider than the 2.45 m projector wall, as in the concept) at z ~1.8; planets float
-0.2-0.6 m above the disc; sun r ~0.55 m; gas giant r ~0.5 + ring; small planets r 0.18-0.32. Final numbers come from the
-sheet compare.
-Parts (planned, each separate so it becomes its own glTF node): ccmp_sun, ccmp_p1..p7 (blue-green, rust red, sandy brown,
-purple, teal, grey, banded orange gas giant) + ccmp_ring_gas, ccmp_orbit1..5_lime/teal (flat rings via extrude2d with
-holes), ccmp_disc_holo, ccmp_reticle_lime (dashed ring on the blue-green planet), ccmp_marker_lime (shield + diamond,
-floating above it).
-Decisions: USER (Dec 6) wants a religious/gothic map, not the plain one. From his reference (religious-style-reference.png) he likes the gilded sun (face medallion + long pointed rays) and the lettering ring around the edge; planets must NOT look like jewellery (no gems/bezels/frames). Concept: concept-gothic-v1.png (sun with face + gothic tracery behind it, gold filigree rim with pinnacles, gold orbit rings with 4-point stars, Latin inscription band in glowing green blackletter, plain faceted planets). Awaiting his verdict; then new reference sheet from it. orientation follows the concept/projector: sheet FRONT = seen from +Y (concept viewpoint), TOP has -Y up
-(Forma +X on screen-left). sheet-panels.json uses the projector's cameras.
-Sheet vs concept: sheet adds rim tick marks on the disc and has fewer orbit rings than the concept (concept ~5 elliptical
-rings plus a faint concentric grid); sheet has no projector glow. Concept wins on rings and glow; sheet wins on planet
-placement/sizes/heights. Sheet close-up of the blue-green planet shows the reticle as 6 dashes and the shield marker
-with a diamond cut-out on a thin stalk.
-Planet layout (TOP view, screen coords from sheet): tan upper-left, teal upper-right, purple right, grey just right of
-sun, gas giant lower-right, rust red lower-centre, blue-green lower-left with reticle and marker.
-Tried and rejected: none yet.
-Open issues: user go-ahead on the sheet; then round 1 (disc, rings, sun, planets at sheet positions).
-Last preview: reference-sheet-v3.png
+Status: round 1 built (self-review; awaiting coordinator/user check). Owner prefix: ccmp.
+Size and place: centred on (0,0), Z up, front/camera +Y, Forma +X = sheet-left. Disc radius 3.2 at z 1.835-1.865 (above projector field top 1.18 / holo cone to 1.78). 29 parts, 6756 tris (map.glb has ccmp_ only; map.forma is the source, defs repeated per eval).
+Parts (all separate): ccmp_disc_holo (holo, alpha .22), ccmp_rim_lime (ring 3.16-3.20), ccmp_orbit1_lime r1.25 thin, orbit2_teal r1.8 thin, orbit3_lime r2.27-2.43 WIDE, orbit4_teal r2.62-2.78 WIDE, orbit5_lime r2.92-3.08 WIDE (the three wide 0.16 bands are for text later: LUX VITA ORDO / TERRA DOMUS CUSTODIA / SOL SYSTEMA outer), ccmp_sun_gold (sphere r .55, segs 10, centre z 2.85 = 1.0 above disc), ccmp_sunrays_gold (16 four-sided spikes, tips ~r .72), ccmp_sunface_gold (brow, nose, cheeks, moustache), ccmp_beard_gold (centre cone + 2 side cones + chin block), ccmp_eyes_sunglow (mat sunglow), planets ccmp_p1_earth r.42 (1.92,1.42,h.42), p2_rust r.25 (0.56,1.84,h.26), p3_sand r.30 (1.58,-0.74,h.95), p4_violet r.28 (-2.32,-0.34,h.80), p5_teal r.30 (-1.47,-1.04,h1.25), p6_ash r.17 (-1.19,-0.11,h.75), p7_gasgiant r.48 (-1.64,1.40,h.42) + ccmp_p7band_gasband (3 hollow bands, mat gasband) + ccmp_p7ring_gasring (r .62-.82, tilt 10 deg, mat gasring alpha .7); ccmp_halo1..7_halo (vertical rings facing +Y, planet r+.07..+.09, mat halo alpha .35); ccmp_stems_holo (0.01 r stems for 5 floating bodies incl. sun; earth/rust/gas giant sit on the disc so have none). h = centre height above disc (z 1.85).
+Decisions: planet x,y from the sheet's high panel (corrected for float height), heights from front panel, radii scaled ~1.2x my first guesses and sun x1.3 (r .55) after the compare showed the sheet's sun/planets larger. Screen-lower = +Y, so earth/rust/gas giant are at +Y (nearest the viewer). Orbit rings are flat extrude2d rings, no torus. No metal anywhere.
+Tried and rejected: sun r .42 / rays .14 (too small vs sheet); spikes given degrees to sin() (radians bug, fixed); polar spikes on the forehead (look like a gem); full-disc gas bands (flat octagon tops from above).
+Per-view (compare-front/high/threequarter.png, model on the right):
+- FRONT: float heights, planet spacing and sun height now match; sheet planets/halos slightly bigger still, sheet sun body is a little rounder; gas giant ring renders dark in the compare script (alpha not shown); no earth reticle/marker (round 2).
+- HIGH: planet x,y match the sheet within a few percent; rings concentric as in the sheet. Differs: the wide 0.16 text bands look much fatter and brighter than the sheet's thin lines (text rings in the sheet are subtle); disc reads tan/olive here because the script shows alpha as grey, the renderer will recolour holo.
+- THREEQUARTER: layout matches; panels differ in framing (model smaller) so scale not compared.
+- SUN CLOSE-UP (preview-sunface.png): reads as a bearded face with brow, nose, moustache, beard and glowing eyes on a 3D sphere, but crude: all face parts are the same gold so relief only shows through flat shading; no mouth gap, beard is one blunt wedge, nose is a plain box. Not as refined as the sheet's CLOSE-UP.
+Open issues (most important first): 1) sun face relief/beard facets and eye sockets need another pass (try a slightly darker/lighter second gold mat or deeper brow cuts); 2) wide text rings too heavy: reduce emissive/width or use a dimmer mat once text exists; 3) round 2: text on rings, reticle + shield marker on earth; 4) gas giant ring/halos translucency not verified in the real renderer; 5) planets are plain colours (earth has no continents; sheet earth has blue-green patches: split into 2 stacked mats).
+Last preview: compare-front.png, compare-high.png, compare-threequarter.png, preview-sunface.png in this folder.
 
-USER feedback on v1 (Dec 6): rejected. Remove the solid metal mantle behind the sun and ALL gold filigree/metal at the
-disc edge (not physical; must read as pure hologram). Add a subtle thin gilded circle (halo) around each planet. Text
-must be transparent, subtle, flat, part symbols (second reference: religious-style-reference-2.png); put it along THREE
-orbit rings. Concept v2 = concept-gothic-v2.png does this (face sun kept, 3 text rings: outer 'SOL SYSTEMA / ORBES SEPTEM /
-HARMONIA MUNDI', middle 'LUX VITA ORDO', outer-lower 'TERRA DOMUS CUSTODIA', with planetary/alchemical glyphs).
-User (Dec 6): sun rays shorter, eyes open -> concept-gothic-v3.png.
-
-Sheet v2 notes: the FRONT panel is drawn from ~33 deg above (disc 810x440), so sheet-panels.json uses dir z 0.65 (name
-front-high); SIDE is a thin edge-on slice with overlapping planets (useless for compare; omitted); CLOSE-UP is the sun
-face + short rays (use for the sun's detail, not compared). Compare views: front-high, top, threequarter. Panels in
-sheet-panels.json are for v2 (v1 panels are gone). Planet positions = TOP panel of v2 (same as concept v3).
-Sun face is a faceted medallion with open eyes, nose, mouth, 16-ish short rays; halos = thin flat gold rings (holo mat).
-
-USER (Dec 6 08:23): sun must be 3D, not flat, with a masculine face and a beard. v4 = faceted golden sphere-head with
-relief face (brow, nose, moustache, flowing faceted beard, glowing eyes) and short 3D pyramid-spike rays all round.
-Sheet v3 panels (sheet-panels.json, replaces v2's): front = true side elevation (shows float heights: planets on thin
-vertical stems above the flat disc; sun lowest-centre; tan/teal/purple/grey highest), high = oblique ~51 deg
-(dir z 1.25, NOT a top view; the sheet's 'TOP' is this), threequarter = ~30 deg (dir [0,1,0.6]; NOT rotated, same side as
-front). CLOSE-UP = sun face from the front (detail guide, not compared). Take planet float heights from the front panel.
+History (user feedback, shortened): v1 rejected: no solid metal mantle or gold filigree at the rim; must read as pure hologram; subtle thin gilded halo around each planet; text must be flat, transparent, part symbols, along THREE orbit rings. Sun rays short, eyes open. Dec 6 08:23: sun must be 3D, not flat, masculine face with a beard (concept-gothic-v4 + reference-sheet-v3 are the current references; v1/v2 sheets obsolete).
