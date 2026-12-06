@@ -277,7 +277,7 @@ const SHIPS = [
       // in metres: the band leans outward), which the room camera is fitted to. Rooms with one can be entered.
       { key: 'command-control', label: 'Command & Control', // the cockpit on the top deck
         interior: { floorY: 22.6, topY: 26.4, centre: [0, 24.5], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 } },
-      { key: 'front-left', label: 'Deck', deck: true }, // rim block 210-242 degrees: the Deck (working title), whose interior is deck-interior.js
+      { key: 'front-left', label: 'Deck', deck: true, dive: { point: [-43.63, 0.5, 33.49] } }, // rim block 210-242 degrees: the Deck (working title), whose interior is deck-interior.js
       { key: 'front', label: 'Front block' }, // rim block 258-282 degrees, with the front hangar
       { key: 'front-right', label: 'Front-right block' }, // rim block 300-336 degrees
     ] },
@@ -551,7 +551,8 @@ setView(view);
 let current = SHIPS.find((s) => s.key === params.get('ship')) ?? SHIPS[0];
 const shipButton = document.getElementById('btn-ship');
 function setShip(ship) {
-  if (interiorView) showInterior(null);
+  if (dive.section) { dive.section = null; dive.p = dive.goal = 0; }
+  if (interiorView) setInterior(null);
   current = ship;
   for (const s of SHIPS) s.model.visible = s.idModel.visible = s === ship;
   shipButton.textContent = `${ship.label} ⇄`;
@@ -608,7 +609,7 @@ const roomView = { section: null, p: 0, goal: 0, hold: null, pose: null };
 const roomSide = params.get('side') === 'left' ? -1 : 1; // which way the room is turned: +1 puts the front windows on the screen's right
 const roomPitch = Number(params.get('pitch') ?? 89); // degrees down from horizontal (89: almost straight down)
 const topbar = document.getElementById('topbar');
-const overlay = createRoomOverlay(screen, { onBack: () => (interiorView ? showInterior(null) : leaveRoom()) });
+const overlay = createRoomOverlay(screen, { onBack: () => (dive.section ? leaveDeck() : leaveRoom()) });
 function enterRoom(section) {
   if (!section?.interior) return;
   roomView.section = section;
@@ -618,19 +619,31 @@ function enterRoom(section) {
   overlay.setRoom(section.label, section.menu);
 }
 function leaveRoom() { roomView.goal = 0; }
-window.addEventListener('keydown', (e) => { if (interiorView && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) interiorView.focus(interiorView.index + (e.key === 'ArrowRight' ? 1 : -1)); if (e.key !== 'Escape') return; if (interiorView) showInterior(null); else if (roomView.section) leaveRoom(); });
-// Interior preview (temporary, until the fly-in through the window exists): shows a room's interior scene on its own, with
-// the ship hidden and its lights dimmed, from the interior's own room camera. Back returns to the ship.
-const interiors = {}; // room key -> interior ({ group, pose(aspect), ... }), made on first use
+window.addEventListener('keydown', (e) => { if (deckReady() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) interiorView.focus(interiorView.index + (e.key === 'ArrowRight' ? 1 : -1)); if (e.key !== 'Escape') return; if (dive.section) leaveDeck(); else if (roomView.section) leaveRoom(); });
+// The Deck: tapping the front-left block flies the camera at its glowing window, flashes, swaps to a separate interior scene
+// (the ship is hidden and its lights dimmed), flies on through a matching window in the interior and rises to the squad
+// camera. One progress value dive.p (0 outside .. 1 inside) drives it, so Back plays it in reverse. The swap happens at
+// DIVE_SWAP, under the flash, and the interior never has to match the pod's real size.
+const DIVE_SECONDS = 2.4, DIVE_SWAP = 0.6;
+const DIVE_FLASH = { up: [0.44, 0.58], down: [0.63, 0.9] };
+const dive = { section: null, p: 0, goal: 0, hold: null };
+const interiors = {}; // room key -> interior ({ group, step(dt, aspect), ... }), made on first use
 let interiorView = null;
 let interiorOverride = null; // review aid: a free camera { position, target, fov } for looking round an interior
-const deckButton = document.createElement('button');
-deckButton.type = 'button';
-deckButton.textContent = 'Preview Deck interior';
-deckButton.style.cssText = 'position:absolute;z-index:1;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);min-height:44px;padding:0 18px;border-radius:22px;cursor:pointer;font:600 13px/1 system-ui,sans-serif;letter-spacing:.02em;color:#eaf0f3;background:#14242ed9;border:1px solid #395460;touch-action:manipulation;-webkit-tap-highlight-color:transparent;';
-deckButton.addEventListener('click', () => showInterior('front-left'));
-screen.appendChild(deckButton);
-function showInterior(key) {
+const deckReady = () => !!interiorView && dive.p >= 0.95 && dive.goal === 1; // arrived: swiping between squads is on
+const flash = document.createElement('div');
+flash.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,#f6ffd6 0%,#d6ff5a 45%,#8fcf00 100%);';
+screen.appendChild(flash);
+function enterDeck(section) {
+  if (!section?.deck || dive.section || roomView.section) return;
+  dive.section = section;
+  dive.goal = 1;
+  selected = null;
+  setView('orbit');
+  overlay.setRoom(section.label, []);
+}
+function leaveDeck() { dive.goal = 0; }
+function setInterior(key) {
   const section = key ? current.sectionByKey[key] : null;
   if (key && !section?.deck) return;
   if (interiorView) interiorView.group.visible = false;
@@ -639,7 +652,6 @@ function showInterior(key) {
     interiors[key] ??= (() => { const made = createDeckInterior(); scene.add(made.group); return made; })();
     interiorView = interiors[key];
     interiorView.group.visible = true;
-    overlay.setRoom(section.label, []);
     interiorView.focus(0);
     interiorView.reset(camera.aspect);
   }
@@ -675,6 +687,38 @@ function applyRoomCamera(c) {
   blendTarget.copy(target).lerp(roomTarget, THREE.MathUtils.smoothstep(c, 0, 0.5)); // the room is centred early, so it doesn't sway across the screen
   camera.position.copy(blendTarget).addScaledVector(viewDir, -Math.exp(THREE.MathUtils.lerp(Math.log(startDist), Math.log(roomDist), c)));
 }
+// The dive, outside part: the camera turns to face the Deck's window and flies at it (ease-in, so it is moving as it crosses),
+// c = 0..1. Same construction as applyRoomCamera: one slerp, the look-at point glides to the window, distance falls exponentially.
+const DIVE_STANDOFF = 4; // m from the window at c = 1
+const diveWin = new THREE.Vector3(), diveOut = new THREE.Vector3(), diveEnd = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function applyDiveExterior(c) {
+  const ship = current, w = dive.section.dive;
+  ship.sceneRoot.updateWorldMatrix(true, false);
+  diveWin.fromArray(w.point).applyMatrix4(ship.sceneRoot.matrixWorld);
+  diveOut.set(w.point[0] - ship.center.x, 0, w.point[2] - ship.center.z).normalize().transformDirection(ship.sceneRoot.matrixWorld); // outward from the ship's centre
+  diveEnd.copy(diveWin).addScaledVector(diveOut, DIVE_STANDOFF);
+  startQ.copy(camera.quaternion);
+  const startDist = camera.position.distanceTo(target);
+  endQ.setFromRotationMatrix(lookM.lookAt(diveEnd, diveWin, UP));
+  camera.quaternion.slerpQuaternions(startQ, endQ, c);
+  viewDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  blendTarget.copy(target).lerp(diveWin, THREE.MathUtils.smoothstep(c, 0, 0.7));
+  camera.position.copy(blendTarget).addScaledVector(viewDir, -Math.exp(THREE.MathUtils.lerp(Math.log(startDist), Math.log(DIVE_STANDOFF), c)));
+}
+// The dive, inside part: from just outside the interior's entry window, through it, then curving up and turning down to the squad
+// camera `pose`. s = 0..1 (ease-out, so it settles).
+const entryP0 = new THREE.Vector3(), entryC = new THREE.Vector3(), entryQ0 = new THREE.Quaternion(), entryQ1 = new THREE.Quaternion(), entryAhead = new THREE.Vector3();
+function applyDeckEntry(pose, s) {
+  const entry = interiorView.entry;
+  entryP0.copy(entry).add(entryAhead.set(0, 0, DIVE_STANDOFF + 1));
+  entryC.set(THREE.MathUtils.lerp(entryP0.x, pose.position.x, 0.5), entry.y, entry.z - 9);
+  entryQ0.setFromRotationMatrix(lookM.lookAt(entryP0, entryAhead.copy(entryP0).add(new THREE.Vector3(0, 0, -10)), UP));
+  entryQ1.setFromRotationMatrix(lookM.lookAt(pose.position, pose.target, UP));
+  const u = 1 - s;
+  camera.position.set(0, 0, 0).addScaledVector(entryP0, u * u).addScaledVector(entryC, 2 * u * s).addScaledVector(pose.position, s * s);
+  camera.quaternion.slerpQuaternions(entryQ0, entryQ1, THREE.MathUtils.smoothstep(s, 0.12, 1));
+  camera.up.set(0, 1, 0);
+}
 // Lift a room's roof off and dissolve it: lift 0 (on) .. 1 (gone).
 function updateRoof(section, lift) {
   const roof = section.roof;
@@ -708,14 +752,14 @@ let lastManual = -Infinity; // performance.now() seconds of the last manual adju
 let spin = 0; // coasting angular velocity after a drag, radians per second
 let autoRamp = 1; // 0..1, eases auto-rotation back in
 const now = () => performance.now() / 1000;
-const canRotateManually = () => !selected && view === 'orbit' && blend === 0;
+const canRotateManually = () => !selected && view === 'orbit' && blend === 0 && !dive.section;
 
 // Zoom: the mouse wheel and a two-finger pinch scale the camera's distance in every mode (orbit, top view,
 // zoomed into a section). It counts as a manual adjustment, so auto-rotation holds as after a drag.
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
 let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
 function setZoom(value, immediate = false) {
-  if (roomView.section || interiorView) return; // a room has its own fixed camera
+  if (roomView.section || dive.section) return; // a room has its own fixed camera
   zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
   if (immediate) zoom = zoomTarget;
   lastManual = now();
@@ -782,11 +826,11 @@ function releasePointer(e) {
 renderer.domElement.addEventListener('pointerup', (e) => {
   releasePointer(e);
   pressed = null;
-  if (interiorView && down && e.pointerId === down.id && !down.cancelled) { // swipe left/right: move between squads
+  if (deckReady() && down && e.pointerId === down.id && !down.cancelled) { // swipe left/right: move between squads
     const sx = e.clientX - down.x;
     if (Math.abs(sx) >= SWIPE_MIN_PX && Math.abs(sx) > Math.abs(e.clientY - down.y)) interiorView.focus(interiorView.index + (sx < 0 ? 1 : -1));
   }
-  if (roomView.section || interiorView) { down = null; return; } // taps inside a room go to the room (none yet)
+  if (roomView.section || dive.section) { down = null; return; } // taps inside a room go to the room (none yet)
   if (!down || e.pointerId !== down.id) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y, moved = Math.hypot(dx, dy);
   if (down.cancelled) {
@@ -796,7 +840,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (moved < 12) {
     const section = sectionAt(e);
     const tapped = section && section === down.section ? section : null;
-    if (tapped?.interior) enterRoom(tapped); else selected = tapped;
+    if (tapped?.interior) enterRoom(tapped); else if (tapped?.deck) enterDeck(tapped); else selected = tapped;
   } else if (selected && moved >= SWIPE_MIN_PX) {
     const next = sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize());
     if (next) selected = next;
@@ -859,7 +903,11 @@ window.__menu = {
   get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
-  showInterior, // preview a room's interior scene (the Deck: 'front-left'); null returns to the ship
+  enterDeck: (key) => enterDeck(current.sectionByKey[key]),
+  leaveDeck,
+  get dive() { return { key: dive.section?.key ?? null, p: dive.p, goal: dive.goal }; },
+  holdDive(p) { dive.hold = p; }, // freeze the dive at p (null lets it run), for review shots
+  showInterior(key) { if (key) { dive.section = current.sectionByKey[key]; dive.p = dive.goal = 1; } else { dive.section = null; dive.p = dive.goal = 0; } }, // jump straight inside / back out
   get interior() { return interiorView ? { soldiers: interiorView.soldierCount, squad: interiorView.index, squads: interiorView.layout.formations.length } : null; },
   get camera() { return { angle, elevation, zoom, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
   // Section ID under a CSS-pixel point, read back from the ID buffer (debugging aid).
@@ -891,6 +939,13 @@ function frame() {
     roomView.p = roomView.hold ?? THREE.MathUtils.clamp(roomView.p + (roomView.goal ? 1 : -1) * dt / ROOM_SECONDS, 0, 1);
     if (roomView.p === 0 && roomView.goal === 0) { roomView.section = null; selected = null; } // fully back out: the ship view is free again
   }
+  if (dive.section) {
+    dive.p = dive.hold ?? THREE.MathUtils.clamp(dive.p + (dive.goal ? 1 : -1) * dt / DIVE_SECONDS, 0, 1);
+    const inside = dive.p >= DIVE_SWAP;
+    if (inside !== !!interiorView) setInterior(inside ? dive.section.key : null); // the swap, under the flash
+    if (dive.p === 0 && dive.goal === 0) dive.section = null;
+  }
+  const dp = dive.section ? dive.p : 0;
   const rp = roomView.section ? roomView.p : 0;
   if (roomView.section) focusBlend = 0; // the room's own camera move does the zooming (see applyRoomCamera)
   else focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
@@ -947,10 +1002,10 @@ function frame() {
     updateRoof(s, mine ? windowOf(rp, WINDOWS.roof) : 0);
     s.greyBox?.update(mine ? windowOf(rp, WINDOWS.lights) : 0);
   }
-  topbar.style.opacity = interiorView ? '0' : String(1 - windowOf(rp, [0, 0.3]));
-  topbar.style.pointerEvents = rp > 0 || interiorView ? 'none' : '';
-  overlay.setProgress(interiorView ? 1 : rp);
-  deckButton.hidden = !!(roomView.section || interiorView) || !current.sections.some((s) => s.deck);
+  topbar.style.opacity = String(1 - windowOf(Math.max(rp, dp), [0, 0.3]));
+  topbar.style.pointerEvents = rp > 0 || dp > 0 ? 'none' : '';
+  overlay.setProgress(dive.section ? (dp >= 0.85 ? 0.8 + 0.2 * windowOf(dp, [0.85, 1]) : 0) : rp);
+  flash.style.opacity = String(windowOf(dp, DIVE_FLASH.up) * (1 - windowOf(dp, DIVE_FLASH.down)));
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
   idScene.updateMatrixWorld();
@@ -987,7 +1042,8 @@ function frame() {
 
   // Narrow the lens and pull back together, so the ship's size on screen changes smoothly.
   const interiorPose = interiorView ? interiorView.step(dt, camera.aspect) : null;
-  const fov = interiorView ? (interiorOverride ?? interiorPose).fov : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
+  const entryS = dive.section ? 1 - Math.pow(1 - THREE.MathUtils.clamp((dive.p - DIVE_SWAP) / (1 - DIVE_SWAP), 0, 1), 3) : 1;
+  const fov = interiorView ? (interiorOverride?.fov ?? THREE.MathUtils.lerp(ORBIT_FOV, interiorPose.fov, entryS)) : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
   const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
@@ -996,11 +1052,13 @@ function frame() {
   camera.lookAt(target);
   const swing = windowOf(rp, WINDOWS.camera);
   if (swing > 0) applyRoomCamera(swing);
-  if (interiorView) { // the interior's own room camera
-    const pose = interiorOverride ?? interiorPose;
-    camera.position.copy(pose.position);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(pose.target);
+  if (dive.section && !interiorView && dp > 0) applyDiveExterior(Math.pow(THREE.MathUtils.clamp(dp / DIVE_SWAP, 0, 1), 2)); // flying at the window
+  if (interiorView) { // the interior's own camera: through the entry window and up to the squad view
+    if (interiorOverride) {
+      camera.position.copy(interiorOverride.position);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(interiorOverride.target);
+    } else applyDeckEntry(interiorPose, entryS);
   }
 
   // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
@@ -1018,8 +1076,8 @@ function frame() {
   planet.rotation.y += dt * 0.004;
   updateAccentLights(t, params.get('lights') !== '0');
   // Inside a room the ship's sweeping lights would wash over the walls: fade them down as the camera swings in.
-  if (rp > 0 || interiorView) {
-    const calm = interiorView ? 0 : 1 - 0.9 * windowOf(rp, WINDOWS.camera);
+  if (rp > 0 || interiorView || dp > 0) {
+    const calm = interiorView ? 0 : 1 - 0.9 * Math.max(windowOf(rp, WINDOWS.camera), windowOf(dp, [0, DIVE_SWAP]));
     washUniforms.uWashColor.value.multiplyScalar(calm);
     for (const sp of SPOTS) sp.light.intensity *= calm;
   }

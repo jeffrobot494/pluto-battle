@@ -113,6 +113,7 @@ export function createDeckInterior(spec = DECK) {
     layout,
     soldierCount: slots.length,
     size: { width: W, height: H, depth: D },
+    entry: new THREE.Vector3(ew.x, ew.y, zFront), // the middle of the entry window, which the fly-in comes through (looking along -z)
     get index() { return index; },
     get focused() { return formations[index]; },
     // Move to a squad (clamped); returns whether it moved.
