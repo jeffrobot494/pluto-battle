@@ -11,3 +11,4 @@ Parts: cchm_shell_hull, cchm_pods_hull (ear pods, x +-0.152, y 0.048, z 0.168-0.
 cchm_visor_lime (visor + 3 lime slots per pod).
 Known differences from the sheet: the sheet's side view shows the visor reaching y -0.05 (the front view and the side view of the sheet
 disagree, the front view wins); the sheet's pods have a dark outline; the sheet's facets are slightly softer.
+Round 2b: the centre (outer-face) ear light removed per the user; each pod keeps only its front and back slots.
