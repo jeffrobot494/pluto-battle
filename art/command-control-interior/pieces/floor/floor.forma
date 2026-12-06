@@ -1,0 +1,24 @@
+# ccfl floor (user-approved sheet v6). Local coords: origin at room (0,-23.8) i.e. mid-depth; front (windows) is -Y, back (door/command dais) +Y; z 0 = slab bottom, slab top 0.15 (assembly lifts to room z 4.95). Metres.
+# Room polygon from model/cc-interior.forma: 20.2 x 11.2 m, front corners chamfered 1.55. Projector ring centre (0,0); command dais zone x +-1.75, y 3.3..5.6 (3.5 x 2.3; the dais piece is placed at scale 0.5, rot 180 by the assembly).
+def oct(r=1) = [(r*cos((i+0.5)*pi/4),r*sin((i+0.5)*pi/4)) for i in range(8)]
+def C(r=1) = [(r*cos(i*pi/24),r*sin(i*pi/24)) for i in range(48)]
+_P = [(-8.55,-5.6),(8.55,-5.6),(10.1,-4.05),(10.1,5.6),(-10.1,5.6),(-10.1,-4.05)]
+_Q = [(-8.4755,-5.42),(8.4755,-5.42),(9.92,-3.9754),(9.92,5.42),(-9.92,5.42),(-9.92,-3.9754)]
+ccfl_slab_hull = extrude2d(_P,0,0.15) | mat("hull", color=(0.23,0.185,0.25), roughness=0.7)
+ccfl_trim_bronze = extrude2d(_P,0.15,0.19,holes=[_Q]) | mat("bronze", color=(0.69,0.48,0.18), emissive=(0.08,0.05,0.01), roughness=0.5)
+ccfl_ring_bronze = extrude2d(oct(3.0),0.15,0.17,holes=[oct(2.93)]) | mat("bronze", color=(0.69,0.48,0.18), emissive=(0.08,0.05,0.01), roughness=0.5)
+ccfl_zone_bronze = extrude2d([(-1.75,3.3),(1.75,3.3),(1.75,5.42),(-1.75,5.42)],0.15,0.17,holes=[[(-1.69,3.36),(1.69,3.36),(1.69,5.36),(-1.69,5.36)]])
+  | mat("bronze", color=(0.69,0.48,0.18), emissive=(0.08,0.05,0.01), roughness=0.5)
+ccfl_chevron_bronze = extrude2d([(-0.25,3.0),(0,2.85),(0.25,3.0),(0.25,3.09),(0,2.94),(-0.25,3.09)],0.15,0.17)
+  | add(extrude2d([(-0.25,3.15),(0,3.0),(0.25,3.15),(0.25,3.24),(0,3.09),(-0.25,3.24)],0.15,0.17))
+  | mat("bronze", color=(0.69,0.48,0.18), emissive=(0.08,0.05,0.01), roughness=0.5)
+ccfl_zone_hulllt = extrude2d([(-1.69,3.36),(1.69,3.36),(1.69,5.36),(-1.69,5.36)],0.15,0.16)
+  | mat("hulllt", color=(0.31,0.25,0.33), roughness=0.65)
+ccfl_pad_dark = extrude2d(C(2.5),0.15,0.16)
+  | mat("dark", color=(0.09,0.07,0.11), roughness=0.8)
+ccfl_seams_dark = box(6.8,0.05,0.012, at=[(-6.5,-1.57,0.156),(6.5,-1.57,0.156),(-6.5,1.46,0.156),(6.5,1.46,0.156)])
+  | add(box(0.05,3.0,0.012, at=[(-6.5,-0.05,0.156),(6.5,-0.05,0.156),(-6.5,-3.6,0.156),(6.5,-3.6,0.156)]))
+  | mat("dark", color=(0.09,0.07,0.11), roughness=0.8)
+ccfl_strips_lime = box(0.25,1.4,0.03, at=[(-9.2,-2.7,0.165),(9.2,-2.7,0.165),(-9.2,1.7,0.165),(9.2,1.7,0.165)])
+  | add(box(1.4,0.25,0.03, at=[(-6.5,4.8,0.165),(6.5,4.8,0.165)]))
+  | mat("lime", color=(0.72,1.0,0.10), emissive=(0.72,1.0,0.10))
