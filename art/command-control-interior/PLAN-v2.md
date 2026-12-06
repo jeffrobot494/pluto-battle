@@ -3,6 +3,35 @@
 Written for the coordinating agent (Claude) to pick up after a context compaction. Read this, then
 `art/MODELING.md` (especially section 8), then start at "Steps".
 
+## Status and how it runs now (Dec 6; read this first, it overrides older lines below)
+
+- Done: setup (concept crops in every `pieces/<piece>/concept-crop.png`, `pieces/BRIEF.md`). Workstation APPROVED
+  and locked (style reference; its settled numbers are at the end of BRIEF.md). Projector: round 3 shown to the
+  user, waiting for their verdict (`pieces/projector/STATE.md`). Next: map, then command, crew, then
+  floor/windows/backwall, then assembly.
+- Per piece, the coordinator:
+  1. Makes a high-res concept crop and a REFERENCE SHEET with pixmith `edit_image` (FRONT/SIDE/BACK/TOP/3-4 on flat
+     grey, same style), saved in the piece folder; shows it to the user and waits for a go-ahead. Notes where the
+     sheet differs from the concept (the concept wins on those details).
+  2. Writes `sheet-panels.json` (each view's box in the sheet and its camera; raise `dir` z if the sheet's views
+     are drawn from slightly above) and the piece's STATE.md.
+  3. Runs one sub-agent per round (foreground, fresh each round). The prompt names the piece folder, the files to
+     read, the compare command (`art/viewer/ortho-compare.py`, MODELING.md section 6), the procedure (one view at
+     a time, list discrepancies, fix biggest first, re-check all views), and the coordinator's own numbered list of
+     what is wrong. Sub-agents report "matches" too readily: the coordinator always looks at the compare images
+     itself and writes the next round's list from what it sees.
+  4. Shows the user only when it would approve it: the compare images (sheet left, model right, all views in one
+     image) plus a rotatable viewer page (`art/viewer/make-viewer.mjs`, published as an artifact; republish the same
+     artifact for later rounds). Says plainly what still differs. Stops after about three rounds of shrinking gains
+     and lets the user decide.
+  5. Puts user feedback into STATE.md, commits the piece folder after each round (own files only), locks the
+     piece in STATE.md when the user approves.
+- Lessons: one perspective preview hid proportion errors for four workstation rounds; the user caught them
+  ("you are further away from the goal"). Never patch a piece from a guess: compare against the sheet view by view.
+  Small fixes (a few parts) are cheaper done directly in Forma by the coordinator than by a sub-agent.
+- The old preview recipe below (`/root/ccpv.sh`, `/root/proj`) only existed in the first coordinator's container;
+  use the viewer page and ortho-compare instead.
+
 ## Why attempt 1 failed
 
 Attempt 1 (`model/`, commit 01c36a7) built everything at once, judged only from far away. The user's verdict:
