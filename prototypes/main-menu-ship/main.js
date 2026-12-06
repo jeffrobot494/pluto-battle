@@ -257,8 +257,16 @@ const SHIPS = [
   // modelled with its front face towards -Y in Forma, which is +Z here. Its arms sway (src/mothership-arms.ts).
   { key: 'mothership-v6-charcoal', file: 'mothership-v6', label: 'Mothership v6', sections: [], hover: 1.0, limeGlow: 0.5, topUp: new THREE.Vector3(0, 0, 1),
     recolor: { hull: { color: 0x2b2a2e, roughness: 0.6, metalness: 0.15 }, bronze: { color: 0xb07a2e, emissive: 0x2a1203, emissiveIntensity: 1, roughness: 0.55, metalness: 0.25 } },
-    animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS },
-  // The original rectangular assault ship, with the tappable sections.
+    animatedArms: true, armsRest: MOTHERSHIP_V6_ARMS,
+    // Tappable rooms, taken from the model's own ship/rooms/<key> groups (art/mothership-v6-model/split-rooms-v6.mjs),
+    // so taps, outlines and zoom framing use the real geometry. Screen names for the three rim blocks are still to come.
+    rooms: [
+      { key: 'command-control', label: 'Command & Control' }, // the cockpit on the top deck
+      { key: 'front-left', label: 'Front-left block' }, // rim block 210-242 degrees
+      { key: 'front', label: 'Front block' }, // rim block 258-282 degrees, with the front hangar
+      { key: 'front-right', label: 'Front-right block' }, // rim block 300-336 degrees
+    ] },
+  // The original rectangular assault ship, with the tappable sections (hand-placed proxy boxes).
   { key: 'assault', label: 'Assault ship', sections: ASSAULT_SECTIONS, hover: 0.35, topUp: new THREE.Vector3(1, 0, 0) },
 ];
 
@@ -270,12 +278,9 @@ idScene.add(idRoot);
 const occluderMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
 const idTarget = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
 
-for (const ship of SHIPS) {
-  ship.model = new THREE.Group();   // the visible model, under shipRoot
-  ship.idModel = new THREE.Group(); // its occluders and section proxies, under idRoot
-  ship.model.visible = ship.idModel.visible = false;
-  shipRoot.add(ship.model);
-  idRoot.add(ship.idModel);
+// Give a ship's sections their IDs, bounds and ID-buffer materials, and add their meshes to its ID model.
+// Runs at startup for hand-made proxy sections, and again after loading for sections built from model rooms.
+function registerSections(ship) {
   for (const [i, section] of ship.sections.entries()) {
     section.id = i + 1; // 0 means "no section"
     const box = new THREE.Box3();
@@ -290,8 +295,17 @@ for (const ship of SHIPS) {
   ship.proxyMeshes = ship.sections.flatMap((s) => s.meshes);
   ship.sectionByKey = Object.fromEntries(ship.sections.map((s) => [s.key, s]));
 }
+for (const ship of SHIPS) {
+  ship.model = new THREE.Group();   // the visible model, under shipRoot
+  ship.idModel = new THREE.Group(); // its occluders and section proxies, under idRoot
+  ship.model.visible = ship.idModel.visible = false;
+  shipRoot.add(ship.model);
+  idRoot.add(ship.idModel);
+  registerSections(ship);
+}
 
 function onShipLoaded(ship, gltf) {
+  const roomMeshes = {};
   for (const name of ship.hide ?? []) gltf.scene.getObjectByName(name)?.removeFromParent();
   gltf.scene.updateMatrixWorld(true); // nested nodes (v5's arm and ring segments) need their full transforms for the occluders
   gltf.scene.traverse((o) => {
@@ -343,12 +357,28 @@ function onShipLoaded(ship, gltf) {
     if (m.name !== 'lime' && m.isMeshStandardMaterial) addGreenWash(m);
     m.needsUpdate = true;
     if (m.name !== 'lime') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMaterial));
+    // A mesh in one of the ship's rooms (ship/rooms/<key>/...) becomes that section's hit-and-outline shape, at its
+    // exact place, instead of an occluder.
+    const roomKey = o.parent?.parent?.name === 'rooms' ? o.parent.name : null;
+    if (roomKey && ship.rooms?.some((r) => r.key === roomKey)) {
+      const shape = new THREE.Mesh(o.geometry);
+      o.matrixWorld.decompose(shape.position, shape.quaternion, shape.scale); // gltf.scene is still at the origin here
+      o.geometry.computeBoundingBox();
+      (roomMeshes[roomKey] ??= []).push(shape);
+      return;
+    }
     const occluder = new THREE.Mesh(o.geometry, occluderMaterial);
     occluder.matrixAutoUpdate = false;
     occluder.matrix.copy(o.matrixWorld); // gltf.scene is still at the origin here
     occluder.userData.source = o; // animated ships re-copy this every frame (see syncOccluders)
     ship.idModel.add(occluder);
   });
+  if (ship.rooms) {
+    ship.sections = ship.rooms.filter((r) => roomMeshes[r.key]).map((r) => ({ ...r, meshes: roomMeshes[r.key] }));
+    for (const r of ship.rooms) if (!roomMeshes[r.key]) console.warn(`${ship.key}: room "${r.key}" is not in the model (run split-rooms-v6.mjs)`);
+    registerSections(ship);
+  }
+  ship.hitOccluders = ship.idModel.children.filter((c) => c.userData.source);
   if (ship.animatedArms || ship.animatedRings) {
     if (ship.animatedArms) ship.arms = new MothershipArms(gltf.scene, { rest: ship.armsRest });
     if (ship.animatedRings) { ship.rings = new MothershipRings(gltf.scene); ship.ringTime = 0; }
@@ -524,8 +554,10 @@ function sectionAt(event) {
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(current.proxyMeshes, false)[0];
-  return hit ? hit.object.userData.section : null;
+  // Test the rest of the ship too, so a tap on something in front of a section (such as a swaying arm) doesn't
+  // select the section behind it: only the nearest hit counts.
+  const hit = raycaster.intersectObjects([...current.proxyMeshes, ...(current.hitOccluders ?? [])], false)[0];
+  return hit?.object.userData.section ?? null;
 }
 // Manual camera: with nothing selected in the orbit view, dragging rotates the camera (left/right spins
 // around the ship, up/down tilts it), with a little coast after release. Auto-rotate resumes MANUAL_HOLD_SECONDS

@@ -13,7 +13,7 @@ Portrait only, mobile first. On a phone the scene fills the screen. On a desktop
 
 Two ships are kept. The prototype opens on the first; the third top button shows the current ship and toggles between them:
 
-- **Mothership v6 (charcoal), the default and the chosen design:** `art/mothership-v6-model/mothership-v6.glb`, rebuilt from per-piece Forma models (`art/mothership-v6-pieces`, assembled by `art/mothership-v6-model/assemble-v6.mjs`): a wide head, fortress top, jutting bridge, and long snaking arms with afterburners. The model's purple armour is recoloured dark charcoal here (`recolor` in `SHIPS`; the model file is unchanged), and its bronze parts are an amber orange. Its arms sway (`src/mothership-arms.ts`, with `MOTHERSHIP_V6_ARMS` for v6's arm roots) and settle to their rest pose in the top view; the afterburners flare as their arm rises. The button shows it as "Mothership v6". It has no tappable sections yet.
+- **Mothership v6 (charcoal), the default and the chosen design:** `art/mothership-v6-model/mothership-v6.glb`, rebuilt from per-piece Forma models (`art/mothership-v6-pieces`, assembled by `art/mothership-v6-model/assemble-v6.mjs`): a wide head, fortress top, jutting bridge, and long snaking arms with afterburners. The model's purple armour is recoloured dark charcoal here (`recolor` in `SHIPS`; the model file is unchanged), and its bronze parts are an amber orange. Its arms sway (`src/mothership-arms.ts`, with `MOTHERSHIP_V6_ARMS` for v6's arm roots) and settle to their rest pose in the top view; the afterburners flare as their arm rises. The button shows it as "Mothership v6". It has four tappable rooms (see below).
 - **Assault ship:** `art/assault-ship-model/assault-ship-v1.glb`, the original rectangular battleship. It has the tappable sections below.
 
 The earlier motherships (v2, v3, v4, v5 and v6 in purple) were removed from the prototype; their models are still under `art/`. The code for animated rings (`src/mothership-rings.ts`) and hidden nodes (`hide`) is still in `main.js` for future ships.
@@ -42,6 +42,17 @@ On top of the fixed lighting, two white spotlights and one green beam sit out ar
 ## Zoom
 
 The mouse wheel and a two-finger pinch zoom the camera in every mode: orbit, top view, and zoomed into a section. Zoom scales the camera's distance from about 3x closer to 2x farther (`ZOOM_MIN`/`ZOOM_MAX`). The wheel eases; a pinch follows the fingers directly. Zooming counts as a manual adjustment, so auto-rotation holds for 10 seconds as after a drag. A second finger cancels whatever the first was doing, so a pinch never also rotates, taps or swipes. Switching ships resets the zoom.
+
+## Mothership v6 rooms
+
+v6 has four tappable rooms, built from the model's own geometry rather than proxy boxes:
+
+- **Command & Control** (`command-control`): the cockpit on the top deck.
+- **Front-left block** (`front-left`), **Front block** (`front`) and **Front-right block** (`front-right`): three rim blocks on the front of the saucer (210-242, 258-282 and 300-336 degrees in `body.forma`; the front block holds the front hangar). Their screens are still to be named.
+
+`art/mothership-v6-model/split-rooms-v6.mjs` moves these out of the assembled hull and command meshes into `ship/rooms/<key>` groups in `mothership-v6.glb` (one mesh per material). Run it again after re-assembling v6. In `main.js`, the v6 entry's `rooms` list turns each group's meshes into that section's hit-and-outline shape, at its exact place, so taps, outlines and the zoom framing follow the real silhouettes. Later, a room's shell can be hidden on zoom to show an interior. A room missing from the model logs a warning.
+
+Taps test the rest of the ship as well, and only the nearest hit counts, so tapping something in front of a section (such as a swaying arm) doesn't select the section behind it. This applies to the assault ship too.
 
 ## Tappable sections
 
