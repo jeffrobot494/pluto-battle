@@ -9,10 +9,10 @@
 // Their triangles are taken out of the ship/hull and ship/command meshes; everything else is left as it was.
 // - command-control: the cockpit (Command & Control). Found by matching triangles exactly against the cockpit piece's own exports
 //   (cockm-<material>.glb), because the cockpit sits flush against the fortress keep.
-// - front-left, front, front-right: three rim blocks of the saucer (body.forma RB blocks 210-242, 258-282 and 300-336
-//   degrees, measured in Forma's XY plane from +X; the ship's front is -Y, 270 degrees). A hull triangle belongs to a
-//   block when its centre is in that angle range, in the rim's outer band and within the rim's height, and it does
-//   not face downward (the underside stays with the hull, so each block ends cleanly at the rim's bottom edge).
+// - front-left, front, front-right: three rim blocks of the saucer, body.forma RB(210,242,...), RB(258,282,...) and
+//   RB(300,336,...) (degrees in Forma's XY plane from +X; the ship's front is -Y, 270 degrees). A triangle of any body
+//   material belongs to a block when its centre is inside that block's loft, grown slightly (see GROW). Keep
+//   RIM_BLOCKS in step with body.forma if the blocks change.
 import { NodeIO } from '@gltf-transform/core';
 import { prune } from '@gltf-transform/functions';
 import { readdirSync } from 'node:fs';
@@ -21,14 +21,21 @@ import { join } from 'node:path';
 const [input, output, cockpitDir] = process.argv.slice(2);
 if (!input || !output || !cockpitDir) { console.error('usage: node split-rooms-v6.mjs in.glb out.glb <cockpit materials dir>'); process.exit(1); }
 
+// The blocks exactly as body.forma builds them: RB(a1, a2, z0, z1, s).
 const RIM_BLOCKS = [
-  { key: 'front-left', from: 210, to: 242 },
-  { key: 'front', from: 258, to: 282 },
-  { key: 'front-right', from: 300, to: 336 },
+  { key: 'front-left', rb: [210, 242, -6.2, 9.5, 1.06] },
+  { key: 'front', rb: [258, 282, -5.5, 9.6, 1.04] },
+  { key: 'front-right', rb: [300, 336, -6.2, 9.2, 1.07] },
 ];
-// Rim extent from body.forma: rim ellipse ~51.5 x 38.8 m, blocks reach out to ~1.07x; rim spans z -6.6 .. 9.8.
-const RIM_A = 51.5, RIM_B = 38.8, RIM_INNER = 0.93, RIM_Z0 = -6.8, RIM_Z1 = 9.9;
-
+// A triangle belongs to a block when its centre is inside the block's solid, grown a little (GROW radially, GROW_Z
+// up and down). The ship's surface over a block is that block's own surface (or panels and lights set into or
+// onto it, such as the bronze end panels, which are the same loft 1-2 % larger), so this follows the block's real
+// outline. Surfaces of neighbouring pieces (rim core, upper tier plates, underside blocks, the next rim block) lie
+// outside it.
+// Each block stops at its upper crease (the loft's fourth ring), not its top: the top bevel runs under the overhanging
+// upper tier plates, and the triangles along that seam would leave a jagged edge. TOP_MARGIN keeps the lights and the
+// front hangar that sit just across the crease.
+const GROW = 1.025, GROW_Z = 0.25, TOP_MARGIN = 0.45;
 const io = new NodeIO();
 const doc = await io.read(input);
 const root = doc.getRoot();
@@ -69,14 +76,38 @@ for (const f of readdirSync(cockpitDir).filter((f) => /^cockm-.*\.glb$/.test(f))
   }
 }
 
-function rimBlockOf(cx, cy, cz, up) {
-  // The rim's underside is a fan of long thin triangles, so sorting them by centre would leave a sawtooth edge:
-  // downward faces stay with the hull, and each block ends cleanly at the rim's bottom edge.
-  if (up < -0.6) return null;
+// body.forma's S5 profile and RB loft (five rings, straight between rings), in Forma XY.
+const rad = (d) => d * Math.PI / 180;
+const S5 = (a1, a2, A, B, dg, cr, k) => [
+  [A*k*Math.cos(rad(a1+0.5)), B*k*Math.sin(rad(a1+0.5))], [A*Math.cos(rad(a1+dg)), B*Math.sin(rad(a1+dg))],
+  [A*cr*Math.cos(rad((a1+a2)/2)), B*cr*Math.sin(rad((a1+a2)/2))], [A*Math.cos(rad(a2-dg)), B*Math.sin(rad(a2-dg))],
+  [A*k*Math.cos(rad(a2-0.5)), B*k*Math.sin(rad(a2-0.5))]];
+function rbRings([a1, a2, z0, z1, s]) {
+  const h = z1 - z0;
+  return [[z0, 50.74, 38.27, 3.5, 1], [z0+0.25*h, 57.23, 43.17, 1.8, 1.025], [(z0+z1)/2, 59, 44.5, 1.3, 1.035],
+    [z1-0.25*h, 57.23, 43.17, 1.8, 1.025], [z1, 49.56, 37.38, 3.5, 1]]
+    .map(([z, A, B, dg, cr]) => ({ z, poly: S5(a1, a2, A*s*GROW, B*s*GROW, dg, cr, 0.78) }));
+}
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function inBlock(rings, x, y, z) {
+  const zl = rings[0].z - GROW_Z, zh = rings[3].z + TOP_MARGIN;
+  if (z < zl || z > zh) return false;
+  const zc = Math.min(Math.max(z, rings[0].z), rings[4].z);
+  let i = 0; while (i < 3 && zc > rings[i+1].z) i++;
+  const t = (zc - rings[i].z) / (rings[i+1].z - rings[i].z);
+  return inPoly(x, y, rings[i].poly.map((p, k) => [p[0] + (rings[i+1].poly[k][0] - p[0]) * t, p[1] + (rings[i+1].poly[k][1] - p[1]) * t]));
+}
+for (const b of RIM_BLOCKS) b.rings = rbRings(b.rb);
+function rimBlockOf(cx, cy, cz) {
   const [fx, fy, fz] = toForma(cx, cy, cz);
-  if (fz < RIM_Z0 || fz > RIM_Z1 || Math.hypot(fx / RIM_A, fy / RIM_B) < RIM_INNER) return null;
-  let a = Math.atan2(fy, fx) * 180 / Math.PI; if (a < 0) a += 360;
-  return RIM_BLOCKS.find((b) => a >= b.from && a < b.to)?.key ?? null;
+  return RIM_BLOCKS.find((b) => inBlock(b.rings, fx, fy, fz))?.key ?? null;
 }
 
 // New primitive holding only the given triangles of `prim` (vertices compacted, all attributes kept).
@@ -102,7 +133,7 @@ const roomNode = (key) => { if (!roomNodes.has(key)) { const n = doc.createNode(
 const report = {};
 for (const [group, classify] of [
   [command, (t) => (cockpitCentres.has(key3(t[3], t[4], t[5])) ? 'command-control' : null)],
-  [hull, (t) => rimBlockOf(t[3], t[4], t[5], t[6])],
+  [hull, (t) => rimBlockOf(t[3], t[4], t[5])],
 ]) {
   for (const node of group.listChildren()) {
     const mesh = node.getMesh(); if (!mesh) continue;
