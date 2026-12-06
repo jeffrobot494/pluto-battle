@@ -625,7 +625,7 @@ window.addEventListener('keydown', (e) => { if (deckReady() && (e.key === 'Arrow
 // camera. One progress value dive.p (0 outside .. 1 inside) drives it, so Back plays it in reverse. The swap happens at
 // DIVE_SWAP, under the flash, and the interior never has to match the pod's real size.
 const DIVE_SECONDS = 2.4, DIVE_SWAP = 0.6;
-const DIVE_FLASH = { up: [0.55, 0.595], down: [0.625, 0.9] };
+const DIVE_FLASH = { up: [0.55, 0.595], down: [0.625, 0.725] };
 const dive = { section: null, p: 0, goal: 0, hold: null };
 const interiors = {}; // room key -> interior ({ group, step(dt, aspect), ... }), made on first use
 let interiorView = null;

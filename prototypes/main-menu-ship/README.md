@@ -114,7 +114,7 @@ The hall runs **left and right** with a wall behind: squads stand in square form
 **Fly-in.** Tap the front-left block (it needs the ship at an angle where the block is on screen) and one progress value `dive.p` (0 outside .. 1 inside, 2.4 s, reversible) runs the whole thing:
 
 1. 0 to 0.6: the ship is held still (hover, roll and orbit ease to a stop over the first quarter), then the camera flies at the pod's glowing window along one curve whose end is a straight run along the window's outward normal, turning to face it as it goes, it starts from rest and arrives slowly (`diveApproach`), so the window is seen growing to fill the screen. It is aimed at the lower lime slit (`dive.point` in the room's entry in `main.js`, in model coordinates), stopping 4 m off.
-2. 0.55 to 0.9: a lime-white flash (a div over the canvas) starts when the camera is about 13 m from the window (the slit is as wide as the screen), is full by 0.595 and fades by 0.9.
+2. 0.55 to 0.725: a lime-white flash (a div over the canvas) starts when the camera is about 13 m from the window (the slit is as wide as the screen), is full by 0.595 and is gone by 0.725 (about 0.4 s in all).
 3. At 0.6, under the flash, the ship is hidden, its lights are dimmed and the hall scene is shown (`setInterior`).
 4. 0.6 to 1: the camera starts just outside the hall's entry window and glides straight in through it at constant height, easing out to the squad camera while the view tilts down. The entry window is placed at the squad camera's height and x when the hall is entered (`reset`), so the move has no climb. The Back overlay fades in at the end.
 
