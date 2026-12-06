@@ -19,14 +19,14 @@ export const smooth = (x) => x * x * (3 - 2 * x);
 export const windowOf = (p, [a, b]) => smooth(THREE.MathUtils.clamp((p - a) / (b - a), 0, 1));
 
 // Eye-height orbit around the map, in ship glTF coordinates. The map/projector centre is
-// Forma (0,-24.41), floor 22.7. Fixed radius/eye height keep every swipe inside the walls.
-export const MAP_CAMERA = { x: 0, z: 24.41, radius: 4.8, eyeHeight: 2.25, lookHeight: 2.05, fov: 70 };
-export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight) {
+// Forma (0,-24.41), floor 22.7. Zoom stays outside the map and is limited by the room geometry at each orbit angle.
+export const MAP_CAMERA = { x: 0, z: 24.41, radius: 5.3, minRadius: 4.1, maxRadius: 5.6, eyeHeight: 2.25, lookHeight: 2.05, fov: 70 };
+export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight, radius = MAP_CAMERA.radius) {
   const target = new THREE.Vector3(MAP_CAMERA.x, spec.floorY + lookHeight, MAP_CAMERA.z);
   const position = new THREE.Vector3(
-    MAP_CAMERA.x + Math.sin(azimuth) * MAP_CAMERA.radius,
+    MAP_CAMERA.x + Math.sin(azimuth) * radius,
     spec.floorY + MAP_CAMERA.eyeHeight,
-    MAP_CAMERA.z + Math.cos(azimuth) * MAP_CAMERA.radius,
+    MAP_CAMERA.z + Math.cos(azimuth) * radius,
   );
   return { target, position };
 }
@@ -36,6 +36,21 @@ export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight)
 export function createModelInterior(group) {
   group.name = 'command-control-interior';
   const glows = [];
+  // Static collision meshes in ship coordinates: exclude the map/projector, which are protected
+  // by minRadius. Five radial rays approximate a 0.25 m head volume, plus a 0.4 m stand-off.
+  group.updateMatrixWorld(true);
+  const obstacles = [];
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    for (let parent = o; parent; parent = parent.parent) {
+      if (parent.name === 'map' || parent.name === 'projector') return;
+    }
+    if (o.material.transparent) return;
+    const collider = new THREE.Mesh(o.geometry, o.material);
+    collider.matrixWorld.copy(o.matrixWorld);
+    obstacles.push(collider);
+  });
+  const collisionRay = new THREE.Raycaster(), rayOrigin = new THREE.Vector3(), rayDir = new THREE.Vector3();
   group.traverse(o => {
     if (!o.isMesh) return;
     const m = o.material;
@@ -64,6 +79,20 @@ export function createModelInterior(group) {
   group.add(roomKey, roomKey.target);
   return {
     group,
+    maxCameraRadius(azimuth, floorY) {
+      rayDir.set(Math.sin(azimuth), 0, Math.cos(azimuth));
+      let limit = MAP_CAMERA.maxRadius;
+      const start = 3.3;
+      for (const [side, height] of [[0, 0], [-0.25, 0], [0.25, 0], [0, -0.25], [0, 0.25]]) {
+        rayOrigin.set(MAP_CAMERA.x + Math.cos(azimuth) * side,
+          floorY + MAP_CAMERA.eyeHeight + height, MAP_CAMERA.z - Math.sin(azimuth) * side).addScaledVector(rayDir, start);
+        collisionRay.set(rayOrigin, rayDir);
+        collisionRay.far = MAP_CAMERA.maxRadius - start + 0.4;
+        const hit = collisionRay.intersectObjects(obstacles, false)[0];
+        if (hit) limit = Math.min(limit, start + hit.distance - 0.4);
+      }
+      return Math.max(MAP_CAMERA.minRadius, limit);
+    },
     update(lightP) {
       group.visible = lightP > 0;
       fill.intensity = 180 * lightP;

@@ -614,14 +614,15 @@ const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 
 // Room view: tapping a room that has an `interior` zooms in, lifts its roof and moves the camera to an eye-level map orbit
 // (see room-view.js). One progress value p (0 outside .. 1 inside) drives all of it, so Back plays it in reverse.
-// Inside C&C, one-finger drags orbit its map. Ship selection and zoom stay off.
-const roomView = { section: null, p: 0, goal: 0, hold: null, azimuth: Math.PI, lookHeight: MAP_CAMERA.lookHeight };
+// Inside C&C, one-finger drags orbit its map. Wheel and pinch adjust the map distance; ship selection stays off.
+const roomView = { section: null, p: 0, goal: 0, hold: null, radius: MAP_CAMERA.radius, radiusTarget: MAP_CAMERA.radius, azimuth: Math.PI, lookHeight: MAP_CAMERA.lookHeight };
 const mapReady = () => roomView.section?.key === 'command-control' && roomView.p === 1 && roomView.goal === 1;
 const topbar = document.getElementById('topbar');
 const overlay = createRoomOverlay(screen, { onBack: () => (dive.section ? leaveDeck() : leaveRoom()) });
 function enterRoom(section) {
   if (!section?.interior) return;
   if (roomView.section !== section) {
+    roomView.radius = roomView.radiusTarget = MAP_CAMERA.radius;
     roomView.azimuth = Math.PI;
     roomView.lookHeight = MAP_CAMERA.lookHeight;
   }
@@ -686,7 +687,7 @@ const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = 
 const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4(), viewDir = new THREE.Vector3();
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
-  const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight);
+  const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
   ship.sceneRoot.updateWorldMatrix(true, false);
   roomPos.copy(pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomTarget.copy(pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
@@ -775,6 +776,11 @@ const canRotateManually = () => !selected && view === 'orbit' && blend === 0 && 
 // zoomed into a section). It counts as a manual adjustment, so auto-rotation holds as after a drag.
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
 let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
+function setMapZoom(value, immediate = false) {
+  if (!mapReady()) return;
+  roomView.radiusTarget = THREE.MathUtils.clamp(value, MAP_CAMERA.minRadius, MAP_CAMERA.maxRadius);
+  if (immediate) roomView.radius = roomView.radiusTarget;
+}
 function setZoom(value, immediate = false) {
   if (roomView.section || dive.section) return; // a room has its own camera controls
   zoomTarget = THREE.MathUtils.clamp(value, ZOOM_MIN, ZOOM_MAX);
@@ -785,7 +791,8 @@ function setZoom(value, immediate = false) {
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
   const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-  setZoom(zoomTarget * Math.exp(px * 0.0008)); // wheel down: zoom out (a trackpad pinch arrives as ctrl+wheel, same rule)
+  if (mapReady()) setMapZoom(roomView.radiusTarget * Math.exp(px * 0.0008));
+  else setZoom(zoomTarget * Math.exp(px * 0.0008)); // wheel down: zoom out (a trackpad pinch arrives as ctrl+wheel, same rule)
 }, { passive: false });
 
 const pointers = new Map(); // active pointers, for pinch
@@ -798,7 +805,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* synthetic or already-released pointer */ }
   if (pointers.size >= 2) {
     // A second finger turns the gesture into a pinch: cancel whatever the first finger was doing.
-    if (pointers.size === 2) pinch = { d0: Math.max(pointerSpread(), 1), z0: zoomTarget };
+    if (pointers.size === 2) pinch = { d0: Math.max(pointerSpread(), 1), z0: mapReady() ? roomView.radius : zoomTarget, map: mapReady() };
     if (down) { if (down.dragging) lastManual = now(); down.cancelled = true; }
     pressed = null;
     spin = 0;
@@ -873,7 +880,9 @@ renderer.domElement.addEventListener('pointercancel', (e) => {
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch && pointers.size >= 2) {
-    setZoom(pinch.z0 * pinch.d0 / Math.max(pointerSpread(), 1), true); // fingers apart: zoom in
+    const distance = pinch.z0 * pinch.d0 / Math.max(pointerSpread(), 1);
+    if (pinch.map) setMapZoom(distance, true);
+    else setZoom(distance, true); // fingers apart: zoom in
     return;
   }
   if (down && e.pointerId === down.id) {
@@ -928,7 +937,7 @@ window.__menu = {
   },
   enterRoom: (key) => enterRoom(current.sectionByKey[key]),
   leaveRoom,
-  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight }; },
+  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight, radius: roomView.radius, radiusTarget: roomView.radiusTarget }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),
@@ -976,6 +985,12 @@ function frame() {
   }
   const dp = dive.section ? dive.p : 0;
   const rp = roomView.section ? roomView.p : 0;
+  if (roomView.section) {
+    const limit = roomView.section.roomModel.maxCameraRadius(roomView.azimuth, roomView.section.interior.floorY);
+    // Enforce clearance immediately while orbiting, and ease wheel zoom within that limit.
+    const distance = Math.min(roomView.radiusTarget, limit);
+    roomView.radius = Math.min(limit, THREE.MathUtils.lerp(roomView.radius, distance, 1 - Math.exp(-dt * 14)));
+  }
   if (roomView.section) focusBlend = 0; // the room's own camera move does the zooming (see applyRoomCamera)
   else focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
