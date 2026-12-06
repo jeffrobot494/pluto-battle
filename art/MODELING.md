@@ -102,6 +102,12 @@ from the script or `.forma` placement, never by eye.
   doesn't show (e.g. the front, or a second copy of a part) instead of implying it was checked.
 - Keep token use down: no batch of agents for one model, few renders, don't paste big files back into the chat.
 
+- **Interactive 3D viewer for the user:** `node art/viewer/make-viewer.mjs <model.glb> <out.html> "Title"` makes one
+  small HTML page (the GLB embedded, three.js from the jsDelivr CDN) that orbits, zooms and pans, shows the triangle
+  count and applies the game's material colours. Publish it as an artifact so the user can rotate the model on any
+  device; republish the same artifact when the model changes. (The cloud container can't reach the CDN; to
+  screenshot the page there, route jsdelivr requests to a local `node_modules/three`.)
+
 ## 7. Files, other sessions and git
 
 - Other sessions edit this repo at the same time, especially `main.js` and `standalone.html`. Before writing a

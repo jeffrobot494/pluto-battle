@@ -59,6 +59,8 @@ in room coordinates).
 4. Copy the final preview to the device folder: write it to `/mnt/user-data/outputs/cc/pieces/<piece>/preview.png`
    and `device_commit_files` it to `...\pieces\<piece>\preview.png`.
 
+5. The coordinator shows the user each piece as a rotatable viewer page made with `art/viewer/make-viewer.mjs`.
+
 ## STATE.md
 
 Rewrite it (don't append) before you stop: Status, Size and place, Parts, Decisions, Tried and rejected, Open

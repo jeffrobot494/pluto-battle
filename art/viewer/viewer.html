@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+/* VOICE: a tool, quiet. IDEA: a model on a turntable. PICTURE: the model, full screen.
+   COLOUR and TYPE: the game's purple space, system font. LAYOUT: canvas fills the page, a slim bar on top. */
+html,body{margin:0;height:100%;background:#120a1c;color:#e8e0f0;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#bar{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:linear-gradient(#120a1ccc,#120a1c00)}
+#bar b{font-weight:600;margin-right:auto}
+#bar span{opacity:.7;font-size:13px}
+button{font:inherit;color:inherit;background:#2a1d3a;border:1px solid #4a3560;border-radius:8px;min-height:36px;padding:0 12px;cursor:pointer}
+button[aria-pressed=true]{background:#4a6a10;border-color:#b8ff1a}
+button:focus-visible{outline:2px solid #b8ff1a}
+#msg{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;opacity:.8}
+#help{position:fixed;bottom:8px;left:10px;font-size:13px;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar"><b>__TITLE__</b><span id="tris"></span>
+<button id="rot" aria-pressed="false">Spin</button><button id="wire" aria-pressed="false">Wire</button><button id="game" aria-pressed="true">Game colours</button><button id="reset">Reset</button></div>
+<div id="msg">Loading…</div>
+<div id="help">Drag to orbit · scroll or pinch to zoom · right-drag or two-finger drag to pan · drop a .glb to view it</div>
+<script>window.MODEL_B64="__GLB__";</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+{
+const $ = (id) => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120a1c);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+// Lighting close to the main-menu prototype: cool sky, warm key, purple rim.
+scene.add(new THREE.HemisphereLight(0xb9a8ff, 0x1a0f24, 1.1));
+const key = new THREE.DirectionalLight(0xfff1dd, 2.2); key.position.set(3, 6, 4); scene.add(key);
+const rim = new THREE.DirectionalLight(0x9a5cff, 1.4); rim.position.set(-5, 2, -6); scene.add(rim);
+const grid = new THREE.GridHelper(10, 10, 0x4a3560, 0x2a1d3a); scene.add(grid);
+
+// The game's material rules (prototypes/main-menu-ship/main.js, charcoal ship, limeGlow 0.5).
+const LIME = 0xb8ff1a;
+const GAME = {
+  hull: (m) => { m.color.set(0x2b2a2e); m.roughness = 0.6; m.metalness = 0.15; },
+  dark: (m) => { m.color.set(0x120b16); m.roughness = 0.9; m.metalness = 0; },
+  bronze: (m) => { m.color.set(0xb07a2e); m.emissive.set(0x2a1203); m.emissiveIntensity = 1; m.roughness = 0.55; m.metalness = 0.25; },
+  lime: (m) => { m.color.set(0); m.emissive.set(LIME); m.emissiveIntensity = 1; m.toneMapped = false; }, // pure lime, unaffected by lights
+};
+let model = null, mats = [];
+function applyLook(game) {
+  for (const { mesh, orig } of mats) {
+    const n = orig.name;
+    if (n === 'holo' || n === 'plume' || n === 'glass') {
+      mesh.material = new THREE.MeshBasicMaterial({ color: n === 'glass' ? 0x8fb0d0 : LIME, transparent: true,
+        opacity: n === 'glass' ? 0.12 : 0.15, blending: n === 'glass' ? THREE.NormalBlending : THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide });
+      continue;
+    }
+    const m = orig.clone(); m.flatShading = true;
+    if (game && GAME[n]) GAME[n](m);
+    m.wireframe = $('wire').getAttribute('aria-pressed') === 'true';
+    mesh.material = m;
+  }
+}
+function frame() {
+  const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const r = size.length() / 2 || 1;
+  grid.scale.setScalar(Math.max(size.x, size.z) / 6 || 1); grid.position.set(c.x, box.min.y, c.z);
+  controls.target.copy(c);
+  camera.position.copy(c).add(new THREE.Vector3(-0.9, 0.7, -1.3).normalize().multiplyScalar(r * 2.6));
+  camera.near = r / 100; camera.far = r * 100; camera.updateProjectionMatrix();
+  controls.update();
+}
+function show(buf) {
+  new GLTFLoader().parse(buf, '', (g) => {
+    if (model) scene.remove(model);
+    model = g.scene; mats = []; let tris = 0;
+    model.traverse((o) => { if (o.isMesh) { mats.push({ mesh: o, orig: o.material });
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+    $('tris').textContent = Math.round(tris).toLocaleString() + ' triangles';
+    applyLook($('game').getAttribute('aria-pressed') === 'true');
+    scene.add(model); frame(); $('msg').textContent = '';
+  }, (e) => { $('msg').textContent = 'Could not read that model: ' + e.message; });
+}
+const b64 = window.MODEL_B64;
+if (b64 && !b64.startsWith('__')) show(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)).buffer);
+else $('msg').textContent = 'Drop a .glb file here';
+
+const toggle = (id, fn) => $(id).addEventListener('click', () => {
+  const on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', on); fn(on); });
+toggle('rot', (on) => { controls.autoRotate = on; });
+toggle('wire', () => applyLook($('game').getAttribute('aria-pressed') === 'true'));
+toggle('game', (on) => applyLook(on));
+$('reset').addEventListener('click', () => model && frame());
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) show(await f.arrayBuffer()); });
+
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+}
+</script>
+</body>
+</html>
