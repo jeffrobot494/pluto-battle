@@ -25,6 +25,8 @@ Settled style numbers (reuse for the command station):
 - Console dark charcoal; amber as accent panels (bronze emissive (0.08,0.05,0.01)); the ends' L panels are the
   one big amber shape. Lime keys 0.09x0.07x0.03, gap 0.02. Ring segs 12-18.
 Decisions:
+- User (round 4): the orange end pieces must be visible from above, as in the sheet's TOP view: chunky chamfered
+  orange corner posts at each end's outer front and back corners, rising to the cap top; cap sits between them.
 - USER-SETTLED: long blocky L-shaped ends (full-height pedestals deeper than the desk, orange L corner panels,
   overhanging lighter caps) frame the desk; they give the chunky silhouette. Do not slim them.
 - Kept over the sheet (concept wins): chunky lime key pads (no typewriter keyboard), small side screen, radar
