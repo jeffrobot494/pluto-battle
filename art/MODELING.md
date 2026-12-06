@@ -23,6 +23,8 @@ Before any visual work, read `skills/pluto-battle-visuals/SKILL.md` for the game
    every time you create or change something; side-by-side before/after when it is a change.
 7. **Commit** your own files only (see section 7).
 
+For objects big enough to split across sub-agents, see section 8 (one state file per piece).
+
 Iterate by changing the smallest thing that answers the feedback, re-exporting only the pieces it touches.
 
 ## 2. Forma (the `forma__eval` / `forma__export` tools)
@@ -109,3 +111,44 @@ from the script or `.forma` placement, never by eye.
 - Deleting in the repo may be blocked; git then leaves `.lock` files under `.git`. Move stale ones aside
   (`mv .git/HEAD.lock .git/stale-HEAD-lock`), never one a running git holds. Put files you'd delete in `_to_delete/`.
 - Commit the sources (`.forma`, scripts), the exported GLBs, the assembled model and a preview PNG together.
+
+## 8. Working with agents: one piece, one state file
+
+Big objects are split into pieces (section 1), and pieces are good units of work for sub-agents. Token cost
+grows with an agent's context (every step re-reads everything it has seen, preview images most of all), so
+agents are kept **short-lived** and a piece's memory lives in a **state file**, not in any agent.
+
+**The state file.** Each piece folder has `STATE.md`, the single source of truth for that piece. Every agent
+reads it first and updates it before it stops. Keep it short (well under a page); rewrite it, don't append a log.
+
+```
+# <piece> state
+Status: building | self-review | waiting for user | approved (locked)
+Owner prefix: <forma part prefix>
+Size and place: <bounding box, anchor points other pieces depend on>
+Parts: <part name -> what it is, material>
+Decisions: <settled choices, including the user's, with the reason in a few words>
+Tried and rejected: <what didn't work, so nobody repeats it>
+Open issues: <what the next round should fix, most important first>
+Last preview: <path of the current close-up>
+```
+
+**Rounds.** An agent does one or two rounds (build or fix -> export -> render one close-up -> compare with the
+concept crop -> update STATE.md) and stops with a few-line report. The next round is a fresh agent that reads
+only: the brief, STATE.md, the piece's `.forma` file and the latest preview. Never hand it earlier previews,
+transcripts or logs. Restart every round or two; restarting after every step costs more than it saves.
+
+**The brief** (written once per object, reused for every agent) holds what all pieces share: the concept image
+and its crop for this piece, coordinates and units, the room or ship measurements, the palette and material
+names, the calibrated style numbers (bevel sizes, cylinder sides, glow levels), the preview command, the
+Forma gotchas, and the rule to stay inside the piece's own folder and part prefix.
+
+**Order.** Build one calibration piece first, alone, and get it approved: it settles style, scale, materials
+and shared sub-parts. Write what it settled into the brief. Then run independent pieces in small parallel
+batches; pieces that share edges or measurements are done by one agent or in sequence.
+
+**Review.** The coordinating agent checks every piece's preview against its concept crop (and reads STATE.md)
+before showing the user; a sub-agent's own "looks good" is not the bar. User feedback goes into STATE.md as
+Decisions or Open issues, and the next fresh agent picks it up from there.
+
+**Images.** One downscaled close-up per round (about 600 px), only the latest one in any context.
