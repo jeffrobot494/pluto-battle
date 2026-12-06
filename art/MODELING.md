@@ -1,0 +1,103 @@
+# Modeling 3D objects for Plutonian Tactics
+
+How any agent builds a game model (ship, vehicle, structure, prop) from concept art to a GLB the game loads.
+It is distilled from the mothership v6 work (`art/mothership-v6-pieces/`, `art/mothership-v6-model/`), which is
+the worked example to copy from. Soldiers are the exception: they are defined only in `src/soldier-model.ts`
+(see CLAUDE.md), never modelled this way.
+
+Before any visual work, read `skills/pluto-battle-visuals/SKILL.md` for the game's look and references.
+
+## 1. The loop
+
+1. **Concept first.** Work from a concept image in `art/` (or ask for one). Write down the 3–6 things that make
+   it read as itself (silhouette, big masses, colour blocking, signature details). Every preview is judged against
+   that list and the concept, not against the previous attempt.
+2. **Split into pieces.** One folder per piece under `art/<object>-pieces/<piece>/` (body, underbody, cockpit,
+   arms…). Each piece has its `.forma` source, its exported GLBs and short `*-notes.md`. Pieces are built and
+   checked separately, then assembled. This keeps each Forma eval small and lets you rebuild one piece.
+3. **Block out, then detail.** Get proportions and silhouette right with coarse shapes and a preview. Only then add
+   panel lines, hatches, greebles.
+4. **Materials pass.** Split each piece into one part per material (below) and export one GLB per material.
+5. **Assemble** the per-material GLBs into one model GLB (one mesh per material per group, for few draw calls).
+6. **Preview in the real renderer** (the game or a prototype page), not only in Forma. Send the user an image
+   every time you create or change something; side-by-side before/after when it is a change.
+7. **Commit** your own files only (see section 7).
+
+Iterate by changing the smallest thing that answers the feedback, re-exporting only the pieces it touches.
+
+## 2. Forma (the `forma__eval` / `forma__export` tools)
+
+- Z is up, units are metres. Pick a front direction and keep it (mothership: front is -Y, right is +X). Say it in
+  the notes.
+- The Forma session is **shared with other agents and sessions**. Never `forma__tx` reset. Prefix every part name
+  with your piece (`bodym_m_hull`, `armm_a3_s2_lime`). Names starting with `_` and `def`s do **not** persist
+  between evals, so an eval that uses a def must define it again (keep defs at the top of each `.forma` file and
+  paste the file whole). Parts can disappear from the session; rebuild them from the `.forma` file, which is the
+  source of truth, so always save the code you evaluate to the file.
+- One eval is limited to about 2,048 function calls. Split big generated files into several evals (defs repeated).
+- Export with Windows paths into the repo, e.g.
+  `C:\Users\jeffr\Documents\my-games\mobile-games\pluto-battle\art\...\x.glb`. A `~` path resolves into
+  `C:\Windows\System32`. Don't pass `out=[...]` to eval without full file paths.
+- `scene=true` export writes every part, with node names equal to part names (useful for assembly by name).
+- GLB export is **Y-up**: Forma (x, y, z) becomes glTF (x, z, -y). Any pivot or position you hand to game code
+  must be converted this way.
+- Gotchas: `mat()` takes `metallic=`, not `metalness=`. Chamfer `c` must be under half of min(width, depth).
+  `revolve` fills to the axis (a hollow nozzle needs a ring profile, not a closed one). Booleans (`add`/`cut`)
+  merge faces, so a detail unioned onto a part cannot be pulled off later by name; keep things you may want to
+  move as separate parts.
+- Keep triangle counts phone-friendly: `segs=6–8` on small cylinders, `decimate()` large lofted hulls, check the
+  `F=` count in eval results. Mothership v6 is ~78k triangles total; treat that as a ceiling for a hero object.
+
+## 3. Materials and colours
+
+The game recolours by **material name**, so export one part per material with exactly these names:
+
+| name | use | game colour |
+|---|---|---|
+| `hull` | main armour | purple `0x7a3aaa` (per-ship recolour possible, e.g. charcoal `0x2b2a2e`) |
+| `dark` | recesses, frames, hangar walls | near-black `0x120b16` |
+| `lime` | windows, running lights (emissive) | `0xb8ff1a`, glow scaled per ship (`limeGlow`) |
+| `bronze` | amber/orange trim, cuffs | recoloured per ship (`recolor.bronze`) |
+| `plume`, `plumecore` | additive translucent flames | made additive and unlit by the prototype |
+
+The Forma colours are placeholders; the renderer sets the real ones (`prototypes/main-menu-ship/main.js`,
+`onShipLoaded`). New effect materials need matching handling there.
+
+## 4. Assembly
+
+`art/mothership-v6-model/assemble-v6.mjs` (gltf-transform):
+`node assemble-v6.mjs out.glb hull:<glbs,...> command:<glbs,...> arms:<scene.glb>`. Each group's meshes are
+merged into one mesh per material. Animated parts keep a node hierarchy instead (arms: `ship/arms/aN/s1/s2/...`,
+vertices baked in world space, identity node transforms; the animation rotates each node about a pivot). Copy and
+adapt it for a new object; keep groups that animate separate from static ones.
+
+Post-processing that is easier on the mesh than in Forma (cloning, re-posing, moving attachments, generated
+effect meshes) is done by a script on the GLB, like `extend-arms.mjs`. When such a script exists it is the
+source of truth for what it owns; say so at its top and in the notes, since the `.forma` file no longer matches.
+
+## 5. Animation data
+
+If parts move, record their rest pivots and axes in the game code in **glTF space** (see
+`src/mothership-arms.ts`, `MOTHERSHIP_V6_ARMS`), and regenerate them whenever the geometry moves. Derive them
+from the script or `.forma` placement, never by eye.
+
+## 6. Previewing
+
+- Cloud container: a headless Chrome + Playwright screenshot of the prototype page
+  (`prototypes/main-menu-ship`, `node build-standalone.mjs`, then load `standalone.html?ship=<key>&still&...`).
+  The device shell (Windows VM) cannot run that build; build in the cloud container and copy files back.
+- Register the model in `prototypes/main-menu-ship/ship-files.js` and the `SHIPS` list in `main.js`. A variant
+  that only recolours reuses the GLB with `file: '<other key>'`.
+- One preview sheet per change, phone-sized (390×844). Crop close for small details. Note anything the shot
+  doesn't show (e.g. the front, or a second copy of a part) instead of implying it was checked.
+- Keep token use down: no batch of agents for one model, few renders, don't paste big files back into the chat.
+
+## 7. Files, other sessions and git
+
+- Other sessions edit this repo at the same time, especially `main.js` and `standalone.html`. Before writing a
+  file you didn't just create, re-read its current version; merge (e.g. `git merge-file`) rather than overwrite.
+  Rebuild `standalone.html` from the current sources rather than committing a stale build.
+- Commit only your own files and hunks: `git add -- <files>` then `git commit -- <files>`.
+- Deleting in the repo may be blocked; git then leaves `.lock` files under `.git`. Move stale ones aside
+  (`mv .git/HEAD.lock .git/stale-HEAD-lock`), never one a running git holds. Put files you'd delete in `_to_delete/`.
+- Commit the sources (`.forma`, scripts), the exported GLBs, the assembled model and a preview PNG together.
