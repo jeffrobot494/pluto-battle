@@ -108,6 +108,21 @@ from the script or `.forma` placement, never by eye.
   device; republish the same artifact when the model changes. (The cloud container can't reach the CDN; to
   screenshot the page there, route jsdelivr requests to a local `node_modules/three`.)
 
+- **Reference sheet + view-by-view comparison (the main way to judge a piece).** A single perspective shot hides
+  proportion and silhouette errors, and rounds judged that way drift. So, for any piece with real 3D shape:
+  1. Make a reference sheet from the concept crop with the image tool (pixmith `edit_image`): orthographic FRONT,
+     SIDE, BACK, TOP and a 3/4 view on a flat grey background, same style and colours. Note where it differs from
+     the concept; the concept wins on those details.
+  2. Write `panels.json` with each view's box in the sheet and its camera (`dir` from the model toward the camera
+     and `up`, both in Forma coordinates).
+  3. After every change: `python3 art/viewer/ortho-compare.py model.glb sheet.png panels.json compare.png`
+     (cloud container; it calls `ortho-render.py`, which needs three.js in `/root/proj/node_modules` and expects to
+     live at `/root/ortho/render.py`). It writes `compare-<view>.png`: the sheet's panel beside the model rendered
+     with the same orthographic camera at the same size.
+  4. Go one view at a time: list the discrepancies (silhouette and proportion first, then placement, then
+     colour and detail), fix the biggest one, re-render, check the other views didn't break, repeat.
+  Show the user the compare images and the 3D viewer page, not a lone perspective shot.
+
 ## 7. Files, other sessions and git
 
 - Other sessions edit this repo at the same time, especially `main.js` and `standalone.html`. Before writing a

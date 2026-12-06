@@ -61,6 +61,8 @@ in room coordinates).
 
 5. The coordinator shows the user each piece as a rotatable viewer page made with `art/viewer/make-viewer.mjs`.
 
+6. Pieces with a reference sheet are judged view by view with `art/viewer/ortho-compare.py` (MODELING.md section 6).
+
 ## STATE.md
 
 Rewrite it (don't append) before you stop: Status, Size and place, Parts, Decisions, Tried and rejected, Open
