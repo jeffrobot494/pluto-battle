@@ -1,10 +1,13 @@
 # crew-helmet state
-Status: model built (round 1), waiting for the user's approval. Not locked.
+Status: model round 2 built (user rejected round 1: silhouette and visor wrong), waiting for the user's approval. Not locked.
 Piece 1 of 3 of the crew prop (helmet; 2 = crew-upper, 3 = crew-lower). The crew is a PROP, not a gameplay soldier.
 Prefix: cchm. Files: helmet.forma (source), helmet.glb (scene export, 512 tris), reference-sheet-v1.png, concept-crop.png.
-Frame: origin = centre of the neck base, z 0 = neck base, helmet top z 0.40, faces -Y. Chin at z 0.065, visor z 0.14-0.26.
-Parts: cchm_shell_hull (8-point lofted shell, front corners 0.034 chamfer so the 0.208 m flat visor face fits; back corners 0.07),
-cchm_pods_hull (ear pods x +-0.152, y 0.046, z 0.17-0.27), cchm_neck_hull, cchm_frame_dark (visor frame),
-cchm_visor_lime (front panel + side panels wrapping onto the side faces to y -0.05 + ear lights).
-Decisions: neck is charcoal like the helmet (sheet), not dark. Visor side panels sit 1.4 mm proud so they do not show as
-lime lines in the front view. Assembly joins piece 2 at z 0 (neck base) = shoulder-line + about 0.02 inside the collar.
+Frame: origin = centre of the neck base, z 0 = neck base, helmet top z 0.40, faces -Y. Chin bottom z 0.078, visor z 0.137-0.258.
+Method (round 2): the shell is the intersection of three extruded silhouettes traced from the sheet with OpenCV
+(front, side, top; scale 0.0012 m per sheet px; front and top mirrored for symmetry). The visor is one piece: the skin of the
+shell (4 mm proud) inside the traced front visor outline, so it wraps over the front chamfers. Dark frame = same outline
+grown 8 mm, 1.5 mm proud. Neck 0.22 x 0.20 x 0.09, charcoal.
+Parts: cchm_shell_hull, cchm_pods_hull (ear pods, x +-0.152, y 0.048, z 0.168-0.258), cchm_neck_hull, cchm_frame_dark,
+cchm_visor_lime (visor + 3 lime slots per pod).
+Known differences from the sheet: the sheet's side view shows the visor reaching y -0.05 (the front view and the side view of the sheet
+disagree, the front view wins); the sheet's pods have a dark outline; the sheet's facets are slightly softer.
