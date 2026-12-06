@@ -7,13 +7,12 @@ import * as THREE from 'three';
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
 export const ROOM_SECONDS = 1.4; // 0 -> 1
-// The windows overlap on purpose: the zoom, the roof and the camera swing are one continuous motion, not steps.
+// The windows overlap on purpose: the camera move (turn, travel and zoom together) and the roof are one continuous motion, not steps.
 export const WINDOWS = {
-  zoom: [0.0, 0.55], // the ship-level zoom onto the room (the existing section zoom), finishing while the camera is still moving
   outline: [0.0, 0.15], // the section outlines fade out
   roof: [0.2, 0.55], // the roof lifts off and dissolves (about 0.5 s), while the camera is already on its way
   lights: [0.3, 0.75], // interior lights come up
-  camera: [0.0, 1.0], // the camera swings round to the room camera, the whole way
+  camera: [0.0, 1.0], // one move: the camera turns, travels and zooms to the room camera together, the whole way
   overlay: [0.8, 1.0], // Back and the room's menus fade in as it arrives
 };
 export const smooth = (x) => x * x * (3 - 2 * x);

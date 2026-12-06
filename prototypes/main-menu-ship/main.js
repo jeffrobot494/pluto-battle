@@ -614,11 +614,13 @@ function enterRoom(section) {
 }
 function leaveRoom() { roomView.goal = 0; }
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && roomView.section) leaveRoom(); });
-const roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3(), baseDir = new THREE.Vector3(), roomDir = new THREE.Vector3();
-const roomQ = new THREE.Quaternion(), blendQ = new THREE.Quaternion(), identityQ = new THREE.Quaternion(), blendTarget = new THREE.Vector3();
-// Swing the camera from where the ship view put it towards the room camera, c = 0..1. The swing goes round the room
-// (direction and distance eased separately), so the camera never cuts through the ship. The room camera is fixed in the
-// ship, so the ship's hover doesn't shake the room on screen.
+const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3(), blendTarget = new THREE.Vector3();
+// Move the camera from where the ship view put it to the room camera, c = 0..1, as ONE motion: its orientation turns at a
+// steady rate from the first frame (one slerp, so the rotation and the tilt down happen together, not in phases), the point
+// it looks at glides from the ship's centre to the room, and the distance changes exponentially, so the zoom looks even.
+// The camera sits on the line from that point back along its view, so the room stays centred while it all happens.
+// The room camera is fixed in the ship, so the ship's hover doesn't shake the room on screen.
+const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4(), viewDir = new THREE.Vector3();
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
   if (!roomView.pose || roomView.pose.aspect !== camera.aspect) {
@@ -627,19 +629,14 @@ function applyRoomCamera(c) {
   ship.sceneRoot.updateWorldMatrix(true, false);
   roomPos.copy(roomView.pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomTarget.copy(roomView.pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
-  baseDir.copy(camera.position).sub(target);
-  const baseDist = baseDir.length();
-  baseDir.divideScalar(baseDist);
-  roomDir.copy(roomPos).sub(roomTarget);
-  const roomDist = roomDir.length();
-  roomDir.divideScalar(roomDist);
-  roomQ.setFromUnitVectors(baseDir, roomDir);
-  blendQ.copy(identityQ).slerp(roomQ, c);
-  baseDir.applyQuaternion(blendQ);
-  blendTarget.copy(target).lerp(roomTarget, c);
-  camera.position.copy(blendTarget).addScaledVector(baseDir, THREE.MathUtils.lerp(baseDist, roomDist, c));
-  camera.up.lerp(orbitUp, c);
-  camera.lookAt(blendTarget);
+  roomUp.set(roomSide, 0, 0).transformDirection(ship.sceneRoot.matrixWorld); // the room's long axis runs up the screen
+  startQ.copy(camera.quaternion);
+  const startDist = camera.position.distanceTo(target), roomDist = roomPos.distanceTo(roomTarget);
+  endQ.setFromRotationMatrix(lookM.lookAt(roomPos, roomTarget, roomUp));
+  camera.quaternion.slerpQuaternions(startQ, endQ, c);
+  viewDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  blendTarget.copy(target).lerp(roomTarget, THREE.MathUtils.smoothstep(c, 0, 0.5)); // the room is centred early, so it doesn't sway across the screen
+  camera.position.copy(blendTarget).addScaledVector(viewDir, -Math.exp(THREE.MathUtils.lerp(Math.log(startDist), Math.log(roomDist), c)));
 }
 // Lift a room's roof off and dissolve it: lift 0 (on) .. 1 (gone).
 function updateRoof(section, lift) {
@@ -811,6 +808,11 @@ window.__menu = {
   swipeTarget(dx, dy) { return selected ? sectionInDirection(selected, new THREE.Vector2(-dx, -dy).normalize())?.key ?? null : null; },
   get sections() { return current.sections.map((s) => s.key); },
   get ship() { return current.key; },
+  modelPointOnScreen(x, y, z) { // review aid: where a point of the ship's model lands on screen, in CSS px
+    const p = new THREE.Vector3(x, y, z); current.sceneRoot.localToWorld(p); p.project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+  },
   enterRoom: (key) => enterRoom(current.sectionByKey[key]),
   leaveRoom,
   get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal }; },
@@ -846,7 +848,7 @@ function frame() {
     if (roomView.p === 0 && roomView.goal === 0) { roomView.section = null; selected = null; } // fully back out: the ship view is free again
   }
   const rp = roomView.section ? roomView.p : 0;
-  if (roomView.section) focusBlend = THREE.MathUtils.clamp(rp / WINDOWS.zoom[1], 0, 1);
+  if (roomView.section) focusBlend = 0; // the room's own camera move does the zooming (see applyRoomCamera)
   else focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
   // Auto-rotation pauses in the top view and for MANUAL_HOLD_SECONDS after a manual adjustment, then eases back in.

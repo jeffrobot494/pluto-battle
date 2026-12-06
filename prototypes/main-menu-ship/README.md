@@ -89,8 +89,8 @@ One progress value `p` runs from 0 (outside) to 1 (inside) over `ROOM_SECONDS` (
 
 | p | what happens |
 |---|---|
-| 0 to 1 | the camera swings round the room to the room camera the whole way (direction and distance eased separately, so it never cuts through the ship) |
-| 0 to 0.55 | the section zoom onto the room (the existing zoom, now driven by `p`); the outlines fade out over the first 0.15 |
+| 0 to 1 | the camera moves to the room camera as one motion (`applyRoomCamera`): its orientation turns at a steady rate from the first frame (one quaternion slerp, so the roll and the tilt down happen together), the point it looks at glides from the ship's centre to the room (reaching it by half way, so the room stays centred), and the distance changes exponentially, so the zoom looks even. It never cuts through the ship. |
+| 0 to 0.15 | the section outlines fade out |
 | 0.2 to 0.55 | the roof lifts 5 m and dissolves (`alphaHash`, so overlapping tiers don't sort badly) while the camera is already on its way; it then stays hidden, and its tap shape leaves the section-ID buffer |
 | 0.3 to 0.75 | the interior lights come up; the ship's sweeping lights and green beam fade down |
 | 0.8 to 1.0 | the overlay (Back and the room's name and menus) fades in; the top bar fades out over the first 0.3 |
@@ -103,4 +103,4 @@ Back (or Esc) drives `p` back down, so leaving is the same timeline in reverse: 
 
 **Cut-away shell.** The cockpit's window band is still a solid piece of the model, so while the room is open it is shown double-sided and clipped just under its top (`SHELL_CUT_Y`, `shellClipModel` in `main.js`). Remove that and the shell clone when the band is hollow.
 
-Test hooks: `?room=command-control` starts inside the room, `?roomp=<0..1>` holds the transition at that point (review shots), and `window.__menu` has `enterRoom(key)`, `leaveRoom()`, `holdRoom(p)` and `room`.
+Test hooks: `?room=command-control` starts inside the room, `?roomp=<0..1>` holds the transition at that point (review shots), and `window.__menu` has `enterRoom(key)`, `leaveRoom()`, `holdRoom(p)`, `room` and `modelPointOnScreen(x, y, z)` (where a model point lands on screen, for measuring the motion).
