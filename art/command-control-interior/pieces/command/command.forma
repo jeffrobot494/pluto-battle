@@ -1,4 +1,4 @@
-# cccm command station (commander's dais), ROUND 3 + user change (wings yaw 125 at (+-1.9,-0.4) x0.82 so the screens FACE THE CHAIR; the sheet had them facing front/outward, the user asked to face the chair). Z up, stairs and commander face +Y, built at origin on z 0. Metres.
+# cccm command station (commander's dais), ROUND 3 + user change (wings yaw 145 at (+-1.9,-0.25) x0.574 so the screens FACE THE CHAIR; the sheet had them facing front/outward, the user asked to face the chair). Z up, stairs and commander face +Y, built at origin on z 0. Metres.
 # Deck z 1.35; stairs front edge y 2.2; back edge y -2.4; chair (0,-1.15); wings (+-1.8,-0.1) yaw 22.
 # Eval all in one go (defs repeated per eval). Del stale cccm_ parts first.
 def xprof(p, x0, x1) = extrude2d(p, x0, x1) | rot(90,0,0) | rot(0,0,90)
@@ -48,7 +48,7 @@ cccm_rearstrip_dark = box(1.1,0.16,0.02, at=(1.2,-1.85,1.35)) | add(box(1.1,0.16
 cccm_rearstrip_lime = box(0.95,0.07,0.03, at=(1.2,-1.85,1.37)) | add(box(0.95,0.07,0.03), at=(-1.2,-1.85,1.37))
   | mat("lime", color=(0.72,1.0,0.10), emissive=(0.72,1.0,0.10))
 # ---- wings: +X wing in a local frame (x along, +y facing), yaw 22, at (1.8,-0.1) on the deck; -X is the mirror ----
-def W(s) = (s | scale(0.82,1,1) | rot(0,0,125) | move(1.9,-0.4,1.35))
+def W(s) = (s | scale(0.574,1,1) | rot(0,0,145) | move(1.9,-0.25,1.35))
 def PNL(s, sx) = s | rot(38,0,0) | rot(0,0,-sx*8) | move(sx*0.59,-0.072,0.80)
 _wb = xprof([(-0.5,0),(0.55,0),(0.55,0.28),(0.166,0.414),(-0.388,1.124),(-0.5,1.124)], -1.22, 1.22) | bevel(vertical,0.03)
 cccm_wingbase_hull = W(_wb) | add(W(_wb) | mirror(x))
