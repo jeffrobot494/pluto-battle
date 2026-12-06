@@ -1,0 +1,19 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T21:24:30.992Z",
+  "mode": "generate",
+  "prompt": "Multi-view turnaround sheet of ONE rigid game-art piece, for 3D reconstruction. The piece is the TORSO + PELVIS from the attached sheet (neck collar, charcoal chest armour with orange chest panel, back plate, empty shoulder sockets with no arms, utility belt with orange pouches, hip block ending at the crotch with two open hip sockets). Plain flat light-grey background, flat even lighting, no shadows, orthographic (no perspective). A strict 3 columns x 2 rows grid of six equal cells, the same piece at the same scale and same vertical position in every cell, centred, nothing overlapping cell borders, no text or labels. Row 1: FRONT, BACK, LEFT SIDE. Row 2: RIGHT SIDE, TOP (looking straight down), BOTTOM (looking straight up). Keep the exact design, proportions and colours of the piece in the attached sheet.",
+  "image": "views-2-torso.png",
+  "sha256": "029333a2efa6bfbca6275d665d51f68679e2b4e84f752ac6d159914a1bd44753",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1920x1280",
+  "background": "opaque",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\crew-meshgen\\pieces-sheet-v1.png"
+  ],
+  "codex_session_id": "01a24d3d-fa43-7b40-9c67-e629752e353f",
+  "duration_ms": 34047
+}

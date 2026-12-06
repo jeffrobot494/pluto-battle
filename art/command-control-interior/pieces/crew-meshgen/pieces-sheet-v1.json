@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T21:21:27.933Z",
+  "mode": "generate",
+  "prompt": "Character model sheet for a 3D game rig. Plain flat light-grey background, flat even lighting, no shadows, no perspective, orthographic views. The armoured soldier from the attached reference (chunky low-poly sci-fi armour, charcoal plates, orange trim bands and shoulder pads, lime-green visor) is taken apart into SIX separate rigid pieces, laid out in two rows with the same six pieces in the same left-to-right order and same scale, none overlapping. TOP ROW = FRONT view. BOTTOM ROW = SIDE view (facing left). Each piece stands in its own column with a small caps label underneath: 1 HELMET (with neck opening). 2 TORSO + PELVIS (one rigid piece: neck collar, chest, back, empty shoulder sockets with no arms, utility belt with orange pouches, hip block, ending at the crotch with the two hip sockets open). 3 UPPER ARM (orange shoulder pad and bicep, hanging straight, ends in a clean flat cut at the elbow). 4 FOREARM + GLOVE (elbow cut at top, orange forearm band, relaxed gloved hand, hanging straight). 5 THIGH (hip cut at top, knee cut at bottom, straight, charcoal). 6 SHIN + BOOT (knee pad on top, orange ankle band, boot, straight). Each cut end is a clean flat round cut with a slightly recessed dark socket ring, like an articulated action-figure limb. Only one arm and one leg are shown (the right ones), they get mirrored for the left. Keep the exact armour design, proportions and colours of the reference.",
+  "image": "pieces-sheet-v1.png",
+  "sha256": "25834ee500ce3885eada584c70725163c2590f762290cfd60d009486a5aff094",
+  "size": "1672x941",
+  "width": 1672,
+  "height": 941,
+  "requested_size": "2304x1296",
+  "background": "opaque",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\crew\\reference-sheet-v2.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\crew-upper\\reference-sheet-v1.png"
+  ],
+  "codex_session_id": "01a24d3a-bbdc-70f3-bc2c-1b6a7339638a",
+  "duration_ms": 63819
+}

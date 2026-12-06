@@ -1,0 +1,19 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T21:23:56.943Z",
+  "mode": "generate",
+  "prompt": "Multi-view turnaround sheet of ONE rigid game-art piece, for 3D reconstruction. The piece is the HELMET from the attached sheet (charcoal low-poly sci-fi helmet, lime visor, small lime side lights, open neck hole at the bottom). Plain flat light-grey background, flat even lighting, no shadows, orthographic (no perspective). A strict 3 columns x 2 rows grid of six equal cells, the same piece at the same scale and same vertical position in every cell, centred, nothing overlapping cell borders, no text or labels. Row 1: FRONT, BACK, LEFT SIDE. Row 2: RIGHT SIDE, TOP (looking straight down), BOTTOM (looking straight up). Keep the exact design, proportions and colours of the helmet in the attached sheet.",
+  "image": "views-1-helmet.png",
+  "sha256": "39cba0f1c19cdc867ffa6eadda36e4335bd2f35d9f3e3015a3709bce547363fb",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1920x1280",
+  "background": "opaque",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\crew-meshgen\\pieces-sheet-v1.png"
+  ],
+  "codex_session_id": "01a24d3d-6ca7-75d3-b450-8cc8a1d49656",
+  "duration_ms": 36311
+}
