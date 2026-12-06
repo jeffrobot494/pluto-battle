@@ -10,8 +10,8 @@
 // - command-control: the cockpit (Command & Control). Found by matching triangles exactly against the cockpit piece's own exports
 //   (cockm-<material>.glb), because the cockpit sits flush against the fortress keep.
 // - front-left, front, front-right: three rim blocks of the saucer, body.forma RB(210,242,...), RB(258,282,...) and
-//   RB(300,336,...) (degrees in Forma's XY plane from +X; the ship's front is -Y, 270 degrees). A triangle of any body
-//   material belongs to a block when its centre is inside that block's loft, grown slightly (see GROW). Keep
+//   RB(300,336,...) (degrees in Forma's XY plane from +X; the ship's front is -Y, 270 degrees): each block's whole
+//   visible surface, with hull triangles that cross a block's border cut at the border (see GROW_HULL). Keep
 //   RIM_BLOCKS in step with body.forma if the blocks change.
 import { NodeIO } from '@gltf-transform/core';
 import { prune } from '@gltf-transform/functions';
@@ -27,15 +27,13 @@ const RIM_BLOCKS = [
   { key: 'front', rb: [258, 282, -5.5, 9.6, 1.04] },
   { key: 'front-right', rb: [300, 336, -6.2, 9.2, 1.07] },
 ];
-// A triangle belongs to a block when its centre is inside the block's solid, grown a little (GROW radially, GROW_Z
-// up and down). The ship's surface over a block is that block's own surface (or panels and lights set into or
-// onto it, such as the bronze end panels, which are the same loft 1-2 % larger), so this follows the block's real
-// outline. Surfaces of neighbouring pieces (rim core, upper tier plates, underside blocks, the next rim block) lie
-// outside it.
-// Each block stops at its upper crease (the loft's fourth ring), not its top: the top bevel runs under the overhanging
-// upper tier plates, and the triangles along that seam would leave a jagged edge. TOP_MARGIN keeps the lights and the
-// front hangar that sit just across the crease.
-const GROW = 1.025, GROW_Z = 0.25, TOP_MARGIN = 0.45;
+// A vertex belongs to a block when it is inside the block's loft, grown by GROW_HULL for hull triangles (the block's
+// own surface) and by GROW_DETAIL for the other materials (the bronze end panels are the same loft 1-2 % larger;
+// lights and the hangar's recess sit on or in it). A triangle with vertices on both sides of a block's border is cut
+// in two exactly at the border (found by bisection along its edges), so each room's edge follows the block's real
+// outline instead of the triangles' zigzag, and the dark band's very large triangles behind the blocks are trimmed
+// to the block. GROW_Z grows each loft up and down.
+const GROW_HULL = 1.006, GROW_DETAIL = 1.025, GROW_Z = 0.12;
 const io = new NodeIO();
 const doc = await io.read(input);
 const root = doc.getRoot();
@@ -82,7 +80,7 @@ const S5 = (a1, a2, A, B, dg, cr, k) => [
   [A*k*Math.cos(rad(a1+0.5)), B*k*Math.sin(rad(a1+0.5))], [A*Math.cos(rad(a1+dg)), B*Math.sin(rad(a1+dg))],
   [A*cr*Math.cos(rad((a1+a2)/2)), B*cr*Math.sin(rad((a1+a2)/2))], [A*Math.cos(rad(a2-dg)), B*Math.sin(rad(a2-dg))],
   [A*k*Math.cos(rad(a2-0.5)), B*k*Math.sin(rad(a2-0.5))]];
-function rbRings([a1, a2, z0, z1, s]) {
+function rbRings([a1, a2, z0, z1, s], GROW) {
   const h = z1 - z0;
   return [[z0, 50.74, 38.27, 3.5, 1], [z0+0.25*h, 57.23, 43.17, 1.8, 1.025], [(z0+z1)/2, 59, 44.5, 1.3, 1.035],
     [z1-0.25*h, 57.23, 43.17, 1.8, 1.025], [z1, 49.56, 37.38, 3.5, 1]]
@@ -97,56 +95,101 @@ function inPoly(x, y, poly) {
   return inside;
 }
 function inBlock(rings, x, y, z) {
-  const zl = rings[0].z - GROW_Z, zh = rings[3].z + TOP_MARGIN;
+  const zl = rings[0].z - GROW_Z, zh = rings[4].z + GROW_Z;
   if (z < zl || z > zh) return false;
   const zc = Math.min(Math.max(z, rings[0].z), rings[4].z);
   let i = 0; while (i < 3 && zc > rings[i+1].z) i++;
   const t = (zc - rings[i].z) / (rings[i+1].z - rings[i].z);
   return inPoly(x, y, rings[i].poly.map((p, k) => [p[0] + (rings[i+1].poly[k][0] - p[0]) * t, p[1] + (rings[i+1].poly[k][1] - p[1]) * t]));
 }
-for (const b of RIM_BLOCKS) b.rings = rbRings(b.rb);
-function rimBlockOf(cx, cy, cz) {
-  const [fx, fy, fz] = toForma(cx, cy, cz);
-  return RIM_BLOCKS.find((b) => inBlock(b.rings, fx, fy, fz))?.key ?? null;
-}
+for (const b of RIM_BLOCKS) { b.hull = rbRings(b.rb, GROW_HULL); b.detail = rbRings(b.rb, GROW_DETAIL); }
+const blockAt = (which, p) => { const [fx, fy, fz] = toForma(...p); return RIM_BLOCKS.find((b) => inBlock(b[which], fx, fy, fz)) ?? null; };
 
-// New primitive holding only the given triangles of `prim` (vertices compacted, all attributes kept).
-function subset(prim, tris) {
+// New primitive from triangles of `prim` (all attributes kept, vertices compacted). Each corner is an index of `prim`,
+// or [i, j, t] for a new vertex t of the way from vertex i to vertex j (normals renormalised).
+function build(prim, tris) {
   const out = prim.clone();
+  const keyOf = (c) => (typeof c === 'number' ? c : c.join(','));
   const remap = new Map(), keep = [];
-  for (const [i0, i1, i2] of tris) for (const i of [i0, i1, i2]) { if (!remap.has(i)) { remap.set(i, keep.length); keep.push(i); } }
+  for (const tri of tris) for (const c of tri) { const k = keyOf(c); if (!remap.has(k)) { remap.set(k, keep.length); keep.push(c); } }
   for (const sem of out.listSemantics()) {
     const acc = out.getAttribute(sem), src = acc.getArray(), n = acc.getElementSize();
     const dst = new src.constructor(keep.length * n);
-    keep.forEach((oldI, newI) => { for (let k = 0; k < n; k++) dst[newI * n + k] = src[oldI * n + k]; });
+    keep.forEach((c, newI) => {
+      if (typeof c === 'number') { for (let k = 0; k < n; k++) dst[newI*n+k] = src[c*n+k]; return; }
+      const [i, j, t] = c;
+      for (let k = 0; k < n; k++) dst[newI*n+k] = src[i*n+k] + (src[j*n+k] - src[i*n+k]) * t;
+      if (sem === 'NORMAL') { const l = Math.hypot(dst[newI*n], dst[newI*n+1], dst[newI*n+2]) || 1; for (let k = 0; k < 3; k++) dst[newI*n+k] /= l; }
+    });
     out.setAttribute(sem, doc.createAccessor().setType(acc.getType()).setArray(dst).setBuffer(acc.getBuffer()).setNormalized(acc.getNormalized()));
   }
   const ind = new Uint32Array(tris.length * 3);
-  tris.forEach(([i0, i1, i2], t) => { ind[t*3] = remap.get(i0); ind[t*3+1] = remap.get(i1); ind[t*3+2] = remap.get(i2); });
+  tris.forEach((tri, t) => tri.forEach((c, k) => { ind[t*3+k] = remap.get(keyOf(c)); }));
   out.setIndices(doc.createAccessor().setType('SCALAR').setArray(ind).setBuffer(prim.getIndices()?.getBuffer() ?? root.listBuffers()[0]));
   return out;
+}
+
+// Where the segment from world point a (inside block b) to world point c (outside) crosses b's border, as t from a.
+// Bisected in a fixed direction per edge, so triangles sharing an edge (even with duplicated vertices) cut it at the
+// same point and the surface stays closed.
+const pkey = (p) => p.map((q) => Math.round(q * 1e4)).join(',');
+function crossing(b, which, a, c) {
+  const flip = pkey(a) > pkey(c); const [p0, p1] = flip ? [c, a] : [a, c];
+  const in0 = !flip; // p0 is inside when not flipped
+  let lo = 0, hi = 1;
+  for (let it = 0; it < 24; it++) {
+    const m = (lo + hi) / 2, q = p0.map((v, k) => v + (p1[k] - v) * m);
+    const [fx, fy, fz] = toForma(...q);
+    if (inBlock(b[which], fx, fy, fz) === in0) lo = m; else hi = m;
+  }
+  const t = (lo + hi) / 2; return flip ? 1 - t : t;
 }
 
 const rooms = doc.createNode('rooms'); ship.addChild(rooms);
 const roomNodes = new Map();
 const roomNode = (key) => { if (!roomNodes.has(key)) { const n = doc.createNode(key); rooms.addChild(n); roomNodes.set(key, n); } return roomNodes.get(key); };
 const report = {};
-for (const [group, classify] of [
-  [command, (t) => (cockpitCentres.has(key3(t[3], t[4], t[5])) ? 'command-control' : null)],
-  [hull, (t) => rimBlockOf(t[3], t[4], t[5])],
-]) {
+function addRoom(k, matName, prim, tris) {
+  const m = doc.createMesh(`${k}_${matName}`).addPrimitive(build(prim, tris));
+  roomNode(k).addChild(doc.createNode(`${k}_${matName}`).setMesh(m));
+  (report[k] ??= {})[matName] = tris.length;
+}
+for (const group of [command, hull]) {
   for (const node of group.listChildren()) {
     const mesh = node.getMesh(); if (!mesh) continue;
-    const prim = mesh.listPrimitives()[0], mat = prim.getMaterial(), matName = mat.getName();
+    const prim = mesh.listPrimitives()[0], matName = prim.getMaterial().getName();
+    const M = node.getWorldMatrix(), pos = prim.getAttribute('POSITION').getArray();
+    const world = (i) => { const x = pos[i*3], y = pos[i*3+1], z = pos[i*3+2];
+      return [M[0]*x+M[4]*y+M[8]*z+M[12], M[1]*x+M[5]*y+M[9]*z+M[13], M[2]*x+M[6]*y+M[10]*z+M[14]]; };
     const buckets = new Map(), rest = [];
-    for (const t of triangles(prim, node.getWorldMatrix())) { const k = classify(t); if (k) { if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(t); } else rest.push(t); }
-    if (!buckets.size) continue;
-    for (const [k, tris] of buckets) {
-      const m = doc.createMesh(`${k}_${matName}`).addPrimitive(subset(prim, tris));
-      roomNode(k).addChild(doc.createNode(`${k}_${matName}`).setMesh(m));
-      (report[k] ??= {})[matName] = tris.length;
+    const put = (k, tri) => { if (!k) return rest.push(tri); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(tri); };
+    for (const t of triangles(prim, M)) {
+      const tri = [t[0], t[1], t[2]];
+      if (group === command) { put(cockpitCentres.has(key3(t[3], t[4], t[5])) ? 'command-control' : null, tri); continue; }
+      const which = matName === 'hull' ? 'hull' : 'detail';
+      // A block has no flat faces of its own that show, except its top cap (facing up, high) and bottom cap (facing
+      // down, low). Flat faces the other way round are a neighbour's: an underside block's top, a tier plate's
+      // overhang. They stay with the hull even where they touch a block.
+      const blk = blockAt('detail', [t[3], t[4], t[5]]);
+      if (blk && (matName === 'hull' || matName === 'dark') && Math.abs(t[6]) > 0.97 && (t[6] > 0) !== (toForma(t[3], t[4], t[5])[2] > (blk.rb[2] + blk.rb[3]) / 2)) { rest.push(tri); continue; }
+      const P = tri.map(world), at = P.map((p) => blockAt(which, p));
+      const b = at.find(Boolean);
+      if (!b) { rest.push(tri); continue; }
+      const inside = at.map((x) => x === b);
+      const nIn = inside.filter(Boolean).length;
+      if (nIn === 3) { put(b.key, tri); continue; }
+      // Rotate so the lone vertex (the one on its own side) comes first; the winding is kept.
+      const lone = inside.findIndex((v) => (nIn === 1 ? v : !v));
+      const [A, B, C] = [0, 1, 2].map((k) => (lone + k) % 3);
+      const ab = [tri[A], tri[B], nIn === 1 ? crossing(b, which, P[A], P[B]) : 1 - crossing(b, which, P[B], P[A])];
+      const ac = [tri[A], tri[C], nIn === 1 ? crossing(b, which, P[A], P[C]) : 1 - crossing(b, which, P[C], P[A])];
+      const loneSide = [[tri[A], ab, ac]], otherSide = [[ab, tri[B], tri[C]], [ab, tri[C], ac]];
+      for (const x of loneSide) put(nIn === 1 ? b.key : null, x);
+      for (const x of otherSide) put(nIn === 1 ? null : b.key, x);
     }
-    mesh.removePrimitive(prim).addPrimitive(subset(prim, rest));
+    if (!buckets.size) continue;
+    for (const [k, tris] of buckets) addRoom(k, matName, prim, tris);
+    mesh.removePrimitive(prim).addPrimitive(build(prim, rest));
     prim.dispose();
   }
 }
