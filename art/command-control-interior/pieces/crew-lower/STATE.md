@@ -25,3 +25,10 @@ Status: round 2 (after an independent QA agent compared model vs sheet twice and
 - Metrics (overlay-r4.png): silhouette front 0.95 / side 0.90 / back 0.94; amber 0.59 / 0.67 / 0.60. Amber IoU is noisy (shading drops pixels), silhouette is stable.
 - Known gaps: dark hip recess and codpiece shape, knee pad barely proud (reads weakly without outlines), thigh hem, pouch tilt, back plate shape, belt reads weakly in the same-colour hull.
 - Tools added: crew-tools/tqcmp.py (3/4 sheet vs model).
+
+## Round 5 (belt and feature hunt)
+- User feedback: the waist belt was not really modelled. Read belt crops at 3x (front, side, back, top): the belt is a strap ring (outer hw 0.168, hd 0.133, hole hw 0.14 hd 0.105) standing off a narrower dark waist body, with a raised chamfered buckle plate (0.118 x 0.08, 0.025 proud), a raised lighter trapezoid inset on the back, and amber pouches hung on the ring sides with a charcoal base trim. Upper torso bottom now tapers to hw 0.134 / hd 0.10 at z -0.395 so it sits inside the ring (upper.glb and helmet-on-upper.glb re-exported).
+- New material usage: `hulllt` (lighter charcoal 0.25,0.245,0.265) for belt, buckle, back inset, knee pads, ankle guard so they separate from the body the way the sheet's lighter plates do. The preview renderer shows hulllt with its own colour.
+- Removed the glitchy toe cap, ankle guard is now a front-only shield, dark knee joint wraps the back.
+- Metrics: silhouette front 0.95 / side 0.90 / back 0.94, amber 0.72 / 0.60 / 0.65 (overlay-r5.png).
+- Still wrong: top view ring squarer than the sheet's oval; pouch tilt; knee pads still blocky; back view hip yoke; pelvis side stubs. forma source for the legs is not saved as a file (code was evaluated inline), the GLB is the source of truth.
