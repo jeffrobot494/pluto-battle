@@ -25,3 +25,4 @@ UP; sun forehead toward -Y, beard toward +Y; halos/reticle lie flat around their
 earth (it covers part of the earth from straight above: open question whether to move it), stalk stretched to it.
 Preview: preview-faceup-top.png. Viewer page opens from above.
 Sun tilt (user, Dec 6 09:09): sun face raised 60 deg from horizontal (SUN_TILT in faceup.mjs), looks up but not straight at the camera; halos/reticle/marker stay at 90.
+Sun height (user, Dec 6 09:10): gap between the sun body and the disc halved: SUN_DROP 0.215 in faceup.mjs (sphere bottom 0.43 -> ~0.24 above the disc; the sun's stalk shortened to match). Lowest rays sit just above the disc.
