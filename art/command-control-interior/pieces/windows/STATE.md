@@ -5,3 +5,5 @@ Geometry: leaning shell from model/cc-interior.forma (floor z 4.95, top 8.8); 7 
 Parts: frame_hull (shell with pane cuts), trim_bronze (top rim z 8.8..8.92 and sill strip), slots_dark (inset slot on each front/side mullion), lights_lime (sill lights, one per pane), glass_glass (thin pane slabs, alpha 0.35).
 Sheet differences: sheet TOP view shows 5 front panes (wrong; FRONT and 3/4 views have 7, model follows those). Lime sill lights come from the sheet, not the concept.
 Source windows.forma; export via ~/gt/strip-ccwn.mjs. Previews: windows-game.png, windows-top.png.
+
+Round 2 (user, Dec 6, after viewing): corners were uneven. Frame now authored as the x<=0 half and mirrored, so front corners and back ends are identical left/right (user liked the top-right corner and the bottom-right end). Top rim inner edge now flush with the hull; sill strip uses explicit exact points. 5 parts, 1964 tris.
