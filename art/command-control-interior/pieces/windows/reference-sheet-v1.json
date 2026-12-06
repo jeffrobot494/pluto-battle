@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T16:56:04.989Z",
+  "mode": "edit",
+  "prompt": "Make a game-art REFERENCE SHEET for the WINDOW BAND of this sci-fi bridge room, on a flat neutral grey background, in the same chunky stylised low-poly style, charcoal/plum armour frames, amber (orange-bronze) trim, bright lime light strips, dark purple space with a few stars visible through the glass. The window band is the room's front and side walls WITHOUT the back wall and without floor or furniture: a rectangular room footprint 20 m wide and 11 m deep where the two FRONT corners are cut off by diagonal chamfer walls and the back (bottom in plan) is open. The wall is 3.8 m tall and leans slightly outward toward the top. Every wall is mostly glass: seven tall glass panes across the front wall, one pane in each front chamfer wall, and four panes along each side wall (20 panes in total). Panes are separated by thick chunky charcoal mullions with beveled edges and small dark inset slots, a low thick charcoal sill plinth (about 0.5 m tall) with a thin amber strip along its top, and a heavy charcoal top beam with an amber trim edge along the top. Glass is faintly tinted dark purple-teal, slightly translucent, with a subtle diagonal glint. Four labelled views, laid out in a clean 2x2 grid with the view name in small white capitals above each: TOP (plan view looking straight down, front of the ship at the top, showing the chamfered front corners and the open back), FRONT (straight-on elevation of the front wall from inside the room, showing the seven panes, mullions, sill and top beam), SIDE (profile of a side wall showing the outward lean, the four panes, sill and top beam), and 3/4 VIEW (from inside the room at the back, looking toward the front, showing the front wall, one chamfer and one side wall). No people, no furniture, no text other than the four view labels.",
+  "image": "reference-sheet-v1.png",
+  "sha256": "4270f7e8a7bc3466f714c89899986509d62a7940275806e54855d0eaaf843516",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\windows\\concept-crop.png",
+  "reference_images": [],
+  "codex_session_id": "01a24c47-b6f0-7e32-b6df-f5c6da75dbbb",
+  "duration_ms": 67307
+}
