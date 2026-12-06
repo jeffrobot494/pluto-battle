@@ -1,13 +1,14 @@
-# usage: python3 compare.py model.glb sheet.png panels.json out.png
+# usage: python3 ortho-compare.py (needs playwright + Chrome/Chromium; three.js is fetched by ortho-render.py)
+#    model.glb sheet.png panels.json out.png
 # panels.json: [{"name","box":[x0,y0,x1,y1] in the sheet,"dir","up"}]. For each panel: sheet crop | model render
 # at the same size, one row per view. Also writes out-<name>.png pairs for close comparison.
-import sys, json, subprocess
+import sys, os, json, subprocess
 from PIL import Image
 glb, sheet, pj, out = sys.argv[1:5]
 P = json.load(open(pj)); S = Image.open(sheet).convert('RGB')
 views = [dict(name=p['name'], dir=p['dir'], up=p['up'], w=p['box'][2]-p['box'][0], h=p['box'][3]-p['box'][1]) for p in P]
 json.dump(views, open('/tmp/ortho-views.json','w'))
-subprocess.run(['python3','/root/ortho/render.py',glb,'/tmp/ortho-views.json','/tmp/ortho'],check=True)
+subprocess.run(['python3',os.path.join(os.path.dirname(os.path.abspath(__file__)),'ortho-render.py'),glb,'/tmp/ortho-views.json','/tmp/ortho'],check=True)
 rows=[]
 for p in P:
     a=S.crop(p['box']); m=Image.open(f"/tmp/ortho-{p['name']}.png").convert('RGB').resize(a.size)

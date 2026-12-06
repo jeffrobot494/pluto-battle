@@ -48,20 +48,17 @@ in room coordinates).
   result / inspect), then eval your `.forma`. Export with `forma__export(path="C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\<piece>\\<piece>.glb", scene=true)`.
   Helper meshes start with `_` so they don't export. Use `inst(...)` for repeated identical parts.
 
-## Preview (cloud container, Bash tool)
+## Preview and judging (cloud container, Bash tool)
 
 1. Bring the GLB to the cloud: `device_stage_files` with the Windows path; it lands under
    `/mnt/user-data/uploads/pluto-battle/art/command-control-interior/pieces/<piece>/`.
-2. `/root/ccpv.sh <glb> /root/cc2/pieces/<piece>/preview.png [angle] [elev] [zoom]` (about 10 s). Defaults:
-   angle 4.712 (from behind, like the concept), elev 0.6, zoom 0.9 (smaller = closer). Gives a 600 px square.
-   Note: seen from behind, Forma +X appears on screen-LEFT.
-3. Look at that one image (Read tool) next to `concept-crop.png`. Look at only the latest preview, never old ones.
-4. Copy the final preview to the device folder: write it to `/mnt/user-data/outputs/cc/pieces/<piece>/preview.png`
-   and `device_commit_files` it to `...\pieces\<piece>\preview.png`.
-
-5. The coordinator shows the user each piece as a rotatable viewer page made with `art/viewer/make-viewer.mjs`.
-
-6. Pieces with a reference sheet are judged view by view with `art/viewer/ortho-compare.py` (MODELING.md section 6).
+2. Judge it against the piece's reference sheet: `python3 art/viewer/ortho-compare.py <glb> <sheet.png>
+   <piece>/sheet-panels.json compare.png` (copy the repo's `art/viewer/` into the container first). One view pair
+   at a time; see MODELING.md section 6. Downscale anything you look at to about 600-900 px.
+3. Show the user `compare-<view>.png` images and a rotatable page: `node art/viewer/make-viewer.mjs <glb> out.html
+   "Title"`, published as an artifact (republish the same artifact on later rounds).
+4. Workstation and projector previews in the room colours were made with a local copy of the main-menu prototype
+   (`/root/ccpv.sh`, not in the repo); the viewer page replaces it.
 
 ## STATE.md
 

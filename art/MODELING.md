@@ -15,15 +15,25 @@ Before any visual work, read `skills/pluto-battle-visuals/SKILL.md` for the game
 2. **Split into pieces.** One folder per piece under `art/<object>-pieces/<piece>/` (body, underbody, cockpit,
    arms…). Each piece has its `.forma` source, its exported GLBs and short `*-notes.md`. Pieces are built and
    checked separately, then assembled. This keeps each Forma eval small and lets you rebuild one piece.
-3. **Block out, then detail.** Get proportions and silhouette right with coarse shapes and a preview. Only then add
+3. **Reference sheet before any modelling (required).** Make a turnaround sheet of the piece from its concept
+   crop (FRONT, SIDE, BACK, TOP, 3/4 on flat grey) with the image tool, show it to the user, and model against it
+   view by view with `art/viewer/ortho-compare.py` (section 6). Judging from one perspective shot drifts; this
+   was the lesson of the C&C workstation.
+4. **Block out, then detail.** Get proportions and silhouette right with coarse shapes and a preview. Only then add
    panel lines, hatches, greebles.
-4. **Materials pass.** Split each piece into one part per material (below) and export one GLB per material.
-5. **Assemble** the per-material GLBs into one model GLB (one mesh per material per group, for few draw calls).
-6. **Preview in the real renderer** (the game or a prototype page), not only in Forma. Send the user an image
-   every time you create or change something; side-by-side before/after when it is a change.
-7. **Commit** your own files only (see section 7).
+5. **Materials pass.** Split each piece into one part per material (below) and export one GLB per material.
+6. **Assemble** the per-material GLBs into one model GLB (one mesh per material per group, for few draw calls).
+7. **Preview in the real renderer** (the game or a prototype page), not only in Forma. Send the user an image
+   every time you create or change something, plus a rotatable viewer page (`art/viewer/make-viewer.mjs`, section 6); side-by-side before/after when it is a change.
+8. **Commit** your own files only (see section 7).
 
 For objects big enough to split across sub-agents, see section 8 (one state file per piece).
+
+The Forma session is shared by every chat on this computer: only one agent models in it at a time, and each
+starts by deleting the parts it finds (their code is saved in their `.forma` files).
+
+For the C&C room pieces, also read `art/command-control-interior/pieces/BRIEF.md` (room facts, materials, the
+settled style numbers) and the piece's `STATE.md`; approved pieces (e.g. the workstation) are the style reference.
 
 Iterate by changing the smallest thing that answers the feedback, re-exporting only the pieces it touches.
 
@@ -116,9 +126,9 @@ from the script or `.forma` placement, never by eye.
   2. Write `panels.json` with each view's box in the sheet and its camera (`dir` from the model toward the camera
      and `up`, both in Forma coordinates).
   3. After every change: `python3 art/viewer/ortho-compare.py model.glb sheet.png panels.json compare.png`
-     (cloud container; it calls `ortho-render.py`, which needs three.js in `/root/proj/node_modules` and expects to
-     live at `/root/ortho/render.py`). It writes `compare-<view>.png`: the sheet's panel beside the model rendered
-     with the same orthographic camera at the same size.
+     (cloud container; needs playwright and Chrome/Chromium; three.js is installed on first use). It writes
+     `compare-<view>.png`: the sheet's panel beside the model rendered with the same orthographic camera at the
+     same size. If the sheet's views are drawn from slightly above, raise the camera `dir` z until the cameras agree.
   4. Go one view at a time: list the discrepancies (silhouette and proportion first, then placement, then
      colour and detail), fix the biggest one, re-render, check the other views didn't break, repeat.
   Show the user the compare images and the 3D viewer page, not a lone perspective shot.
