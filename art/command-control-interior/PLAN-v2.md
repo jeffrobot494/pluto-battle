@@ -184,3 +184,12 @@ limbs can fail as non-manifold, so keep arms in a separate hull part (cccr_arms_
 rot() is about the origin, and the session still holds old cccr_* and cchm_* parts (never reset it; export with scene=true and strip by prefix).
 Open items: lock helmet when approved; update the room README about the crew prop; assembly places crew last (concept: seated at consoles,
 4-5 standing around the map, one at the door).
+
+### Crew status (Dec 6, after the upper body)
+- Piece 1 crew-helmet [cchm]: round 4 committed (862c6e3). The user said "a tiny bit better"; NOT formally approved or locked. See pieces/crew-helmet/STATE.md.
+- Piece 2 crew-upper [ccup]: round 1b committed (65ace87, bands wrap fully). Not formally approved or locked. See pieces/crew-upper/STATE.md. Scale 0.0024 m per sheet px, origin = neck base, waist cut z -0.425.
+  pieces/crew-upper/helmet-on-upper.glb is the merged helmet + upper preview (rebuilt with ~/gt/merge2.mjs after any change to either piece).
+- Piece 3 crew-lower [cclw]: NEXT. Sheet pieces/crew-lower/reference-sheet-v1.png (approved). Join: the upper torso ends at z -0.425 relative to the neck base (world about 1.0 with the neck base at 1.42);
+  the belt and pouches belong to this piece and must cover the torso's bottom edge (start the belt about 0.03 above the cut).
+- Lessons: three straight silhouette extrusions intersected give a boxy, flat-bottomed shape; use lofts of chamfered sections for body parts and use the silhouettes only to trim them.
+  Skins (visor, bands) must not be clipped to a hull of the sheet's amber outline, because that trims the sides; use a full ring cut by planes.
