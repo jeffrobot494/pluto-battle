@@ -19,3 +19,9 @@ Status: round 2 (after an independent QA agent compared model vs sheet twice and
 - Fixed the pelvis/belt/pouch widths and depth to the sheet (hip depth no longer padded). To keep the join clean the UPPER torso is now tapered at the bottom (ring hw 0.145, hd 0.13 at the cut) and trimmed to end at z -0.395 where the belt starts. This changed `pieces/crew-upper/upper.glb` and `helmet-on-upper.glb`; the Forma torso edit is not in `upper.forma` yet (it is an `intersect` of ccup_torso_hull with a tapered loft, then a z >= -0.395 box).
 - Added: V pelvis plate, back plate, pouch flaps, boot toe cap, tilted shin bands (front lower than back), knee pads pulled back.
 - Still missing vs the sheet: thigh inner/outer panel lines, heel step, pouch tilt/rounding, sloped outer band bottoms, belt colour contrast.
+
+## Round 4 (zoomed reading of the sheet)
+- Read the sheet at 2.6x and rebuilt features rather than tuning silhouettes: belt ring back to the sheet's width (hw 0.204, hd 0.142, big chamfers; the torso waist is only 0.14 wide so the belt is a visible ledge), thigh plate top sloped (inner z -0.607 to outer -0.514), inner thigh chamfer strip, octagonal knee pads on a dark knee joint, shin band with trapezoid bottom plus V notch under the pad plus front-to-back tilt, ankle guard with V bottom, boot with toe cap and a 0.045 m sole (hull, not dark), pouches restored to the side-view position (yc 0.039).
+- Metrics (overlay-r4.png): silhouette front 0.95 / side 0.90 / back 0.94; amber 0.59 / 0.67 / 0.60. Amber IoU is noisy (shading drops pixels), silhouette is stable.
+- Known gaps: dark hip recess and codpiece shape, knee pad barely proud (reads weakly without outlines), thigh hem, pouch tilt, back plate shape, belt reads weakly in the same-colour hull.
+- Tools added: crew-tools/tqcmp.py (3/4 sheet vs model).
