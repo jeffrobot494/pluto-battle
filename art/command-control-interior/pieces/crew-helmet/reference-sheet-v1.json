@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-06T19:11:19.523Z",
+  "mode": "edit",
+  "prompt": "Make a 3D modelling reference sheet of ONLY the HELMET and neck of this chunky sci-fi crew member (the head views in the image), shown large and isolated, cut off cleanly at the base of the neck. Same design exactly: dark neutral charcoal armour (#2b2a2e, no purple tint), glowing lime visor, small side ear pods with lime lights, faceted chamfered low-poly shapes. Five views on a flat plain light grey background in one row: FRONT, SIDE, BACK, TOP (straight down), and 3/4. Orthographic style, no perspective, no shadows, same scale in all views, only small view labels.",
+  "image": "reference-sheet-v1.png",
+  "sha256": "db42da2085b64d09833a6b97fc014b4231322e2909af1e5dbadef9e8727fb14d",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\crew-helmet\\concept-crop.png",
+  "reference_images": [],
+  "codex_session_id": "01a24cc4-2192-78f3-ab64-a5bf2ae19a51",
+  "duration_ms": 27911
+}
