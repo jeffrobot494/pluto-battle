@@ -29,10 +29,13 @@ export class CoverRenderer {
     new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     new THREE.MeshBasicMaterial({ color: '#ff3e18', transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
     new THREE.MeshBasicMaterial({ color: '#ff3916', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+    // Biome flames (smoking crater): additive and flickering, coloured per piece.
+    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
   ];
   private clear() { for (const child of this.group.children) (child as THREE.Mesh).geometry.dispose(); this.group.clear(); this.linePoints.length = 0; }
   update(terrain: Terrain, time: number) {
     (this.materials[5] as THREE.MeshBasicMaterial).opacity = 0.12 + (0.5 + Math.sin(time * 27) * 0.5) * 0.27;
+    (this.materials[6] as THREE.MeshBasicMaterial).opacity = 0.7 + Math.sin(time * 13) * 0.12 + Math.sin(time * 31) * 0.08;
     if (this.terrain === terrain && this.revision === terrain.cover.revision) return;
     this.terrain = terrain; this.revision = terrain.cover.revision; this.clear();
     const buffers = this.materials.map(() => ({ positions: [] as number[], colors: [] as number[] }));
@@ -40,7 +43,7 @@ export class CoverRenderer {
     const faces = [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]];
     for (const o of terrain.cover.objects) for (const p of o.pieces) {
       const alien = o.style === 'sectoid', energy = p.material === 'energy', accent = p.material === 'accent';
-      const material = energy ? o.state === 1 ? 5 : 4 : accent ? 3 : p.material === 'stone' ? 0 : alien && p.material === 'armor' ? 2 : 1;
+      const material = p.material === 'flame' ? 6 : energy ? o.state === 1 ? 5 : 4 : accent ? 3 : p.material === 'stone' ? 0 : alien && p.material === 'armor' ? 2 : 1;
       const buffer = buffers[material];
       if (p.color) color.set(p.color);
       else color.set(accent ? alien ? '#ff2818' : '#b7db45' : p.material === 'stone' ? terrain.palette?.rocks[o.id % terrain.palette.rocks.length] ?? '#986457'

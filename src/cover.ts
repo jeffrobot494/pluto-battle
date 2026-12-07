@@ -1,11 +1,11 @@
 import { random } from './random.ts';
+import { BIOME_COVER_KINDS, BIOME_COVER_NAMES, biomeProp, isBiomeCoverKind, type BiomeCoverKind } from './biome-props.ts';
 
 /** Shared cover, scattered on every map. */
 export const COVER_KINDS = ['boulder', 'spire', 'barricade', 'cargo', 'wall', 'wreck'] as const;
-/** Biome props: scattered only on maps whose biome lists them (biomes.ts), so other maps generate as before. */
-export const BIOME_COVER_KINDS = ['alien-tree', 'mushrooms'] as const;
+/** Biome props (biome-props.ts): scattered only on maps whose biome lists them (biomes.ts), so other maps generate as before. */
+export { BIOME_COVER_KINDS, type BiomeCoverKind } from './biome-props.ts';
 export const ALL_COVER_KINDS = [...COVER_KINDS, ...BIOME_COVER_KINDS] as const;
-export type BiomeCoverKind = typeof BIOME_COVER_KINDS[number];
 export type CoverKind = typeof COVER_KINDS[number] | BiomeCoverKind;
 export type CoverStyle = 'human' | 'sectoid';
 export const COVER_PREFAB_VERSION = 1;
@@ -14,12 +14,12 @@ export interface CoverPlacement { id: number; kind: CoverKind; style: CoverStyle
 export interface CoverSettings { density: number; placements: CoverPlacement[] }
 /** Indexed like ALL_COVER_KINDS. */
 export const COVER_NAMES: Record<CoverStyle, readonly string[]> = {
-  human: ['Low boulder', 'Tall rock shard', 'Armored barricade', 'Cargo crates', 'Broken wall', 'Truck wreck', 'Alien tree', 'Mushroom cluster'],
-  sectoid: ['Low reflector', 'Deflector spire', 'Energy barricade', 'Armored cargo', 'Breached reflector wall', 'Sectoid transport wreck', 'Alien tree', 'Mushroom cluster'],
+  human: ['Low boulder', 'Tall rock shard', 'Armored barricade', 'Cargo crates', 'Broken wall', 'Truck wreck', ...BIOME_COVER_KINDS.map(k => BIOME_COVER_NAMES[k])],
+  sectoid: ['Low reflector', 'Deflector spire', 'Energy barricade', 'Armored cargo', 'Breached reflector wall', 'Sectoid transport wreck', ...BIOME_COVER_KINDS.map(k => BIOME_COVER_NAMES[k])],
 };
 export interface CoverPiece {
   x: number; y: number; z: number; width: number; height: number; depth: number; angle: number; taper: number;
-  material: 'stone' | 'armor' | 'frame' | 'accent' | 'energy'; solid: boolean; reflective: boolean;
+  material: 'stone' | 'armor' | 'frame' | 'accent' | 'energy' | 'flame'; solid: boolean; reflective: boolean;
   /** Fixed colour for natural biome props; absent = the material's usual colour. */
   color?: string;
 }
@@ -59,7 +59,7 @@ export function coverPieces(kind: CoverKind, style: CoverStyle, state: number): 
     material: CoverPiece['material'] = 'armor', taper = 1, angle = 0, solid = true, reflective = false) => {
     pieces.push({ x, y, z, width, height, depth, material, taper, angle, solid, reflective });
   };
-  if (kind === 'alien-tree' || kind === 'mushrooms') return biomeProp(kind, state, pieces);
+  if (isBiomeCoverKind(kind)) return biomeProp(kind, state, pieces);
   const shine = alien && (kind === 'boulder' || kind === 'spire' || kind === 'wall');
   if (state === 2) {
     // Explicit nonblocking rubble; shield emitters also collapse to harmless stumps.
@@ -104,37 +104,6 @@ export function coverPieces(kind: CoverKind, style: CoverStyle, state: number): 
   if (kind !== 'spire') for (const p of pieces) {
     if (kind === 'wreck') { p.z *= MAN_MADE_LENGTH; p.depth *= MAN_MADE_LENGTH; }
     else { const k = kind === 'boulder' ? BOULDER_LENGTH : MAN_MADE_LENGTH; p.x *= k; p.width *= k; }
-  }
-  return pieces;
-}
-
-/** Jungle props. Trunks, stems and caps are solid cover; the tree's crown sits above every soldier and is visual only. */
-function biomeProp(kind: BiomeCoverKind, state: number, pieces: CoverPiece[]) {
-  const add = (x: number, y: number, z: number, width: number, height: number, depth: number, color: string,
-    taper = 1, angle = 0, solid = true, material: CoverPiece['material'] = 'stone') => {
-    pieces.push({ x, y, z, width, height, depth, material, taper, angle, solid, reflective: false, color });
-  };
-  if (state === 2) { add(0, 0, 0, 1, 0.2, 1, '#3a3127', 0.6, 0.3, false); return pieces; }
-  if (kind === 'alien-tree') {
-    // Buttress roots flare from a thick twisted trunk that opens into a goblet crown (wider at the top), with a
-    // spike and glowing seed pods on its rim. Only the trunk and roots are solid; the crown sits above every soldier.
-    for (let k = 0; k < 3; k++) add(0, 0, 0, 2.3, 0.6, 0.32, '#3b3226', 0.35, k * Math.PI / 3);
-    add(0, 0, 0, 1.15, 2.2, 1.15, '#4a3c2d', 0.72, 0.4);
-    add(0, 2.2, 0, 0.83, 0.9, 0.83, '#54432f', 0.85, 0.95, false);
-    add(0, 3.05, 0, 0.75, 1, 0.75, '#2d6b3b', 3.1, 0.2, false);
-    add(0, 4.05, 0, 2.35, 0.32, 2.35, '#4fa04c', 0.72, 0.2, false);
-    add(0, 4.37, 0, 0.55, 1.1, 0.55, '#3b8644', 0.08, 0.6, false);
-    for (let k = 0; k < 5; k++) {
-      const a = k * Math.PI * 2 / 5 + 0.3;
-      add(Math.cos(a) * 0.9, 4.33, Math.sin(a) * 0.9, 0.22, 0.24, 0.22, '#e4ff5c', 0.55, a, false, 'accent');
-    }
-  } else {
-    // A cluster of three mushrooms: pale stems under wide teal caps with glowing spots.
-    for (const [x, z, stem, high, cap, spin] of [[-0.2, -0.15, 0.48, 1.3, 1.75, 0.2], [0.95, 0.45, 0.34, 0.85, 1.2, 0.9], [-0.95, 0.6, 0.24, 0.5, 0.8, 0.5]]) {
-      add(x, 0, z, stem, high, stem, '#d6cfb4', 0.8, spin);
-      add(x, high, z, cap, cap * 0.26, cap, '#2b9c94', 0.38, spin);
-      add(x, high + cap * 0.26, z, cap * 0.32, 0.05, cap * 0.32, '#b9ff6a', 1, spin, false, 'accent');
-    }
   }
   return pieces;
 }

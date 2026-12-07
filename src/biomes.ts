@@ -22,7 +22,18 @@ export interface Biome {
   cover: readonly BiomeCoverKind[];
   /** Absent: the default enemy look (soldier-model.ts). */
   enemy?: EnemyLook;
+  /** Most props of a kind one map gets. */
+  maxPerKind?: Partial<Record<BiomeCoverKind, number>>;
+  /** Smoking craters' timer; absent = CRATER_SMOKE. */
+  craterSmoke?: CraterSmoke;
 }
+/**
+ * Smoking craters puff the Smoke Screen ability's smoke over themselves: `lasts` seconds out of every `every`, the
+ * first after `first` seconds; neighbouring craters are staggered by `stagger`. Smoke blocks sight and fire exactly
+ * as the ability does.
+ */
+export interface CraterSmoke { every: number; lasts: number; radius: number; first: number; stagger: number }
+export const CRATER_SMOKE: CraterSmoke = { every: 25, lasts: 8, radius: 4, first: 10, stagger: 7 };
 
 const jungle: Biome = {
   id: 'jungle', name: 'Green jungle',
@@ -35,11 +46,11 @@ const jungle: Biome = {
   enemy: { body: '#b4416a', visor: '#ffe23d', claws: '#eadcb8' },
 };
 
-/** The three existing biomes keep their archetype palettes; their props, enemy looks and skies plug in here. */
+/** The three original biomes keep their terrain archetypes' palettes. */
 export const BIOMES: readonly Biome[] = [
-  { id: 'blasted', name: 'Purple blasted land', cover: [] },
-  { id: 'canyon', name: 'Red canyon', cover: [] },
-  { id: 'snow', name: 'Snow', cover: [] },
+  { id: 'blasted', name: 'Purple blasted land', cover: ['smoking-crater', 'smoking-crater', 'smoking-crater', 'fungal-spires', 'dead-creature', 'dead-creature'], maxPerKind: { 'smoking-crater': 4, 'dead-creature': 3 }, craterSmoke: CRATER_SMOKE },
+  { id: 'canyon', name: 'Red canyon', cover: ['crashed-ship', 'crashed-ship', 'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones', 'creature-bones'] },
+  { id: 'snow', name: 'Snow', cover: ['radio-outpost', 'radio-outpost', 'ice-crystal', 'ice-lattice', 'ice-lattice'] },
   jungle,
 ];
 export const biomeById = (id: string | undefined) => BIOMES.find(b => b.id === id);

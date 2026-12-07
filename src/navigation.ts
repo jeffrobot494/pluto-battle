@@ -768,13 +768,16 @@ export function coverPlacementIssue(terrain: Terrain, p: CoverPlacement): string
 const COVER_CLUSTERED = 0.7;
 /** Procedural cover: props per cluster on average, and how far a cluster spreads (world units, one standard deviation). */
 const COVER_PER_CLUSTER = 5, COVER_CLUSTER_SPREAD = 3.5;
+/** Share of a biome map's procedural props drawn from the biome's own kinds before the mixed fill. */
+const BIOME_SHARE = 0.3;
 /** Procedural cover: minimum gap between neighbouring props, enough for a soldier to slip between them. */
 const COVER_GAP = 1.2;
 
 /** Add cover after terrain repairs. Props are scattered freely, mostly in random clusters; symmetric maps mirror each one.
- * `biomeKinds`: the level biome's extra prop kinds (biomes.ts), drawn alongside the shared kinds. With none, the
+ * `biomeKinds`: the level biome's extra prop kinds (biomes.ts), drawn alongside the shared kinds; `maxPerKind` caps
+ * how many of a biome kind one map gets. With no biome kinds, the
  * random stream is exactly what it was before biomes, so existing maps keep their cover. */
-export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = [], biomeKinds: readonly CoverKind[] = []) {
+export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = [], biomeKinds: readonly CoverKind[] = [], maxPerKind: Partial<Record<CoverKind, number>> = {}) {
   const kinds: readonly CoverKind[] = biomeKinds.length ? [...COVER_KINDS, ...biomeKinds] : COVER_KINDS;
   const prepared = prepareBareTerrain(tuning, seed, archetypeId), { terrain } = prepared;
   let navigation = prepared.navigation;
@@ -809,8 +812,13 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
   // Cluster centres are drawn once per map; on symmetric maps each mirrors to the other half with its prop pairs.
   const clusters = Array.from({ length: Math.max(1, Math.round(target / step * COVER_CLUSTERED / COVER_PER_CLUSTER)) }, uniform);
   const gaussian = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
-  for (let attempt = 0; generated + step <= target && attempt < target * 80; attempt++) {
-    const kind = kinds[Math.floor(rng() * kinds.length)];
+  // Biome maps first give their own props (often large) a share of the open ground, then fill with every kind.
+  const placed = new Map<CoverKind, number>();
+  const biomeTarget = biomeKinds.length ? Math.round(target * BIOME_SHARE / step) * step : 0;
+  for (let attempt = 0; generated + step <= target && attempt < target * 80 + biomeTarget * 80; attempt++) {
+    const biomePass = attempt < biomeTarget * 80 && generated < biomeTarget, pool = biomePass ? biomeKinds : kinds;
+    const kind = pool[Math.floor(rng() * pool.length)];
+    if (biomeKinds.length && (placed.get(kind) ?? 0) + step > (maxPerKind[kind] ?? Infinity)) continue;
     let { x, z } = uniform();
     if (rng() < COVER_CLUSTERED) {
       const c = clusters[Math.floor(rng() * clusters.length)];
@@ -820,14 +828,14 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
     const angle = rng() * Math.PI;
     if (!symmetric) {
       const prop: CoverPlacement = { id: nextId, kind, style: rng() < 0.5 ? 'human' : 'sectoid', x, z, angle, version: 1 };
-      if (allowed(prop)) { terrain.cover.add(prop); nextId++; generated++; }
+      if (allowed(prop)) { terrain.cover.add(prop); nextId++; generated++; placed.set(kind, (placed.get(kind) ?? 0) + 1); }
       continue;
     }
     const first: CoverPlacement = { id: nextId, kind, style: 'human', x, z, angle, version: 1 };
     const second: CoverPlacement = { id: nextId + 1, kind, style: 'sectoid', x: -x, z: -z, angle: angle + Math.PI, version: 1 };
     const q = coverCapsule(first), w = coverCapsule(second);
     if (segmentGap(q.ax, q.az, q.bx, q.bz, w.ax, w.az, w.bx, w.bz) < q.r + w.r + COVER_GAP || !allowed(first) || !allowed(second)) continue;
-    terrain.cover.add(first); terrain.cover.add(second); nextId += 2; generated += 2;
+    terrain.cover.add(first); terrain.cover.add(second); nextId += 2; generated += 2; placed.set(kind, (placed.get(kind) ?? 0) + 2);
   }
   if (terrain.cover.objects.length) {
     const before = missing(navigation, points), other = navigation.nodeAt(points[1][0], points[1][1]);
