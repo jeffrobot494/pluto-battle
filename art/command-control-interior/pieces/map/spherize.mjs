@@ -43,6 +43,40 @@ for (const n of nodes) if (/^ccmp_(disc|rim|orbit\d|textbands|text\d)/.test(n.ge
     for (let i = 0; i < a.getCount(); i++) { const v = a.getElement(i, [0, 0, 0]); a.setElement(i, [v[0] * DIST, v[1], v[2] * DIST]); } } }
 const sun0 = [0, SUN_Y, 0], sun1 = [0, DISC + sunH, 0];
 for (const n of nodes) if (/^ccmp_(sun_|sunrays|sunface|beard|eyes)/.test(n.getName())) { used.add(n); move(n, sun0, sun1); }
+
+// User request Dec 6 23:13: turn the sun so its gaze meets the commander in his chair. The face was modelled lying back,
+// looking up and a little towards -Z (forward below, from the face plate's mean normal). It is pitched forward about the sun's
+// own centre until the line from its eyes points at the commander's visor. COMMANDER is in map-local coordinates:
+// room position (0, 24.228, 19.093) minus the map origin (0, 22.71, 24.41).
+const COMMANDER = [0, 1.518, -5.317], FACE_FWD = [0, 0.87, -0.5];
+const unit = (v) => { const l = Math.hypot(...v); return v.map(x => x / l); };
+const sub = (a, b) => a.map((x, i) => x - b[i]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const mul = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
+const matmul = (a, b) => a.map((r) => [0, 1, 2].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
+const between = (a, b) => { // rotation matrix taking unit a to unit b (Rodrigues)
+  const v = cross(a, b), c = dot(a, b), k = 1 / (1 + c);
+  return [[c + v[0] * v[0] * k, v[0] * v[1] * k - v[2], v[0] * v[2] * k + v[1]],
+          [v[0] * v[1] * k + v[2], c + v[1] * v[1] * k, v[1] * v[2] * k - v[0]],
+          [v[0] * v[2] * k - v[1], v[1] * v[2] * k + v[0], c + v[2] * v[2] * k]]; };
+const eyes = nodes.find(n => n.getName().startsWith('ccmp_eyes'));
+const eyeBox = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]];
+for (const pr of eyes.getMesh().listPrimitives()) { const a = pr.getAttribute('POSITION');
+  for (let i = 0; i < a.getCount(); i++) { const v = a.getElement(i, [0, 0, 0]); for (let k = 0; k < 3; k++) { eyeBox[0][k] = Math.min(eyeBox[0][k], v[k]); eyeBox[1][k] = Math.max(eyeBox[1][k], v[k]); } } }
+const eye0 = eyeBox[0].map((x, k) => (x + eyeBox[1][k]) / 2);
+let Rt = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+for (let it = 0; it < 8; it++) { // the eyes move as the head turns, so aim again from where they end up
+  const eyeNow = sub(eye0, sun1).length ? mul(Rt, sub(eye0, sun1)).map((x, k) => x + sun1[k]) : eye0;
+  Rt = matmul(between(mul(Rt, unit(FACE_FWD)), unit(sub(COMMANDER, eyeNow))), Rt); }
+for (const n of nodes) if (/^ccmp_(sun_|sunrays|sunface|beard|eyes)/.test(n.getName()))
+  for (const pr of n.getMesh().listPrimitives()) {
+    const a = pr.getAttribute('POSITION'), nm = pr.getAttribute('NORMAL');
+    for (let i = 0; i < a.getCount(); i++) { const v = a.getElement(i, [0, 0, 0]); a.setElement(i, mul(Rt, sub(v, sun1)).map((x, k) => x + sun1[k])); }
+    if (nm) for (let i = 0; i < nm.getCount(); i++) nm.setElement(i, mul(Rt, nm.getElement(i, [0, 0, 0])));
+  }
+{ const f = mul(Rt, unit(FACE_FWD)), e = mul(Rt, sub(eye0, sun1)).map((x, k) => x + sun1[k]), g = unit(sub(COMMANDER, e));
+  console.log('sun gaze', f.map(x => x.toFixed(3)).join(','), 'target', g.map(x => x.toFixed(3)).join(','), 'error deg', (Math.acos(Math.min(1, dot(f, g))) * 180 / Math.PI).toFixed(2)); }
 // rebuild the stems: one thin prism per floating sphere, from the disc up to its underside
 const stems = nodes.find(n => n.getName() === 'ccmp_stems_holo'); used.add(stems);
 const pos = [], nor = [], idx = []; const SIDES = 6, R = 0.01;
