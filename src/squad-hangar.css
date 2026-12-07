@@ -6,8 +6,6 @@
 .hangar-new { top: auto; bottom: 10px; right: max(10px, env(safe-area-inset-right)); color: var(--holo); border-color: var(--holo); }
 .hangar-new svg { display: block; width: 36px; height: 36px; fill: currentColor; }
 .hangar-corner:disabled { opacity: .4; }
-body:has(.squad-hangar) .game-audio-floating { right: calc(50% - 24px); }
-body:has(.squad-hangar) .game-audio-floating .game-audio-panel { right: auto; left: 50%; transform: translateX(-50%); }
 .hangar-status { position: absolute; inset: 40% 12% auto; text-align: center; }
 .hangar-controls { box-sizing: border-box; flex: 0 0 auto; height: min(24dvh, 190px); padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); display: grid; grid-template-rows: 20px minmax(44px, 1fr) 44px; gap: 5px; background: var(--holo-tint-strong); border-top: 1px solid var(--holo-soft); box-shadow: 0 -4px 14px #b8ff1a26; }
 .hangar-controls:has(.hangar-actions:empty) { height: auto; grid-template-rows: 20px 44px; }

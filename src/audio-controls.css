@@ -9,14 +9,8 @@
   top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 12px);
   right: calc(max(env(safe-area-inset-right), var(--rundot-safe-area-right, 0px)) + 12px);
 }
-.game-audio-floating[data-context="mission"] { top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 135px); }
-body:has(#battle-app:not(.mission-battle):not(.mobile-hud)) .game-audio-floating { top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 205px); }
-body:has(.simulator-shell) .game-audio-floating { top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 200px); }
-body:has(.mission-battle) .game-audio-floating {
-  top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 125px);
-  right: auto;
-  left: calc(max(env(safe-area-inset-left), var(--rundot-safe-area-left, 0px)) + 12px);
-}
+/* One anchor on every screen: the top right corner. Screens leave that corner free (see the padding rules below and
+   each screen's CSS) instead of moving the button. */
 .game-audio summary {
   display: flex;
   align-items: center;
@@ -49,20 +43,15 @@ body:has(.mission-battle) .game-audio-floating {
   box-shadow: 0 8px 30px #0008;
 }
 .game-audio-floating .game-audio-panel { position: absolute; right: 0; top: 50px; }
-body:has(.mission-battle) .game-audio-floating .game-audio-panel { left: 0; right: auto; }
 .game-audio-panel label { display: flex; justify-content: space-between; align-items: center; }
 .game-audio-panel output { color: #b5f18d; font-variant-numeric: tabular-nums; }
 .game-audio-panel input { width: 100%; min-height: 32px; accent-color: #b5f18d; margin: 0; cursor: pointer; }
 .game-audio-panel button { min-height: 42px; border: 1px solid #395460; border-radius: 6px; padding: 8px 12px; color: inherit; background: #20333e; cursor: pointer; }
 .game-audio-panel p { margin: 0; color: #a0afb9; font-size: 12px; }
 .game-audio :focus-visible { outline: 2px solid #b5f18d; outline-offset: 2px; }
-.ship-app .campaign-heading, .victory-page .campaign-heading { padding-right: 72px; }
+.ship-app .campaign-heading, .victory-page .campaign-heading, .simulator-shell > .campaign-heading { padding-right: 72px; }
 .game-audio:not(.game-audio-floating) summary::after { content: 'Audio settings'; }
 .game-audio:not(.game-audio-floating) .game-audio-panel { width: 100%; margin-top: 6px; }
 @media (max-height: 480px) {
-  .game-audio-floating[data-context="mission"] { top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 108px); }
-  body:has(.mission-battle) .game-audio-floating { top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 108px); }
-  body:has(.simulator-shell) .game-audio-floating { top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 200px); }
-  body:has(.simulator-shell) .game-audio-floating .game-audio-panel { top: 0; right: 50px; }
   .game-audio-panel { gap: 6px; padding: 10px; }
 }

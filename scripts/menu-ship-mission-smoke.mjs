@@ -56,7 +56,7 @@ try {
   const overlaps = await page.evaluate(() => {
     const hidden = [...document.querySelectorAll('.upgrade-button[hidden]')];
     for (const button of hidden) button.hidden = false;
-    const boxes = [...document.querySelectorAll('.mission-battle .upgrade-button, .mission-battle > .mission-pause, .mission-hud, .game-audio')]
+    const boxes = [...document.querySelectorAll('.mission-battle .upgrade-button, .mission-battle > .mission-pause, .mission-hud-center, .mission-counts, .game-audio')]
       .map(e => ({ name: e.dataset.upgrade ?? e.className, r: e.getBoundingClientRect() })).filter(b => b.r.width > 0);
     const hits = [];
     for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {

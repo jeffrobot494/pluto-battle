@@ -30,7 +30,9 @@ export async function exerciseSquadManagement(page, viewport) {
     for (const b of result.buttons) assert.ok(b.height >= 44 && b.top >= 0 && b.bottom <= viewport.height + 1 && b.left >= 0 && b.right <= viewport.width + 1);
     assert.ok(result.back.top < 30 && result.back.left < 30 && result.plus.right > viewport.width - 30);
     assert.ok(result.plus.bottom <= result.panelTop && result.panelTop - result.plus.bottom <= 12, 'The plus button sits just above the bottom panel.');
-    if (result.audio) assert.ok(result.audio.right <= result.plus.left && result.audio.left >= result.back.right, 'Corner buttons do not overlap the audio controls.');
+    const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+    if (result.audio) assert.ok(apart(result.audio, result.plus) && apart(result.audio, result.back) && result.audio.right > viewport.width - 30 && result.audio.top < 30,
+      'The audio controls sit in the top right corner, clear of the corner buttons.');
   };
   await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
   await button('New squad').click(); await settled();

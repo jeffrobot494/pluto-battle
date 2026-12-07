@@ -52,11 +52,11 @@
 .mission-battle #viewport:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mission-hud { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 8px; align-items: center; padding: 10px 12px; }
 .mission-hud-center { grid-column: 2; grid-row: 1; min-height: 42px; align-content: center; text-align: center; overflow-wrap: anywhere; }
-.mission-hud [data-back] { grid-column: 3; grid-row: 1; }
+.mission-hud [data-back] { grid-column: 1; grid-row: 1; } /* column 3 stays free for the audio button */
 .mission-hud-center strong, .mission-hud-center small { display: block; }
 .mission-hud-center small { color: var(--dim); margin-top: 3px; }
-.deploying .mission-hud-center { grid-column: 1 / 3; grid-row: 1; text-align: left; }
-.deploying .mission-hud [data-back] { grid-column: 3; grid-row: 1; }
+.deploying .mission-hud-center { grid-column: 2; grid-row: 1; }
+.deploying .mission-hud [data-back] { grid-column: 1; grid-row: 1; }
 #battle-app.mission-battle.scene-only-deploy { position: relative; grid-template-rows: minmax(0, 1fr); padding: 0; }
 .mission-counts { grid-column: 1 / -1; display: flex; gap: 9px; align-items: center; padding: 7px 9px; background: var(--panel); border: 1px solid var(--edge); border-radius: 7px; font-size: clamp(.7rem, 3vw, .9rem); }
 .mission-counts [data-allies] { color: var(--accent); }
@@ -167,7 +167,7 @@
 .mission-result .result-panel :is(h2,p) { margin: 0; }
 @media (max-height: 540px) {
   .mission-abilities { flex-direction: row-reverse; flex-wrap: wrap-reverse; }
-  .mission-hud { padding-block: 4px; gap: 4px; }
+  .mission-hud { padding-block: 4px; gap: 4px; padding-right: calc(var(--safe-right) + 66px); } /* clear the audio button */
   .mission-hud button:not(.upgrade-button) { min-height: 36px; }
   .mission-hud-center { min-height: 36px; }
 }
