@@ -41,11 +41,52 @@ export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight,
   return { target, position };
 }
 
+
+// Hologram look for the solar-system map's sun and planets: a scrolling lime scan bar, fine scanlines that crawl
+// upward, a lime fresnel rim, random flicker dips and an occasional horizontal glitch slice. Everything is driven by one
+// shared clock; with prefers-reduced-motion the motion stops and only the static rim and scanlines remain.
+const HOLO_BODY = /^ccmp_(p\d|sun|beard|eyes)/;
+const holoUniforms = { uHoloT: { value: 0 }, uHoloMotion: { value: 1 } };
+const reduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+function holoPatch(mat, k = 1) { // k scales the glow (the sun's face needs less or it washes out)
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, holoUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+uniform float uHoloT; uniform float uHoloMotion; varying vec3 vHoloW;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vec4 holoW = modelMatrix * vec4(transformed, 1.0);
+float holoStep = floor(uHoloT * 8.0);
+float holoG = step(0.965, fract(sin(holoStep * 91.17) * 437.58)) * uHoloMotion;
+float holoBand = step(0.0, sin(holoW.y * 11.0 + holoStep * 3.1));
+transformed.x += holoG * holoBand * 0.04 * sin(holoW.y * 70.0 + uHoloT * 50.0);
+vHoloW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uHoloT; uniform float uHoloMotion; varying vec3 vHoloW;
+float holoHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  float t = uHoloT * uHoloMotion;
+  float lines = 0.5 + 0.5 * sin(vHoloW.y * 260.0 - t * 5.0);
+  float sweep = pow(max(0.0, 1.0 - abs(fract(vHoloW.y * 0.55 - t * 0.28) - 0.5) * 2.0), 7.0);
+  float fres = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.2);
+  float fl = (1.0 - 0.45 * step(0.93, holoHash(floor(t * 14.0)))) * (0.93 + 0.07 * sin(t * 37.0));
+  diffuseColor.rgb *= mix(1.0, 0.72 + 0.28 * lines, ${Math.min(1, k * 1.5).toFixed(2)}) * fl;
+  totalEmissiveRadiance = totalEmissiveRadiance * fl + vec3(0.72, 1.0, 0.10) * (fres * 0.9 + sweep * 0.7 + 0.08 * lines) * ${k.toFixed(2)};
+}`);
+  };
+  mat.customProgramCacheKey = () => 'pluto-holo-body-' + k;
+  mat.needsUpdate = true;
+  return mat;
+}
+
 // Finished room GLB is already in ship coordinates (cc-assemble2.mjs, deck=17.6).
 // Preserve crew vertex colours and the map's planet colours; only architectural materials are recoloured.
 export function createModelInterior(group, exteriorScene, replacedMeshes = new Set()) {
   group.name = 'command-control-interior';
   const glows = [];
+  let holoMeshes = 0;
   // Static collision meshes in ship coordinates: exclude the map/projector, which are protected
   // by minRadius. Five radial rays approximate a 0.25 m head volume, plus a 0.4 m stand-off.
   group.updateMatrixWorld(true);
@@ -73,8 +114,9 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   const collisionRay = new THREE.Raycaster(), rayOrigin = new THREE.Vector3(), rayDir = new THREE.Vector3();
   group.traverse(o => {
     if (!o.isMesh) return;
-    const m = o.material;
+    let m = o.material;
     m.flatShading = true;
+    if (HOLO_BODY.test(o.name)) { m = o.material = holoPatch(m.clone(), /^ccmp_(sun|beard|eyes)/.test(o.name) ? 0.3 : 1); holoMeshes++; }
     if (m.name === 'holo') {
       o.material = new THREE.MeshBasicMaterial({ name: 'holo', color: 0xb8ff1a,
         transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending,
@@ -99,6 +141,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   group.add(roomKey, roomKey.target);
   return {
     group,
+    get holoMeshes() { return holoMeshes; },
     maxCameraRadius(azimuth, floorY) {
       rayDir.set(Math.sin(azimuth), 0, Math.cos(azimuth));
       let limit = MAP_CAMERA.maxRadius;
@@ -115,6 +158,8 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
     },
     update(lightP) {
       group.visible = lightP > 0;
+      holoUniforms.uHoloT.value = (performance.now() / 1000) % 4000;
+      holoUniforms.uHoloMotion.value = reduceMotion?.matches ? 0 : 1;
       fill.intensity = 180 * lightP;
       roomKey.intensity = 1.6 * lightP;
       for (const {material, intensity} of glows) material.emissiveIntensity = intensity * lightP;

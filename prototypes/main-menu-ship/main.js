@@ -936,7 +936,7 @@ window.__menu = {
   },
   enterRoom: (key) => enterRoom(current.sectionByKey[key]),
   leaveRoom,
-  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight, radius: roomView.radius, radiusTarget: roomView.radiusTarget }; },
+  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight, radius: roomView.radius, radiusTarget: roomView.radiusTarget, holoMeshes: roomView.section?.roomModel?.holoMeshes ?? 0 }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),
