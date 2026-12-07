@@ -1,6 +1,6 @@
 // The ticker ring of the Command & Control room: a flat hologram ring on the projector's terrace above the orange plates, that
 // calls out the name of the screen being shown ("Cartologia Solara" for the solar-system map, "Armory", ...).
-// Styled like the map's text rings: thin lime and teal lines, a dark translucent band, gold-lime glowing letters
+// Styled like the map's text rings: thin lime and teal lines, a light 30% translucent band, gold-lime glowing letters
 // separated by little star glyphs. The text is drawn live on a canvas so any name can be shown. It repeats 2 or 3
 // times, as many as fit the ring (at least MIN_REPEATS[name] when listed), and scrolls slowly round the ring. Changing
 // the name dips the text out with a flicker and brings the new one in with a bright flash. Letters stand with their tops
@@ -102,8 +102,7 @@ export function createTicker(centre, y) {
   const mats = [];
   const add = (geom, mat, order, base) => { const m = new THREE.Mesh(geom, mat); m.renderOrder = order; m.frustumCulled = false; group.add(m); mats.push({ mat, base }); return m; };
   const additive = { ...flat, blending: THREE.AdditiveBlending };
-  add(annulus(cx, cz, r0, r1), new THREE.MeshBasicMaterial({ ...flat, color: 0x04100a }), 2, 0.93);          // dark band
-  add(annulus(cx, cz, r0, r1), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 0.07);          // faint lime tint
+  add(annulus(cx, cz, r0, r1), new THREE.MeshBasicMaterial({ ...flat, color: 0xb8ff1a }), 2, 0.3);           // light, 30% band: secondary
   add(annulus(cx, cz, r0, r0 + 0.022), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 1);    // lime edge lines
   add(annulus(cx, cz, r1 - 0.022, r1), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 1);
   add(annulus(cx, cz, r1 + 0.03, r1 + 0.042), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8); // teal hairlines
