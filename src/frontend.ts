@@ -8,6 +8,7 @@ import { detectPlatform } from './platform.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 import { music } from './music.ts';
 import { journey } from './analytics.ts';
+import { mountHintOverlay } from './hint-overlay.ts';
 import './holo-theme.css';
 import './mission.css';
 import './ship.css';
@@ -68,6 +69,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     },
   };
   const controller = new FrontendController(content, store, sessions, journey);
+  const disposeHints = mountHintOverlay();
   let view: FrontendView;
   if (presentation === 'ship') { const { mountMenuShip } = await import('./menu-ship-frontend.ts'); view = mountMenuShip(menu, controller); }
   else if (presentation === '3d') { const { mountShip } = await import('./ship.ts'); view = mountShip(menu, controller); }
@@ -102,7 +104,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   }, { capture: true, signal: events.signal });
   function dispose() {
     if (disposed) return;
-    disposed = true; events.abort(); unsubscribe(); controller.dispose(); view.dispose();
+    disposed = true; events.abort(); unsubscribe(); controller.dispose(); view.dispose(); disposeHints();
   }
   window.addEventListener('pagehide', event => { if (!event.persisted) dispose(); }, { signal: events.signal });
   if (import.meta.hot) import.meta.hot.dispose(dispose);

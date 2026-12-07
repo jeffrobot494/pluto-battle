@@ -1,0 +1,149 @@
+/**
+ * One-time hints. Add a hint with one entry in HINTS (plus, for an event dismissal, one `hints.notify(...)` call where
+ * that event happens). Screens report themselves with `hints.screenShown` / `hints.screenHidden`; the overlay
+ * (src/hint-overlay.ts) draws whichever hint the manager picks. No DOM here, so tests can drive the manager directly.
+ */
+import { readSetting, writeSetting } from './settings-store.ts';
+
+/** Screens that report to the hint manager. */
+export type HintScreen = 'MainMenu' | 'Campaign' | 'Deploy';
+/** Extra conditions a screen supplies when it opens. */
+export type HintFlag = 'firstCampaignBeaten';
+export type HintFlags = Partial<Record<HintFlag, boolean>>;
+/** Game events a hint can wait for; fire them with `hints.notify`. */
+export type HintEvent = 'soldier_deployed';
+/** The direction the arrow points. The bubble sits on the opposite side of the target. */
+export type ArrowSide = 'up' | 'down' | 'left' | 'right';
+
+interface HintBase {
+  /** Unique; also the key remembered once the hint is dismissed. */
+  id: string;
+  screen: HintScreen;
+  /** Without a condition the hint shows on the first visit to its screen. */
+  condition?: HintFlag;
+  /** One or two short lines; a newline splits them. */
+  text: string;
+}
+export interface AnchoredHint extends HintBase {
+  placement: 'anchored';
+  /** CSS selector of the UI element the arrow points at. */
+  target: string;
+  arrowSide: ArrowSide;
+  dismissOn: 'tapTarget' | 'tapAnywhere' | HintEvent;
+}
+export interface CenteredHint extends HintBase {
+  placement: 'centered';
+  /** Pixels below (positive) or above (negative) the middle of the screen. */
+  offsetY?: number;
+  dismissOn: 'tapAnywhere' | HintEvent;
+}
+export type Hint = AnchoredHint | CenteredHint;
+
+export const HINTS: readonly Hint[] = [
+  { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed' },
+  { id: 'campaign_after_first_win', screen: 'Campaign', condition: 'firstCampaignBeaten', placement: 'anchored',
+    target: '.ship-menu-ui .ship-bar [data-back]', arrowSide: 'up',
+    text: 'Create squads for more control over your troops.', dismissOn: 'tapTarget' },
+];
+
+/** What the manager needs from the screen: drawing, target checks and a clock. The DOM version is hint-overlay.ts. */
+export interface HintOverlay {
+  /** Show `hint`; call `dismiss` when its target (tapTarget) or the screen (tapAnywhere) is tapped. */
+  show(hint: Hint, dismiss: () => void): void;
+  hide(): void;
+  /** Whether an anchored hint's target is present, visible and on screen. */
+  targetVisible(selector: string): boolean;
+}
+
+export const HINTS_SEEN_KEY = 'pluto-battle-hints-seen-v1';
+/** How often a hint waiting for a screen transition checks again. */
+const RETRY_MS = 100;
+
+export class HintManager {
+  private overlay?: HintOverlay;
+  private screen?: HintScreen;
+  private flags: HintFlags = {};
+  private visible?: Hint;
+  private timer?: ReturnType<typeof setTimeout>;
+  private blockers = new Set<() => boolean>();
+  private readonly list: readonly Hint[];
+  private readonly schedule: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  private readonly cancel: (timer: ReturnType<typeof setTimeout>) => void;
+
+  constructor(list: readonly Hint[] = HINTS, schedule = (run: () => void, ms: number) => setTimeout(run, ms),
+    cancel = (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer)) {
+    this.list = list; this.schedule = schedule; this.cancel = cancel;
+  }
+
+  /** Attach the drawing layer; returns a detach function. Without one, hints are tracked but never shown. */
+  attach(overlay: HintOverlay) {
+    this.overlay = overlay; this.tryShow();
+    return () => { if (this.overlay === overlay) { this.hideVisible(); this.overlay = undefined; } };
+  }
+  /** While any blocker returns true (a fade or cover is still moving), hints wait. Returns a remover. */
+  addBlocker(blocked: () => boolean) {
+    this.blockers.add(blocked);
+    return () => { this.blockers.delete(blocked); };
+  }
+
+  /** Each screen calls this once it has opened. Shows the first ready, unseen hint for it. */
+  screenShown(screen: HintScreen, flags: HintFlags = {}) {
+    if (this.screen !== screen) this.hideVisible();
+    this.screen = screen; this.flags = flags;
+    this.tryShow();
+  }
+  /** The screen closed: hide its hint without marking it seen. */
+  screenHidden(screen: HintScreen) {
+    if (this.screen !== screen) return;
+    this.screen = undefined; this.hideVisible();
+  }
+  /** Something happened in the game; a visible hint waiting for it is dismissed. */
+  notify(event: HintEvent) {
+    if (this.visible && this.visible.dismissOn === event) this.dismiss(this.visible);
+  }
+
+  seen(): Set<string> {
+    try {
+      const value: unknown = JSON.parse(readSetting(HINTS_SEEN_KEY) ?? '[]');
+      return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
+    } catch { return new Set(); }
+  }
+  /** Debug: forget every seen hint, then show the current screen's first hint again. */
+  reset() {
+    writeSetting(HINTS_SEEN_KEY, '[]');
+    this.hideVisible(); this.tryShow();
+  }
+  get current() { return this.visible; }
+
+  private ready(hint: Hint, seen: Set<string>) {
+    return hint.screen === this.screen && !seen.has(hint.id) && (!hint.condition || this.flags[hint.condition] === true);
+  }
+  private tryShow() {
+    if (this.timer !== undefined) { this.cancel(this.timer); this.timer = undefined; }
+    const overlay = this.overlay;
+    if (!overlay || !this.screen || this.visible) return;
+    const seen = this.seen();
+    if (!this.list.some(hint => this.ready(hint, seen))) return;
+    if ([...this.blockers].some(blocked => blocked())) { this.timer = this.schedule(() => { this.timer = undefined; this.tryShow(); }, RETRY_MS); return; }
+    // An anchored hint whose target is missing or off screen waits for the next visit.
+    const hint = this.list.find(hint => this.ready(hint, seen) && (hint.placement === 'centered' || overlay.targetVisible(hint.target)));
+    if (!hint) return;
+    this.visible = hint;
+    overlay.show(hint, () => { if (this.visible === hint) this.dismiss(hint); });
+  }
+  private hideVisible() {
+    if (this.timer !== undefined) { this.cancel(this.timer); this.timer = undefined; }
+    if (!this.visible) return;
+    this.visible = undefined; this.overlay?.hide();
+  }
+  /** Seen on dismissal, never on appearance: quitting mid-hint shows it again next time. */
+  private dismiss(hint: Hint) {
+    const seen = this.seen(); seen.add(hint.id);
+    writeSetting(HINTS_SEEN_KEY, JSON.stringify([...seen]));
+    this.hideVisible();
+    this.tryShow(); // the next hint for this screen, if one is ready
+  }
+}
+
+/** The game's one hint manager. */
+export const hints = new HintManager();

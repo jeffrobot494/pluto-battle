@@ -4,6 +4,7 @@ import type { FrontendPresenter, FrontendState } from './frontend-controller.ts'
 import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
+import { hints, type HintScreen } from './hints.ts';
 import './holo-theme.css';
 import './menu-ship.css';
 
@@ -37,10 +38,19 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined;
   let lastScreen = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
+  /** Hints wait until the cover and the menu fade have finished moving. */
+  let coverUntil = 0, fadeUntil = 0, hintScreen: HintScreen | undefined;
+  const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || performance.now() < Math.max(coverUntil, fadeUntil));
+  function showHints(screen: HintScreen | undefined, state: FrontendState) {
+    if (screen !== hintScreen && hintScreen) hints.screenHidden(hintScreen);
+    if (screen && screen !== hintScreen) hints.screenShown(screen, { firstCampaignBeaten: state.save.completed.length > 0 });
+    hintScreen = screen;
+  }
 
   function setCover(kind: 'green' | 'dark', on: boolean, ms = 300) {
     cover.dataset.kind = kind; cover.style.setProperty('--cover-ms', `${ms}ms`);
     cover.toggleAttribute('data-on', on);
+    if (!on) coverUntil = performance.now() + ms;
     return wait(on ? ms : 0);
   }
   /** Lift the cover once the session (a battle or the hangar) has drawn, so its loading freeze stays hidden. */
@@ -118,6 +128,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.go === 'squads') void squads();
     else if (data.go === 'settings') { settings = true; fadeNext = true; render(); }
     else if (data.go === 'simulator') void controller.navigate('simulator');
+    else if (data.resetHints !== undefined) hints.reset();
     else if (controller.state.busy) return;
     else if (data.campaign) void controller.selectCampaign(data.campaign);
     else if (data.mission) { missionId = data.mission; render(); }
@@ -182,14 +193,15 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       fadeNext = true; lastScreen = state.screen;
     }
     scene?.setActive(inMenu);
-    if (!inMenu) { ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); return; }
+    if (!inMenu) { ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }
     let html = '';
     if (phase === 'title') {
       html = scene ? `<h1 class="ship-title"><small>Plutonian</small><strong>Tactics</strong></h1>
         <button type="button" class="holo ship-title-start" data-start>Start</button>` : '';
     } else if (phase === 'room' && state.screen === 'home' && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
-        <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button></section>`;
+        <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
+        <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button></section>`;
     } else if (phase === 'room' && state.screen === 'home') {
       const delay = Math.max(0, menuShownAt - performance.now());
       if (delay > 0) { setTimeout(() => render(), delay + 10); html = ''; }
@@ -212,11 +224,12 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         disposeAudio = mountAudioControls(audio);
         audio.querySelector('details')?.setAttribute('open', '');
       }
-      if (fadeNext && html) { ui.removeAttribute('data-fade'); void ui.offsetWidth; ui.setAttribute('data-fade', ''); fadeNext = false; }
+      if (fadeNext && html) { ui.removeAttribute('data-fade'); void ui.offsetWidth; ui.setAttribute('data-fade', ''); fadeNext = false; fadeUntil = performance.now() + 450; }
       const panel = ui.querySelector('.ship-panel');
       if (panel && !fadeNext) panel.scrollTop = scroll;
     }
     ui.setAttribute('aria-busy', String(state.busy));
+    showHints(!html || phase !== 'room' ? undefined : state.screen === 'home' ? (settings ? undefined : 'MainMenu') : state.screen === 'campaign' ? 'Campaign' : undefined, state);
     if (state.busy) for (const button of ui.querySelectorAll<HTMLButtonElement>('button:not([data-back])')) button.disabled = true;
   }
 
@@ -224,6 +237,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     render(state) { render(state); },
     dispose() {
       disposed = true; events.abort(); disposeAudio?.(); scene?.dispose(); scene = undefined;
+      showHints(undefined, lastState!); removeHintBlocker();
       cover.remove(); element.remove();
     },
   };
