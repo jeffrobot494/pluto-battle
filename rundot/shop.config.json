@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "itemId": "credits_500",
+      "name": "500 Credits",
+      "description": "500 credits for your campaign war chest",
+      "category": "consumable",
+      "price": { "type": "direct_purchase", "value": "tier_099" },
+      "entitlements": [{ "entitlementId": "credits", "quantity": 500, "consumable": true }],
+      "active": true,
+      "sortOrder": 1
+    },
+    {
+      "itemId": "credits_5000",
+      "name": "5,000 Credits",
+      "description": "5,000 credits for your campaign war chest",
+      "category": "consumable",
+      "price": { "type": "direct_purchase", "value": "tier_499" },
+      "entitlements": [{ "entitlementId": "credits", "quantity": 5000, "consumable": true }],
+      "active": true,
+      "sortOrder": 2
+    }
+  ]
+}

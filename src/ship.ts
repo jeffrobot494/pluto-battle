@@ -56,6 +56,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
       const offer = ARMORY.find(item => item.id === button.dataset.unlock);
       if (offer) void controller.unlock(offer.id);
       if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
+      if (button.dataset.buyCredits) void controller.buyCredits(button.dataset.buyCredits);
       if (button.hasAttribute('data-abandon')) confirmAbandon(find('dialog'), controller);
     }, { signal: events.signal });
   }

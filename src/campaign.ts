@@ -35,7 +35,11 @@ export interface CampaignSave {
   /** Kept empty for compatibility with older version 1 readers. */
   abandoned: string[];
   victories?: Record<string, CompletedCampaign>;
+  /** Bought credits already added to `army.credits` whose consume on the RUN server is not yet confirmed. */
+  creditClaim?: CreditClaim;
 }
+/** `amount` purchased credits, consumed on the server under `referenceId` (see FrontendController.claimCredits). */
+export interface CreditClaim { referenceId: string; amount: number }
 export interface CampaignContent {
   library: Library; settings: GameSettings; tuning?: TuningDefaults;
 }
@@ -156,6 +160,19 @@ export function recruitSoldiers(save: CampaignSave, count: number, settings: Gam
     run: save.run && { ...save.run, armorySpent: save.run.armorySpent + price } };
 }
 
+/** Adds purchased credits and records the claim, in one save, before the server entitlement is consumed. */
+export function grantPurchasedCredits(save: CampaignSave, claim: CreditClaim): CampaignSave {
+  if (save.creditClaim) throw new Error('A credit purchase is still being confirmed.');
+  if (!Number.isSafeInteger(claim.amount) || claim.amount <= 0) throw new Error('Purchased credits must be a positive amount.');
+  return { ...save, army: { ...save.army, credits: save.army.credits + claim.amount }, creditClaim: claim };
+}
+/** The server consume for `referenceId` landed: forget the claim. */
+export function settleCreditClaim(save: CampaignSave, referenceId: string): CampaignSave {
+  if (save.creditClaim?.referenceId !== referenceId) return save;
+  const { creditClaim: _settled, ...rest } = save;
+  return rest;
+}
+
 /** Jumpjets, like every other piece of equipment, stay locked until a campaign reward unlocks them. */
 export function battleUnlocks(save: CampaignSave) {
   return new Set<UpgradeId>([...save.equipment, ...(save.equipment.includes('truck') ? ['walker' as const] : []), ...save.abilities]);
@@ -215,7 +232,9 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
       || !Array.isArray(run.levelIds) || !Number.isInteger(run.index) || run.index < 0 || run.index >= run.levelIds.length
       || !Array.isArray(run.accepted) || run.accepted.length !== run.index || !Array.isArray(run.plan?.zones)
       || !Number.isInteger(run.plan.zone) || run.plan.counts !== undefined && (!Array.isArray(run.plan.counts)
-        || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))) {
+        || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))
+    || value.creditClaim !== undefined && (typeof value.creditClaim?.referenceId !== 'string'
+      || !Number.isSafeInteger(value.creditClaim.amount) || value.creditClaim.amount <= 0)) {
     throw new Error('This campaign save could not be read.');
   }
   // Version 1 saves from before player squads have no squad field.

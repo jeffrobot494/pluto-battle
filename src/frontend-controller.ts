@@ -1,5 +1,6 @@
 import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, currentMission, playerMission,
-  recruitSoldiers, setPlacement, unlockAbility, type CampaignContent, type CampaignSave } from './campaign.ts';
+  recruitSoldiers, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
+import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
 import { ownedVehicles, withVehicles, assignOwnedWalker } from './owned-vehicles.ts';
@@ -73,10 +74,13 @@ export class FrontendController {
   private sessions: FrontendSessions;
   private journey: Journey;
   private id: () => string;
+  private shop?: CreditShop;
 
-  constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId) {
-    this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id;
+  constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop) {
+    this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id; this.shop = shop;
   }
+  /** Whether the Armory can sell credit packs (only inside the RUN host). */
+  get canBuyCredits() { return !!this.shop; }
 
   get state(): FrontendState {
     if (this.presentedRevision !== this.store.save.revision) {
@@ -152,7 +156,11 @@ export class FrontendController {
     this.setRoute(route, mode);
     if (screen === 'home') {
       this.journey.view('start_screen'); this.journey.checkpoint('start_screen_viewed');
-    } else if (screen === 'armory') this.journey.view('armory');
+    } else if (screen === 'armory') {
+      this.journey.view('armory');
+      // After the navigation action that opened the Armory has finished.
+      if (this.shop) setTimeout(() => void this.collectCredits(), 0);
+    }
     else if (this.store.save.run) this.journey.view('mission_select', {
       campaign_id: this.store.save.run.campaignId, mission_index: this.store.save.run.index + 1,
     });
@@ -393,6 +401,47 @@ export class FrontendController {
       await this.store.commit(previous => recruitSoldiers(previous, count, this.content.settings));
     });
   }
+  /** Real-money checkout for a credit pack; the credits land in the save once the order completes. */
+  buyCredits(itemId: string) {
+    return this.work(async () => {
+      if (this.screen !== 'armory') throw new Error('Open the Armory to buy credits.');
+      const pack = CREDIT_PACKS.find(item => item.itemId === itemId);
+      if (!pack) throw new Error('This credit pack is not for sale.');
+      if (!this.shop) throw new Error('Credit packs can be bought in the RUN app.');
+      this.journey.event('credit_pack_checkout', { item_id: pack.itemId });
+      if (!await this.shop.purchase(pack.itemId)) return;
+      this.journey.event('credit_pack_purchased', { item_id: pack.itemId, credits: pack.credits });
+      await this.claimCredits();
+    });
+  }
+  /** Opening the Armory picks up credits bought earlier but not yet added (a checkout that finished after a reload). */
+  private async collectCredits() {
+    if (!this.shop || this.busy || this.disposed || this.screen !== 'armory') return;
+    let owed: number;
+    try { owed = this.store.save.creditClaim ? 1 : await this.shop.owed(); }
+    catch (error) { console.warn('Purchased credits unavailable', error); return; }
+    if (owed > 0 && this.screen === 'armory') await this.work(() => this.claimCredits());
+  }
+  /**
+   * Moves the server's purchased credits into the save. The credits and a claim are saved first, then the server
+   * entitlement is consumed under the claim's reference, then the claim is cleared; an interrupted claim is finished
+   * on the next call with the same reference, so credits are never lost or added twice.
+   */
+  private async claimCredits() {
+    const shop = this.shop!;
+    const settle = async (claim: NonNullable<CampaignSave['creditClaim']>) => {
+      try { await shop.consume(claim.amount, claim.referenceId); }
+      catch (error) { if (!(error instanceof CreditsAlreadyConsumed)) throw error; }
+      await this.store.commit(previous => settleCreditClaim(previous, claim.referenceId));
+    };
+    const open = this.store.save.creditClaim;
+    if (open) await settle(open);
+    const amount = await shop.owed();
+    if (amount <= 0) return;
+    const claim = { referenceId: this.id(), amount };
+    await this.store.commit(previous => grantPurchasedCredits(previous, claim));
+    await settle(claim);
+  }
   abandon() {
     return this.work(async () => {
       if (this.screen !== 'campaign') throw new Error('Open the campaign menu first.');
@@ -409,8 +458,8 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'assignWalker' | 'abandon'>;
-export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns'>;
+  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'abandon'>;
+export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
 function freezeSnapshot<T>(value: T): T {
   if (value && typeof value === 'object') {

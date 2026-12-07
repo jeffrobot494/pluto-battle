@@ -2,6 +2,7 @@ import { CampaignStore, isHostedRundotGame, memoryCampaignStorage } from './camp
 import { reportView, victoryView } from './campaign-views.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
 import { FrontendController, type FrontendSessions } from './frontend-controller.ts';
+import { rundotCreditShop } from './credit-shop.ts';
 import type { FrontendView } from './frontend-menu.ts';
 import { CONTROL_STYLE_KEYS, isTouchControlStyle } from './game-settings.ts';
 import { detectPlatform } from './platform.ts';
@@ -72,7 +73,8 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       disposeSession = mounted; sessionBack = mounted.back;
     },
   };
-  const controller = new FrontendController(content, store, sessions, journey);
+  const shop = hosted ? await rundotCreditShop().catch(reason => { console.warn('RUN shop unavailable', reason); return undefined; }) : undefined;
+  const controller = new FrontendController(content, store, sessions, journey, undefined, shop);
   // Desktop: menu screens lay their UI out in a centred phone column (src/ui-frame.css); battles use the whole window.
   let desktop = false;
   const frameUi = () => document.documentElement.toggleAttribute('data-ui-frame', desktop && FRAMED_SCREENS.includes(controller.state.screen));
