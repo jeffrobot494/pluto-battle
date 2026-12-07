@@ -9,6 +9,7 @@ import * as THREE from 'three';
 
 const LIME = 0xb8ff1a, TEAL = 0x1acfa6;
 export const TICKER_RING = { inner: 1.70, outer: 2.04, height: 1.02 }; // metres from the projector centre, and above its foot: the terrace above the one with the orange plates
+const OPACITY = 0.5; // the whole ring (band, lines and letters) at half strength: it is a secondary element
 const MAX_REPEATS = 3;
 const MIN_REPEATS = { 'cartologia solara': 3 }; // names that must show at least this many times
 const SPEED = 0.22; // metres per second round the ring
@@ -153,8 +154,8 @@ export function createTicker(centre, y) {
         if (k >= 1) state.phase = 'idle';
       }
       const flicker = motion ? (1 - 0.45 * (hash(Math.floor(now * 14)) > 0.93 ? 1 : 0)) * (0.93 + 0.07 * Math.sin(now * 37)) : 1;
-      for (const { mat, base } of mats) mat.opacity = base * lightP * (0.85 + 0.15 * flicker);
-      textMat.opacity = Math.min(1, alpha * flicker * lightP);
+      for (const { mat, base } of mats) mat.opacity = base * lightP * OPACITY * (0.85 + 0.15 * flicker);
+      textMat.opacity = Math.min(1, alpha * flicker * lightP) * OPACITY;
       textMat.color.setScalar(boost);
       if (texture) texture.offset.x = motion ? ((now * SPEED / L) % 1) : 0;
     },
