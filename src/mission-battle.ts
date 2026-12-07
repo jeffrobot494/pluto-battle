@@ -477,13 +477,18 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const select = event.target;
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-control-style') && isTouchControlStyle(select.value)) changeControlStyle(select.value);
   }, eventOptions);
+  function leave() {
+    // Finish the deployment queue before its owner invalidates the checkpoint callbacks.
+    void (async () => { if (!deploy?.flush || await deploy.flush()) { if (!disposed) options.leave(); } })();
+  }
   dialog.addEventListener('click', event => {
     const button = (event.target as Element).closest('button');
-    if (button?.hasAttribute('data-leave')) {
-      // Finish the deployment queue before its owner invalidates the checkpoint callbacks.
-      void (async () => { if (!deploy?.flush || await deploy.flush()) { if (!disposed) options.leave(); } })();
-    }
+    if (button?.hasAttribute('data-leave')) leave();
     else if (button?.hasAttribute('data-resume')) dialog.close();
+  }, eventOptions);
+  // The deploy screen's Back returns to mission select, as the menu's leave button does.
+  app.addEventListener('click', event => {
+    if (deploy && !player && (event.target as Element).closest('[data-deploy-back]')) leave();
   }, eventOptions);
   dialog.addEventListener('close', () => { removeMenuAudio?.(); removeMenuAudio = undefined; setPaused(false); }, eventOptions);
   find('[data-back]').addEventListener('click', () => openMenu(), eventOptions);

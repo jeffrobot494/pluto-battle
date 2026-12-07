@@ -50,12 +50,12 @@ try {
   await page.waitForTimeout(250); await shot('11-mission-wipe');
   await page.waitForFunction(() => window.__mission, null, { timeout: 60000 });
   await page.waitForTimeout(1500); await shot('12-deployment');
-  // Leave deployment through the battle menu and land back in C&C.
-  await page.keyboard.press('Escape');
-  await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click({ timeout: 15000 });
+  // Leave deployment with its Back button and land on mission select.
+  await page.locator('[data-deploy-back]').click({ timeout: 15000 });
   await page.waitForTimeout(250); await shot('13-return-wipe');
   await page.getByRole('button', { name: 'Back' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(1200); await shot('14-after-mission');
+  assert.ok(await page.locator('[data-mission]').count() > 0, 'Back from deployment reaches mission select.');
 
   // Main menu Back returns to the title through the window.
   for (let i = 0; i < 4 && !(await page.getByRole('button', { name: 'Start', exact: true }).isVisible()); i++) {

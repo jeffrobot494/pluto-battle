@@ -51,10 +51,12 @@ export class DeployPhase {
     this.panel.innerHTML = `<p data-walker-status role="status">${walkers.length ? `${walkers.length} walkers · ${walkers.filter(v => v.crew.length === 2).length * 2} assigned operators` : ''}${issues.length ? ' · ' + issues.join(' ') : ''}</p><p class="deploy-error" role="alert" data-error hidden></p>
       <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
-    // Top bar: the reserve count in the middle; the audio button covers the right corner.
+    // Top bar: Back on the left (the battle handles it, since it owns leaving), the reserve count in the middle; the audio
+    // button covers the right corner.
     this.header = document.createElement('div');
     this.header.className = 'deploy-header';
-    this.header.innerHTML = `<p class="deploy-remaining" role="status">Soldiers remaining: <strong data-remaining></strong></p>`;
+    this.header.innerHTML = `<button type="button" class="deploy-back" data-deploy-back>Back</button>
+      <p class="deploy-remaining" role="status">Soldiers remaining: <strong data-remaining></strong></p>`;
     host.append(this.header);
     this.squadPanel = document.createElement('section');
     this.squadPanel.className = 'deploy-squads'; this.squadPanel.setAttribute('aria-label', 'Squads');
