@@ -154,6 +154,8 @@
 .mission-battle button.deploy-remove { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; pointer-events: auto; background: transparent; border: 0; border-radius: 50%; color: #ff756a; }
 .deploy-remove span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; background: #2d1718; font: 750 18px/1 system-ui, sans-serif; }
 .deploy-remove:hover:enabled span { background: #542523; }
+/* Map pins (remove X, squad attack/hold toggle) are bare 44px touch targets: no holo glow ring around the icon. */
+.mission-battle button:is(.deploy-remove, .squad-go) { box-shadow: none; text-shadow: none; }
 .squad-go-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .squad-go-layer > button { position: absolute; left: 0; top: 0; }
 .mission-battle button.squad-go { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); pointer-events: auto; touch-action: manipulation; }
