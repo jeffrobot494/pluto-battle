@@ -6,6 +6,7 @@
 // the name dips the text out with a flicker and brings the new one in with a bright flash. Letters stand with their tops
 // toward the projector, running so the near arc reads left to right from the default camera side.
 import * as THREE from 'three';
+import { TICKER_FONT_WOFF2 } from './ticker-font.js';
 
 export const TICKER_RING = { inner: 1.70, outer: 2.04, height: 1.02 }; // metres from the projector centre, and above its foot: the terrace above the one with the orange plates
 const OPACITY = 0.5; // the whole ring (band, lines and letters) at half strength: it is a secondary element
@@ -31,8 +32,11 @@ function annulus(cx, cz, r0, r1, repeats = 1, segments = 192) {
   return g;
 }
 
-const FONT = (px) => `700 ${px}px "Cinzel", "Trajan Pro", "Palatino Linotype", Palatino, Georgia, serif`;
-const TRACK = 0.3; // letter spacing, in ems
+// Load the embedded alien display face once; tickers redraw their text when it arrives.
+const fontReady = (typeof FontFace === 'undefined') ? Promise.resolve() : new FontFace('Zen Dots', `url(data:font/woff2;base64,${TICKER_FONT_WOFF2})`).load().then((f) => { document.fonts.add(f); }).catch(() => {});
+
+const FONT = (px) => `400 ${px}px "Zen Dots", "Orbitron", sans-serif`;
+const TRACK = 0.18; // letter spacing, in ems
 
 // Width of the upper-cased text in ems (with tracking), measured with the real font.
 function emWidth(ctx, text) {
@@ -124,6 +128,8 @@ export function createTicker(centre, y) {
     textMesh.renderOrder = 4; textMesh.frustumCulled = false; group.add(textMesh);
     state.name = name; state.repeats = fit.repeats;
   }
+
+  fontReady.then(() => { if (state.name) build(state.name); });
 
   return {
     group,
