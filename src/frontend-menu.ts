@@ -36,7 +36,7 @@ const SHOW_WALKER_ARMORY = false;
 export function armoryMenu(controller: FrontendPresenter, { save }: FrontendState) {
   const settings = controller.content.settings, each = recruitCost(settings), soldiers = save.army.soldiers.length;
   const recruitment = `<article class="campaign-block armory-offer armory-recruit"><div><h2>Recruitment</h2>
-    <p class="campaign-muted">${soldiers} soldier${soldiers === 1 ? '' : 's'} · ${credits(each)} per recruit</p></div>
+    <p class="campaign-muted"><strong class="armory-count" data-soldier-count>${soldiers}</strong> soldier${soldiers === 1 ? '' : 's'} · ${credits(each)} per recruit</p></div>
     <div class="armory-batches">${RECRUIT_BATCHES.map(count => `<button type="button" data-recruit="${count}" aria-label="Recruit ${count} soldier${count === 1 ? '' : 's'} for ${credits(count * each)}" ${recruitPrice(save, count, settings) !== null ? '' : 'disabled'}>+${count} · ${credits(count * each)}</button>`).join('')}</div></article>`;
   const minimum = Math.min(controller.content.settings.ranks.length, controller.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
   const vehicles = ownedVehicles(save.army), reserved = new Set(vehicles.flatMap(v => v.crew));

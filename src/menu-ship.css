@@ -60,6 +60,17 @@
 .ship-details { display: grid; gap: 10px; }
 .ship-start-mission { min-height: 56px !important; font-size: 16px !important; }
 .ship-panel > button.danger { margin-top: auto; }
+/* Armory: Continue sits below the scrolling shop panel, never inside it. */
+.ship-continue { flex: none; min-height: 56px !important; font-size: 16px !important; }
+.ship-panel .armory-count { display: inline-block; color: var(--holo-ink); font-variant-numeric: tabular-nums; }
+.ship-panel .armory-batches button[data-flash] { animation: recruit-press .38s ease-out; }
+.ship-panel .armory-count[data-flash] { animation: count-pop .55s ease-out; }
+@keyframes recruit-press {
+  0% { background: var(--holo); color: #0b1700; box-shadow: 0 0 18px var(--holo), 0 0 34px #b8ff1a88; transform: scale(.94); }
+  100% { transform: none; } }
+@keyframes count-pop {
+  0% { color: #fff; text-shadow: 0 0 6px var(--holo), 0 0 16px var(--holo); transform: scale(1.45); }
+  100% { transform: none; } }
 .ship-menu .ship-error { grid-row: auto; grid-column: auto; z-index: auto; align-self: auto; margin: 0; padding: 8px 10px; border-radius: 6px; color: #ffd2c0; background: #2a0804e0; border: 1px solid #ff8a5a88; font-size: 13px; }
 .ship-menu .ship-error[hidden] { display: none; }
 .ship-menu .game-audio { position: static; }

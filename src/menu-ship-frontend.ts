@@ -3,6 +3,7 @@ import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
 import { mountAudioControls } from './audio-controls.ts';
+import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import './holo-theme.css';
 import './menu-ship.css';
 
@@ -83,6 +84,22 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     await controller.navigate('squads');
     if (controller.state.screen !== 'squads') void setCover('green', false, 400);
   }
+  /** Restart a one-shot CSS flash on an element (the render may have just replaced it). */
+  function flash(target: Element | null | undefined) {
+    if (!target) return;
+    target.removeAttribute('data-flash'); void (target as HTMLElement).offsetWidth; target.setAttribute('data-flash', '');
+    target.addEventListener('animationend', () => target.removeAttribute('data-flash'), { once: true });
+  }
+  /** Armory recruitment with feedback: a sound now, then the button and (if it changed) the soldier count flash. */
+  async function recruit(count: number) {
+    const before = controller.state.save.army.soldiers.length;
+    playRecruitSound(count);
+    await controller.recruit(count);
+    if (disposed) return;
+    if (controller.state.error) playDeniedSound();
+    flash(ui.querySelector(`[data-recruit="${count}"]`));
+    if (controller.state.save.army.soldiers.length !== before) flash(ui.querySelector('[data-soldier-count]'));
+  }
   async function startMission() {
     await setCover('dark', true, 350);
     await controller.openMission();
@@ -97,6 +114,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (data.start !== undefined) start();
     else if (data.back !== undefined) void back();
     else if (data.go === 'campaign' || data.go === 'armory') { fadeNext = true; void controller.navigate(data.go); }
+    else if (data.continue !== undefined) { fadeNext = true; void controller.navigate('campaign'); }
     else if (data.go === 'squads') void squads();
     else if (data.go === 'settings') { settings = true; fadeNext = true; render(); }
     else if (data.go === 'simulator') void controller.navigate('simulator');
@@ -105,7 +123,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.mission) { missionId = data.mission; render(); }
     else if (data.launch !== undefined) void startMission();
     else if (data.abandon !== undefined) confirmAbandon(dialog, controller);
-    else if (data.recruit) void controller.recruit(Number(data.recruit));
+    else if (data.recruit) void recruit(Number(data.recruit));
     else if (button.hasAttribute('data-assign-walker')) {
       const scope = button.parentElement!, value = (name: string) => scope.querySelector<HTMLSelectElement>(`[data-walker-${name}]`)!.value;
       const chassis = value('chassis');
@@ -181,7 +199,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         <button type="button" class="holo" data-go="squads">Squad Management</button>
         <button type="button" class="holo" data-go="settings">Settings</button></nav>`;
     } else if (phase === 'room' && state.screen === 'campaign') html = campaignBody(state);
-    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel holo">${armoryMenu(controller, state)}</section>`;
+    // The shop scrolls inside its own panel, so Continue below it always stays on screen.
+    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>
+      <button type="button" class="holo ship-continue" data-continue>Continue</button>`;
     dim.toggleAttribute('data-on', phase === 'room' && html !== '');
     const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${html}`;
     if (ui.dataset.key !== key) {
