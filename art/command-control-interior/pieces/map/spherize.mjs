@@ -1,7 +1,8 @@
 // Turns the flat "pancake" map (map-flat.glb, the locked faceup version) into a roughly spherical cloud.
 //   node spherize.mjs map-flat.glb map.glb
 // User request Dec 6 21:35: planets half as far from the sun (sideways), vertical offsets between planets doubled,
-// every sphere 30% smaller, sun moved up to the centre of the cloud. Disc, orbit rings and text are NOT touched.
+// every sphere 30% smaller, sun moved up to the centre of the cloud. Then (21:39) the disc, rim, orbit rings and ring text
+// are scaled sideways by the same DIST so the planets sit on their rings again and the whole map is half as wide.
 // Planet data (Forma x,y = sideways, h = centre height above the disc, r = radius) comes from map.forma.
 // glTF is Y-up: gx = x, gy = DISC + h, gz = -y.
 import { NodeIO } from '@gltf-transform/core';
@@ -35,6 +36,11 @@ for (const p of P) {
   const c0 = [p.x, DISC + p.h, -p.y], c1 = [p.x2, DISC + p.h2, -p.y2];
   for (const n of nodes) if (p.re.test(n.getName())) { if (used.has(n)) throw new Error('twice ' + n.getName()); used.add(n); move(n, c0, c1); }
 }
+// flat parts: shrink sideways about the centre (height and thickness unchanged)
+for (const n of nodes) if (/^ccmp_(disc|rim|orbit\d|textbands|text\d)/.test(n.getName())) { used.add(n);
+  if (n.getTranslation().some(v => v)) throw new Error('node transform on ' + n.getName());
+  for (const pr of n.getMesh().listPrimitives()) { const a = pr.getAttribute('POSITION');
+    for (let i = 0; i < a.getCount(); i++) { const v = a.getElement(i, [0, 0, 0]); a.setElement(i, [v[0] * DIST, v[1], v[2] * DIST]); } } }
 const sun0 = [0, SUN_Y, 0], sun1 = [0, DISC + sunH, 0];
 for (const n of nodes) if (/^ccmp_(sun_|sunrays|sunface|beard|eyes)/.test(n.getName())) { used.add(n); move(n, sun0, sun1); }
 // rebuild the stems: one thin prism per floating sphere, from the disc up to its underside
@@ -52,7 +58,7 @@ stem(0, 0, DISC + sunH - sunR2);
 const sp = stems.getMesh().listPrimitives()[0];
 sp.getAttribute('POSITION').setArray(new Float32Array(pos)); sp.getAttribute('NORMAL').setArray(new Float32Array(nor));
 sp.getIndices().setArray(idx.length > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
-for (const n of nodes) if (/^ccmp_(p\d|halo|sun|beard|eyes|reticle|marker)/.test(n.getName()) && !used.has(n)) console.log('NOT MOVED', n.getName());
+for (const n of nodes) if (/^ccmp_(p\d|halo|sun|beard|eyes|reticle|marker|disc|rim|orbit|text)/.test(n.getName()) && !used.has(n)) console.log('NOT MOVED', n.getName());
 console.log('mean h', mean.toFixed(3), 'lift', lift.toFixed(3), 'cloud', lo.toFixed(2), '..', hi.toFixed(2), 'sun h', sunH.toFixed(2), 'sun r', sunR2.toFixed(2));
 for (const p of P) console.log('  planet', p.x2.toFixed(2), p.y2.toFixed(2), 'h', p.h2.toFixed(2), 'r', p.r2.toFixed(2), 'dist to sun', Math.hypot(p.x2, p.y2, p.h2 - sunH).toFixed(2));
 await io.write(out, doc);
