@@ -156,8 +156,9 @@ export function recruitSoldiers(save: CampaignSave, count: number, settings: Gam
     run: save.run && { ...save.run, armorySpent: save.run.armorySpent + price } };
 }
 
+/** Jumpjets, like every other piece of equipment, stay locked until a campaign reward unlocks them. */
 export function battleUnlocks(save: CampaignSave) {
-  return new Set<UpgradeId>(['jumpjets', ...save.equipment, ...(save.equipment.includes('truck') ? ['walker' as const] : []), ...save.abilities]);
+  return new Set<UpgradeId>([...save.equipment, ...(save.equipment.includes('truck') ? ['walker' as const] : []), ...save.abilities]);
 }
 
 export function playerMission(level: Level, campaign: Campaign): Level {

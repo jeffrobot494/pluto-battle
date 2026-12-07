@@ -98,7 +98,7 @@ test('navigation runs without a DOM, returns to the originating menu, and preser
   await f.controller.navigate('armory');
   await f.controller.navigate('simulator');
   assert.equal(f.controller.state.screen, 'simulator');
-  assert.deepEqual([...f.simulatorUnlocks], ['jumpjets']);
+  assert.deepEqual([...f.simulatorUnlocks], [], 'a new campaign starts with jumpjets locked');
   f.simulatorBack();
   await Promise.resolve();
   assert.equal(f.controller.state.screen, 'armory');
