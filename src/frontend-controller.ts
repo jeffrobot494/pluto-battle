@@ -369,7 +369,11 @@ export class FrontendController {
         return acceptMission(previous, this.content, attempt.runId, attempt.index, result).next;
       }, attempt.acceptanceId);
       if (this.disposed) return;
-      if (!victory) { this.menu('armory', { id: 'armory' }, 'reset'); return; }
+      if (!victory) {
+        // Between missions: C&C → mission list → Armory, so Back from the Armory picks the next mission.
+        this.navigation.reset({ id: 'home' }); this.navigation.open(this.defaultRoute('campaign'));
+        this.menu('armory', { id: 'armory' }, 'push'); return;
+      }
       this.closeSession(); this.attempt = undefined; this.report = undefined;
       this.victory = victory; this.setRoute({ id: 'victory', planetId: victory.campaign.id }, 'reset');
       this.journey.view('campaign_victory', { campaign_id: victory.campaign.id });

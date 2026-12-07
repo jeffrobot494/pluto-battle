@@ -1,4 +1,4 @@
-// Ship menu after a mission: start the first campaign, deploy, win, continue to the post-mission armory, then Back.
+// Ship menu after a mission: start the first campaign, deploy, win, continue to the post-mission armory, then Back (mission list) and Back (C&C).
 // Screenshots go to the folder given as the first argument (default: test-results/menu-ship-mission).
 // Run from the repo root: node scripts/menu-ship-mission-smoke.mjs [outDir]
 import assert from 'node:assert/strict';
@@ -63,7 +63,10 @@ try {
   await page.waitForTimeout(1200); await shot('08-post-armory');
   await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
   await page.waitForTimeout(1200); await shot('09-after-back');
-  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the post-mission armory reaches the C&C menu.');
+  assert.ok(await page.locator('[data-mission]').count() > 0, 'Back from the post-mission armory reaches the mission list.');
+  await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
+  await page.waitForTimeout(800); await shot('10-after-second-back');
+  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the mission list reaches the C&C menu.');
 } finally {
   await browser.close();
   await server.close();
