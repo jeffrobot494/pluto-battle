@@ -150,6 +150,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   // Seven holographic button panes over the long orange plates on the projector's shoulder band.
   const buttons = createButtonPanels([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], box.min.y);
   group.add(buttons.group);
+  buttons.group.visible = false; // game build: no in-world holographic menus yet (the 2D menu replaces them)
   const fill = new THREE.PointLight(0xe8daff, 0, 40, 2);
   fill.position.set(0, 30, 24); group.add(fill);
   const roomKey = new THREE.DirectionalLight(0xffffff, 0);
