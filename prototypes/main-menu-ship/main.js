@@ -619,11 +619,19 @@ const roomView = { section: null, p: 0, goal: 0, hold: null, radius: MAP_CAMERA.
 const mapReady = () => roomView.section?.key === 'command-control' && roomView.p === 1 && roomView.goal === 1;
 const topbar = document.getElementById('topbar');
 const overlay = createRoomOverlay(screen, { onBack: () => (dive.section ? leaveDeck() : leaveRoom()) });
+const wrapAngle = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+// The map orbit azimuth whose camera position is nearest `from` (a position in model space).
+const azimuthNearest = (from) => Math.atan2(from.x - MAP_CAMERA.x, from.z - MAP_CAMERA.z);
+function closestAzimuth() {
+  const local = camera.position.clone();
+  current.sceneRoot.worldToLocal(local);
+  return azimuthNearest(local);
+}
 function enterRoom(section) {
   if (!section?.interior) return;
   if (roomView.section !== section) {
     roomView.radius = roomView.radiusTarget = MAP_CAMERA.radius;
-    roomView.azimuth = Math.PI;
+    roomView.azimuth = closestAzimuth(); // land on the side of the map nearest the camera, so the move is straight in
     roomView.lookHeight = MAP_CAMERA.lookHeight;
   }
   roomView.section = section;
@@ -693,9 +701,12 @@ const headingOf = (v) => Math.atan2(-v.x, -v.z);
 const ROOM_YAW = [0.45, 1.0]; // when the heading turns (it is looking steeply down for most of this, so it reads as a swing over the map)
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
-  const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
   ship.sceneRoot.updateWorldMatrix(true, false);
   roomStart.copy(camera.position); ship.sceneRoot.worldToLocal(roomStart);
+  // After orbiting the map by hand, leaving first unwinds the orbit to the side nearest the ship view, so Back doesn't swing round either.
+  const nearest = azimuthNearest(roomStart);
+  const azimuth = nearest + wrapAngle(roomView.azimuth - nearest) * windowOf(c, [0.85, 1]);
+  const pose = mapRoomCamera(section.interior, azimuth, roomView.lookHeight, roomView.radius);
   const clearanceY = ship.center.y + ship.size.y / 2 + section.interior.roofLift + 2;
   roomPath.copy(roomEntryPosition(roomStart, pose.position, c, clearanceY));
   roomPos.copy(roomPath).applyMatrix4(ship.sceneRoot.matrixWorld);
