@@ -1,5 +1,5 @@
-import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, currentMission, playerMission,
-  recruitSoldiers, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
+import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, chooseMission, currentMission, playerMission,
+  recruitSoldiers, setPlacement, unlockAbility, wonLevels, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
@@ -192,8 +192,9 @@ export class FrontendController {
   }
   private validateRoute(route: OpenRoute) {
     if (route.id === 'planet' || route.id === 'mission-details') {
-      const { run, level } = currentMission(this.store.save, this.content);
-      if (run.campaignId !== route.planetId || route.id === 'mission-details' && level.id !== route.missionId) {
+      const { run } = currentMission(this.store.save, this.content), won = wonLevels(run);
+      if (run.campaignId !== route.planetId || route.id === 'mission-details'
+        && !run.levelIds.some((id, index) => id === route.missionId && !won.has(index))) {
         throw new Error('This mission is unavailable.');
       }
     }
@@ -297,9 +298,15 @@ export class FrontendController {
       this.menu('campaign');
     });
   }
-  openMission() { return this.work(async () => {
+  /** Open deployment for the run's mission at `index` (any unwon mission), or the chosen one when omitted. */
+  openMission(index?: number) { return this.work(async () => {
     if (this.screen !== 'campaign') throw new Error('Open the campaign mission before deployment.');
     await this.settleWrites();
+    const run = this.store.save.run;
+    if (run && index !== undefined && index !== run.index) {
+      await this.store.commit(previous => chooseMission(previous, run.id, index));
+      if (this.disposed) return;
+    }
     await this.launchMission();
   }); }
   private check(attempt: Attempt, save = this.store.save) {
@@ -378,7 +385,7 @@ export class FrontendController {
       }, attempt.acceptanceId);
       if (this.disposed) return;
       if (!victory) {
-        // Between missions: C&C → mission list → Armory, so Back from the Armory picks the next mission.
+        // Between missions: C&C → mission list → Armory, so Back from the Armory picks any remaining mission.
         this.navigation.reset({ id: 'home' }); this.navigation.open(this.defaultRoute('campaign'));
         this.menu('armory', { id: 'armory' }, 'push'); return;
       }

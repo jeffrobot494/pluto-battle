@@ -39,11 +39,10 @@ try {
   await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
   await tap('Campaigns'); await page.waitForTimeout(600); await shot('06-campaigns');
-  const chosen = page.locator('[data-planet]').first();
-  const id = await chosen.getAttribute('data-planet');
+  const chosen = page.locator('[data-campaign]:not([disabled])').first();
+  const id = await chosen.getAttribute('data-campaign');
   const level = library.levels.find(item => item.id === library.campaigns.find(item => item.id === id).levels[0]);
-  await chosen.click(); await page.waitForTimeout(300); await shot('07-planet');
-  await page.locator('[data-campaign]:not([disabled])').click();
+  await chosen.click();
   await page.locator('[data-mission]:not([disabled])').first().click();
   await page.waitForTimeout(400); await shot('08-mission');
   await tap('Start mission');

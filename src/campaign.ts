@@ -21,8 +21,11 @@ const NEW_PLAYER_SEED = 0x5017d1e5;
 
 export interface AcceptedLevel {
   id: string; defeated: number; casualties: number; earned: number; spent: number;
+  /** The level's position in the campaign. Saves from before missions could be played in any order omit it: their levels were won in order. */
+  index?: number;
 }
 export interface CampaignRun {
+  /** `index` is the mission the player has chosen to play next; missions can be played in any order. */
   id: string; campaignId: string; revision: string; levelIds: string[]; index: number;
   plan: DeployPlan; accepted: AcceptedLevel[]; armorySpent: number;
 }
@@ -104,6 +107,11 @@ export function beginCampaign(save: CampaignSave, content: CampaignContent, camp
   return next;
 }
 
+/** Positions of the run's levels that have been won. */
+export function wonLevels(run: CampaignRun) {
+  return new Set(run.accepted.map((level, order) => level.index ?? order));
+}
+
 export function currentMission(save: CampaignSave, content: CampaignContent) {
   const run = save.run;
   if (!run) throw new Error('There is no active campaign.');
@@ -112,7 +120,18 @@ export function currentMission(save: CampaignSave, content: CampaignContent) {
   if (!campaign || !level || campaignRevision(content, campaign) !== run.revision) {
     throw new Error('This saved campaign was made with a different content revision. Restore that version to resume it.');
   }
-  return { run, campaign, level, finale: run.index === run.levelIds.length - 1 };
+  // The finale is whichever mission is won last, not the campaign's last level.
+  return { run, campaign, level, finale: run.accepted.length === run.levelIds.length - 1 };
+}
+
+/** Choose which unwon mission of the active run to play next. */
+export function chooseMission(save: CampaignSave, runId: string, index: number): CampaignSave {
+  const run = save.run;
+  if (run?.id !== runId || !Number.isInteger(index) || index < 0 || index >= run.levelIds.length || wonLevels(run).has(index)) {
+    throw new Error('This mission is unavailable.');
+  }
+  if (index === run.index) return save;
+  return { ...save, run: { ...run, index, plan: newDeployPlan() } };
 }
 
 export function setPlacement(save: CampaignSave, runId: string, index: number, plan: DeployPlan): CampaignSave {
@@ -133,7 +152,7 @@ export function changeSquads(save: CampaignSave, change: SquadChange): CampaignS
 /** The purchasable price, including free unlocks, or null when unavailable. */
 export function armoryPrice(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices) {
   const price = armoryCost(prices, id);
-  return save.run?.index && !save.abilities.includes(id) && save.army.credits >= price ? price : null;
+  return save.run?.accepted.length && !save.abilities.includes(id) && save.army.credits >= price ? price : null;
 }
 
 export function unlockAbility(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices): CampaignSave {
@@ -191,7 +210,7 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   next.squads = reconcileSquads(save.squads, next.army.soldiers);
   // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
   next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
-  const summary: AcceptedLevel = { id: level.id, defeated: result.defeated,
+  const summary: AcceptedLevel = { id: level.id, index, defeated: result.defeated,
     casualties: result.report?.casualties ?? save.army.soldiers.length - result.army.soldiers.length,
     earned: result.army.credits - save.army.credits + result.spent, spent: result.spent };
   const accepted = [...run.accepted, summary];
@@ -206,7 +225,9 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
     next.victories = { ...next.victories, [campaign.id]: { levels: accepted, armorySpent: run.armorySpent, promoted } };
     next.run = null;
   } else {
-    next.run = { ...run, index: index + 1, plan: newDeployPlan(), accepted };
+    // Point at the first mission still to win; the player can choose any other.
+    const won = wonLevels({ ...run, accepted });
+    next.run = { ...run, index: run.levelIds.findIndex((_, i) => !won.has(i)), plan: newDeployPlan(), accepted };
   }
   return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted } : undefined };
 }
@@ -230,7 +251,9 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
     || !Array.isArray(value.completed) || !Array.isArray(value.abandoned)
     || run !== null && (!run || typeof run.id !== 'string' || typeof run.campaignId !== 'string' || typeof run.revision !== 'string'
       || !Array.isArray(run.levelIds) || !Number.isInteger(run.index) || run.index < 0 || run.index >= run.levelIds.length
-      || !Array.isArray(run.accepted) || run.accepted.length !== run.index || !Array.isArray(run.plan?.zones)
+      || !Array.isArray(run.accepted) || run.accepted.length >= run.levelIds.length
+      || run.accepted.some(level => level.index !== undefined && (!Number.isInteger(level.index) || level.index < 0 || level.index >= run.levelIds.length))
+      || wonLevels(run).size !== run.accepted.length || wonLevels(run).has(run.index) || !Array.isArray(run.plan?.zones)
       || !Number.isInteger(run.plan.zone) || run.plan.counts !== undefined && (!Array.isArray(run.plan.counts)
         || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))
     || value.creditClaim !== undefined && (typeof value.creditClaim?.referenceId !== 'string'

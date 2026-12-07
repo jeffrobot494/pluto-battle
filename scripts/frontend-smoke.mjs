@@ -48,7 +48,8 @@ try {
     await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
     await page.getByRole('heading', { name: 'Choose a planet', exact: true }).waitFor();
     await button(`${campaign.name}, Available`).click();
-    assert.ok(await button(`${levels[1].name}, Locked`).isDisabled());
+    // Missions can be played in any order, so a later level is open from the start.
+    assert.ok(await button(`${levels[1].name}, Ready`).isEnabled());
     await button('Armory').click();
     assert.ok(await page.getByRole('button', { name: /Unlock Smokescreen/ }).isDisabled());
     await button('Main menu').click();

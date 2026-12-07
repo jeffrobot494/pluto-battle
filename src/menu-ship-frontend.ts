@@ -35,7 +35,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   document.body.append(cover);
   const session = () => host.nextElementSibling as HTMLElement | null;
   const events = new AbortController();
-  let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined, planetId: string | undefined;
+  let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined;
   let lastScreen = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
   /** Hints wait until the cover and the menu fade have finished moving. */
@@ -84,7 +84,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   async function back() {
     if (lastState?.screen === 'home') leave();
     else {
-      missionId = planetId = undefined; fadeNext = true;
+      missionId = undefined; fadeNext = true;
       // After a mission the controller resets to the Armory, so it has no caller: Back goes to the C&C main menu.
       if (await controller.back() === 'root' && controller.state.screen !== 'home') await controller.navigate('home');
     }
@@ -112,7 +112,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }
   async function startMission() {
     await setCover('dark', true, 350);
-    await controller.openMission();
+    await controller.openMission(missionId === undefined ? undefined : Number(missionId));
     if (controller.state.screen !== 'mission') void setCover('dark', false, 300);
   }
 
@@ -130,7 +130,6 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.go === 'simulator') void controller.navigate('simulator');
     else if (data.resetHints !== undefined) hints.reset();
     else if (controller.state.busy) return;
-    else if (data.planet) { planetId = data.planet; render(); }
     else if (data.campaign) void controller.selectCampaign(data.campaign);
     else if (data.mission) { missionId = data.mission; render(); }
     else if (data.launch !== undefined) void startMission();
@@ -163,19 +162,16 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   function campaignBody(state: FrontendState) {
     const menu = campaignMenu(controller, state);
     if (!state.save.run) {
-      // Tapping a planet shows its preview (image, difficulty, description); Begin campaign starts it.
-      const chosen = menu.entries.find(entry => entry.id === planetId);
+      // Every planet is a card with its own preview (image, difficulty, description, reward) and Begin campaign button.
       return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
-        `<button type="button" class="holo" data-planet="${safe(entry.id)}" aria-pressed="${entry === chosen}">
-          ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('') || '<p>No published campaigns are available.</p>'}</div>
-        ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
-          <button type="button" class="holo ship-start-mission" data-campaign="${safe(chosen.id)}" ${chosen.status === 'Available' ? '' : 'disabled'}>${chosen.status === 'Available' ? 'Begin campaign' : safe(chosen.status)}</button></div>`
-          : menu.entries.length ? '<p class="campaign-muted">Choose a planet.</p>' : ''}</section>`;
+        `<article class="ship-campaign campaign-block"><header><h2>${safe(entry.label)}</h2><span>${safe(entry.status)}</span></header>${entry.details}
+          <button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}" ${entry.status === 'Available' ? '' : 'disabled'}>${entry.status === 'Available' ? 'Begin campaign' : safe(entry.status)}</button></article>`).join('')
+        || '<p>No published campaigns are available.</p>'}</div></section>`;
     }
-    const ready = menu.entries.find(entry => entry.status === 'Ready');
-    const chosen = menu.entries.find(entry => entry.id === missionId && entry.status === 'Ready');
+    // Missions can be played in any order: every unwon mission can be chosen.
+    const chosen = menu.entries.find(entry => String(entry.index) === missionId && entry.status === 'Ready');
     return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
-      `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry === ready ? '' : 'disabled'}>
+      `<button type="button" class="holo" data-mission="${entry.index}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
         <button type="button" class="holo ship-start-mission" data-launch>Start mission</button></div>` : '<p class="campaign-muted">Choose a mission.</p>'}
@@ -196,7 +192,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         covering++; cover.style.setProperty('--cover-ms', '0ms'); cover.dataset.kind = kind; cover.toggleAttribute('data-on', true);
         void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
       }
-      if (state.screen !== 'campaign') missionId = planetId = undefined;
+      if (state.screen !== 'campaign') missionId = undefined;
       fadeNext = true; lastScreen = state.screen;
     }
     scene?.setActive(inMenu);

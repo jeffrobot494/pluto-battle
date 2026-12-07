@@ -23,7 +23,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
     if (destination) void controller.navigate(destination.id);
     else if (button.hasAttribute('data-home')) void controller.navigate('home');
     else if (button.dataset.campaign) void controller.selectCampaign(button.dataset.campaign);
-    else if (button.hasAttribute('data-mission')) void controller.openMission();
+    else if (button.hasAttribute('data-mission')) void controller.openMission(Number(button.dataset.index));
     else if (button.hasAttribute('data-abandon')) confirmAbandon(element.querySelector('dialog')!, controller);
     else if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
     else if (button.dataset.buyCredits) void controller.buyCredits(button.dataset.buyCredits);
@@ -49,7 +49,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
         const menu = campaignMenu(controller, state);
         title = menu.title;
         body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
-          <button type="button" ${state.save.run ? `data-mission="${safe(entry.id)}"` : `data-campaign="${safe(entry.id)}"`}
+          <button type="button" ${state.save.run ? `data-mission="${safe(entry.id)}" data-index="${entry.index}"` : `data-campaign="${safe(entry.id)}"`}
             aria-label="${safe(entry.label)}, ${entry.status}" ${['Available', 'Ready'].includes(entry.status) ? '' : 'disabled'}>${safe(entry.label)} · ${entry.status}</button>
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>
           ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}`;
