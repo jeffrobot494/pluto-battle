@@ -12,19 +12,19 @@ import { fontReady } from './room-ticker.js';
 
 // Angle round the projector axis (degrees, atan2(x, z)), in button order 1..7.
 export const BUTTON_ANGLES = [90, 135, -135, -90, -45, 0, 45];
-export const BUTTON_PLATE = { radius: 2.191, height: 0.77, outward: 0.6, up: 0.8, width: 0.74, tall: 0.218, lift: 0.012 };
+export const BUTTON_PLATE = { radius: 2.191, height: 0.77, outward: 0.6, up: 0.8, width: 0.74, tall: 0.218, lift: 0.012, grow: 0.10 }; // grow: extra height as a fraction of the plate, added on the top edge
 
 const LIME = '#b8ff1a';
 const FONT = (px) => `400 ${px}px "Zen Dots", "Orbitron", sans-serif`;
 const reduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 function labelTexture(label) {
-  const W = 740, H = 218; // 1 px = 1 mm of plate
+  const W = 740, H = Math.round(218 * (1 + BUTTON_PLATE.grow)); // 1 px = 1 mm
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   // deep green tinted pane (hides the orange plate beneath), a bright frame with cut corners, and the label
-  ctx.fillStyle = 'rgba(6,40,8,0.92)';
+  ctx.fillStyle = 'rgba(6,40,8,0.5)';
   ctx.beginPath(); frame(ctx, 6, 6, W - 12, H - 12, 22); ctx.fill();
   ctx.lineWidth = 6; ctx.strokeStyle = LIME; ctx.shadowColor = LIME; ctx.shadowBlur = 14;
   ctx.beginPath(); frame(ctx, 9, 9, W - 18, H - 18, 22); ctx.stroke();
@@ -86,8 +86,8 @@ float btnHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }`)
 export function createButtonPanels(centre, y0, labelFor = (i) => `Button ${i}`) {
   const group = new THREE.Group();
   group.name = 'projector-buttons';
-  const { radius, height, outward, up, width, tall, lift } = BUTTON_PLATE;
-  const geometry = new THREE.PlaneGeometry(width, tall);
+  const { radius, height, outward, up, width, tall, lift, grow } = BUTTON_PLATE;
+  const geometry = new THREE.PlaneGeometry(width, tall * (1 + grow));
   const buttons = [];
   const textures = [];
   BUTTON_ANGLES.forEach((deg, i) => {
@@ -96,7 +96,8 @@ export function createButtonPanels(centre, y0, labelFor = (i) => `Button ${i}`) 
     const n = out.clone().multiplyScalar(outward).add(new THREE.Vector3(0, up, 0)).normalize();
     const upSlope = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize(); // up the slope, towards the projector
     const right = new THREE.Vector3().crossVectors(upSlope, n);                     // reads left to right from outside
-    const pos = new THREE.Vector3(centre[0], y0 + height, centre[1]).addScaledVector(out, radius).addScaledVector(n, lift);
+    const pos = new THREE.Vector3(centre[0], y0 + height, centre[1]).addScaledVector(out, radius).addScaledVector(n, lift)
+      .addScaledVector(upSlope, tall * grow / 2); // the bottom edge stays on the plate's, the extra height goes on top
     const texture = labelTexture(labelFor(i + 1));
     textures.push({ texture, label: labelFor(i + 1) });
     // an unrelated phase and slightly different speed per button, so the flicker and sweep never line up
