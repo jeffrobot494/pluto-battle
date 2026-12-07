@@ -12,7 +12,7 @@ const query = new URLSearchParams(location.search);
 // No top-level await here: lazily loaded screens (the ship menu) import modules bundled into this entry chunk, and an
 // entry that awaits them would deadlock the production build (a blank screen with only the audio button).
 const mounted = (import.meta.env.DEV || import.meta.env.MODE === 'browser-test') &&
-  ['sandbox', 'terrain', 'flat', 'map', 'replay'].some(key => query.has(key))
+  ['sandbox', 'terrain', 'flat', 'map', 'biome', 'replay'].some(key => query.has(key))
   ? import('./main.ts').then(({ mountSandbox }) => mountSandbox(root))
   : import('./frontend.ts').then(({ mountFrontend }) => {
     // The ship menu is the default. Automated browsers keep the button menu that the older smoke scripts drive,

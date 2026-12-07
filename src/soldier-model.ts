@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TEAM_COLORS, WEAPONS, WEAPON_ID } from './config.ts';
+import { CONFIG, TEAM_COLORS, WEAPONS, WEAPON_ID } from './config.ts';
 import { jumpjetGeometry } from './flight-models.ts';
+import type { EnemyLook } from './biomes.ts';
 
 /**
  * The one definition of how a soldier looks. The battle, corpse and squad hangar
@@ -12,6 +13,7 @@ import { jumpjetGeometry } from './flight-models.ts';
  * Colour lists are shared; never mutate them.
  */
 export { makeRankBody, makeSoldierBody } from './rank-armor.ts';
+import { makeSoldierBody } from './rank-armor.ts';
 
 const color = (value: string) => new THREE.Color(value);
 
@@ -79,6 +81,74 @@ export function sniperLaserPose(gun: THREE.Object3D, out: THREE.Object3D) {
   out.updateMatrix();
   return out;
 }
+
+// --- Biome enemy look ----------------------------------------------------------
+/** Body and visor colours per team for a biome's enemy look (biomes.ts); no look = the default colours. */
+export function soldierTeamColors(look: EnemyLook | undefined) {
+  return {
+    body: SOLDIER_BODY_COLORS.map((c, team) => team === 1 && look ? color(look.body) : c.clone()),
+    visor: SOLDIER_VISOR_COLORS.map((c, team) => team === 1 && look ? color(look.visor) : c.clone()),
+  };
+}
+
+/**
+ * Enemy body shapes per biome. Visual only: hitboxes, collision and stats stay the soldier capsule's. Each is the
+ * same height as the capsule and centred the same way, so poses, guns and shadows fit unchanged.
+ * - capsule: the standard body.  - boxy: a square-shouldered block.  - spiked: the capsule with a head spike.
+ * - stocky: a broader, slightly shorter capsule.
+ */
+export type EnemyShape = 'capsule' | 'boxy' | 'spiked' | 'stocky';
+/** How far forward the visor sits for each shape, as a multiple of the capsule's (stocky bodies are deeper). */
+export const ENEMY_VISOR_DEPTH: Record<EnemyShape, number> = { capsule: 1, boxy: 1.02, spiked: 1, stocky: 1.12 };
+const plain = (geometry: THREE.BufferGeometry) => {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (flat !== geometry) geometry.dispose();
+  flat.deleteAttribute('uv');
+  return flat;
+};
+export function makeEnemyBody(radius: number, shape: EnemyShape) {
+  const height = CONFIG.soldier.height, half = height / 2;
+  if (shape === 'capsule') return makeSoldierBody(radius);
+  if (shape === 'stocky') {
+    // Broader and deeper, 8% shorter, feet kept on the ground.
+    return makeSoldierBody(radius).scale(1.18, 0.92, 1.12).translate(0, -half * 0.08, 0);
+  }
+  const parts: THREE.BufferGeometry[] = [];
+  if (shape === 'spiked') {
+    parts.push(makeSoldierBody(radius));
+    // A four-sided horn on the crown, raked back.
+    parts.push(plain(new THREE.ConeGeometry(radius * 0.32, height * 0.32, 4).rotateY(Math.PI / 4).rotateX(-0.3).translate(0, half + height * 0.1, -radius * 0.18)));
+  } else {
+    // Boxy: a chamfered block body, a narrower head block and two square feet.
+    parts.push(plain(new THREE.BoxGeometry(radius * 2, height * 0.62, radius * 1.8).translate(0, -half + 0.08 + height * 0.31, 0)));
+    parts.push(plain(new THREE.BoxGeometry(radius * 1.7, height * 0.3, radius * 1.6).translate(0, half - height * 0.15, 0)));
+    for (const side of [-1, 1]) parts.push(plain(new THREE.BoxGeometry(radius * 0.6, 0.1, radius * 0.9).translate(side * radius * 0.5, -half + 0.05, radius * 0.15)));
+  }
+  const body = mergeGeometries(parts)!;
+  parts.forEach(part => part.dispose());
+  return body;
+}
+
+// --- Clawed hands (biome enemy look) --------------------------------------------
+// In the standard gun's local space, placed with the gun matrix (its length scale removed, so the hands keep their
+// size along the barrel). Two hands grip the rifle: a palm on the body side, three long fingers over the top and
+// curved claws hanging past the far side, so the fingers read from the RTS camera. Visual only.
+export function soldierClawGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [zc, palm] of [[-0.13, 0.12], [0.16, 0.1]] as const) {
+    parts.push(new THREE.BoxGeometry(0.05, 0.12, palm).translate(-0.085, -0.02, zc));
+    for (let k = -1; k <= 1; k++) {
+      const z = zc + k * 0.045, reach = 1 - Math.abs(k) * 0.25;
+      parts.push(new THREE.BoxGeometry(0.19, 0.03, 0.032).translate(-0.005, 0.08, z));
+      // A four-sided cone pointing down and slightly forward: the claw.
+      parts.push(new THREE.ConeGeometry(0.022, 0.26 * reach, 4).rotateX(Math.PI - 0.35).translate(0.085, 0.075 - 0.13 * reach, z + 0.04 * reach));
+    }
+  }
+  const merged = mergeGeometries(parts.map(part => part.index ? part.toNonIndexed() : part))!;
+  parts.forEach(part => part.dispose());
+  return merged;
+}
+export const soldierClawMaterial = () => new THREE.MeshLambertMaterial({ flatShading: true });
 
 // --- Jumpjet ------------------------------------------------------------------
 // Placed with the body matrix, scaled by soldier size.

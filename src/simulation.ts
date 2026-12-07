@@ -16,6 +16,7 @@ import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
+import { CRATER_SMOKE, biomeById, type CraterSmoke } from './biomes.ts';
 import { BASE_STATS, type SoldierStats } from './progression.ts';
 import { COVER_APPROACH, COVER_HIDE, COVER_HOLD_TICKS, COVER_PEEK, COVER_RELEASE, IntentBuffer, MOVE, type InfantryController, type InfantryObserver } from './ai/intent.ts';
 export { random } from './random.ts';
@@ -1844,9 +1845,29 @@ export class BattleSimulation {
     this.abilityAccepted?.(a.lastCast, c);
   }
 
+  /** Smoking craters (biome props) on this map: positions and when each next puffs smoke. Built on first use. */
+  private craters: { x: Float64Array; z: Float64Array; next: Float64Array; smoke: CraterSmoke } | null = null;
+  /** Each smoking crater puffs the Smoke Screen ability's smoke over itself on its biome's timer (biomes.ts). */
+  private updateCraterSmoke() {
+    if (!this.craters) {
+      const list = this.terrain.cover.objects.filter(o => o.kind === 'smoking-crater');
+      const smoke = biomeById(this.terrain.biome ?? undefined)?.craterSmoke ?? CRATER_SMOKE;
+      this.craters = { x: Float64Array.from(list, o => o.x), z: Float64Array.from(list, o => o.z), smoke,
+        next: Float64Array.from(list, (_, k) => smoke.first + k * smoke.stagger % smoke.every) };
+    }
+    const { x, z, next, smoke } = this.craters;
+    if (!next.length || this.result !== 'running') return;
+    for (let k = 0; k < next.length; k++) if (this.time >= next[k] - 1e-9) {
+      next[k] += smoke.every;
+      // Both teams' bits: the smoke belongs to no one. A full pool simply skips this puff.
+      this.abilities.add(ABILITY.smoke, 3, x[k], z[k], smoke.radius, this.time, 0, smoke.lasts);
+    }
+  }
+
   /** Resolves due zones and marks the soldiers inside active ones. Runs right after commands, before anyone moves. */
   private updateAbilities() {
     const a = this.abilities;
+    this.updateCraterSmoke();
     a.resetMarks(this.used);
     if (!a.used) return;
     for (let n = 0; n < a.capacity; n++) {

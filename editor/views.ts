@@ -7,7 +7,7 @@ import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH } from '../src/progre
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
-import { COVER_KINDS, COVER_NAMES, type CoverKind, type CoverStyle } from '../src/cover.ts';
+import { ALL_COVER_KINDS, COVER_KINDS, COVER_NAMES, type CoverKind, type CoverStyle } from '../src/cover.ts';
 
 export const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]!));
 export const button = (action: string, label: string, attrs = '') => `<button type="button" data-action="${action}" ${attrs}>${label}</button>`;
@@ -74,7 +74,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           ${number('Generated cover density (%)', 'cover-density', Math.round((level.cover?.density ?? 1) * 100), 0, 200)}
           ${select('Cover style', 'cover-style', [['human', 'Human'], ['sectoid', 'Sectoid']], coverTool.style)}
           ${select('Cover piece', 'cover-kind', COVER_KINDS.map((kind, i) => [kind, COVER_NAMES[coverTool.style][i]]), coverTool.kind)}
-          ${select('Authored cover', 'cover-active', [['0', 'New piece'], ...(level.cover?.placements ?? []).map(p => [String(p.id), `C${p.id} · ${COVER_NAMES[p.style][COVER_KINDS.indexOf(p.kind)]}`] as [string, string])], String(coverTool.id))}
+          ${select('Authored cover', 'cover-active', [['0', 'New piece'], ...(level.cover?.placements ?? []).map(p => [String(p.id), `C${p.id} · ${COVER_NAMES[p.style][ALL_COVER_KINDS.indexOf(p.kind)]}`] as [string, string])], String(coverTool.id))}
           <div class="editor-row">${button('place-cover', placing === 'cover' ? 'Cancel placement' : 'Add cover on map')}${button('move-cover', 'Move selected', coverTool.id ? '' : 'disabled')}</div>
           <div class="editor-row">${button('rotate-cover', 'Rotate 45°')}${button('delete-cover', 'Delete selected', coverTool.id ? '' : 'disabled')}</div>
           <p class="editor-muted">Rotation: ${Math.round(coverTool.angle * 180 / Math.PI)}°. Props snap to the ground. Low cover has a gold outline; full-height cover has a white outline. Dots and lines show protected positions and edge peeks. Placement checks support, spacing and routes. Authored cover takes priority over generated cover.</p>

@@ -50,6 +50,8 @@ export class Terrain {
   name = 'Flat';
   region = 'Test Range';
   palette: TerrainPalette | null = null;
+  /** Biome id (biomes.ts) set by the level; null for sandbox and test maps. */
+  biome: string | null = null;
   /** −1 on mirrored maps, otherwise the defending team. */
   defender = -1;
   /** Deployment pad heights for team 0 (+z) and team 1 (−z). */

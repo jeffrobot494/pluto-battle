@@ -1,19 +1,27 @@
 import { random } from './random.ts';
+import { BIOME_COVER_KINDS, BIOME_COVER_NAMES, biomeProp, isBiomeCoverKind, type BiomeCoverKind } from './biome-props.ts';
 
+/** Shared cover, scattered on every map. */
 export const COVER_KINDS = ['boulder', 'spire', 'barricade', 'cargo', 'wall', 'wreck'] as const;
-export type CoverKind = typeof COVER_KINDS[number];
+/** Biome props (biome-props.ts): scattered only on maps whose biome lists them (biomes.ts), so other maps generate as before. */
+export { BIOME_COVER_KINDS, type BiomeCoverKind } from './biome-props.ts';
+export const ALL_COVER_KINDS = [...COVER_KINDS, ...BIOME_COVER_KINDS] as const;
+export type CoverKind = typeof COVER_KINDS[number] | BiomeCoverKind;
 export type CoverStyle = 'human' | 'sectoid';
 export const COVER_PREFAB_VERSION = 1;
 export const MAX_COVER = 2048;
 export interface CoverPlacement { id: number; kind: CoverKind; style: CoverStyle; x: number; z: number; angle: number; version: 1 }
 export interface CoverSettings { density: number; placements: CoverPlacement[] }
+/** Indexed like ALL_COVER_KINDS. */
 export const COVER_NAMES: Record<CoverStyle, readonly string[]> = {
-  human: ['Low boulder', 'Tall rock shard', 'Armored barricade', 'Cargo crates', 'Broken wall', 'Truck wreck'],
-  sectoid: ['Low reflector', 'Deflector spire', 'Energy barricade', 'Armored cargo', 'Breached reflector wall', 'Sectoid transport wreck'],
+  human: ['Low boulder', 'Tall rock shard', 'Armored barricade', 'Cargo crates', 'Broken wall', 'Truck wreck', ...BIOME_COVER_KINDS.map(k => BIOME_COVER_NAMES[k])],
+  sectoid: ['Low reflector', 'Deflector spire', 'Energy barricade', 'Armored cargo', 'Breached reflector wall', 'Sectoid transport wreck', ...BIOME_COVER_KINDS.map(k => BIOME_COVER_NAMES[k])],
 };
 export interface CoverPiece {
   x: number; y: number; z: number; width: number; height: number; depth: number; angle: number; taper: number;
-  material: 'stone' | 'armor' | 'frame' | 'accent' | 'energy'; solid: boolean; reflective: boolean;
+  material: 'stone' | 'armor' | 'frame' | 'accent' | 'energy' | 'flame'; solid: boolean; reflective: boolean;
+  /** Fixed colour for natural biome props; absent = the material's usual colour. */
+  color?: string;
 }
 /** Top-down outline of one solid obstacle (a cover piece or a rock) for shadow planning: a convex polygon `corners`
  * (x0, z0, x1, z1, ..., counter-clockwise or clockwise) spanning heights bottom..top. `id`: the cover object id, or
@@ -40,7 +48,7 @@ export const validCoverSettings = (value: unknown): value is CoverSettings => {
   const v = value as CoverSettings;
   return Number.isFinite(v.density) && v.density >= 0 && v.density <= 2 && Array.isArray(v.placements) && v.placements.length <= MAX_COVER
     && new Set(v.placements.map(p => p?.id)).size === v.placements.length && v.placements.every(p => p && Number.isInteger(p.id) && p.id > 0 && p.id <= 0xffffffff
-      && COVER_KINDS.includes(p.kind) && ['human', 'sectoid'].includes(p.style) && p.version === COVER_PREFAB_VERSION
+      && (ALL_COVER_KINDS as readonly string[]).includes(p.kind) && ['human', 'sectoid'].includes(p.style) && p.version === COVER_PREFAB_VERSION
       && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.angle) && Math.abs(p.x) <= 256 && Math.abs(p.z) <= 256 && Math.abs(p.angle) <= Math.PI * 2);
 };
 
@@ -51,6 +59,7 @@ export function coverPieces(kind: CoverKind, style: CoverStyle, state: number): 
     material: CoverPiece['material'] = 'armor', taper = 1, angle = 0, solid = true, reflective = false) => {
     pieces.push({ x, y, z, width, height, depth, material, taper, angle, solid, reflective });
   };
+  if (isBiomeCoverKind(kind)) return biomeProp(kind, state, pieces);
   const shine = alien && (kind === 'boulder' || kind === 'spire' || kind === 'wall');
   if (state === 2) {
     // Explicit nonblocking rubble; shield emitters also collapse to harmless stumps.

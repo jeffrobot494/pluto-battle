@@ -276,7 +276,7 @@ export async function mountEditors(root: HTMLElement) {
         current.cover = { density, placements: current.cover?.placements ?? [] }; changed();
       } else {
         if (key === 'cover-style' && (field.value === 'human' || field.value === 'sectoid')) coverTool.style = field.value;
-        if (key === 'cover-kind' && COVER_KINDS.includes(field.value as CoverKind)) coverTool.kind = field.value as CoverKind;
+        if (key === 'cover-kind' && (COVER_KINDS as readonly string[]).includes(field.value)) coverTool.kind = field.value as CoverKind;
         if (coverTool.id && !editCover(current, (current.cover?.placements ?? []).map(p => p.id === coverTool.id ? { ...p, kind: coverTool.kind, style: coverTool.style } : p))) return;
       }
       placing = ''; renderEditor(`[data-field="${key}"]`); return;

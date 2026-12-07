@@ -1,5 +1,6 @@
 import { defaultEquipment, validArmyEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
+import { biomeById } from './biomes.ts';
 import { UPGRADES, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
 import { validCoverSettings, type CoverSettings } from './cover.ts';
 
@@ -25,6 +26,8 @@ export interface Level {
   victoryPayout?: number;
   site?: Position;
   appearance?: PlanetAppearance;
+  /** Biome id from biomes.ts (palette, biome props, enemy look); absent = the terrain archetype's biome. */
+  biome?: string;
   /** Absent: seeded mixed cover, with no authored placements. Coordinates are world units. */
   cover?: CoverSettings;
 }
@@ -88,7 +91,8 @@ function level(value: unknown): value is Level {
     && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN))
     && (value.victoryPayout === undefined || integer(value.victoryPayout, 0, 99999))
     && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance))
-    && (value.cover === undefined || validCoverSettings(value.cover));
+    && (value.cover === undefined || validCoverSettings(value.cover))
+    && (value.biome === undefined || typeof value.biome === 'string' && !!biomeById(value.biome));
 }
 function campaign(value: unknown): value is Campaign {
   return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)

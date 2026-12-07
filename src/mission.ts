@@ -1,5 +1,6 @@
 import { ownedVehicles, withVehicles, vehicleTypeId, walkerAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
 import { WALKER_TYPE } from './vehicle-types.ts';
+import { levelBiome } from './biomes.ts';
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
 import type { GroundPoint } from './battle-input.ts';
@@ -80,14 +81,17 @@ function missionTuning(level: Level, defaults: TuningDefaults) {
 }
 export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   // Soldier radius shapes navigation, so the saved defaults are part of the key.
-  const key = [level.terrain, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify(level.groups.map(g => [g.position, g.count])), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
+  const key = [level.terrain, level.biome, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify(level.groups.map(g => [g.position, g.count])), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
   if (key !== terrainCache?.key) {
     const clear = [
       ...level.groups.map(g => ({ x: (g.position.x / 100 - 0.5) * level.width, z: (g.position.z / 100 - 0.5) * level.length, radius: formationReach(g.count) })),
       ...startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) })),
     ];
-    const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear);
+    const biome = levelBiome(level);
+    const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind);
     const { terrain } = value, appearance = level.appearance;
+    terrain.biome = biome.id;
+    if (biome.palette) terrain.palette = biome.palette;
     if (appearance && terrain.palette) terrain.palette = { ...terrain.palette,
       low: appearance.ground, high: appearance.ground, ramp: appearance.ground, cliff: appearance.rock,
       rocks: [appearance.rock], backdrop: appearance.rock, skirt: appearance.rock, sky: appearance.sky };
