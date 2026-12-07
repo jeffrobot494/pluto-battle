@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T05:50:40.448Z",
+  "mode": "edit",
+  "prompt": "Recolor ONLY the teal/cyan UI elements to glowing amber-orange: the COMMANDS tab outline, glow and icon; the DAMAGE and RANGE stat panel outlines and their cyan glow; and the RANGE crosshair icon outline if teal. Do NOT change anything green: the selected EQUIPMENT tab stays lime green, the lime-green stat bars and green stat text/icons stay green, the selected ARMORY button in the bottom row stays lime green, and the green crosshair on the launcher sight stays green. Everything already orange stays orange (hologram, beam, aperture, BUY button, chevrons). Leave layout, text, shapes and the purple environment unchanged.",
+  "image": "armory-concept-equipment-v7.png",
+  "sha256": "c200fb11f51b445d739b45d708014d115344e88f788e88d00deacce72485dce0",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\prototypes\\main-menu-ship\\concepts\\armory-concept-equipment-v5-orange.png",
+  "reference_images": [],
+  "codex_session_id": "01a24f0d-4efb-7df3-8195-c337d84232c2",
+  "duration_ms": 38777
+}

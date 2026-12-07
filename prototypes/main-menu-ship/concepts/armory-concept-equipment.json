@@ -1,0 +1,17 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T05:27:18.349Z",
+  "mode": "generate",
+  "prompt": "Mobile game UI concept art, portrait phone screen. Sci-fi RTS main menu, \"Armory\" screen: a holographic projector inside a spaceship command room. Top of the hologram: two glowing tab buttons \"EQUIPMENT\" (selected) and \"COMMANDS\". Center: a large floating 3D holographic hero model of a chunky shoulder-mounted rocket launcher, teal-cyan hologram with scanlines, rotating on a glowing projector disc, with small stat callouts (damage, range). Beneath the model: one wide glowing \"BUY\" button with a price tag. At the very bottom, a row of seven physical-looking console buttons on the projector base, labelled MAP, ARMORY (lit), OPTIONS, and four blank dim ones. Deep purple space-station palette with orange and lime-green accents, low-poly stylized look, dark vignette, clean readable UI.",
+  "image": "armory-concept-equipment.png",
+  "sha256": "0118def27f1cd0114510129d339170f21a633a54a7d688a83a33c7e525130b49",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [],
+  "codex_session_id": "01a24ef7-b42e-7e02-b26b-486262428d79",
+  "duration_ms": 52645
+}

@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T05:52:10.415Z",
+  "mode": "edit",
+  "prompt": "Change ONLY the BUY button's outline and glow from orange to the same lime green used on the selected EQUIPMENT tab. Keep it flat, translucent and holographic (not a solid filled button), with the same \"BUY / 7,500\" text and coin icon. Leave everything else exactly as is, including the orange beam, hologram, aperture, chevrons, orange COMMANDS tab and stat panels, and green tab/bars/Armory button.",
+  "image": "armory-concept-equipment-v8.png",
+  "sha256": "94b3420e82801db43ce7f3f871d7d364e8c8cb8e32bd22f478438b4e85afad2b",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\prototypes\\main-menu-ship\\concepts\\armory-concept-equipment-v7.png",
+  "reference_images": [],
+  "codex_session_id": "01a24f0e-acce-7360-8792-6d2da4465e8e",
+  "duration_ms": 39222
+}

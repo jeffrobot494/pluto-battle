@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T05:42:11.895Z",
+  "mode": "edit",
+  "prompt": "Recolor the hologram light from teal/cyan to warm orange. Change the projector aperture glow, the upward light beam, the rocket launcher hologram, the BUY button outline and glow, and the side chevron arrows to glowing orange (amber-orange), keeping the same translucent holographic look. Leave the layout, shapes, text, tabs, stat callouts, room and purple environment unchanged.",
+  "image": "armory-concept-equipment-v5-orange.png",
+  "sha256": "742126ace82e4e78f5ba9d143ba5b8e97bd387363394cb5fe86797d9b7fdfd4a",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\prototypes\\main-menu-ship\\concepts\\armory-concept-equipment-v4.png",
+  "reference_images": [],
+  "codex_session_id": "01a24f05-7ee4-7771-a1e1-85982f7cba06",
+  "duration_ms": 42210
+}
