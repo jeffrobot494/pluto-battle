@@ -1,0 +1,19 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T03:27:02.790Z",
+  "mode": "generate",
+  "prompt": "Game concept art, portrait mobile-game screen (9:16), a holographic solar system map with the original flat elliptical orbit rings partly kept and partly tilted up, so the system forms a slightly squashed sphere (a bit taller than the original flat pancake, about as tall as wide). Same style as the reference: low-poly faceted planets, glowing lime-green and teal orbit rings, purple sci-fi hall, faceted gold sun in the centre. Several orbit rings stay flat around the sun's equator while others tilt steeply up and down like a gyroscope; planets (blue-green earth with lime targeting reticle and floating lime shield mission marker, rust red, sandy brown, purple, teal, small grey, banded orange gas giant with ring) sit at different heights above and below the sun's equator. Steep three-quarter camera angle, glowing projector base below. No text, no UI, no characters.",
+  "image": "sysmap-sphere-C-gyro.png",
+  "sha256": "8f31a2dd2752e4e6cee0bf7490842da5d39a44f57c41a4c44ddf7a71944b959e",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\map\\concept-crop.png"
+  ],
+  "codex_session_id": "01a24e89-ab4f-7aa3-896b-7a987e238365",
+  "duration_ms": 48164
+}

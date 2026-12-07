@@ -1,0 +1,19 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T00:04:05.939Z",
+  "mode": "generate",
+  "prompt": "Game concept art, portrait mobile-game screen (9:16), a holographic solar system map redesigned to be TALL and NARROW. Same style as the reference: low-poly faceted planets, glowing lime-green and teal orbit rings, purple sci-fi background, gold faceted sun. Layout: the sun is at the bottom centre; seven planets (blue-green earth with a lime targeting reticle and a floating lime shield-shaped mission marker, rust red, sandy brown, purple, teal, small grey, banded orange gas giant with a ring) climb upward in a vertical zig-zag, each on its own thin tilted elliptical orbit ring, the whole map only about 40% of screen width but filling the full height, strong vertical separation with each planet at a clearly different height, camera looking down at a steep angle. Faint holographic disc stacks. No text, no UI, no characters.",
+  "image": "sysmap-vertical-A-zigzag.png",
+  "sha256": "4cd150c4a72a3a3a4c2e09dc6e5f6286173ee66608a7f8cd312e09af03784244",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\map\\concept-crop.png"
+  ],
+  "codex_session_id": "01a24dd0-0f39-7c60-9114-b17922bdafa0",
+  "duration_ms": 35783
+}

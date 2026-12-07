@@ -1,0 +1,19 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-07T00:04:44.622Z",
+  "mode": "generate",
+  "prompt": "Game concept art, portrait mobile-game screen (9:16), a holographic solar system map redesigned as a vertical TOWER of stacked tiers. Same style as the reference: low-poly faceted planets, glowing lime-green and teal rings, purple sci-fi background, faceted gold sun. Layout: a tall central glowing lime axis beam; the gold sun at the base; seven planets (blue-green earth with lime reticle and floating lime shield mission marker, rust red, sandy brown, purple, teal, small grey, banded orange gas giant with a ring) each floating on its own thin translucent holographic disc tier, tiers stacked high above one another with large vertical gaps, discs only slightly wider than the planets so the whole map is narrow and tall, seen from a three-quarter high angle, faint orbit lines on each disc. No text, no UI, no characters.",
+  "image": "sysmap-vertical-B-tiers.png",
+  "sha256": "c5223b279dc52d41da0252f68e4f5f108df63013cbe5aa7c88744cea83885f5e",
+  "size": "1024x1536",
+  "width": 1024,
+  "height": 1536,
+  "requested_size": "1024x1536",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-control-interior\\pieces\\map\\concept-crop.png"
+  ],
+  "codex_session_id": "01a24dd0-9994-7711-9f15-31577d67b2e6",
+  "duration_ms": 38680
+}
