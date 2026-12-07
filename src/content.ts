@@ -26,7 +26,8 @@ export interface Level {
   victoryPayout?: number;
   site?: Position;
   appearance?: PlanetAppearance;
-  /** Biome id from biomes.ts (palette, biome props, enemy look); absent = the terrain archetype's biome. */
+  /** Biome id from biomes.ts (palette, biome props, enemy look, sky). The editor always sets one; absent (older data)
+   * = the terrain archetype's biome. */
   biome?: string;
   /** Absent: seeded mixed cover, with no authored placements. Coordinates are world units. */
   cover?: CoverSettings;
@@ -49,7 +50,7 @@ export function makeGroup(index: number): EnemyGroup {
   return { id: makeId(), name: `Enemy group ${index+1}`, count: 25, position: { x: 36 + index % 4 * 10, z: 30 }, equipment: defaultEquipment()[1], trucks: 0 };
 }
 export function makeLevel(): Level {
-  return { id: makeId(), name: 'Untitled battlefield', terrain: 'canyon', seed: 74319, width: 56, length: 68,
+  return { id: makeId(), name: 'Untitled battlefield', terrain: 'canyon', biome: 'canyon', seed: 74319, width: 56, length: 68,
     spawnMode: 'fixed', spawn: { x: 50, z: 72 }, zones: [{ x: 30, z: 73 }, { x: 70, z: 73 }],
     groups: [makeGroup(0)], upgrades: ['sniper', 'shotgun'], testArmy: makeArmy() };
 }
@@ -59,7 +60,7 @@ export function makeCampaign(): Campaign {
 export function sampleLibrary(): Library {
   const first = { ...makeLevel(), name: 'First Landing' };
   first.groups.push(makeGroup(2));
-  const second = { ...makeLevel(), name: 'Broken Ridge', terrain: 'terraces', seed: 74538, spawnMode: 'choice' as const };
+  const second = { ...makeLevel(), name: 'Broken Ridge', terrain: 'terraces', biome: 'blasted', seed: 74538, spawnMode: 'choice' as const };
   second.groups.push(makeGroup(2));
   second.groups[0].count = 40; second.groups[1].count = 35;
   second.groups[1].equipment.sniper = 20; second.upgrades.push('rocket', 'truck');

@@ -5,6 +5,7 @@ import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement } from '../src/cover.ts';
 import { levelTerrain } from '../src/mission.ts';
+import { biomeById } from '../src/biomes.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
 import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary } from './storage.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
@@ -288,7 +289,8 @@ export async function mountEditors(root: HTMLElement) {
       if (key === 'active-zone') zone = Number(field.value);
       if (key === 'active-campaign') { campaignId = field.value; previewId = ''; }
       if (current && key === 'terrain') { current.terrain = field.value; changed(); }
-      if (current && key === 'biome') { if (field.value) current.biome = field.value; else delete current.biome; changed(); }
+      // Picking a biome means using its look, so hand-set colours (Level.appearance, no editor UI) are dropped.
+      if (current && key === 'biome' && biomeById(field.value)) { current.biome = field.value; delete current.appearance; changed(); }
       if (current && key === 'spawn-mode') {
         current.spawnMode = SPAWN_MODES.includes(field.value as SpawnMode) ? field.value as SpawnMode : 'fixed';
         if (current.spawnMode === 'free') current.zones = [];

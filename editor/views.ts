@@ -6,7 +6,7 @@ import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
 import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH } from '../src/progression.ts';
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
-import { ARCHETYPE_BIOME, BIOMES, biomeById } from '../src/biomes.ts';
+import { BIOMES, levelBiome } from '../src/biomes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { ALL_COVER_KINDS, COVER_KINDS, COVER_NAMES, type CoverKind, type CoverStyle } from '../src/cover.ts';
 
@@ -56,8 +56,8 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         <section class="editor-panel"><div class="editor-section">
           <div class="editor-row spread"><h3>Battlefield</h3>${button('reroll', '↻ Generate terrain')}</div>
           <div class="editor-fields terrain-fields">
-            ${select('Terrain type', 'terrain', ARCHETYPES.map(item => [item.id, item.name]), level.terrain)}
-            ${select('Biome', 'biome', [['', `Terrain's own (${biomeById(ARCHETYPE_BIOME[level.terrain])?.name ?? 'default'})`], ...BIOMES.map(item => [item.id, item.name] as [string, string])], level.biome ?? '')}
+            ${select('Landform', 'terrain', ARCHETYPES.map(item => [item.id, item.name]), level.terrain)}
+            ${select('Biome', 'biome', BIOMES.map(item => [item.id, item.name]), levelBiome(level).id)}
             ${number('Width (u)', 'width', level.width, 12, 100)}
             ${number('Length (u)', 'length', level.length, 16, 130)}
             ${number('Seed', 'seed', level.seed, 0, 0xffffffff)}
@@ -124,7 +124,7 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
         <section class="editor-panel editor-section">${nameField('Planet name', 'campaign-name', campaign.name)}</section>
         ${preview ? `<section class="editor-panel"><div class="editor-section"><div class="editor-row spread">
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
-          <p class="editor-muted">${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${{ fixed: 'Fixed spawn', choice: 'Player chooses spawn', free: 'Player draws spawn zones' }[preview.spawnMode]}</p></div><div data-map></div></section>` : ''}
+          <p class="editor-muted">${html(levelBiome(preview).name)} · ${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${{ fixed: 'Fixed spawn', choice: 'Player chooses spawn', free: 'Player draws spawn zones' }[preview.spawnMode]}</p></div><div data-map></div></section>` : ''}
         <details class="editor-panel" data-detail="opening-army" ${opening ? 'open' : ''}><summary>Opening army <small data-army-count>${campaign.army.count} soldiers</small></summary>
           <div class="editor-section">${armyFields(campaign.army, settings, false)}<p class="editor-muted">After victory, the survivors advance with their equipment, rank increases, and remaining credits.</p></div>
         </details>
@@ -136,7 +136,7 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
         </div>
         <ol class="campaign-order">${ordered.map((level, i) => `<li class="${preview?.id === level.id ? 'selected' : ''}">
           <span class="order-number">${String(i+1).padStart(2, '0')}</span>
-          ${button('preview-level', `${html(level.name)}<small>${html(archetypeById(level.terrain)?.name)} · ${enemyCount(level)} enemies</small>`,
+          ${button('preview-level', `${html(level.name)}<small>${html(levelBiome(level).name)} · ${html(archetypeById(level.terrain)?.name)} · ${enemyCount(level)} enemies</small>`,
             `class="level-link" data-id="${level.id}" aria-pressed="${preview?.id === level.id}"`)}
           <div class="order-controls">
             ${button('move-up', '↑', `data-id="${level.id}" aria-label="Move ${html(level.name)} up" ${i ? '' : 'disabled'}`)}

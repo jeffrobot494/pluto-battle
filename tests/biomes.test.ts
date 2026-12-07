@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseLibrary } from '../src/content.ts';
 import { levelTerrain } from '../src/mission.ts';
-import { BIOMES, CRATER_SMOKE, biomeById, levelBiome } from '../src/biomes.ts';
+import { ARCHETYPE_BIOME, BIOMES, CRATER_SMOKE, biomeById, levelBiome } from '../src/biomes.ts';
 import { archetypeById } from '../src/terrain-archetypes.ts';
 import { playerMission } from '../src/campaign.ts';
 import { BattleSimulation } from '../src/simulation.ts';
@@ -26,7 +26,7 @@ test('the jungle level gets its palette and scatters trees and mushrooms that wo
 });
 
 test('levels without a biome keep their archetype palette and take their archetype biome', () => {
-  for (const level of LIBRARY.levels.filter(l => !l.biome).slice(0, 3)) {
+  for (const level of LIBRARY.levels.filter(l => l.biome !== 'jungle').slice(0, 3).map(l => ({ ...l, biome: undefined }))) {
     const { terrain } = levelTerrain(level), biome = levelBiome(level);
     assert.notEqual(biome.id, 'jungle');
     assert.equal(terrain.biome, biome.id);
@@ -67,7 +67,7 @@ test('every campaign level gets its biome props, with cover positions', () => {
 });
 
 test('a biome chosen for a level brings its colours to any terrain shape; matching terrain keeps its own', () => {
-  const base = LIBRARY.levels.find(l => l.terrain === 'canyon')!;
+  const base = { ...LIBRARY.levels.find(l => l.terrain === 'canyon')!, appearance: undefined };
   assert.equal(levelTerrain({ ...base, biome: 'snow' }).terrain.palette, archetypeById('ice')!.palette);
   assert.equal(levelTerrain({ ...base, terrain: 'mesas', biome: 'canyon' }).terrain.palette, archetypeById('mesas')!.palette);
   assert.equal(levelTerrain({ ...base, terrain: 'ice', biome: 'blasted' }).terrain.palette, archetypeById('craters')!.palette);
@@ -75,7 +75,14 @@ test('a biome chosen for a level brings its colours to any terrain shape; matchi
 
 test('levels with a biome ignore the campaign colours; other levels still take them', () => {
   const campaign = LIBRARY.campaigns.find(c => c.appearance)!;
-  const level = LIBRARY.levels.find(l => campaign.levels.includes(l.id) && !l.biome && !l.appearance)!;
+  const level = { ...LIBRARY.levels.find(l => campaign.levels.includes(l.id))!, biome: undefined, appearance: undefined };
   assert.deepEqual(playerMission(level, campaign).appearance, campaign.appearance);
   assert.equal(playerMission({ ...level, biome: 'snow' }, campaign).appearance, undefined);
+});
+
+test('every shipped level names a biome; one matching its landform keeps the landform palette', () => {
+  for (const level of LIBRARY.levels) {
+    assert.ok(biomeById(level.biome), `${level.name} names a biome`);
+    if (level.biome === ARCHETYPE_BIOME[level.terrain]) assert.equal(levelTerrain({ ...level, appearance: undefined }).terrain.palette, archetypeById(level.terrain)!.palette, level.name);
+  }
 });

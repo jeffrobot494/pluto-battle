@@ -5,6 +5,7 @@
       "id": "424218804-2315258865-837262644-2494022593",
       "name": "Zenobia 3-way",
       "terrain": "canyon",
+      "biome": "canyon",
       "seed": 2823943730,
       "width": 56,
       "length": 68,
@@ -85,12 +86,18 @@
         "x": 75,
         "z": 64
       },
-      "victoryPayout": 280
+      "victoryPayout": 280,
+      "appearance": {
+        "ground": "#b98d68",
+        "rock": "#6a514b",
+        "sky": "#392b3b"
+      }
     },
     {
       "id": "3108361068-487241329-1908014164-1547061481",
       "name": "Zenovia 2",
       "terrain": "canyon",
+      "biome": "canyon",
       "seed": 74319,
       "width": 56,
       "length": 68,
@@ -139,12 +146,18 @@
         "x": 28,
         "z": 41
       },
-      "victoryPayout": 120
+      "victoryPayout": 120,
+      "appearance": {
+        "ground": "#b98d68",
+        "rock": "#6a514b",
+        "sky": "#392b3b"
+      }
     },
     {
       "id": "2737476619-4249550674-1239685841-1308190872",
       "name": "Zenovia 3",
       "terrain": "fortress",
+      "biome": "blasted",
       "seed": 1970439572,
       "width": 56,
       "length": 68,
@@ -225,12 +238,18 @@
         "x": 62,
         "z": 35
       },
-      "victoryPayout": 160
+      "victoryPayout": 160,
+      "appearance": {
+        "ground": "#b98d68",
+        "rock": "#6a514b",
+        "sky": "#392b3b"
+      }
     },
     {
       "id": "3310739367-537510091-1427952054-1613781390",
       "name": "Zenobia 4-Way",
       "terrain": "canyon",
+      "biome": "canyon",
       "seed": 74319,
       "width": 56,
       "length": 68,
@@ -327,12 +346,18 @@
         "x": 45,
         "z": 65
       },
-      "victoryPayout": 240
+      "victoryPayout": 240,
+      "appearance": {
+        "ground": "#b98d68",
+        "rock": "#6a514b",
+        "sky": "#392b3b"
+      }
     },
     {
       "id": "vesper-crater-field",
       "name": "Crater Field",
       "terrain": "craters",
+      "biome": "blasted",
       "seed": 189423,
       "width": 56,
       "length": 68,
@@ -441,6 +466,7 @@
       "id": "vesper-broken-ridge",
       "name": "Broken Ridge",
       "terrain": "terraces",
+      "biome": "blasted",
       "seed": 74538,
       "width": 56,
       "length": 68,
@@ -509,6 +535,7 @@
       "id": "balboo-first-landing",
       "name": "Landing Zone",
       "terrain": "mesas",
+      "biome": "canyon",
       "seed": 75011,
       "width": 56,
       "length": 68,
@@ -568,6 +595,7 @@
       "id": "balboo-high-ground",
       "name": "High Ground",
       "terrain": "terraces",
+      "biome": "blasted",
       "seed": 75441,
       "width": 56,
       "length": 68,
@@ -636,6 +664,7 @@
       "id": "3418417033-4214368300-4049490687-2155801458",
       "name": "Sectoid Prime I",
       "terrain": "craters",
+      "biome": "blasted",
       "seed": 3060153373,
       "width": 75,
       "length": 85,
@@ -847,6 +876,7 @@
       "id": "1403389159-2222388689-116399625-4196556107",
       "name": "Sectoid Prime Alpha",
       "terrain": "terraces",
+      "biome": "blasted",
       "seed": 74319,
       "width": 100,
       "length": 120,
@@ -944,6 +974,7 @@
       "id": "1024374036-1624170414-229889577-87202256",
       "name": "Editor-Test-11-23",
       "terrain": "canyon",
+      "biome": "canyon",
       "seed": 74319,
       "width": 56,
       "length": 68,
@@ -995,6 +1026,11 @@
           "rocket": 0
         },
         "trucks": 0
+      },
+      "appearance": {
+        "ground": "#b98d68",
+        "rock": "#6a514b",
+        "sky": "#392b3b"
       }
     }
   ],
