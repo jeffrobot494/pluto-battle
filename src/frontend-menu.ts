@@ -31,6 +31,8 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
       <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }
+/** The Assault Walkers section is hidden for now; flip this to bring it back (its code and data are kept). */
+const SHOW_WALKER_ARMORY = false;
 export function armoryMenu(controller: FrontendPresenter, { save }: FrontendState) {
   const settings = controller.content.settings, each = recruitCost(settings), soldiers = save.army.soldiers.length;
   const recruitment = `<article class="campaign-block armory-offer armory-recruit"><div><h2>Recruitment</h2>
@@ -46,7 +48,7 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
     <label>Chassis<select data-walker-chassis><option value="">New · ${credits(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
     <button data-assign-walker ${eligible.length < 2 ? 'disabled' : ''}>Assign pair</button>
     ${vehicles.filter(v => v.type === 'walker' && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
-  return walker + `<div class="armory-list">${recruitment}${ARMORY.map(offer => {
+  return (SHOW_WALKER_ARMORY ? walker : '') + `<div class="armory-list">${recruitment}${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     return `<article class="campaign-block armory-offer"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
       ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
