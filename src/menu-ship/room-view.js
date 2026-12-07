@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { createTicker, TICKER_RING } from './room-ticker.js';
 import { createButtonPanels } from './room-buttons.js';
+import { createRoomCrew } from './room-crew.js';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
@@ -118,6 +119,8 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
       obstacles.push(collider);
     });
   }
+  // Patrolling soldiers are added after the colliders are collected, so they never push the camera about.
+  const crew = createRoomCrew(group);
   const collisionRay = new THREE.Raycaster(), rayOrigin = new THREE.Vector3(), rayDir = new THREE.Vector3();
   group.traverse(o => {
     if (!o.isMesh) return;
@@ -160,6 +163,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
     group,
     get holoMeshes() { return holoMeshes; },
     get buttons() { return buttons.count; },
+    get walkers() { return crew.walkers; },
     get ticker() { return { name: ticker.name, repeats: ticker.repeats }; },
     setTicker(name, immediate) { ticker.setText(name, immediate); },
     maxCameraRadius(azimuth, floorY) {
@@ -181,6 +185,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
       holoUniforms.uHoloT.value = (performance.now() / 1000) % 4000;
       holoUniforms.uHoloMotion.value = reduceMotion?.matches ? 0 : 1;
       ticker.update(lightP);
+      if (lightP > 0) crew.update(!reduceMotion?.matches);
       buttons.update(lightP);
       fill.intensity = 180 * lightP;
       roomKey.intensity = 1.6 * lightP;

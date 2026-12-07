@@ -924,7 +924,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
       if (!down.dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) return;
       down.dragging = true;
       const r = renderer.domElement.getBoundingClientRect();
-      // One screen-width swipe moves half a lap, independent of device pixels. No automatic spin.
+      // One screen-width swipe moves half a lap, independent of device pixels; the slow auto orbit pauses meanwhile.
       roomView.azimuth -= (e.clientX - down.lastX) / r.width * Math.PI;
       roomView.lookHeight = THREE.MathUtils.clamp(roomView.lookHeight + (e.clientY - down.lastY) / r.height * 2, 1.4, 2.9);
       down.lastX = e.clientX; down.lastY = e.clientY;
@@ -1029,6 +1029,11 @@ function stepCommandDive() {
   else if (dive.p === 0 && dive.goal === 0) { dive.section = null; emit('left'); }
 }
 
+const ROOM_ORBIT_SPEED = 2 * Math.PI / 150; // rad/s: one lap of the map in two and a half minutes
+const ROOM_ORBIT_HOLD_SECONDS = 4; // after a manual drag of the room camera
+const roomReduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const smoothRamp = (x) => x * x * (3 - 2 * x);
+let roomOrbitRamp = 0;
 const clock = new THREE.Clock();
 const plumeInverse = new THREE.Matrix4(), plumeTip = new THREE.Vector3();
 let raf = 0, active = true, disposed = false;
@@ -1059,6 +1064,11 @@ function frame() {
     const distance = Math.min(roomView.radiusTarget, limit);
     roomView.radius = Math.min(limit, THREE.MathUtils.lerp(roomView.radius, distance, 1 - Math.exp(-dt * 14)));
   }
+  // Inside C&C the camera slowly circles the map on its own. A drag takes over; it eases back in a few seconds after.
+  if (mapReady() && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
+    roomOrbitRamp = now() - lastManual < ROOM_ORBIT_HOLD_SECONDS ? 0 : Math.min(1, roomOrbitRamp + dt / 2.5);
+    roomView.azimuth += ROOM_ORBIT_SPEED * smoothRamp(roomOrbitRamp) * dt;
+  } else roomOrbitRamp = 0;
   if (roomView.section) focusBlend = 0; // the room's own camera move does the zooming (see applyRoomCamera)
   else focusBlend = THREE.MathUtils.clamp(focusBlend + (selected ? 1 : -1) * dt / FOCUS_SECONDS, 0, 1);
   const k = ease(blend), f = ease(focusBlend);
