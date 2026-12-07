@@ -39,6 +39,7 @@ export class SquadHangarScene {
   private overview = 0;
   private frame = 0;
   private lastTime = 0;
+  private drawn = false;
   private current = { x: 0, vertical: 20 };
   private desired = { x: 0, vertical: 20 };
   private observer: ResizeObserver;
@@ -154,7 +155,8 @@ export class SquadHangarScene {
   /** The canvas keeps filling its host; formations are framed in the part above this many pixels at the bottom. */
   setBottomInset(pixels: number) {
     const inset = Math.max(0, Math.round(pixels));
-    if (inset !== this.bottomInset) { this.bottomInset = inset; this.resize(true); }
+    // The bottom bar changes height with its page (src/squad-hangar.ts): once the hangar is on screen, reframe with a pan.
+    if (inset !== this.bottomInset) { this.bottomInset = inset; this.resize(!this.drawn); }
   }
   /** Height of the part of the canvas the camera frames: all of it, less what sits behind the bottom UI. */
   private framedHeight() { return Math.max(1, this.host.clientHeight - Math.min(this.bottomInset, this.host.clientHeight * .6)); }
@@ -173,7 +175,7 @@ export class SquadHangarScene {
   private draw(time: number) {
     this.frame = 0; if (this.disposed) return;
     const dt = this.lastTime ? Math.min(.1, (time - this.lastTime) / 1000) : 1 / 60;
-    this.lastTime = time;
+    this.lastTime = time; this.drawn = true;
     const blend = this.reduced ? 1 : 1 - Math.exp(-11 * dt);
     this.current.x += (this.desired.x - this.current.x) * blend;
     this.current.vertical += (this.desired.vertical - this.current.vertical) * blend;
