@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HINTS, HINTS_SEEN_KEY, HintManager, type Hint, type HintOverlay } from '../src/hints.ts';
+import { readSetting, writeSetting } from '../src/settings-store.ts';
+
+function setup(list: readonly Hint[] = HINTS, targets = new Set<string>(HINTS.flatMap(h => h.placement === 'anchored' ? [h.target] : []))) {
+  writeSetting(HINTS_SEEN_KEY, '[]');
+  const timers: (() => void)[] = [];
+  const manager = new HintManager(list, run => { timers.push(run); return timers.length as unknown as ReturnType<typeof setTimeout>; }, () => {});
+  let dismiss: (() => void) | undefined;
+  const overlay: HintOverlay = {
+    show(_hint, d) { dismiss = d; }, hide() { dismiss = undefined; }, targetVisible: selector => targets.has(selector),
+  };
+  manager.attach(overlay);
+  return { manager, tap: () => dismiss?.(), timers, targets };
+}
+
+test('the deploy hint shows on the first visit and is seen once a soldier is placed', () => {
+  const { manager } = setup();
+  manager.screenShown('Deploy');
+  assert.equal(manager.current?.id, 'deploy_first_visit');
+  manager.notify('soldier_deployed');
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('Deploy'); manager.screenShown('Deploy');
+  assert.equal(manager.current, undefined);
+});
+
+test('closing the screen mid-hint hides it without marking it seen', () => {
+  const { manager } = setup();
+  manager.screenShown('Deploy'); manager.screenHidden('Deploy');
+  assert.equal(manager.current, undefined);
+  assert.deepEqual([...manager.seen()], []);
+  manager.screenShown('Deploy');
+  assert.equal(manager.current?.id, 'deploy_first_visit');
+});
+
+test('the squads hint needs the first campaign beaten and a visible Back, and is dismissed by tapping it', () => {
+  const { manager, tap, targets } = setup();
+  manager.screenShown('Campaign', { firstCampaignBeaten: false });
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('Campaign');
+  const back = (HINTS.find(h => h.id === 'campaign_after_first_win') as Extract<Hint, { placement: 'anchored' }>).target;
+  targets.delete(back);
+  manager.screenShown('Campaign', { firstCampaignBeaten: true });
+  assert.equal(manager.current, undefined, 'skipped while Back is missing');
+  manager.screenHidden('Campaign'); targets.add(back);
+  manager.screenShown('Campaign', { firstCampaignBeaten: true });
+  assert.equal(manager.current?.id, 'campaign_after_first_win');
+  manager.notify('soldier_deployed');
+  assert.equal(manager.current?.id, 'campaign_after_first_win', 'other events leave it up');
+  tap();
+  assert.equal(manager.current, undefined);
+  assert.deepEqual(JSON.parse(readSetting(HINTS_SEEN_KEY)!), ['campaign_after_first_win']);
+});
+
+test('hints wait for blockers, chain on the same screen, and reset for testing', () => {
+  const list: Hint[] = [
+    { id: 'a', screen: 'MainMenu', placement: 'centered', text: 'A', dismissOn: 'tapAnywhere' },
+    { id: 'b', screen: 'MainMenu', placement: 'centered', text: 'B', dismissOn: 'tapAnywhere' },
+  ];
+  const { manager, tap, timers } = setup(list);
+  let fading = true;
+  manager.addBlocker(() => fading);
+  manager.screenShown('MainMenu');
+  assert.equal(manager.current, undefined);
+  fading = false; timers.shift()!();
+  assert.equal(manager.current?.id, 'a');
+  tap();
+  assert.equal(manager.current?.id, 'b');
+  tap();
+  assert.equal(manager.current, undefined);
+  manager.reset();
+  assert.equal(manager.current?.id, 'a');
+});

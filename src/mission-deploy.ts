@@ -8,6 +8,7 @@ import type { BattleRenderer } from './renderer.ts';
 import type { SquadRecord } from './squads.ts';
 import { JUST_TAP } from './just-tap.ts';
 import { squadGoButton } from './squad-go-button.ts';
+import { hints } from './hints.ts';
 
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
@@ -91,6 +92,7 @@ export class DeployPhase {
       }
     });
     this.show();
+    hints.screenShown('Deploy');
   }
 
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.panel.querySelector<T>(selector)!; }
@@ -244,6 +246,7 @@ export class DeployPhase {
       this.selectedSquad = undefined;
       this.show(false);
       void this.save();
+      hints.notify('soldier_deployed');
     }
     return true;
   }
@@ -289,7 +292,7 @@ export class DeployPhase {
     const draft = this.draft, zone = draft?.zone;
     this.draft = undefined;
     this.renderer.setZone(null);
-    if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(); }
+    if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(); hints.notify('soldier_deployed'); }
     else if (draft && draft.at === undefined) this.refresh();
   }
   frame(now: number) {
@@ -308,6 +311,7 @@ export class DeployPhase {
   flush() { return this.savingPlan ?? Promise.resolve(true); }
   dispose() {
     this.disposed = true;
+    hints.screenHidden('Deploy');
     this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }

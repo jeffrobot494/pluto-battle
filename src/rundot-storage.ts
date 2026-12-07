@@ -1,9 +1,10 @@
 import { CONTROL_STYLE_KEYS } from './game-settings.ts';
 import { installSettingsStore } from './settings-store.ts';
 import { AUDIO_MUTE_KEY } from './audio-preferences.ts';
+import { HINTS_SEEN_KEY } from './hints.ts';
 
 /** Keys of the player settings persisted in RUN app storage. */
-export const SETTINGS_KEYS = ['pluto-battle-tuning-v1', 'pluto-battle-equipment-v1', 'pluto-battle.sound-volumes.v1', AUDIO_MUTE_KEY, 'pluto-battle-soldiers-v1', 'pluto-battle-soldier-ai-v1', ...Object.values(CONTROL_STYLE_KEYS)] as const;
+export const SETTINGS_KEYS = ['pluto-battle-tuning-v1', 'pluto-battle-equipment-v1', 'pluto-battle.sound-volumes.v1', AUDIO_MUTE_KEY, 'pluto-battle-soldiers-v1', 'pluto-battle-soldier-ai-v1', HINTS_SEEN_KEY, ...Object.values(CONTROL_STYLE_KEYS)] as const;
 
 if (window.parent === window) {
   try {
