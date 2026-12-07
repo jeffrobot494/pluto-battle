@@ -185,11 +185,11 @@ export function createRoomOverlay(screenEl, { onBack }) {
   const title = root.querySelector('#room-title'), menu = root.querySelector('#room-menu');
   root.querySelector('#room-back').addEventListener('click', () => onBack());
   return {
-    // items: [{ label, onTap }]; with none, a placeholder strip marks where the room's menus go.
+    // items: [{ label, onTap }]; with none, the bottom menu bar is hidden.
     setRoom(label, items = []) {
       title.textContent = label;
       menu.replaceChildren();
-      if (!items.length) { const d = document.createElement('div'); d.className = 'room-placeholder'; d.textContent = 'Room menus go here'; menu.append(d); }
+      menu.hidden = !items.length; // no menus, no bottom bar (and no fade behind it)
       for (const item of items) { const b = document.createElement('button'); b.type = 'button'; b.textContent = item.label; b.addEventListener('click', item.onTap); menu.append(b); }
     },
     // p is the room progress: the overlay fades in at the end and only takes taps once fully in.
