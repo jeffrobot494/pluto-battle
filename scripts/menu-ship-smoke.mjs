@@ -51,7 +51,7 @@ try {
   await page.locator('[data-mission]:not([disabled])').first().waitFor();
   await page.locator('[data-mission]:not([disabled])').first().click();
   await page.waitForTimeout(300); await shot('10-mission');
-  await tap('Start mission');
+  await page.locator('[data-launch="simulate"]').click();
   await page.waitForTimeout(250); await shot('11-mission-wipe');
   await page.waitForFunction(() => window.__mission, null, { timeout: 60000 });
   await page.waitForTimeout(1500); await shot('12-deployment');

@@ -9,7 +9,7 @@ import { specialtyOf } from './progression.ts';
 import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
 
 export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
-export interface SoldierReport { id: number; name: string; status: 'Survived' | 'Fallen' | 'Evacuated' | 'In reserve'; kills: number }
+export interface SoldierReport { id: number; name: string; status: 'Survived' | 'Fallen' | 'Evacuated' | 'In reserve' | 'Left behind'; kills: number }
 type Gear = { item: string; bought: number; retained: number; consumed: number; lost: number };
 export interface AttemptReport {
   opening: number; enemyCredits: number; payout: number; charges: number; refunds: number; closing: number;
@@ -183,14 +183,21 @@ export class MissionAttempt {
     }
   }
 
-  finish(): MissionResult {
+  finish(): MissionResult { return this.conclude(false); }
+  /**
+   * Leaving the battle before it is decided: a defeat in which every soldier and vehicle still on the field is lost.
+   * Evacuated soldiers, the reserve and vehicles that never deployed come home.
+   */
+  retreat(): MissionResult { return this.conclude(true); }
+
+  private conclude(retreat: boolean): MissionResult {
     if (this.completed) return this.completed;
     const { sim, soldiers: records, reserve, carried, trucks, truckIds } = this.battle;
-    if (sim.result === 'running') throw new Error('The battle is still running.');
+    if (!retreat && sim.result === 'running') throw new Error('The battle is still running.');
     sim.abilities.cancelPending();
     sim.vehicles.place();
     this.settle();
-    const outcome = sim.result === 'draw' ? this.rules.finale && sim.mutualWipe ? 'plutonians' : 'sectoids' : sim.result;
+    const outcome = retreat || sim.result === 'running' ? 'sectoids' : sim.result === 'draw' ? this.rules.finale && sim.mutualWipe ? 'plutonians' : 'sectoids' : sim.result;
     const payout = outcome === 'plutonians' ? this.rules.payout : 0;
     const charges = this.receipts.reduce((sum, receipt) => sum + receipt.cost, 0);
     const refunds = this.receipts.reduce((sum, receipt) => sum + (receipt.state === 'refunded' ? receipt.cost : 0), 0);
@@ -206,15 +213,17 @@ export class MissionAttempt {
       else unattributed++;
     }
     const soldiers: MissionSoldier[] = [], soldierReport: SoldierReport[] = [];
+    let leftBehind = 0;
     const gear = ARMY_ITEMS.map(({ id, name, slot }) => ({ item: name,
       bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << slot }));
     for (const [id, record] of records) {
-      const slot = sim.byId.get(id), field = slot !== undefined && sim.hp[slot] > 0;
-      const evacuated = evacuees.has(id), alive = field || evacuated;
-      const inventory = field ? sim.inventory[slot] : evacuees.get(id) ?? friendlyDead.get(id) ?? record.inventory;
+      const evacuated = evacuees.has(id), slot = sim.byId.get(id);
+      const standing = !evacuated && slot !== undefined && sim.hp[slot] > 0, field = standing && !retreat, alive = field || evacuated;
+      if (standing && retreat) leftBehind++;
+      const inventory = standing ? sim.inventory[slot!] : evacuees.get(id) ?? friendlyDead.get(id) ?? record.inventory;
       if (alive) soldiers.push({ ...record, inventory });
       for (const item of gear) if (inventory & item.bit) item[alive ? 'retained' : 'lost']++;
-      soldierReport.push({ id: record.id, name: record.name, status: field ? 'Survived' : evacuated ? 'Evacuated' : 'Fallen', kills: kills.get(id) ?? 0 });
+      soldierReport.push({ id: record.id, name: record.name, status: field ? 'Survived' : evacuated ? 'Evacuated' : standing ? 'Left behind' : 'Fallen', kills: kills.get(id) ?? 0 });
     }
     for (const soldier of reserve.soldiers) {
       soldiers.push({ ...soldier });
@@ -226,7 +235,7 @@ export class MissionAttempt {
     const riding = new Set<number>();
     for (const [battleId, id] of trucks) {
       const slot = sim.vehicles.byId.get(battleId);
-      if (slot === undefined) continue;
+      if (slot === undefined || retreat) continue;
       const crew: number[] = [];
       for (let seat = 0; seat < sim.vehicles.seatCount(slot); seat++) {
         const rider = sim.vehicles.seat(slot, seat), record = records.get(sim.id[rider]);
@@ -243,8 +252,8 @@ export class MissionAttempt {
     const walkersBought = this.receipts.filter(r => r.item === 'walker').length;
     const army = withVehicles({ soldiers: soldiers.sort((a, b) => a.id - b.id), crews: [], credits: this.balance + payout }, inventory.sort((a, b) => a.id - b.id));
     const report: AttemptReport = { opening: this.opening.credits, enemyCredits: this.defeated * ENEMY_REWARD, payout,
-      charges, refunds, closing: army.credits, field: sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
-      reserve: reserve.soldiers.length, casualties: friendlyDead.size, abilityKills, selfInflicted, unattributed,
+      charges, refunds, closing: army.credits, field: retreat ? 0 : sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
+      reserve: reserve.soldiers.length, casualties: friendlyDead.size + leftBehind, abilityKills, selfInflicted, unattributed,
       soldiers: soldierReport.sort((a, b) => a.id - b.id), gear: [...gear.map(({ bit, ...row }) => row),
         { item: 'Armored truck', bought, retained: inventory.filter(v => v.type === 'truck').length, consumed: 0, lost: carried.filter(v => v.type === 'truck').length + bought - inventory.filter(v => v.type === 'truck').length },
         { item: 'Assault walker', bought: walkersBought, retained: inventory.filter(v => v.type === 'walker').length, consumed: 0, lost: carried.filter(v => v.type === 'walker').length + walkersBought - inventory.filter(v => v.type === 'walker').length }] };

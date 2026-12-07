@@ -117,10 +117,10 @@ test('navigation runs without a DOM, returns to the originating menu, and preser
     'planet_select', 'campaign_screen_viewed', 'planet_selected']);
 });
 
-test('deployment saves and retry retain the checkpoint; acceptance happens once and unlocks carry to the simulator', async () => {
+test('simulations keep nothing and return to the same mission; live acceptance happens once and unlocks carry to the simulator', async () => {
   const f = await fixture();
   await begin(f);
-  await f.controller.openMission();
+  await f.controller.openMission('simulate');
   const first = f.missions[0], run = f.store.save.run!;
   const plan = { zone: 0, zones: [{ x: 50, z: 75, radius: 4, count: 5 }] };
   Object.assign(first.plan!, plan);
@@ -135,6 +135,20 @@ test('deployment saves and retry retain the checkpoint; acceptance happens once 
   first.finish(victory(f));
   assert.equal(f.controller.state.screen, 'mission', 'a disposed battle cannot publish results');
   f.missions[1].finish(victory(f));
+  assert.equal(f.controller.state.report?.mode, 'simulate');
+  await f.controller.acceptResult();
+  assert.match(f.controller.state.error!, /no result to accept/);
+  await f.controller.returnToMissions();
+  assert.equal(f.controller.state.screen, 'campaign');
+  assert.deepEqual(f.controller.state.navigation.current.route,
+    { id: 'mission-details', planetId: run.campaignId, missionId: run.levelIds[run.index] }, 'the simulated mission is still chosen');
+  assert.deepEqual(f.store.save, checkpoint, 'a simulated victory changes nothing');
+  await f.controller.openMission('live');
+  assert.equal(f.missions[2].mode, 'live');
+  assert.deepEqual(f.missions[2].plan, plan, 'Simulate and Live share the deployment');
+  f.missions[2].finish(victory(f));
+  await f.controller.retryMission();
+  assert.match(f.controller.state.error!, /no simulation to retry/);
   await Promise.all([f.controller.acceptResult(), f.controller.acceptResult()]);
   assert.equal(f.store.save.run!.id, run.id);
   assert.equal(f.store.save.run!.index, 1);
@@ -146,8 +160,8 @@ test('deployment saves and retry retain the checkpoint; acceptance happens once 
   await f.controller.navigate('simulator');
   assert.ok(f.simulatorUnlocks.has('smoke'));
   await f.controller.navigate('campaign');
-  await f.controller.openMission();
-  f.missions[2].finish(victory(f));
+  await f.controller.openMission('live');
+  f.missions[3].finish(victory(f));
   const closes = f.closes;
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'victory');
@@ -159,14 +173,57 @@ test('deployment saves and retry retain the checkpoint; acceptance happens once 
   assert.ok(f.closes > closes, 'Leaving the victory screen closes the battle.');
 });
 
+test('a live defeat is permanent and goes to the Armory; a simulated defeat changes nothing', async () => {
+  const f = await fixture();
+  await begin(f);
+  const before = structuredClone(f.store.save), run = before.run!;
+  const defeat = (): MissionResult => ({ outcome: 'sectoids', army: { ...structuredClone(before.army), soldiers: before.army.soldiers.slice(10), credits: 7 }, defeated: 2, spent: 50 });
+  await f.controller.openMission('simulate');
+  f.missions[0].finish(defeat());
+  await f.controller.returnToMissions();
+  assert.deepEqual(f.store.save, before);
+  await f.controller.openMission('live');
+  f.missions[1].finish(defeat());
+  assert.equal(f.controller.state.report?.mode, 'live');
+  await f.controller.acceptResult();
+  assert.equal(f.controller.state.screen, 'armory');
+  assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 10);
+  assert.equal(f.store.save.army.credits, 7);
+  assert.equal(f.store.save.run!.index, run.index);
+  assert.deepEqual(f.store.save.run!.accepted, []);
+});
+
+test('retreating from a live battle saves its losses and goes to the Armory; simulations ignore retreats', async () => {
+  const f = await fixture();
+  await begin(f);
+  const before = structuredClone(f.store.save);
+  const retreat = (): MissionResult => ({ outcome: 'sectoids', army: { ...structuredClone(before.army), soldiers: before.army.soldiers.slice(20) }, defeated: 0, spent: 0 });
+  await f.controller.openMission('simulate');
+  f.missions[0].onStarted!();
+  f.missions[0].retreat!(retreat());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.screen, 'mission');
+  assert.deepEqual(f.store.save, before);
+  f.missions[0].leave();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.screen, 'campaign');
+  await f.controller.openMission('live');
+  f.missions[1].onStarted!();
+  f.missions[1].retreat!(retreat());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.controller.state.screen, 'armory');
+  assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 20);
+  assert.deepEqual(f.store.save.run!.accepted, []);
+});
+
 test('launch failures return to a usable menu and duplicate actions cannot mount two sessions', async () => {
   let release!: () => void, calls = 0;
   const barrier = new Promise<void>(resolve => { release = resolve; });
   const f = await fixture({ async mission() { calls++; await barrier; throw new Error('Mission failed to load'); } });
   await begin(f);
-  const launch = f.controller.openMission();
+  const launch = f.controller.openMission('live');
   assert.equal(f.controller.state.busy, true);
-  await f.controller.openMission();
+  await f.controller.openMission('live');
   await f.controller.navigate('simulator');
   assert.equal(calls, 1);
   release(); await launch;
@@ -180,7 +237,7 @@ test('launch failures return to a usable menu and duplicate actions cannot mount
 test('stale result acceptance and stale deployment writes leave the newer checkpoint intact', async () => {
   const f = await fixture();
   await begin(f);
-  await f.controller.openMission();
+  await f.controller.openMission('live');
   const session = f.missions[0], run = f.store.save.run!;
   session.finish(victory(f));
   await f.store.commit(save => setPlacement(save, run.id, run.index, { zone: 0, zones: [] }));
@@ -210,7 +267,7 @@ test('retrying acceptance reconciles a lost save acknowledgement without chargin
     },
   });
   await begin(f);
-  await f.controller.openMission();
+  await f.controller.openMission('live');
   f.missions[0].finish(victory(f));
   const revision = f.store.save.revision;
   loseAcknowledgement = true;
@@ -237,7 +294,7 @@ test('failed purchases keep credits; abandoning preserves the army; disposal sup
   assert.equal(f.store.save.run, null);
   assert.deepEqual(f.store.save.army, opening);
   await begin(f);
-  await f.controller.openMission();
+  await f.controller.openMission('live');
   let notifications = 0;
   f.controller.subscribe(() => { notifications++; });
   f.controller.dispose();
@@ -312,7 +369,7 @@ test('protected mission Back delegates to session menu and results require expli
   let delegated = 0;
   const f = await fixture({ requestBack() { delegated++; } });
   await begin(f);
-  await f.controller.openMission();
+  await f.controller.openMission('simulate');
   const first = f.missions[0];
   assert.equal(f.controller.state.navigation.current.route.id, 'deploy');
   first.onStarted!();
@@ -363,7 +420,7 @@ test('leaving deployment waits for pending checkpoint writes and closed callback
       return memory.swap(expected, value);
     },
   });
-  await begin(f); await f.controller.openMission();
+  await begin(f); await f.controller.openMission('live');
   const mission = f.missions[0];
   release = () => {};
   const plan = { zone: 0, zones: [{ x: 30, z: 40, radius: 2, count: 5 }] };
@@ -404,7 +461,7 @@ test('native modals close before the battle session handles Back', async () => {
     closeModal() { if (!open) return false; open = false; return true; },
     requestBack() { delegated++; },
   });
-  await begin(f); await f.controller.openMission();
+  await begin(f); await f.controller.openMission('live');
   assert.equal(await f.controller.back(), 'modal');
   assert.equal(delegated, 0);
   assert.equal(await f.controller.back(), 'session');
@@ -421,7 +478,7 @@ test('a failed pending deployment write keeps its caller mounted instead of sile
       return memory.swap(expected, value);
     },
   });
-  await begin(f); await f.controller.openMission();
+  await begin(f); await f.controller.openMission('live');
   const before = JSON.stringify(f.store.save), mission = f.missions[0];
   fail = true;
   const write = mission.savePlan!({ zone: 0, zones: [{ x: 10, z: 20, radius: 2, count: 5 }] });

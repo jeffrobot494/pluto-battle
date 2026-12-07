@@ -48,7 +48,7 @@ try {
     await page.keyboard.press('Escape');
     await button(`${level.name}, Ready`).waitFor();
     assert.equal(await page.locator('.placeholder-app').evaluate(element => element.scrollTop), position);
-    await button(`${level.name}, Ready`).click();
+    await button(`${level.name}, Ready, Simulate`).click();
     await page.waitForFunction(() => window.__mission?.deploying);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
@@ -70,7 +70,7 @@ try {
     assert.equal(await page.evaluate(() => window.__mission.deploying), true);
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click();
-    await button(`${level.name}, Ready`).click();
+    await button(`${level.name}, Ready, Simulate`).click();
     await page.locator('[data-deploy]:enabled').click();
     await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
     await page.keyboard.press('Escape');
@@ -88,7 +88,7 @@ try {
     await page.keyboard.press('Escape');
     await heading('Victory').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0, 'Results cannot be bypassed with Back.');
-    await button('Retry level').click();
+    await button('Retry').click();
     await page.locator('[data-deploy]:enabled').waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click();

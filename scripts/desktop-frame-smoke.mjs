@@ -45,7 +45,7 @@ try {
   await chosen.click();
   await page.locator('[data-mission]:not([disabled])').first().click();
   await page.waitForTimeout(400); await shot('08-mission');
-  await tap('Start mission');
+  await page.locator('[data-launch="simulate"]').click();
   await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
   await page.waitForTimeout(2500); await shot('09-deploy');
   for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {

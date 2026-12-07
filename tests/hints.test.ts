@@ -66,6 +66,20 @@ test('the reset-profile hint shows on the main menu only with few troops, and is
   assert.equal(manager.current, undefined, 'seen once dismissed');
 });
 
+test('mission select points at Simulate, then at Live once the first hint is tapped through', () => {
+  const { manager, tap } = setup();
+  manager.screenShown('MissionSelect');
+  assert.equal(manager.current?.id, 'mission_select_simulate');
+  assert.equal(manager.current?.text, 'Simulate this battle with no consequences');
+  tap();
+  assert.equal(manager.current?.id, 'mission_select_live');
+  assert.equal(manager.current?.text, 'Fight this battle live, with consequences');
+  tap();
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('MissionSelect'); manager.screenShown('MissionSelect');
+  assert.equal(manager.current, undefined);
+});
+
 test('hints wait for blockers, chain on the same screen, and reset for testing', () => {
   const list: Hint[] = [
     { id: 'a', screen: 'MainMenu', placement: 'centered', text: 'A', dismissOn: 'tapAnywhere' },

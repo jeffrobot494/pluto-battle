@@ -205,3 +205,11 @@
 .campaign-pips i.on { background: var(--holo); box-shadow: 0 0 6px var(--holo-soft); }
 .campaign-difficulty.unrated { opacity: .5; }
 .campaign-description { line-height: 1.4; }
+/* Simulated or Live, under the deploy screen's top bar. Only the deploy screen shows it. */
+.mission-mode { position: absolute; top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 64px); left: 50%; translate: -50% 0; z-index: 3; margin: 0;
+  padding: 4px 16px; border: 1px solid var(--edge); border-radius: 7px; background: var(--holo-tint); box-shadow: var(--holo-glow); pointer-events: none;
+  font: 800 13px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; text-shadow: var(--holo-text-glow); }
+.mission-mode[data-mission-mode="live"] { color: #ff9a6a; border-color: #ff8a5a99; }
+.mission-battle:not(.deploying) .mission-mode { display: none; }
+.mission-retreat-warning { margin: 0; color: #ffb08a; font: 600 14px system-ui, sans-serif; }
+.mission-dialog button.danger { color: #ffb08a; border-color: #ff8a5a99; box-shadow: 0 0 10px #ff8a5a44; }

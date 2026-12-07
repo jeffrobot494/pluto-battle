@@ -54,7 +54,8 @@ try {
   const heading = name => page.getByRole('heading', { name, exact: true });
   const armoryBalance = () => page.locator('.campaign-money').textContent();
   const ready = name => page.getByRole('button', { name: `${name}, Ready`, exact: true });
-  const confirm = async control => { await control.tap(); await control.tap(); };
+  // Choose a mission site, then fight it live (the 3D ship shows Simulate and Live for the chosen site).
+  const confirm = async control => { await control.tap(); await button('Live').tap(); };
   const win = async (aim = false, spawn = first.zones[0]) => {
     await page.waitForFunction(() => window.__mission?.deploying);
     for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
@@ -123,8 +124,8 @@ try {
   assert.equal(await armoryBalance(), '100 cr');
   await button('Campaign').tap();
   await ready(first.name).tap();
-  await page.getByText('Select this site again to open deployment.').waitFor();
-  await ready(first.name).tap();
+  await page.getByText('Simulate it with no consequences, or fight it live.').waitFor();
+  await button('Live').tap();
   await page.waitForFunction(() => window.__mission?.deploying);
   const battlefield = page.locator('#viewport');
   const fieldPoint = position => page.evaluate(position => {
@@ -206,14 +207,12 @@ try {
   await soldierSummary.tap();
   assert.equal(await equipment.isVisible(), false);
   assert.equal(await button('Continue').isEnabled(), true);
-  await button('Retry level').tap();
-  await page.getByRole('button', { name: deployLabel }).waitFor();
-  await win();
+  assert.equal(await button('Retry').count(), 0, 'Live results cannot be retried.');
   if (process.argv.includes('--deployment-only')) {
     assert.deepEqual(errors, []);
     await ctx.close();
     await browser.close();
-    console.log('Deployment browser smoke passed: scene-only entry, tap placement, floating buttons, clear, resume, launch and retry.');
+    console.log('Deployment browser smoke passed: scene-only entry, tap placement, floating buttons, clear, resume, launch and live results.');
     process.exit(0);
   }
   await button('Continue').tap();
@@ -406,7 +405,7 @@ try {
 
     const site = game.getByRole('button', { name: `${first.name}, Ready`, exact: true });
     await site.press('Enter');
-    await site.press('Enter');
+    await game.getByRole('button', { name: 'Live', exact: true }).press('Enter');
     const mission = game.locator('.mission-battle');
     await mission.waitFor();
     assert.equal(await paddingTop('.mission-battle'), '0px');

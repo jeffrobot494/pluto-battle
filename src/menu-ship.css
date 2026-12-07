@@ -64,6 +64,11 @@
 .ship-campaign > header span { font-size: 11px; letter-spacing: .08em; color: var(--holo-soft); }
 .ship-campaign .ship-start-mission { margin: 0 !important; }
 .ship-start-mission { min-height: 56px !important; font-size: 16px !important; }
+/* Mission select: Simulate and Live side by side, each a big button with a one-line consequence under its name. */
+.ship-launch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ship-launch .ship-start-mission { margin: 0 !important; min-height: 72px !important; font-size: 20px !important; font-weight: 800; letter-spacing: .08em;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-transform: uppercase; }
+.ship-launch .ship-start-mission small { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: none; opacity: .85; }
 .ship-panel > button.danger { margin-top: auto; }
 /* Armory: Continue sits below the scrolling shop panel, never inside it. */
 .ship-continue { flex: none; min-height: 56px !important; font-size: 16px !important; }
