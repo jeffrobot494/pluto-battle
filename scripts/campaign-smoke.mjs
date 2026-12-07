@@ -225,7 +225,7 @@ try {
   await win(true, finale.spawn);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
-  await button('Return to ship').tap();
+  await button('Return to Ship').tap();
   await button(`${primary.name}, Completed`).waitFor();
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
