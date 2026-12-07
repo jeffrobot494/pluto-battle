@@ -112,7 +112,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }
   async function startMission() {
     await setCover('dark', true, 350);
-    await controller.openMission();
+    await controller.openMission(missionId === undefined ? undefined : Number(missionId));
     if (controller.state.screen !== 'mission') void setCover('dark', false, 300);
   }
 
@@ -167,10 +167,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
           <button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}" ${entry.status === 'Available' ? '' : 'disabled'}>${entry.status === 'Available' ? 'Begin campaign' : safe(entry.status)}</button></article>`).join('')
         || '<p>No published campaigns are available.</p>'}</div></section>`;
     }
-    const ready = menu.entries.find(entry => entry.status === 'Ready');
-    const chosen = menu.entries.find(entry => entry.id === missionId && entry.status === 'Ready');
+    // Missions can be played in any order: every unwon mission can be chosen.
+    const chosen = menu.entries.find(entry => String(entry.index) === missionId && entry.status === 'Ready');
     return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
-      `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry === ready ? '' : 'disabled'}>
+      `<button type="button" class="holo" data-mission="${entry.index}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
         <button type="button" class="holo ship-start-mission" data-launch>Start mission</button></div>` : '<p class="campaign-muted">Choose a mission.</p>'}

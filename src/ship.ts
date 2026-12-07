@@ -17,7 +17,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
     const menu = campaignMenu(controller, state), entry = menu.entries[focused];
     find('[data-panel]').innerHTML = entry ? `<section class="campaign-block"><div class="campaign-between"><h2>${safe(entry.label)}</h2><span class="campaign-status">${entry.status}</span></div>
       ${entry.details}<p class="campaign-hint" aria-live="polite">${state.save.run
-        ? entry.status === 'Ready' ? tapped === focused ? 'Select this site again to open deployment.' : 'Select the ready site to prepare for battle.' : entry.status === 'Locked' ? 'Complete earlier missions to reach this site.' : 'This mission has been accepted.'
+        ? entry.status === 'Ready' ? tapped === focused ? 'Select this site again to open deployment.' : 'Select a ready site to prepare for battle.' : 'This mission has been accepted.'
         : entry.status === 'Available' ? 'Select a planet to begin its campaign.' : 'This campaign is closed.'}</p></section>
       ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}` : '<p>No published campaigns are available.</p>';
   }
@@ -32,7 +32,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
     controller.remember({ selectedId: entry.id });
     // Focusing a site is a presentation choice, independent of application actions.
     if (state.save.run) {
-      if (repeated && entry.status === 'Ready') void controller.openMission();
+      if (repeated && entry.status === 'Ready') void controller.openMission(entry.index);
     } else if (entry.status === 'Available') void controller.selectCampaign(entry.id);
   }
   function openShip() {

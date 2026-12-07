@@ -1,4 +1,4 @@
-import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission, recruitPrice } from './campaign.ts';
+import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission, recruitPrice, wonLevels } from './campaign.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
 import { campaignPreview, credits, facts, safe, upgradeName } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
@@ -21,17 +21,18 @@ const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x
 export function campaignMenu(controller: FrontendPresenter, { save }: FrontendState) {
   if (save.run) {
     const { run, campaign } = currentMission(save, controller.content);
-    const color = (campaign.appearance ?? DEFAULT_PLANET).ground;
+    const color = (campaign.appearance ?? DEFAULT_PLANET).ground, won = wonLevels(run);
+    // Missions can be played in any order: every unwon mission is Ready.
     return { title: campaign.planet ?? campaign.name, planet: color, entries: campaignLevels(controller.content, campaign).map((level, index) => {
-      const status = index < run.index ? 'Completed' : index === run.index ? 'Ready' : 'Locked';
+      const status = won.has(index) ? 'Completed' : 'Ready';
       const site = level.site ?? sitePositions[index] ?? { x: 23 + index * 23 % 55, z: 26 + index * 17 % 50 };
-      return { id: level.id, label: level.name, status, color: index === run.index ? '#b1fff2' : color, x: site.x, y: site.z,
+      return { id: level.id, index, label: level.name, status, color: index === run.index ? '#b1fff2' : color, x: site.x, y: site.z,
         details: facts([['Level', `${index + 1} / ${run.levelIds.length}`], ['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]]) };
     }) };
   }
   const campaigns = controller.campaigns;
   return { title: 'Choose a planet', planet: undefined, entries: campaigns.map((campaign, index) => ({
-    id: campaign.id, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
+    id: campaign.id, index, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
     details: `${campaignPreview(campaign)}${campaign.rewards?.length ? `<p class="campaign-reward"><span>Equipment reward</span>${campaign.rewards.map(rewardBadge).join('')}</p>` : ''}
@@ -59,7 +60,7 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     return `<article class="campaign-block armory-offer"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
       ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
-  }).join('')}</div>${save.run?.index ? '' : '<p class="campaign-muted">Abilities can be bought between missions.</p>'}`;
+  }).join('')}</div>${save.run?.accepted.length ? '' : '<p class="campaign-muted">Abilities can be bought between missions.</p>'}`;
 }
 export function confirmAbandon(dialog: HTMLDialogElement, controller: FrontendPresenter) {
   const { campaign } = currentMission(controller.state.save, controller.content);

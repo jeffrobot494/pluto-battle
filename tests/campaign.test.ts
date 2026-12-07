@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { acceptMission, armoryPrice, beginCampaign, currentMission, abandonCampaign, campaignStatus, initialCampaign, playerMission, publicationIssue,
-  recruitPrice, recruitSoldiers, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
+import { acceptMission, armoryPrice, beginCampaign, chooseMission, currentMission, abandonCampaign, campaignStatus, decodeCampaign, initialCampaign,
+  playerMission, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
 import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
@@ -279,4 +279,42 @@ test('survivors, recruits, equipment, abilities and credits carry into the next 
   assert.deepEqual(store.save.abilities, ['smoke']);
   assert.ok(carried.equipment.includes('sniper'));
   assert.ok(carried.army.soldiers.some(soldier => soldier.id > NEW_PLAYER_SOLDIERS));
+});
+
+test('missions can be played in any order; the last one won is the finale', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  await store.commit(save => beginCampaign(save, content, primary, 'any'));
+  const win = (index: number) => store.commit(save => acceptMission(save, content, 'any', index, { outcome: 'plutonians', defeated: 1, spent: 0,
+    army: { ...save.army, credits: save.army.credits + 50 } }).next);
+  // Choosing the second level first resets its deployment plan and points the run at it.
+  await store.commit(save => chooseMission(save, 'any', 1));
+  assert.equal(store.save.run!.index, 1);
+  assert.equal(currentMission(store.save, content).level.id, primary.levels[1]);
+  assert.equal(currentMission(store.save, content).finale, false);
+  assert.throws(() => acceptMission(store.save, content, 'any', 0, { outcome: 'plutonians', defeated: 0, spent: 0, army: store.save.army }), /cannot be accepted/);
+  await win(1);
+  // The run moves to the one mission left, which is now the finale; a won mission cannot be chosen again.
+  assert.deepEqual([...wonLevels(store.save.run!)], [1]);
+  assert.equal(store.save.run!.index, 0);
+  assert.equal(currentMission(store.save, content).finale, true);
+  assert.throws(() => chooseMission(store.save, 'any', 1), /unavailable/);
+  assert.throws(() => chooseMission(store.save, 'any', 2), /unavailable/);
+  assert.notEqual(armoryPrice(store.save, 'smoke'), null, 'The Armory opens after any first win.');
+  // An out-of-order run survives a reload.
+  assert.deepEqual(decodeCampaign(JSON.stringify(store.save)).run, store.save.run);
+  const bad = structuredClone(store.save); bad.run!.index = 1;
+  assert.throws(() => decodeCampaign(JSON.stringify(bad)), /could not be read/);
+  await win(0);
+  assert.equal(store.save.run, null);
+  assert.deepEqual(store.save.completed, [primary.id]);
+  assert.deepEqual(store.save.victories![primary.id].levels.map(level => level.index), [1, 0]);
+});
+
+test('runs saved before any-order play still read: their won levels are the first ones', () => {
+  const save = acceptMission(beginCampaign(initialCampaign(), content, primary, 'old'), content, 'old', 0,
+    { outcome: 'plutonians', defeated: 1, spent: 0, army: initialCampaign().army }).next;
+  for (const level of save.run!.accepted) delete level.index;
+  const decoded = decodeCampaign(JSON.stringify({ ...save, revision: 1 }));
+  assert.deepEqual([...wonLevels(decoded.run!)], [0]);
+  assert.equal(decoded.run!.index, 1);
 });
