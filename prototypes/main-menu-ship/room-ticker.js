@@ -1,14 +1,15 @@
-// The ticker ring of the Command & Control room: a flat hologram ring on the projector's base, just outside its steps, that
+// The ticker ring of the Command & Control room: a flat hologram ring on the projector's terrace above the orange plates, that
 // calls out the name of the screen being shown ("Cartologia Solara" for the solar-system map, "Armory", ...).
 // Styled like the map's text rings: thin lime and teal lines, a dark translucent band, gold-lime glowing letters
-// separated by little star glyphs. The text is drawn live on a canvas so any name can be shown. It repeats 2 to 4
+// separated by little star glyphs. The text is drawn live on a canvas so any name can be shown. It repeats 2 or 3
 // times, as many as fit the ring (at least MIN_REPEATS[name] when listed), and scrolls slowly round the ring. Changing
 // the name dips the text out with a flicker and brings the new one in with a bright flash. Letters stand with their tops
 // toward the projector, running so the near arc reads left to right from the default camera side.
 import * as THREE from 'three';
 
 const LIME = 0xb8ff1a, TEAL = 0x1acfa6;
-export const TICKER_RING = { inner: 2.2, outer: 2.5, height: 1.0 }; // metres from the projector centre, and above its foot: on the slab just outside the steps
+export const TICKER_RING = { inner: 1.70, outer: 2.04, height: 1.02 }; // metres from the projector centre, and above its foot: the terrace above the one with the orange plates
+const MAX_REPEATS = 3;
 const MIN_REPEATS = { 'cartologia solara': 3 }; // names that must show at least this many times
 const SPEED = 0.22; // metres per second round the ring
 const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
@@ -45,9 +46,9 @@ function emWidth(ctx, text) {
 export function fitTicker(text, circumference, band, probe) {
   const min = MIN_REPEATS[text.toLowerCase()] ?? 2;
   const em = emWidth(probe, text);
-  let size = band * 0.58, repeats = 0;
+  let size = band * 0.42, repeats = 0;
   for (let i = 0; i < 30; i++) {
-    repeats = Math.min(4, Math.floor(circumference / (em * size + size * 3)));
+    repeats = Math.min(MAX_REPEATS, Math.floor(circumference / (em * size + size * 3)));
     if (repeats >= min) break;
     size *= 0.92; // too big to repeat enough times: shrink the letters
   }
@@ -105,8 +106,8 @@ export function createTicker(centre, y) {
   add(annulus(cx, cz, r0, r1), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 0.07);          // faint lime tint
   add(annulus(cx, cz, r0, r0 + 0.022), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 1);    // lime edge lines
   add(annulus(cx, cz, r1 - 0.022, r1), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 1);
-  add(annulus(cx, cz, r1 + 0.04, r1 + 0.054), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8); // teal hairlines
-  add(annulus(cx, cz, r0 - 0.054, r0 - 0.04), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8);
+  add(annulus(cx, cz, r1 + 0.03, r1 + 0.042), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8); // teal hairlines
+  add(annulus(cx, cz, r0 - 0.042, r0 - 0.03), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8);
   const circumference = 2 * Math.PI * (r0 + r1) / 2, band = r1 - r0;
   const probe = document.createElement('canvas').getContext('2d');
   const textMat = new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff, opacity: 0 });
