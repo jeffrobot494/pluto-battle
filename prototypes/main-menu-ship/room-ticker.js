@@ -104,8 +104,6 @@ export function createTicker(centre, y) {
   const add = (geom, mat, order, base) => { const m = new THREE.Mesh(geom, mat); m.renderOrder = order; m.frustumCulled = false; group.add(m); mats.push({ mat, base }); return m; };
   const additive = { ...flat, blending: THREE.AdditiveBlending };
   add(annulus(cx, cz, r0, r1), new THREE.MeshBasicMaterial({ ...flat, color: 0xb8ff1a }), 2, 0.3);           // light, 30% band: secondary
-  add(annulus(cx, cz, r0, r0 + 0.022), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 1);    // lime edge lines
-  add(annulus(cx, cz, r1 - 0.022, r1), new THREE.MeshBasicMaterial({ ...additive, color: LIME }), 3, 1);
   add(annulus(cx, cz, r1 + 0.03, r1 + 0.042), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8); // teal hairlines
   add(annulus(cx, cz, r0 - 0.042, r0 - 0.03), new THREE.MeshBasicMaterial({ ...additive, color: TEAL }), 3, 0.8);
   const circumference = 2 * Math.PI * (r0 + r1) / 2, band = r1 - r0;
