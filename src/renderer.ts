@@ -16,7 +16,7 @@ import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
 import { SniperModel } from './sniper-model.ts';
 import {
-  makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierClawGeometry, soldierClawMaterial, soldierGunColor, soldierTeamColors,
+  ENEMY_VISOR_DEPTH, makeEnemyBody, makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierClawGeometry, type EnemyShape, soldierClawMaterial, soldierGunColor, soldierTeamColors,
   soldierGunGeometry, soldierGunMaterial, soldierJumpjetGeometry, soldierJumpjetMaterial, soldierRankMaterial,
   soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
 } from './soldier-model.ts';
@@ -171,6 +171,13 @@ export class BattleRenderer {
   private readonly claws: THREE.InstancedMesh;
   private readonly clawMaterial = soldierClawMaterial();
   private showClaws = false;
+  /** Enemy (team 1) bodies when the biome gives them a shape other than the capsule; same skin and hit flash. */
+  private readonly enemyBodies: THREE.InstancedMesh;
+  private readonly enemyHit = new THREE.InstancedBufferAttribute(new Float32Array(CONFIG.capacity), 1);
+  private readonly enemyColorsCache: InstanceColorCache;
+  private enemyShape: EnemyShape = 'capsule';
+  private enemyShapeBuilt = '';
+  private visorDepth = 1;
   private maxRank = 0;
   private readonly rankBySlot = new Uint8Array(CONFIG.capacity);
   private readonly rankedIdBySlot = new Uint32Array(CONFIG.capacity);
@@ -214,6 +221,11 @@ export class BattleRenderer {
     };
     skin.customProgramCacheKey = () => 'pluto-instanced-hit-v1';
     this.bodies = this.instances(capsule, skin, CONFIG.capacity);
+    this.enemyHit.setUsage(THREE.DynamicDrawUsage);
+    const enemyBody = makeSoldierBody(initial.radius); enemyBody.setAttribute('aHitAt', this.enemyHit);
+    this.enemyBodies = this.instances(enemyBody, skin, CONFIG.capacity);
+    this.enemyBodies.name = 'Biome enemy bodies';
+    this.enemyColorsCache = new InstanceColorCache(this.enemyBodies, CONFIG.capacity);
     this.rankSkin = soldierRankMaterial();
     this.rankSkin.onBeforeCompile = (shader, renderer) => {
       skin.onBeforeCompile(shader, renderer);
@@ -404,7 +416,19 @@ export class BattleRenderer {
     colors.visor.forEach((c, team) => this.teamColors.visor[team].copy(c));
     this.lookKey = look ? (BIOMES.indexOf(biome!) + 1) * 2 : 0;
     this.showClaws = !!look?.claws;
+    this.enemyShape = look?.shape ?? 'capsule'; this.visorDepth = ENEMY_VISOR_DEPTH[this.enemyShape];
+    this.refreshEnemyBody();
     if (look?.claws) this.clawMaterial.color.set(look.claws);
+  }
+
+  /** Rebuilds the enemy body batch's geometry when the biome's shape or the soldier radius changes. */
+  private refreshEnemyBody() {
+    const key = `${this.enemyShape}:${this.bodyRadius}`;
+    if (this.enemyShape === 'capsule' || key === this.enemyShapeBuilt) return;
+    this.enemyShapeBuilt = key;
+    this.enemyBodies.geometry.dispose();
+    this.enemyBodies.geometry = makeEnemyBody(this.bodyRadius, this.enemyShape);
+    this.enemyBodies.geometry.setAttribute('aHitAt', this.enemyHit);
   }
 
   private framingDistance(aspect: number) {
@@ -611,6 +635,7 @@ export class BattleRenderer {
       this.bodies.geometry.dispose(); this.bodyRadius = sim.tuning.radius;
       this.bodies.geometry = makeSoldierBody(this.bodyRadius);
       this.bodies.geometry.setAttribute('aHitAt', this.hitAttribute);
+      this.refreshEnemyBody();
       if (this.rankBatch) {
         const { mesh, hitAttribute, rankAttribute } = this.rankBatch;
         const { geometry, indexCountByLevel } = makeRankBody(this.bodyRadius);
@@ -624,7 +649,8 @@ export class BattleRenderer {
     }
     this.uniforms.time.value = visualTime;
     this.uniforms.duration.value = sim.tuning.flashDuration; this.uniforms.intensity.value = sim.tuning.flashIntensity;
-    let clawCount = 0, count = 0, gunCount = 0, sniperCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
+    const shaped = this.enemyShape !== 'capsule';
+    let enemyCount = 0, clawCount = 0, count = 0, gunCount = 0, sniperCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
     const f = sim.vehicles;
     const rankBatch = this.rankBatch;
     const ranks = this.rankSim === sim && this.maxRank > 0 ? this.rankBySlot : null;
@@ -684,6 +710,10 @@ export class BattleRenderer {
           ranksChanged = true;
         }
         rankedCount++;
+      } else if (shaped && sim.team[i] === 1) {
+        this.enemyBodies.setMatrixAt(enemyCount, dummy.matrix);
+        this.enemyColorsCache.set(enemyCount, this.lookKey + 1, this.teamColors.body[1]);
+        this.enemyHit.setX(enemyCount++, hitAt);
       } else {
         this.bodies.setMatrixAt(bodyCount, dummy.matrix);
         this.bodyColorsCache.set(bodyCount, this.lookKey + sim.team[i], this.teamColors.body[sim.team[i]]);
@@ -716,7 +746,7 @@ export class BattleRenderer {
           this.claws.setMatrixAt(clawCount++, dummy.matrix);
         }
       }
-      pose.visor(dummy, radius);
+      pose.visor(dummy, sim.team[i] === 1 ? radius * this.visorDepth : radius);
       dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
       dummy.scale.setScalar(fade * riderScale);
       dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, this.lookKey + sim.team[i], this.teamColors.visor[sim.team[i]]);
@@ -742,6 +772,11 @@ export class BattleRenderer {
         }
       }
       count++;
+    }
+    this.enemyBodies.count = enemyCount;
+    if (enemyCount) {
+      this.upload(this.enemyBodies, false); this.enemyColorsCache.upload();
+      this.enemyHit.clearUpdateRanges(); this.enemyHit.addUpdateRange(0, enemyCount); this.enemyHit.needsUpdate = true;
     }
     this.bodies.count = bodyCount;
     if (bodyCount) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TEAM_COLORS, WEAPONS, WEAPON_ID } from './config.ts';
+import { CONFIG, TEAM_COLORS, WEAPONS, WEAPON_ID } from './config.ts';
 import { jumpjetGeometry } from './flight-models.ts';
 import type { EnemyLook } from './biomes.ts';
 
@@ -13,6 +13,7 @@ import type { EnemyLook } from './biomes.ts';
  * Colour lists are shared; never mutate them.
  */
 export { makeRankBody, makeSoldierBody } from './rank-armor.ts';
+import { makeSoldierBody } from './rank-armor.ts';
 
 const color = (value: string) => new THREE.Color(value);
 
@@ -88,6 +89,44 @@ export function soldierTeamColors(look: EnemyLook | undefined) {
     body: SOLDIER_BODY_COLORS.map((c, team) => team === 1 && look ? color(look.body) : c.clone()),
     visor: SOLDIER_VISOR_COLORS.map((c, team) => team === 1 && look ? color(look.visor) : c.clone()),
   };
+}
+
+/**
+ * Enemy body shapes per biome. Visual only: hitboxes, collision and stats stay the soldier capsule's. Each is the
+ * same height as the capsule and centred the same way, so poses, guns and shadows fit unchanged.
+ * - capsule: the standard body.  - boxy: a square-shouldered block.  - spiked: the capsule with a head spike.
+ * - stocky: a broader, slightly shorter capsule.
+ */
+export type EnemyShape = 'capsule' | 'boxy' | 'spiked' | 'stocky';
+/** How far forward the visor sits for each shape, as a multiple of the capsule's (stocky bodies are deeper). */
+export const ENEMY_VISOR_DEPTH: Record<EnemyShape, number> = { capsule: 1, boxy: 1.02, spiked: 1, stocky: 1.12 };
+const plain = (geometry: THREE.BufferGeometry) => {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (flat !== geometry) geometry.dispose();
+  flat.deleteAttribute('uv');
+  return flat;
+};
+export function makeEnemyBody(radius: number, shape: EnemyShape) {
+  const height = CONFIG.soldier.height, half = height / 2;
+  if (shape === 'capsule') return makeSoldierBody(radius);
+  if (shape === 'stocky') {
+    // Broader and deeper, 8% shorter, feet kept on the ground.
+    return makeSoldierBody(radius).scale(1.18, 0.92, 1.12).translate(0, -half * 0.08, 0);
+  }
+  const parts: THREE.BufferGeometry[] = [];
+  if (shape === 'spiked') {
+    parts.push(makeSoldierBody(radius));
+    // A four-sided horn on the crown, raked back.
+    parts.push(plain(new THREE.ConeGeometry(radius * 0.32, height * 0.32, 4).rotateY(Math.PI / 4).rotateX(-0.3).translate(0, half + height * 0.1, -radius * 0.18)));
+  } else {
+    // Boxy: a chamfered block body, a narrower head block and two square feet.
+    parts.push(plain(new THREE.BoxGeometry(radius * 2, height * 0.62, radius * 1.8).translate(0, -half + 0.08 + height * 0.31, 0)));
+    parts.push(plain(new THREE.BoxGeometry(radius * 1.7, height * 0.3, radius * 1.6).translate(0, half - height * 0.15, 0)));
+    for (const side of [-1, 1]) parts.push(plain(new THREE.BoxGeometry(radius * 0.6, 0.1, radius * 0.9).translate(side * radius * 0.5, -half + 0.05, radius * 0.15)));
+  }
+  const body = mergeGeometries(parts)!;
+  parts.forEach(part => part.dispose());
+  return body;
 }
 
 // --- Clawed hands (biome enemy look) --------------------------------------------

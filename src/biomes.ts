@@ -1,5 +1,6 @@
 import type { BiomeCoverKind } from './cover.ts';
 import type { TerrainPalette } from './terrain-archetypes.ts';
+import type { EnemyShape } from './soldier-model.ts';
 
 /**
  * Biome config: the one place a battlefield's look is chosen. A level names its biome (`Level.biome`); without one
@@ -13,6 +14,8 @@ export interface EnemyLook {
   visor: string;
   /** Long clawed hands wrapped round the rifle (visual only). */
   claws?: string;
+  /** Body shape (soldier-model.ts); absent = the standard capsule. */
+  shape?: EnemyShape;
 }
 export interface Biome {
   id: string; name: string;
@@ -48,9 +51,15 @@ const jungle: Biome = {
 
 /** The three original biomes keep their terrain archetypes' palettes. */
 export const BIOMES: readonly Biome[] = [
-  { id: 'blasted', name: 'Purple blasted land', cover: ['smoking-crater', 'smoking-crater', 'smoking-crater', 'fungal-spires', 'dead-creature', 'dead-creature'], maxPerKind: { 'smoking-crater': 4, 'dead-creature': 3 }, craterSmoke: CRATER_SMOKE },
-  { id: 'canyon', name: 'Red canyon', cover: ['crashed-ship', 'crashed-ship', 'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones', 'creature-bones'] },
-  { id: 'snow', name: 'Snow', cover: ['radio-outpost', 'radio-outpost', 'ice-crystal', 'ice-lattice', 'ice-lattice'] },
+  { id: 'blasted', name: 'Purple blasted land', cover: ['smoking-crater', 'smoking-crater', 'smoking-crater', 'fungal-spires', 'dead-creature', 'dead-creature'], maxPerKind: { 'smoking-crater': 4, 'dead-creature': 3 }, craterSmoke: CRATER_SMOKE,
+    // Mustard-gold is the complement of the lavender ground; a magenta visor and a head spike.
+    enemy: { body: '#c99a2e', visor: '#ff3de8', shape: 'spiked' } },
+  { id: 'canyon', name: 'Red canyon', cover: ['crashed-ship', 'crashed-ship', 'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones', 'creature-bones'],
+    // Deep teal against the red rock, with a hot amber visor; broader, stockier bodies.
+    enemy: { body: '#23757c', visor: '#ffb21e', shape: 'stocky' } },
+  { id: 'snow', name: 'Snow', cover: ['radio-outpost', 'radio-outpost', 'ice-crystal', 'ice-lattice', 'ice-lattice'],
+    // Burnt orange reads hard against white and pale blue; a cyan visor; boxy bodies.
+    enemy: { body: '#c4481f', visor: '#36f0ff', shape: 'boxy' } },
   jungle,
 ];
 export const biomeById = (id: string | undefined) => BIOMES.find(b => b.id === id);
