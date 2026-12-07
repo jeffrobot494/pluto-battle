@@ -717,6 +717,7 @@
       "id": "1899484500-413750389-2068517844-2623500416",
       "name": "Sectoid Prime II",
       "terrain": "craters",
+      "biome": "jungle",
       "seed": 74319,
       "width": 75,
       "length": 85,

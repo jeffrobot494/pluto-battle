@@ -42,7 +42,8 @@ export class CoverRenderer {
       const alien = o.style === 'sectoid', energy = p.material === 'energy', accent = p.material === 'accent';
       const material = energy ? o.state === 1 ? 5 : 4 : accent ? 3 : p.material === 'stone' ? 0 : alien && p.material === 'armor' ? 2 : 1;
       const buffer = buffers[material];
-      color.set(accent ? alien ? '#ff2818' : '#b7db45' : p.material === 'stone' ? terrain.palette?.rocks[o.id % terrain.palette.rocks.length] ?? '#986457'
+      if (p.color) color.set(p.color);
+      else color.set(accent ? alien ? '#ff2818' : '#b7db45' : p.material === 'stone' ? terrain.palette?.rocks[o.id % terrain.palette.rocks.length] ?? '#986457'
         : alien ? p.material === 'armor' ? '#b3b0af' : '#594234' : p.material === 'frame' ? '#46434b' : '#777580');
       if (o.state === 1 && !energy) color.multiplyScalar(0.64);
       const co = Math.cos(o.angle), so = Math.sin(o.angle), c = Math.cos(o.angle + p.angle), s = Math.sin(o.angle + p.angle);

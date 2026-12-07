@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, WEAPONS, WEAPON_ID } from './config.ts';
 import { jumpjetGeometry } from './flight-models.ts';
+import type { EnemyLook } from './biomes.ts';
 
 /**
  * The one definition of how a soldier looks. The battle, corpse and squad hangar
@@ -79,6 +80,36 @@ export function sniperLaserPose(gun: THREE.Object3D, out: THREE.Object3D) {
   out.updateMatrix();
   return out;
 }
+
+// --- Biome enemy look ----------------------------------------------------------
+/** Body and visor colours per team for a biome's enemy look (biomes.ts); no look = the default colours. */
+export function soldierTeamColors(look: EnemyLook | undefined) {
+  return {
+    body: SOLDIER_BODY_COLORS.map((c, team) => team === 1 && look ? color(look.body) : c.clone()),
+    visor: SOLDIER_VISOR_COLORS.map((c, team) => team === 1 && look ? color(look.visor) : c.clone()),
+  };
+}
+
+// --- Clawed hands (biome enemy look) --------------------------------------------
+// In the standard gun's local space, placed with the gun matrix (its length scale removed, so the hands keep their
+// size along the barrel). Two hands grip the rifle: a palm on the body side, three long fingers over the top and
+// curved claws hanging past the far side, so the fingers read from the RTS camera. Visual only.
+export function soldierClawGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [zc, palm] of [[-0.13, 0.12], [0.16, 0.1]] as const) {
+    parts.push(new THREE.BoxGeometry(0.05, 0.12, palm).translate(-0.085, -0.02, zc));
+    for (let k = -1; k <= 1; k++) {
+      const z = zc + k * 0.045, reach = 1 - Math.abs(k) * 0.25;
+      parts.push(new THREE.BoxGeometry(0.19, 0.03, 0.032).translate(-0.005, 0.08, z));
+      // A four-sided cone pointing down and slightly forward: the claw.
+      parts.push(new THREE.ConeGeometry(0.022, 0.26 * reach, 4).rotateX(Math.PI - 0.35).translate(0.085, 0.075 - 0.13 * reach, z + 0.04 * reach));
+    }
+  }
+  const merged = mergeGeometries(parts.map(part => part.index ? part.toNonIndexed() : part))!;
+  parts.forEach(part => part.dispose());
+  return merged;
+}
+export const soldierClawMaterial = () => new THREE.MeshLambertMaterial({ flatShading: true });
 
 // --- Jumpjet ------------------------------------------------------------------
 // Placed with the body matrix, scaled by soldier size.

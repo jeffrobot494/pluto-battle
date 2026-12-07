@@ -15,6 +15,7 @@ import type { Command } from './simulation.ts';
 import { EquipmentTab } from './equipment-panel.ts';
 import { prepareTerrain } from './navigation.ts';
 import { archetypeById, pickArchetype } from './terrain-archetypes.ts';
+import { biomeById } from './biomes.ts';
 import { PerformanceCapture } from './performance-capture.ts';
 import type { TruckTraceReport } from './truck-trace.ts';
 import { serializeTruckTrace } from './truck-trace-export.ts';
@@ -196,6 +197,13 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   }
   // `?map=<archetype>` pins every battle to one landscape type.
   const forcedArchetype = archetypeById(parameters.get('map') ?? '')?.id;
+  // `?biome=<id>` dresses sandbox battles in a biome (biomes.ts): palette, props and enemy look. Replays stay bare.
+  const forcedBiome = biomeById(parameters.get('biome') ?? undefined);
+  function sandboxTerrain(values: typeof tuning, mapSeed: number) {
+    const value = prepareTerrain(values, mapSeed, forcedArchetype, undefined, [], forcedBiome?.cover ?? []);
+    if (forcedBiome) { value.terrain.biome = forcedBiome.id; if (forcedBiome.palette) value.terrain.palette = forcedBiome.palette; }
+    return value;
+  }
   /** A fresh seed whose landscape type differs from the current one, so rerolls always look new. */
   function freshMapSeed() {
     const current = prepared?.terrain.archetype;
@@ -205,7 +213,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   }
   let terrainSeed = parameters.has('terrain') ? Number(parameters.get('terrain')) >>> 0 : freshSeed();
   let prepared: ReturnType<typeof prepareTerrain> | null = null;
-  prepared = flatFixture ? null : prepareTerrain(tuning, terrainSeed, forcedArchetype);
+  prepared = flatFixture ? null : sandboxTerrain(tuning, terrainSeed);
   let sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, tuning, prepared?.terrain, prepared?.navigation, equipment), paused = false, accumulator = 0, endAge = 0;
   if (simulator) sim.allowCommand = commandAllowed;
   /** Who drives each side's infantry in this battle (Soldier AI tab; null = built-in behaviour). */
@@ -473,7 +481,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (deploymentError(candidate)) { tuningPanel.sync(tuning, sim.tuning); tuningPanel.toggle(true); return false; }
     perTeam = candidate.count; seed = candidate.seed;
     terrainSeed = replay ? replay.header.terrainSeed : nextTerrainSeed === undefined ? freshMapSeed() : nextTerrainSeed >>> 0;
-    prepared = (replay ? replay.header.flat : flatFixture) ? null : prepareTerrain(candidate, terrainSeed, replay ? replay.header.archetype : forcedArchetype);
+    prepared = (replay ? replay.header.flat : flatFixture) ? null : replay ? prepareTerrain(candidate, terrainSeed, replay.header.archetype) : sandboxTerrain(candidate, terrainSeed);
     stopTruckTrace();
     flushRoster();
     sim = new BattleSimulation(perTeam, seed, CONFIG.capacity, candidate, prepared?.terrain, prepared?.navigation, equipment); accumulator = 0; endAge = 0;

@@ -2,7 +2,7 @@ import { Terrain, carveRamp, deploymentBounds, generateTerrain, padClearance, pa
 import { clamp, polylineDistance } from './terrain-shapes.ts';
 import type { TuningValues } from './tuning.ts';
 import { staticWorld } from './world-collision.ts';
-import { COVER_KINDS, MAX_COVER, coverCapsule, coverRandom, pointSegment, segmentGap, type CoverPlacement, type CoverSettings } from './cover.ts';
+import { COVER_KINDS, MAX_COVER, type CoverKind, coverCapsule, coverRandom, pointSegment, segmentGap, type CoverPlacement, type CoverSettings } from './cover.ts';
 
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1];
 /** Indexed decrease-key heap: fixed capacity and no allocations while searching. */
@@ -771,8 +771,11 @@ const COVER_PER_CLUSTER = 5, COVER_CLUSTER_SPREAD = 3.5;
 /** Procedural cover: minimum gap between neighbouring props, enough for a soldier to slip between them. */
 const COVER_GAP = 1.2;
 
-/** Add cover after terrain repairs. Props are scattered freely, mostly in random clusters; symmetric maps mirror each one. */
-export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = []) {
+/** Add cover after terrain repairs. Props are scattered freely, mostly in random clusters; symmetric maps mirror each one.
+ * `biomeKinds`: the level biome's extra prop kinds (biomes.ts), drawn alongside the shared kinds. With none, the
+ * random stream is exactly what it was before biomes, so existing maps keep their cover. */
+export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = [], biomeKinds: readonly CoverKind[] = []) {
+  const kinds: readonly CoverKind[] = biomeKinds.length ? [...COVER_KINDS, ...biomeKinds] : COVER_KINDS;
   const prepared = prepareBareTerrain(tuning, seed, archetypeId), { terrain } = prepared;
   let navigation = prepared.navigation;
   const authored = settings?.placements ?? [], density = settings?.density ?? 1, bounds = deploymentBounds(tuning);
@@ -807,7 +810,7 @@ export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?:
   const clusters = Array.from({ length: Math.max(1, Math.round(target / step * COVER_CLUSTERED / COVER_PER_CLUSTER)) }, uniform);
   const gaussian = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
   for (let attempt = 0; generated + step <= target && attempt < target * 80; attempt++) {
-    const kind = COVER_KINDS[Math.floor(rng() * COVER_KINDS.length)];
+    const kind = kinds[Math.floor(rng() * kinds.length)];
     let { x, z } = uniform();
     if (rng() < COVER_CLUSTERED) {
       const c = clusters[Math.floor(rng() * clusters.length)];

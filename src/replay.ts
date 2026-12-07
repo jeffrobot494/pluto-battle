@@ -7,7 +7,7 @@
  * and inputs made while paused play back instantly.
  */
 import { COMBAT_VERSION } from './projectiles.ts';
-import { COVER_KINDS } from './cover.ts';
+import { ALL_COVER_KINDS } from './cover.ts';
 import type { BattleSimulation, Command } from './simulation.ts';
 import type { TuningValues } from './tuning.ts';
 import type { EquipmentSettings } from './equipment.ts';
@@ -70,7 +70,7 @@ export function stateHash(sim: BattleSimulation) {
   mix(r.count);
   for (let n = 0; n < r.count; n++) for (const a of [r.x, r.y, r.z, r.dx, r.dy, r.dz, r.limit, r.travelled, r.owner, r.ownerVehicle, r.team]) mix(a[n]);
   mix(sim.terrain.cover.objects.length);
-  for (const o of sim.terrain.cover.objects) { mix(o.id); mix(COVER_KINDS.indexOf(o.kind)); mix(o.style === 'sectoid' ? 1 : 0); mix(o.x); mix(o.z); mix(o.angle); mix(o.hp); mix(o.state); }
+  for (const o of sim.terrain.cover.objects) { mix(o.id); mix(ALL_COVER_KINDS.indexOf(o.kind)); mix(o.style === 'sectoid' ? 1 : 0); mix(o.x); mix(o.z); mix(o.angle); mix(o.hp); mix(o.state); }
   return h >>> 0;
 }
 

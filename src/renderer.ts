@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CONFIG, TEAM_COLORS, WEAPON_ID } from './config.ts';
+import { CONFIG, NO_WEAPON, TEAM_COLORS, WEAPON_ID } from './config.ts';
 import { PROJECTILE_CAPACITY } from './projectiles.ts';
 import { CoverRenderer } from './cover-renderer.ts';
 import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
@@ -16,11 +16,12 @@ import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
 import { SniperModel } from './sniper-model.ts';
 import {
-  SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierGunColor,
+  makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierClawGeometry, soldierClawMaterial, soldierGunColor, soldierTeamColors,
   soldierGunGeometry, soldierGunMaterial, soldierJumpjetGeometry, soldierJumpjetMaterial, soldierRankMaterial,
   soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
 } from './soldier-model.ts';
 import { WalkerInstances } from './walker-model.ts';
+import { BIOMES, biomeById } from './biomes.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
 import { Celebration, type CelebrationSound } from './celebration.ts';
@@ -163,6 +164,13 @@ export class BattleRenderer {
   private bodyRadius: number;
   private readonly rankSkin: THREE.MeshLambertMaterial;
   private rankBatch: RankBatch | null = null;
+  /** Team body and visor colours for the current biome's enemy look; mutated in place when the map changes. */
+  private readonly teamColors = soldierTeamColors(undefined);
+  /** Instance colour cache key offset: changes with the biome, so cached slots repaint. */
+  private lookKey = 0;
+  private readonly claws: THREE.InstancedMesh;
+  private readonly clawMaterial = soldierClawMaterial();
+  private showClaws = false;
   private maxRank = 0;
   private readonly rankBySlot = new Uint8Array(CONFIG.capacity);
   private readonly rankedIdBySlot = new Uint32Array(CONFIG.capacity);
@@ -220,6 +228,8 @@ export class BattleRenderer {
     this.guns = this.instances(soldierGunGeometry(), soldierGunMaterial(), CONFIG.capacity);
     this.snipers = new SniperModel(this.scene, CONFIG.capacity);
     this.visors = this.instances(soldierVisorGeometry(), soldierVisorMaterial(), CONFIG.capacity);
+    this.claws = this.instances(soldierClawGeometry(), this.clawMaterial, CONFIG.capacity);
+    this.claws.name = 'Biome enemy claws';
     this.bodyColorsCache = new InstanceColorCache(this.bodies, CONFIG.capacity);
     this.gunColorsCache = new InstanceColorCache(this.guns, CONFIG.capacity);
     this.visorColorsCache = new InstanceColorCache(this.visors, CONFIG.capacity);
@@ -388,6 +398,13 @@ export class BattleRenderer {
     const fog = this.scene.fog as THREE.Fog; fog.color.set(palette.sky); fog.near = 110 + relief * 3; fog.far = 220 + relief * 5;
     this.hemi.color.set(palette.hemiSky); this.hemi.groundColor.set(palette.hemiGround);
     this.sun.color.set(palette.sun); this.sun.intensity = palette.sunIntensity;
+    // Each biome can give the enemy its own colours and clawed hands (biomes.ts).
+    const biome = biomeById(this.terrain?.biome ?? undefined), look = biome?.enemy, colors = soldierTeamColors(look);
+    colors.body.forEach((c, team) => this.teamColors.body[team].copy(c));
+    colors.visor.forEach((c, team) => this.teamColors.visor[team].copy(c));
+    this.lookKey = look ? (BIOMES.indexOf(biome!) + 1) * 2 : 0;
+    this.showClaws = !!look?.claws;
+    if (look?.claws) this.clawMaterial.color.set(look.claws);
   }
 
   private framingDistance(aspect: number) {
@@ -607,7 +624,7 @@ export class BattleRenderer {
     }
     this.uniforms.time.value = visualTime;
     this.uniforms.duration.value = sim.tuning.flashDuration; this.uniforms.intensity.value = sim.tuning.flashIntensity;
-    let count = 0, gunCount = 0, sniperCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
+    let clawCount = 0, count = 0, gunCount = 0, sniperCount = 0, shadowCount = 0, bodyCount = 0, rankedCount = 0, pulses = 0, packs = 0, flames = 0, ranksChanged = false;
     const f = sim.vehicles;
     const rankBatch = this.rankBatch;
     const ranks = this.rankSim === sim && this.maxRank > 0 ? this.rankBySlot : null;
@@ -669,7 +686,7 @@ export class BattleRenderer {
         rankedCount++;
       } else {
         this.bodies.setMatrixAt(bodyCount, dummy.matrix);
-        this.bodyColorsCache.set(bodyCount, sim.team[i], SOLDIER_BODY_COLORS[sim.team[i]]);
+        this.bodyColorsCache.set(bodyCount, this.lookKey + sim.team[i], this.teamColors.body[sim.team[i]]);
         this.hitAttribute.setX(bodyCount++, hitAt);
       }
 
@@ -693,11 +710,16 @@ export class BattleRenderer {
         dummy.updateMatrix();
         if (usesSniperModel(sim.weapon[i])) this.snipers.set(sniperCount++, dummy, true, !dead);
         else { this.guns.setMatrixAt(gunCount, dummy.matrix); this.gunColorsCache.set(gunCount++, sim.weapon[i], soldierGunColor(sim.weapon[i])); }
+        if (this.showClaws && sim.team[i] === 1 && sim.weapon[i] !== NO_WEAPON) {
+          // Hands keep their size along the barrel; across it they follow the gun so the fingers wrap it.
+          dummy.scale.z = fade * riderScale; dummy.updateMatrix();
+          this.claws.setMatrixAt(clawCount++, dummy.matrix);
+        }
       }
       pose.visor(dummy, radius);
       dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
       dummy.scale.setScalar(fade * riderScale);
-      dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, sim.team[i], SOLDIER_VISOR_COLORS[sim.team[i]]);
+      dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, this.lookKey + sim.team[i], this.teamColors.visor[sim.team[i]]);
       if (v < 0) {
         const aboveGround = Math.max(0, groundY - surface);
         dummy.position.set(x, surface + 0.025, z);
@@ -738,6 +760,7 @@ export class BattleRenderer {
         }
       }
     }
+    this.claws.count = clawCount; if (clawCount) this.upload(this.claws, false);
     this.guns.count = gunCount; this.visors.count = count; this.shadows.count = shadowCount;
     this.snipers.show(sniperCount);
     this.jetpacks.count = packs; this.jetFlames.count = flames;
@@ -745,7 +768,7 @@ export class BattleRenderer {
     this.bodyColorsCache.upload(); this.gunColorsCache.upload(); this.visorColorsCache.upload();
     for (const mesh of [this.shadows, this.jetpacks, this.jetFlames]) if (mesh.count) this.upload(mesh);
     if (!this.corpseRenderer && sim.tuning.keepCorpses && sim.retiredCorpses.length) {
-      this.corpseRenderer = new CorpseRenderer(this.scene, this);
+      this.corpseRenderer = new CorpseRenderer(this.scene, this, this.teamColors.body, this.teamColors.visor);
     }
     const retained = this.corpseRenderer?.update(sim, visualTime, this.corpseArmor, this.corpseRanks) ?? 0;
     this.visibleUnits = count + retained;
