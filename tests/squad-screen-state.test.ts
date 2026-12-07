@@ -4,8 +4,8 @@ import { SquadScreenState, type SquadPage } from '../src/squad-screen-state.ts';
 
 const army = { soldiers: [1, 2, 3].map(id => ({ id, name: `Troop${id}`, level: 1, inventory: 1 })),
   squads: [{ id: 'alpha', name: 'Alpha', leader: 1, members: [1, 2] }] };
-const context = { focusedId: 'alpha', viewMode: 'army' as const, page: 'item' as const,
-  selectedSoldiers: [1, 3, 99], itemId: 'sniper' as const, catalogPage: 1 };
+const context = { focusedId: 'alpha', viewMode: 'army' as const, page: 'equip' as const,
+  selectedSoldiers: [1, 3, 99], itemId: 'sniper' as const };
 
 test('a first visit keeps the existing largest-formation default', () => {
   assert.equal(new SquadScreenState(army).activeId, 'alpha');
@@ -15,7 +15,8 @@ test('a first visit keeps the existing largest-formation default', () => {
 test('restored squad context retains valid focus/view/selection and drops missing members', () => {
   const state = new SquadScreenState(army, context);
   assert.equal(state.activeId, 'alpha');
-  assert.equal(state.page, 'item');
+  assert.equal(state.page, 'equip');
+  assert.equal(state.itemId, 'sniper');
   assert.equal(state.viewMode, 'army');
   assert.deepEqual([...state.selected], [1]);
   const saved = state.context();
@@ -31,15 +32,19 @@ test('deleted squads return safely to Unassigned and home', () => {
   assert.equal(state.selected.size, 0);
 });
 
-test('Back follows equipment, membership and confirmation parents before allowing exit', () => {
+test('Back follows Equip and Manage parents before allowing exit', () => {
   const state = new SquadScreenState(army, context);
-  const parents: [SquadPage, string][] = [['item', 'catalog'], ['catalog', 'equip'], ['equip', 'home'],
-    ['remove', 'members'], ['leader', 'members'], ['members', 'home'],
-    ['rename', 'manage'], ['delete', 'manage'], ['manage', 'home'], ['duplicate', 'home'], ['home', 'exit']];
+  const parents: [SquadPage, string][] = [['equip', 'home'], ['manage', 'home'], ['remove', 'manage'], ['leader', 'manage'],
+    ['delete', 'manage'], ['duplicate', 'manage'], ['rename', 'home'], ['home', 'exit']];
   for (const [page, parent] of parents) { state.page = page; assert.equal(state.backAction(), parent, page); }
-  state.page = 'item'; state.go('catalog');
-  assert.deepEqual([...state.selected], [1], 'Back within equipment retains recipients');
-  state.go('home'); assert.equal(state.selected.size, 0);
+  state.page = 'equip'; state.go('home');
+  assert.equal(state.itemId, undefined, 'leaving Equip puts the held item down');
+  assert.equal(state.selected.size, 0);
+});
+
+test('a remembered page from an older screen layout restores to home', () => {
+  const state = new SquadScreenState(army, { ...context, page: 'catalog' as SquadPage });
+  assert.equal(state.page, 'home');
 });
 
 test('pending writes and errors take precedence; new and existing assemblies use cancellation policy', () => {

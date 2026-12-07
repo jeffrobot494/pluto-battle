@@ -10,7 +10,7 @@ import type { MissionResult } from './mission.ts';
 import type { PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
-import { assignSquadEquipment, squadEquipmentPreview, duplicateSquad, duplicateSquadPreview, type SquadManagement } from './squad-management.ts';
+import { SQUAD_ITEMS, assignSquadEquipment, squadEquipmentPreview, duplicateSquad, duplicateSquadPreview, type SquadManagement } from './squad-management.ts';
 import { snapshotSquadView, type SquadSessionContext, type SquadViewContext } from './squad-screen-state.ts';
 import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, type MenuRoute, type OpenRoute,
   type NavigationState, type ViewPosition } from './frontend-navigation.ts';
@@ -226,11 +226,13 @@ export class FrontendController {
           let revision = this.store.save.revision;
           const read = () => {
             const save = this.state.save;
-            return Object.freeze({ army: Object.freeze({ soldiers: save.army.soldiers, squads: save.squads }), credits: save.army.credits });
+            const unlocks = battleUnlocks(save);
+            return Object.freeze({ army: Object.freeze({ soldiers: save.army.soldiers, squads: save.squads }), credits: save.army.credits,
+              unlocked: Object.freeze(SQUAD_ITEMS.filter(item => unlocks.has(item.id)).map(item => item.id)) });
           };
           const initial = this.navigation.state.current.view.squad ?? (route.selectedId
             ? snapshotSquadView({ focusedId: route.selectedId, viewMode: 'squad', page: 'home',
-              selectedSoldiers: [], itemId: 'sniper', catalogPage: 0 }) : this.squadView);
+              selectedSoldiers: [] }) : this.squadView);
           await this.sessions.squads(read().army, back, {
             read, duplicatePreview: id => freezeSnapshot(structuredClone(duplicateSquadPreview(this.store.save, id))),
             equipmentPreview: (id, selected, item) => freezeSnapshot(structuredClone(squadEquipmentPreview(this.store.save, id, selected, item))),
@@ -238,6 +240,7 @@ export class FrontendController {
               await this.trackWrite(this.store.commit(previous => {
                 if (this.disposed || this.screen !== 'squads' || key !== this.squadSession) throw new Error('This squad screen is closed.');
                 if (previous.revision !== revision) throw new Error('The army changed. Reopen Squads to continue.');
+                if (command.type === 'give-equipment' && !new Set<string>(battleUnlocks(previous)).has(command.item)) throw new Error('This equipment is still locked.');
                 if ('item' in command) return assignSquadEquipment(previous, command);
                 return command.type === 'duplicate' ? duplicateSquad(previous, command.id, command.newId) : changeSquads(previous, command);
               }));

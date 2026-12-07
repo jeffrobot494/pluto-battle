@@ -14,7 +14,8 @@ export interface EquipmentPreview {
   item: typeof SQUAD_ITEMS[number]; selected: number; owned: number; owners: number[];
   offered: number[]; unfunded: number[]; fromStock: number; bought: number; cost: number; stock: number;
 }
-export interface SquadSnapshot { readonly army: HangarArmy; readonly credits: number }
+/** `unlocked`: the squad equipment the campaign has unlocked, which the Equip bar offers. */
+export interface SquadSnapshot { readonly army: HangarArmy; readonly credits: number; readonly unlocked: readonly ItemId[] }
 export interface DuplicatePreview { members: number[]; missing: number; equipmentCost: number; affordable: boolean; cost: number }
 export interface SquadManagement {
   read(): SquadSnapshot;

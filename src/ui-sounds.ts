@@ -36,3 +36,31 @@ export function playDeniedSound() {
   const ctx = audio();
   if (ctx) blip(ctx, 180, 0, 0.14, 0.06);
 }
+
+/** One decaying sine partial, for the bell part of the purchase sound. */
+function bell(ctx: AudioContext, frequency: number, at: number, length: number, level: number) {
+  const start = ctx.currentTime + at, osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = 'sine'; osc.frequency.setValueAtTime(frequency, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(level, start + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.start(start); osc.stop(start + length + 0.02);
+}
+
+/** Squad equipment purchase: a cash-register "cha-ching" (a noisy drawer clack, then a bright two-note bell). Call inside the tap. */
+export function playPurchaseSound() {
+  const ctx = audio();
+  if (!ctx) return;
+  // "Cha": a short band-passed noise burst.
+  const length = Math.ceil(ctx.sampleRate * 0.06), buffer = ctx.createBuffer(1, length, ctx.sampleRate), data = buffer.getChannelData(0);
+  let seed = 9127;
+  for (let i = 0; i < length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; data[i] = (seed / 2147483648 - 1) * (1 - i / length); }
+  const noise = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  noise.buffer = buffer; filter.type = 'bandpass'; filter.frequency.value = 3200; filter.Q.value = 1.2; gain.gain.value = 0.16;
+  noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination); noise.start();
+  // "Ching": two bell strikes with inharmonic partials.
+  for (const [at, root] of [[0.07, 1568], [0.14, 2093]] as const) {
+    bell(ctx, root, at, 0.55, 0.06); bell(ctx, root * 2.76, at, 0.25, 0.02); bell(ctx, root * 5.4, at, 0.1, 0.01);
+  }
+}

@@ -13,6 +13,7 @@ import { hangarFrame, layoutHangar, type HangarArmy, type HangarLayout } from '.
 
 const modelURL = new URL('./assets/squad-hangar.glb', import.meta.url).href;
 const PITCH = Math.PI / 3;
+const PENCIL = '<svg class="hangar-label-pencil" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17l1-4 9.5-9.5 3 3L7 16zM12 5l3 3"/></svg>';
 export class SquadHangarScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(45, 1, .1, 1600);
@@ -21,6 +22,8 @@ export class SquadHangarScene {
   onSoldierTap?: (id: number, formation: string) => boolean;
   selectionFormation?: string;
   onRectangle?: (ids: number[]) => void;
+  /** A squad's name label (with its pencil) was tapped in squad view: the screen opens renaming. In the whole-army view a label tap only zooms in. */
+  onLabelTap?: (id: string) => void;
   private selectionBox?: HTMLDivElement;
   private actors = new THREE.Group();
   private marks = new THREE.Group();
@@ -36,6 +39,7 @@ export class SquadHangarScene {
   private overview = 0;
   private frame = 0;
   private lastTime = 0;
+  private drawn = false;
   private current = { x: 0, vertical: 20 };
   private desired = { x: 0, vertical: 20 };
   private observer: ResizeObserver;
@@ -151,7 +155,8 @@ export class SquadHangarScene {
   /** The canvas keeps filling its host; formations are framed in the part above this many pixels at the bottom. */
   setBottomInset(pixels: number) {
     const inset = Math.max(0, Math.round(pixels));
-    if (inset !== this.bottomInset) { this.bottomInset = inset; this.resize(true); }
+    // The bottom bar changes height with its page (src/squad-hangar.ts): once the hangar is on screen, reframe with a pan.
+    if (inset !== this.bottomInset) { this.bottomInset = inset; this.resize(!this.drawn); }
   }
   /** Height of the part of the canvas the camera frames: all of it, less what sits behind the bottom UI. */
   private framedHeight() { return Math.max(1, this.host.clientHeight - Math.min(this.bottomInset, this.host.clientHeight * .6)); }
@@ -170,7 +175,7 @@ export class SquadHangarScene {
   private draw(time: number) {
     this.frame = 0; if (this.disposed) return;
     const dt = this.lastTime ? Math.min(.1, (time - this.lastTime) / 1000) : 1 / 60;
-    this.lastTime = time;
+    this.lastTime = time; this.drawn = true;
     const blend = this.reduced ? 1 : 1 - Math.exp(-11 * dt);
     this.current.x += (this.desired.x - this.current.x) * blend;
     this.current.vertical += (this.desired.vertical - this.current.vertical) * blend;
@@ -193,6 +198,7 @@ export class SquadHangarScene {
       label.style.left = `${(point.x + 1) * this.host.clientWidth / 2}px`;
       label.style.top = `${(1 - point.y) * this.host.clientHeight / 2}px`;
       label.setAttribute('aria-pressed', String(this.viewMode === 'squad' && index === this.focusedIndex));
+      label.classList.toggle('overview', this.viewMode === 'army');
     }
     if (this.motion || Math.abs(this.current.x - this.desired.x) + Math.abs(this.current.vertical - this.desired.vertical) > .003) this.invalidate();
     else this.lastTime = 0;
@@ -286,8 +292,9 @@ export class SquadHangarScene {
     for (const [index, f] of this.layout.formations.entries()) {
       if (f.unassigned) continue;
       const label = document.createElement('button'); label.type = 'button'; label.className = 'hangar-formation-label';
-      label.textContent = f.name; label.setAttribute('aria-label', `${f.name}, ${f.slots.length} soldiers`);
-      label.onclick = () => this.focus(index); label.hidden = true; this.host.append(label); this.labels.push(label);
+      const name = document.createElement('span'); name.textContent = f.name; label.append(name);
+      label.insertAdjacentHTML('beforeend', PENCIL); label.setAttribute('aria-label', `Rename ${f.name}, ${f.slots.length} soldiers`);
+      label.onclick = () => { const overview = this.viewMode === 'army'; this.focus(index); if (!overview) this.onLabelTap?.(f.id); }; label.hidden = true; this.host.append(label); this.labels.push(label);
     }
   }
   private eventsAndLabels() {
