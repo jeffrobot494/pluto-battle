@@ -1,3 +1,4 @@
+import './holo-theme.css';
 import './mission.css';
 import { abilityCost } from './abilities.ts';
 import { BattleAudio } from './audio.ts';

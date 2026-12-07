@@ -3,13 +3,15 @@ import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
 import { mountAudioControls } from './audio-controls.ts';
+import './holo-theme.css';
 import './menu-ship.css';
 
 type Scene = ReturnType<typeof import('./menu-ship/ship-scene.js').createShipScene>;
 /** title: outside the ship; entering/leaving: the window dive; room: inside C&C, where the controller's screens show. */
 type Phase = 'title' | 'entering' | 'room' | 'leaving';
 const MENU_SCREENS = ['home', 'campaign', 'armory'];
-const ROOM_MENU_DELAY_MS = 700;
+/** Inside C&C the clear room shows for this long before the menu and its dim layer fade in. */
+const ROOM_MENU_DELAY_MS = 1000;
 const nextFrames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
@@ -20,10 +22,11 @@ const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms
 export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
   element.className = 'ship-menu';
-  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-ui"></div><dialog aria-label="Abandon campaign"></dialog>`;
+  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-dim" aria-hidden="true"></div><div class="ship-menu-ui"></div><dialog aria-label="Abandon campaign"></dialog>`;
   host.replaceChildren(element);
   const view = element.querySelector<HTMLElement>('.ship-menu-scene')!;
   const ui = element.querySelector<HTMLElement>('.ship-menu-ui')!;
+  const dim = element.querySelector<HTMLElement>('.ship-menu-dim')!;
   const dialog = element.querySelector('dialog')!;
   const cover = document.createElement('div');
   cover.className = 'ship-cover'; cover.dataset.kind = 'green';
@@ -69,7 +72,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }
   async function back() {
     if (lastState?.screen === 'home') leave();
-    else { missionId = undefined; fadeNext = true; await controller.back(); }
+    else {
+      missionId = undefined; fadeNext = true;
+      // After a mission the controller resets to the Armory, so it has no caller: Back goes to the C&C main menu.
+      if (await controller.back() === 'root' && controller.state.screen !== 'home') await controller.navigate('home');
+    }
   }
   async function squads() {
     await setCover('green', true, 280);
@@ -109,12 +116,12 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (offer) void controller.unlock(offer.id);
     }
   }, { signal: events.signal });
-  // Escape on the C&C main menu or Settings goes back here; everything else is the controller's Back.
+  // Escape on a menu screen is the on-screen Back button; battles and the hangar keep the controller's Back.
   document.addEventListener('keydown', event => {
     if (event.code !== 'Escape' || event.repeat || element.closest('[hidden]') || dialog.open) return;
-    if (lastState?.screen !== 'home') return;
+    if (!lastState || !MENU_SCREENS.includes(lastState.screen)) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    leave();
+    void back();
   }, { capture: true, signal: events.signal });
 
   const bar = (title: string, state: FrontendState, money = true) => `<header class="ship-bar">
@@ -125,13 +132,13 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   function campaignBody(state: FrontendState) {
     const menu = campaignMenu(controller, state);
     if (!state.save.run) {
-      return `${bar(menu.title, state)}<section class="ship-panel"><div class="ship-list">${menu.entries.map(entry =>
+      return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
         `<button type="button" class="holo" data-campaign="${safe(entry.id)}" ${entry.status === 'Available' || entry.status === 'Ready' ? '' : 'disabled'}>
           ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('') || '<p>No published campaigns are available.</p>'}</div></section>`;
     }
     const ready = menu.entries.find(entry => entry.status === 'Ready');
     const chosen = menu.entries.find(entry => entry.id === missionId && entry.status === 'Ready');
-    return `${bar(menu.title, state)}<section class="ship-panel"><div class="ship-list">${menu.entries.map(entry =>
+    return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
       `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry === ready ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
@@ -157,7 +164,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       fadeNext = true; lastScreen = state.screen;
     }
     scene?.setActive(inMenu);
-    if (!inMenu) { ui.replaceChildren(); return; }
+    if (!inMenu) { ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); return; }
     let html = '';
     if (phase === 'title') {
       html = scene ? `<h1 class="ship-title"><small>Plutonian</small><strong>Tactics</strong></h1>
@@ -174,7 +181,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         <button type="button" class="holo" data-go="squads">Squad Management</button>
         <button type="button" class="holo" data-go="settings">Settings</button></nav>`;
     } else if (phase === 'room' && state.screen === 'campaign') html = campaignBody(state);
-    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel">${armoryMenu(controller, state)}</section>`;
+    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel holo">${armoryMenu(controller, state)}</section>`;
+    dim.toggleAttribute('data-on', phase === 'room' && html !== '');
     const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${html}`;
     if (ui.dataset.key !== key) {
       disposeAudio?.(); disposeAudio = undefined;

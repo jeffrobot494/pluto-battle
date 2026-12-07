@@ -1,12 +1,13 @@
 .mission-battle, .ship-app, .campaign-page, .simulator-shell {
-  --ink: #eaf0f3;
-  --dim: #a0afb9;
-  --panel: #14242e;
-  --surface: #0c1821;
-  --edge: #395460;
-  --accent: #a1ddd7;
-  --money: #f1cf91;
-  --threat: #ffab9a;
+  /* Hologram palette (src/holo-theme.css). */
+  --ink: var(--holo-ink);
+  --dim: var(--holo-ink-dim);
+  --panel: var(--holo-tint);
+  --surface: #050a02;
+  --edge: var(--holo-soft);
+  --accent: var(--holo);
+  --money: var(--holo-money);
+  --threat: var(--holo-threat);
   --safe-top: var(--layout-top-inset, max(var(--rundot-safe-area-top, 0px), env(safe-area-inset-top)));
   --safe-bottom: max(var(--rundot-safe-area-bottom, 0px), env(safe-area-inset-bottom));
   --safe-left: max(var(--rundot-safe-area-left, 0px), env(safe-area-inset-left));
@@ -27,12 +28,16 @@
   border-radius: 7px;
   color: var(--ink);
   font-weight: 650;
+  box-shadow: var(--holo-glow);
+  text-shadow: var(--holo-text-glow);
 }
 .mission-battle button:hover:enabled, .ship-app button:hover:enabled, .campaign-page button:hover:enabled { border-color: var(--accent); }
+.mission-battle button:active:enabled:not(.deploy-remove, .squad-go, .scale-zone-confirm), .campaign-page button:active:enabled { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
 .mission-battle button.primary, .ship-app button.primary, .campaign-page button.primary {
-  background: var(--accent);
+  background: var(--holo-fill-active);
   border-color: var(--accent);
-  color: #102728;
+  color: var(--ink);
+  box-shadow: var(--holo-glow-strong);
 }
 .mission-battle button:disabled, .ship-app button:disabled, .campaign-page button:disabled { opacity: .54; cursor: default; }
 .mission-muted, .campaign-muted { color: var(--dim); font-size: .85rem; }
@@ -65,9 +70,9 @@
 .mission-pause svg { width: 24px; height: 24px; }
 .mission-battle > .mission-pause { position: absolute; bottom: calc(var(--safe-bottom) + 8px); left: 50%; transform: translateX(-50%); z-index: 2; }
 .mission-abilities { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 90px); z-index: 2; display: grid; gap: 5px; }
-.mission-battle .upgrade-button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 4px; min-height: 55px; background: #14242eef; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-size: .78rem; }
+.mission-battle .upgrade-button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 4px; min-height: 55px; background: var(--holo-tint); border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-size: .78rem; box-shadow: var(--holo-glow); }
 .mission-battle .mission-equipment .upgrade-button { font-size: clamp(.58rem, 2.6vw, .78rem); }
-.mission-battle .upgrade-button[aria-pressed=true] { border-color: var(--accent); background: #254844; }
+.mission-battle .upgrade-button[aria-pressed=true] { border-color: var(--accent); background: var(--holo-fill-active); }
 .mission-battle .upgrade-button svg { color: var(--upgrade); }
 .mission-battle .upgrade-button small { color: var(--money); font-size: .68rem; }
 .mission-battle .upgrade-button kbd { display: none; }
@@ -99,7 +104,7 @@
 }
 .scale-zone-readout {
   position: absolute; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px;
-  border: 1px solid #829d6888; border-radius: 6px; background: #14251f; padding: 3px 7px;
+  border: 1px solid var(--edge); border-radius: 6px; background: var(--holo-tint-strong); padding: 3px 7px;
   white-space: nowrap; font-size: .75rem; font-variant-numeric: tabular-nums;
 }
 .scale-zone-quote { color: var(--money); }
@@ -120,17 +125,17 @@
 .deploy-panel { position: absolute; left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 12px); bottom: calc(var(--safe-bottom) + 12px); z-index: 2; padding: 0; border: 0; background: transparent; pointer-events: none; }
 .deploy-actions { display: flex; justify-content: center; gap: 12px; }
 .deploy-actions button { min-width: 120px; pointer-events: auto; }
-.deploy-squads { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 66px); z-index: 3; box-sizing: border-box; width: clamp(90px, 26vw, 144px); max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 146px); padding: 6px; border: 1px solid var(--edge); border-radius: 8px; background: #14242ee8; display: flex; flex-direction: column; gap: 6px; }
+.deploy-squads { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 66px); z-index: 3; box-sizing: border-box; width: clamp(90px, 26vw, 144px); max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 146px); padding: 6px; border: 1px solid var(--edge); border-radius: 8px; background: var(--holo-tint); box-shadow: var(--holo-glow); display: flex; flex-direction: column; gap: 6px; }
 .deploy-squads h2 { margin: 0; font: 700 12px system-ui; }
 .deploy-squad-buttons { display: grid; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
 .deploy-squad-buttons::-webkit-scrollbar { display: none; }
 .deploy-squad-buttons button { min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 5px; }
 .deploy-squad-buttons button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .deploy-squad-buttons button small { font-size: 10px; }
-.deploy-squad-buttons button[aria-pressed="true"] { color: #b7ff7d; border-color: #91c86c; background: #30452c; }
+.deploy-squad-buttons button[aria-pressed="true"] { color: var(--holo); border-color: var(--holo); background: var(--holo-fill-active); }
 .deploy-error { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .deploy-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.deploy-label { position: absolute; left: 0; top: 0; border: 1px solid currentColor; border-radius: 6px; padding: 3px 6px; color: var(--accent); background: #0c1821df; font: 700 .72rem system-ui, sans-serif; white-space: nowrap; }
+.deploy-label { position: absolute; left: 0; top: 0; border: 1px solid currentColor; border-radius: 6px; padding: 3px 6px; color: var(--accent); background: var(--holo-tint-strong); font: 700 .72rem system-ui, sans-serif; white-space: nowrap; }
 .deploy-label.enemy { color: var(--threat); }
 .deploy-remove-pins { position: absolute; left: 0; top: 0; display: flex; z-index: 1; }
 .mission-battle button.deploy-remove { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; pointer-events: auto; background: transparent; border: 0; border-radius: 50%; color: #ff756a; }
@@ -139,19 +144,19 @@
 .squad-go-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .squad-go-layer > button { position: absolute; left: 0; top: 0; }
 .mission-battle button.squad-go { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); pointer-events: auto; touch-action: manipulation; }
-.squad-go span { display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid currentColor; border-radius: 50%; background: #14242ef2; }
+.squad-go span { display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid currentColor; border-radius: 50%; background: var(--holo-tint-strong); }
 .squad-go svg { width: 21px; height: 21px; }
-.squad-go[aria-pressed="true"] { color: #b7ff7d; }
-.squad-go[aria-pressed="true"] span { background: #30452c; }
-.mission-dialog, .ship-app dialog { color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 18px; width: min(90%, 360px); }
+.squad-go[aria-pressed="true"] { color: var(--holo-ink); }
+.squad-go[aria-pressed="true"] span { background: var(--holo-fill-active); }
+.mission-dialog, .ship-app dialog { color: var(--ink); background: var(--holo-tint-strong); border: 1px solid var(--edge); border-radius: 12px; padding: 18px; width: min(90%, 360px); box-shadow: 0 0 18px #b8ff1a55; }
 .mission-dialog[open], .ship-app dialog[open] { display: grid; gap: 9px; }
 .mission-dialog::backdrop, .ship-app dialog::backdrop { background: #0009; }
 .mission-dialog h2, .ship-app dialog h2, .ship-app dialog p { margin: 0 0 5px; }
 .mission-control-style { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mission-control-style select { padding: 8px; }
-.mission-result { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #09131bca; padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 10px); }
+.mission-result { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #030602cc; padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 10px); }
 .mission-result > section { width: min(100%, 570px); max-height: 100%; overflow: auto; }
-.mission-result .result-panel { padding: 16px; background: var(--surface); display: grid; gap: 12px; border-radius: 10px; }
+.mission-result .result-panel { padding: 16px; background: var(--holo-tint-strong); display: grid; gap: 12px; border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--holo-glow); }
 .mission-result .won h2 { color: var(--accent); }
 .mission-result .lost h2 { color: var(--threat); }
 .mission-result .result-panel :is(h2,p) { margin: 0; }

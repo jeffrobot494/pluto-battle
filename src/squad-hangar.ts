@@ -4,6 +4,7 @@ import type { HangarArmy } from './squad-hangar-layout.ts';
 import { SQUAD_ITEMS, type SquadCommand, type SquadManagement } from './squad-management.ts';
 import type { ItemId } from './equipment.ts';
 import { SquadScreenState, type SquadPage as Page, type SquadSessionContext } from './squad-screen-state.ts';
+import './holo-theme.css';
 import './squad-hangar.css';
 
 const esc = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

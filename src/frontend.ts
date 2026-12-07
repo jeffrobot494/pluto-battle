@@ -8,6 +8,7 @@ import { detectPlatform } from './platform.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
 import { music } from './music.ts';
 import { journey } from './analytics.ts';
+import './holo-theme.css';
 import './mission.css';
 import './ship.css';
 

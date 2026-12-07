@@ -1,38 +1,22 @@
-/* The ship menu's 2D overlay. Buttons and panels copy the C&C solar-system map's hologram (src/menu-ship/room-view.js,
-   holoPatch): lime #b8ff1a light, fine scanlines that crawl upward, a scrolling scan bar, a lime rim glow and random flicker
-   dips. Backgrounds stay transparent so the 3D room shows through; text gets at most a light translucent tint. */
+/* The ship menu's 2D overlay over the 3D mothership and C&C room. Buttons and panels use the shared hologram surface
+   (src/holo-theme.css). Inside C&C a full-screen dim layer softens the room behind the menu so the buttons have focus. */
+
 .ship-menu {
-  --holo: #b8ff1a; --holo-soft: #b8ff1a99; --holo-dim: #b8ff1a33; --holo-ink: #efffd0; --holo-tint: #050a0299;
   position: fixed; inset: 0; z-index: 1; overflow: hidden; background: #05020a;
   font-family: system-ui, sans-serif; color: var(--holo-ink);
 }
 .ship-menu-scene { position: absolute; inset: 0; }
+/* Dims and blurs the room while a C&C menu is up; fades in with the menu. */
+.ship-menu-dim { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .45s ease-out;
+  background: radial-gradient(ellipse at 50% 45%, #05080399 0%, #030502c7 100%);
+  backdrop-filter: blur(5px) saturate(.8); -webkit-backdrop-filter: blur(5px) saturate(.8); }
+.ship-menu-dim[data-on] { opacity: 1; }
 .ship-menu-ui { position: absolute; inset: 0; pointer-events: none;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
   display: flex; flex-direction: column; gap: 12px; }
 .ship-menu-ui > * { pointer-events: auto; }
 .ship-menu-ui[data-fade] { animation: holo-in .45s ease-out both; }
 .ship-menu-ui[hidden] { display: none; }
-
-/* Hologram surface: buttons and panels. */
-.holo { position: relative; isolation: isolate; color: var(--holo-ink); background: var(--holo-tint);
-  border: 1px solid var(--holo-soft); border-radius: 6px;
-  box-shadow: 0 0 10px #b8ff1a55, inset 0 0 14px #b8ff1a2e;
-  text-shadow: 0 0 6px #b8ff1acc, 0 0 1px #000;
-  animation: holo-flicker 4.3s steps(1) infinite; }
-.holo::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: repeating-linear-gradient(0deg, #b8ff1a1c 0 1px, transparent 1px 3px);
-  background-size: 100% 3px; animation: holo-lines 1.2s linear infinite; }
-.holo::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(180deg, transparent 0 40%, #b8ff1a30 50%, transparent 60% 100%);
-  background-size: 100% 300%; animation: holo-sweep 3.6s linear infinite; }
-button.holo, .ship-panel.holo { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-button.holo { min-height: 48px; padding: 0 18px; cursor: pointer; font: 700 15px/1 system-ui, sans-serif;
-  letter-spacing: .12em; text-transform: uppercase; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button.holo:active:not(:disabled) { background: #b8ff1a3a; box-shadow: 0 0 18px #b8ff1a99, inset 0 0 18px #b8ff1a55; }
-button.holo:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
-button.holo:disabled { opacity: .4; cursor: default; animation: none; }
-button.holo.danger { --holo-soft: #ff8a5a99; border-color: #ff8a5a99; text-shadow: 0 0 6px #ff8a5acc; }
 
 /* Title screen. */
 .ship-title { margin-top: 12vh; text-align: center; text-transform: uppercase; line-height: 1; pointer-events: none; }
@@ -42,41 +26,46 @@ button.holo.danger { --holo-soft: #ff8a5a99; border-color: #ff8a5a99; text-shado
   animation: holo-flicker 5.1s steps(1) infinite; }
 .ship-title-start { margin-top: auto; align-self: center; width: min(280px, 80vw); min-height: 56px !important; font-size: 18px !important; }
 
-/* Shared layout. */
+/* Shared layout: a bar on top, then one panel that fills the rest of the screen's width and height. */
 .ship-bar { display: flex; align-items: center; gap: 10px; padding-right: 56px; } /* clear the app's audio button */
-.ship-bar h1 { flex: 1; margin: 0; font: 800 17px/1.1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase;
-  text-shadow: 0 0 8px #b8ff1aaa, 0 1px 3px #000; }
+.ship-bar h1 { flex: 1; min-width: 0; margin: 0; font: 800 17px/1.1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase;
+  overflow-wrap: anywhere; text-shadow: 0 0 8px #b8ff1aaa, 0 1px 3px #000; }
 .ship-bar .ship-money { font: 700 14px/1 system-ui, sans-serif; color: var(--holo); text-shadow: 0 0 6px #b8ff1a99, 0 1px 3px #000; }
 .ship-bar button.holo { min-height: 44px; padding: 0 14px; font-size: 13px; }
 .ship-main-menu { margin-top: auto; display: grid; gap: 12px; }
 .ship-main-menu button.holo { min-height: 56px; font-size: 16px; }
-.ship-panel { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: grid; align-content: start; gap: 12px;
-  overscroll-behavior: contain; }
+/* Scoped under .ship-menu: the older 3D menu's global ship.css also styles .ship-panel and .ship-error (max-height 49dvh). */
+.ship-menu .ship-panel { flex: 1 1 auto; min-height: 0; max-height: none; width: 100%; box-sizing: border-box; overflow: auto; padding: 14px;
+  display: flex; flex-direction: column; gap: 12px; justify-self: auto; grid-column: auto; overscroll-behavior: contain; animation: none; }
+.ship-panel > * { flex: none; }
 .ship-panel h2 { margin: 0 0 4px; font: 800 14px/1.2 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; }
 .ship-panel p { margin: 4px 0; font-size: 13px; line-height: 1.35; }
-.ship-panel .campaign-muted { color: #d8f5a6cc; }
-.ship-panel select { max-width: 100%; margin: 4px 0 8px 6px; background: #0b1405cc; color: var(--holo-ink); border: 1px solid var(--holo-soft); border-radius: 4px; padding: 4px; }
+.ship-panel .campaign-muted { color: var(--holo-ink-dim); }
+.ship-panel select { max-width: 100%; margin: 4px 0 8px 6px; background: var(--holo-tint-strong); color: var(--holo-ink); border: 1px solid var(--holo-soft); border-radius: 4px; padding: 4px; }
 .ship-panel label { display: block; font-size: 13px; }
-.ship-panel .campaign-block { padding: 10px 12px; border: 1px solid var(--holo-dim); border-radius: 6px; background: #050a0299; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.ship-panel .campaign-block { padding: 10px 12px; border: 1px solid var(--holo-dim); border-radius: 6px; background: var(--holo-tint-strong); }
 .ship-panel .campaign-block button, .ship-panel button:not(.holo) { min-height: 40px; margin: 4px 6px 4px 0; padding: 0 12px; cursor: pointer;
-  font: 700 13px/1 system-ui, sans-serif; letter-spacing: .06em; color: var(--holo-ink); background: #b8ff1a1a;
+  font: 700 13px/1 system-ui, sans-serif; letter-spacing: .06em; color: var(--holo-ink); background: #1b3005;
   border: 1px solid var(--holo-soft); border-radius: 5px; text-shadow: 0 0 5px #b8ff1a99; box-shadow: 0 0 8px #b8ff1a33; }
-.ship-panel button:disabled { opacity: .4; cursor: default; }
+.ship-panel button:disabled { opacity: .45; cursor: default; }
+.ship-panel .armory-list { width: 100%; }
+.ship-panel .armory-offer { flex-wrap: wrap; }
+.ship-panel .armory-offer > div { flex: 1 1 12em; min-width: 0; }
 .ship-panel .armory-batches { display: flex; flex-wrap: wrap; }
 .ship-panel .campaign-status { color: var(--holo); font-weight: 700; font-size: 13px; }
 .ship-list { display: grid; gap: 10px; }
-.ship-list button.holo { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ship-list button.holo { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 10px; animation: none; }
 .ship-list button.holo span { font-size: 11px; letter-spacing: .08em; color: var(--holo-soft); }
-.ship-list button.holo[aria-pressed="true"] { background: #b8ff1a30; border-color: var(--holo); }
+.ship-list button.holo[aria-pressed="true"] { background: var(--holo-fill-active); border-color: var(--holo); }
 .ship-details { display: grid; gap: 10px; }
-.ship-start-mission { min-height: 56px !important; font-size: 16px !important; background: #050a02b3 !important; text-shadow: 0 0 6px #b8ff1a, 0 1px 2px #000, 0 0 3px #000 !important; }
-.ship-error { margin: 0; padding: 8px 10px; border-radius: 6px; color: #ffd2c0; background: #2a080466; border: 1px solid #ff8a5a88; font-size: 13px; }
-.ship-error[hidden] { display: none; }
+.ship-start-mission { min-height: 56px !important; font-size: 16px !important; }
+.ship-panel > button.danger { margin-top: auto; }
+.ship-menu .ship-error { grid-row: auto; grid-column: auto; z-index: auto; align-self: auto; margin: 0; padding: 8px 10px; border-radius: 6px; color: #ffd2c0; background: #2a0804e0; border: 1px solid #ff8a5a88; font-size: 13px; }
+.ship-menu .ship-error[hidden] { display: none; }
 .ship-menu .game-audio { position: static; }
-.ship-menu dialog { color: var(--holo-ink); background: #08120599; border: 1px solid var(--holo-soft); border-radius: 8px; box-shadow: 0 0 18px #b8ff1a55;
-  backdrop-filter: blur(3px); }
-.ship-menu dialog button { min-height: 44px; margin: 6px 6px 0 0; padding: 0 14px; color: var(--holo-ink); background: #b8ff1a1a; border: 1px solid var(--holo-soft); border-radius: 5px; }
-.ship-menu dialog::backdrop { background: #0000004d; }
+.ship-menu dialog { color: var(--holo-ink); background: var(--holo-tint-strong); border: 1px solid var(--holo-soft); border-radius: 8px; box-shadow: 0 0 18px #b8ff1a55; }
+.ship-menu dialog button { min-height: 44px; margin: 6px 6px 0 0; padding: 0 14px; color: var(--holo-ink); background: #1b3005; border: 1px solid var(--holo-soft); border-radius: 5px; }
+.ship-menu dialog::backdrop { background: #0000008c; }
 
 /* Full-screen transition cover: the green window flash, or a dark wipe for missions. */
 .ship-cover { position: fixed; inset: 0; z-index: 1000; pointer-events: none; opacity: 0; transition: opacity var(--cover-ms, 300ms) ease; }
@@ -85,13 +74,7 @@ button.holo.danger { --holo-soft: #ff8a5a99; border-color: #ff8a5a99; text-shado
 .ship-cover[data-on] { opacity: 1; pointer-events: auto; }
 
 @keyframes holo-in { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes holo-lines { to { background-position: 0 -3px; } }
-@keyframes holo-sweep { from { background-position: 0 100%; } to { background-position: 0 -200%; } }
-/* Random-looking dips, like the map's flicker (brief 55% drops on a steady base). */
-@keyframes holo-flicker {
-  0%, 100% { opacity: 1; } 7% { opacity: .55; } 7.6% { opacity: 1; } 31% { opacity: .93; } 33% { opacity: 1; }
-  58% { opacity: .6; } 58.5% { opacity: 1; } 59.4% { opacity: .7; } 60% { opacity: 1; } 83% { opacity: .95; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .holo, .holo::before, .holo::after, .ship-title strong, .ship-menu-ui[data-fade] { animation: none; }
+  .ship-title strong, .ship-menu-ui[data-fade] { animation: none; }
+  .ship-menu-dim { transition: none; }
 }
