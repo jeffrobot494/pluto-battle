@@ -69,9 +69,21 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
 }
 export function confirmAbandon(dialog: HTMLDialogElement, controller: FrontendPresenter) {
   const { campaign } = currentMission(controller.state.save, controller.content);
+  dialog.setAttribute('aria-label', 'Abandon campaign');
   dialog.innerHTML = `<h2>Abandon ${safe(campaign.planet ?? campaign.name)}?</h2><p>This ends the current run. You can start again from the first mission.</p>
     <button type="button" data-keep autofocus>Keep campaign</button><button type="button" class="danger" data-confirm>Abandon campaign</button>`;
   dialog.querySelector<HTMLButtonElement>('[data-keep]')!.onclick = () => dialog.close();
   dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = () => { dialog.close(); void controller.abandon(); };
+  dialog.showModal();
+}
+
+/** Settings → Reset profile confirmation; it warns that purchased credits are lost too. */
+export function confirmResetProfile(dialog: HTMLDialogElement, controller: FrontendPresenter, done?: () => void) {
+  dialog.setAttribute('aria-label', 'Reset profile');
+  dialog.innerHTML = `<h2>Reset profile?</h2><p>This erases everything: campaigns beaten, unlocks, soldiers, vehicles and all credits, <strong>including credits bought with real money</strong>. Purchased credits are not refunded or restored.</p>
+    <p>You start again with the starting troops and credits. This cannot be undone.</p>
+    <button type="button" data-keep autofocus>Keep profile</button><button type="button" class="danger" data-confirm>Erase everything</button>`;
+  dialog.querySelector<HTMLButtonElement>('[data-keep]')!.onclick = () => dialog.close();
+  dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = () => { dialog.close(); void controller.resetProfile().then(() => { if (!controller.state.error) done?.(); }); };
   dialog.showModal();
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { acceptMission, armoryPrice, beginCampaign, chooseMission, currentMission, abandonCampaign, campaignStatus, decodeCampaign, initialCampaign,
-  playerMission, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
+  playerMission, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
 import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
@@ -317,4 +317,24 @@ test('runs saved before any-order play still read: their won levels are the firs
   const decoded = decodeCampaign(JSON.stringify({ ...save, revision: 1 }));
   assert.deepEqual([...wonLevels(decoded.run!)], [0]);
   assert.equal(decoded.run!.index, 1);
+});
+
+test('reset profile returns a played save to a new player, keeping only an open credit claim', async () => {
+  const { fixture, campaign } = legacyCreditFixture();
+  const memory = memoryCampaignStorage();
+  const store = await CampaignStore.open(memory, fixture);
+  await store.commit(save => beginCampaign(save, fixture, campaign, 'played-run'));
+  await store.commit(save => ({ ...save, completed: [campaign.id], abilities: ['smoke'], army: { ...save.army, credits: 9000 },
+    creditClaim: { referenceId: 'order-1', amount: 5000 } }));
+  const revision = store.save.revision;
+  await store.commit(save => resetProfile(save, fixture.settings));
+  const fresh = initialCampaign(fixture.settings), reopened = (await CampaignStore.open(memory, fixture)).save;
+  assert.equal(reopened.revision, revision + 1);
+  assert.equal(reopened.run, null);
+  assert.deepEqual([reopened.completed, reopened.abilities, reopened.equipment], [[], [], []]);
+  assert.equal(reopened.army.credits, fresh.army.credits);
+  assert.equal(reopened.army.soldiers.length, NEW_PLAYER_SOLDIERS);
+  assert.deepEqual(reopened.army.soldiers, fresh.army.soldiers);
+  assert.deepEqual(reopened.creditClaim, { referenceId: 'order-1', amount: 5000 });
+  assert.equal(resetProfile(fresh).creditClaim, undefined);
 });

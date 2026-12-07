@@ -145,6 +145,15 @@ export function abandonCampaign(save: CampaignSave): CampaignSave {
   return { ...save, run: null };
 }
 
+/**
+ * Settings → Reset profile: back to a new player's save (starting troops and credits; no wins, unlocks, vehicles or
+ * bought credits). An open credit claim is kept so its server entitlement is still consumed, not granted again.
+ */
+export function resetProfile(save: CampaignSave, settings?: GameSettings): CampaignSave {
+  const fresh = initialCampaign(settings);
+  return save.creditClaim ? { ...fresh, creditClaim: save.creditClaim } : fresh;
+}
+
 export function changeSquads(save: CampaignSave, change: SquadChange): CampaignSave {
   return { ...save, squads: changeSquadRoster({ soldiers: save.army.soldiers, squads: save.squads }, change) };
 }

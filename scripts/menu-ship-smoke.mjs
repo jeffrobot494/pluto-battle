@@ -30,6 +30,11 @@ try {
   await shot('03-main-menu');
 
   await tap('Settings'); await page.waitForTimeout(500); await shot('04-settings');
+  await tap('Reset profile'); await page.getByRole('dialog', { name: 'Reset profile' }).waitFor(); await shot('04-reset-confirm');
+  await tap('Keep profile');
+  await tap('Reset profile'); await tap('Erase everything');
+  await page.getByRole('button', { name: 'Reset profile' }).and(page.locator(':enabled')).waitFor();
+  assert.equal(await page.locator('.ship-error:not([hidden])').count(), 0, 'reset profile reported an error');
   await tap('Back'); await page.getByRole('button', { name: 'Armory' }).waitFor();
   await tap('Armory'); await page.waitForTimeout(500); await shot('05-armory');
   await tap('Back'); await page.getByRole('button', { name: 'Campaigns' }).waitFor();

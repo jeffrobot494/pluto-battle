@@ -1,7 +1,7 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
-import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
+import { armoryMenu, campaignMenu, confirmAbandon, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { hints, type HintScreen } from './hints.ts';
@@ -134,6 +134,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.mission) { missionId = data.mission; render(); }
     else if (data.launch !== undefined) void startMission();
     else if (data.abandon !== undefined) confirmAbandon(dialog, controller);
+    else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => hints.reset());
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
     else if (button.hasAttribute('data-assign-walker')) {
@@ -204,7 +205,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     } else if (phase === 'room' && state.screen === 'home' && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
         <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
-        <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button></section>`;
+        <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button>
+        <h2>Profile</h2><button type="button" class="holo danger" data-reset-profile>Reset profile</button></section>`;
     } else if (phase === 'room' && state.screen === 'home') {
       const delay = Math.max(0, menuShownAt - performance.now());
       if (delay > 0) { setTimeout(() => render(), delay + 10); html = ''; }

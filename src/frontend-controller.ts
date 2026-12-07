@@ -1,5 +1,5 @@
 import { acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, chooseMission, currentMission, playerMission,
-  recruitSoldiers, setPlacement, unlockAbility, wonLevels, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
+  recruitSoldiers, resetProfile, setPlacement, unlockAbility, wonLevels, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
@@ -457,6 +457,14 @@ export class FrontendController {
       this.menu('campaign', this.defaultRoute('campaign') as MenuRoute, 'reset');
     });
   }
+  /** Settings → Reset profile: wipes all progress, unlocks and bought credits back to a new player's save. */
+  resetProfile() {
+    return this.work(async () => {
+      if (this.screen !== 'home') throw new Error('Open Settings to reset the profile.');
+      await this.store.commit(previous => resetProfile(previous, this.content.settings));
+      this.journey.event('profile_reset');
+    });
+  }
   dispose() {
     if (this.disposed) return;
     this.disposed = true; this.attempt = undefined; this.listeners.clear(); this.closeSession();
@@ -465,7 +473,7 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'abandon'>;
+  | 'selectCampaign' | 'openMission' | 'retryMission' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'abandon' | 'resetProfile'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
 function freezeSnapshot<T>(value: T): T {
