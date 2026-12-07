@@ -439,10 +439,8 @@ function onShipLoaded(ship, gltf, roomModels) {
     s.roomModel = createModelInterior(roomModels[s.key].scene, gltf.scene, new Set([...s.shellMeshes, ...(s.roof?.meshes ?? [])]));
     gltf.scene.add(s.roomModel.group);
     s.roomModel.update(0);
-    // The ticker ring names the screen being shown; these buttons stand in for the room's screens until the real menus exist.
-    const SCREENS = [{ label: 'Campaign map', ticker: 'Cartologia Solara' }, { label: 'Armory', ticker: 'Armory' }];
-    s.roomModel.setTicker(SCREENS[0].ticker, true);
-    s.menu = SCREENS.map(({ label, ticker }) => ({ label, onTap: () => s.roomModel.setTicker(ticker) }));
+    // The ticker ring names the screen being shown; only the campaign map exists so far.
+    s.roomModel.setTicker('Cartologia Solara', true);
   }
   ship.loaded = true;
   if (SHIPS.every((s) => s.loaded)) {
