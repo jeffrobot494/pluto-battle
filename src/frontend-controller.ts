@@ -374,7 +374,8 @@ export class FrontendController {
         this.navigation.reset({ id: 'home' }); this.navigation.open(this.defaultRoute('campaign'));
         this.menu('armory', { id: 'armory' }, 'push'); return;
       }
-      this.closeSession(); this.attempt = undefined; this.report = undefined;
+      // The finished battle stays mounted behind the campaign victory overlay; leaving the victory screen closes it.
+      this.attempt = undefined; this.report = undefined;
       this.victory = victory; this.setRoute({ id: 'victory', planetId: victory.campaign.id }, 'reset');
       this.journey.view('campaign_victory', { campaign_id: victory.campaign.id });
       this.publish();

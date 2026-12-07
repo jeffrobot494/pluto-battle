@@ -141,12 +141,15 @@ test('deployment saves and retry retain the checkpoint; acceptance happens once 
   await f.controller.navigate('campaign');
   await f.controller.openMission();
   f.missions[2].finish(victory(f));
+  const closes = f.closes;
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'victory');
+  assert.equal(f.closes, closes, 'The final battle stays mounted behind the campaign victory overlay.');
   assert.equal(f.store.save.run, null);
   assert.ok(f.store.save.completed.includes(content.library.campaigns[0].id));
   await f.controller.navigate('campaign');
   assert.equal(f.controller.state.screen, 'campaign');
+  assert.ok(f.closes > closes, 'Leaving the victory screen closes the battle.');
 });
 
 test('launch failures return to a usable menu and duplicate actions cannot mount two sessions', async () => {

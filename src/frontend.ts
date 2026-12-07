@@ -86,8 +86,10 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
         button.onclick = () => { void (button.dataset.reportAction === 'retry' ? controller.retryMission() : controller.acceptResult()); };
       }
     } else if (state.screen === 'victory' && state.victory) {
-      session.innerHTML = victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === '3d' ? 'Return to ship' : 'Return to menu');
-      session.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
+      // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.
+      const host = results ?? session;
+      host.innerHTML = victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === '3d' ? 'Return to ship' : 'Return to menu');
+      host.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
     }
   });
   controller.start();
