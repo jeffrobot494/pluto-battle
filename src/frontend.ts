@@ -1,4 +1,4 @@
-import { CampaignStore, isHostedRundotGame, memoryCampaignStorage } from './campaign-storage.ts';
+import { CampaignStore, isHostedRundotGame, memoryCampaignStorage, rundotCampaignStorage } from './campaign-storage.ts';
 import { reportView, victoryView } from './campaign-views.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
 import { FrontendController, type FrontendSessions } from './frontend-controller.ts';
@@ -24,8 +24,12 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   root.toggleAttribute('data-rundot-hosted', hosted);
   if (hosted) await import('@series-inc/rundot-game-sdk/api').catch(reason => console.warn('RUN host layout unavailable', reason));
   const content = { library: CONTENT, settings: GAME_SETTINGS, tuning: TUNING_DEFAULTS };
-  // Campaigns deliberately last for this app session, as they did in the ship frontend.
-  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  // Deployed (RUN-hosted) builds keep the campaign in RUN app storage. Every other build starts a fresh
+  // campaign on each load. If the RUN save can't be read, this session falls back to a fresh campaign
+  // and the shop stays closed, so no purchased credits are ever put into a save that won't be kept.
+  const persistent = hosted ? await rundotCampaignStorage().then(storage => CampaignStore.open(storage, content))
+    .catch(reason => { console.warn('RUN campaign save unavailable; this session will not be saved', reason); return undefined; }) : undefined;
+  const store = persistent ?? await CampaignStore.open(memoryCampaignStorage(), content);
   const menu = document.createElement('div'), session = document.createElement('div');
   session.hidden = true; root.replaceChildren(menu, session);
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
@@ -73,7 +77,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       disposeSession = mounted; sessionBack = mounted.back;
     },
   };
-  const shop = hosted ? await rundotCreditShop().catch(reason => { console.warn('RUN shop unavailable', reason); return undefined; }) : undefined;
+  const shop = persistent ? await rundotCreditShop().catch(reason => { console.warn('RUN shop unavailable', reason); return undefined; }) : undefined;
   const controller = new FrontendController(content, store, sessions, journey, undefined, shop);
   // Desktop: menu screens lay their UI out in a centred phone column (src/ui-frame.css); battles use the whole window.
   let desktop = false;

@@ -9,6 +9,17 @@ export function isHostedRundotGame() {
   return window.parent !== window || 'ReactNativeWebView' in window;
 }
 
+const CAMPAIGN_KEY = 'pluto-battle-campaign-v1';
+
+/** The campaign save in RUN app storage, so deployed builds keep progress across loads. Only usable inside the RUN host. */
+export async function rundotCampaignStorage(): Promise<CampaignStorage> {
+  const { default: api } = await import('@series-inc/rundot-game-sdk/api');
+  return {
+    read: () => api.appStorage.getItem(CAMPAIGN_KEY),
+    swap: (expected, value) => api.appStorage.compareAndSwap(CAMPAIGN_KEY, expected, value),
+  };
+}
+
 export function memoryCampaignStorage(): CampaignStorage {
   let data: string | null = null;
   return {
