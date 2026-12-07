@@ -14,6 +14,7 @@ import { sampleLibrary } from '../src/content.ts';
 import { MissionAttempt } from '../src/mission-attempt.ts';
 import { Battlefield } from '../src/ai/observation.ts';
 import { initialCampaign, decodeCampaign } from '../src/campaign.ts';
+import { WALKER_RANK_REQUIRED } from '../src/walker-crew.ts';
 
 function battle(changes = {}, terrain?: Terrain) {
   const s = new BattleSimulation(0, 91, 512, { ...DEFAULT_TUNING, speed: 0, walkerMinCrewRank: 3, ...changes }, terrain);
@@ -32,7 +33,8 @@ function pair(s: BattleSimulation, x = 0, z = 0, team: 0 | 1 = 0) {
 function ticks(s: BattleSimulation, n: number) { for (let i = 0; i < n; i++) s.step(); }
 
 test('two independently qualified crew required; invalid commands never reserve or field half a pair', () => {
-  for (const invalid of ['single', 'duplicate', 'low', 'other-team']) {
+  // A low rank only disqualifies while the walker rank requirement is on (src/walker-crew.ts).
+  for (const invalid of ['single', 'duplicate', ...WALKER_RANK_REQUIRED ? ['low'] : [], 'other-team']) {
     const s = battle(), a = soldier(s, -.6, 0), b = soldier(s, .6, 0, invalid === 'other-team' ? 1 : 0, invalid === 'low' ? 2 : 3);
     s.queue({ type: 'deployWalkerCrew', ids: invalid === 'single' ? [a] : invalid === 'duplicate' ? [a, a] : [a, b] }); s.flushCommands();
     assert.equal(s.vehicles.count, 0, invalid); assert.equal(s.vehicles.pendingCrews, 0, invalid);
@@ -182,8 +184,10 @@ test('mission deployment retains a typed chassis and its exact crew across resul
 
 test('typed save migration is idempotent and rejects shared crew and duplicate chassis identities', () => {
   const save = initialCampaign(); save.revision = 1; save.nextSoldier = 4; save.nextTruck = 3;
+  // Crewed vehicles belong to the crew's squad; any other crew is returned to stock on load (src/squad-vehicles.ts).
+  save.squads = [{ id: 'a', name: 'Alpha', leader: 1, members: [1, 2, 3] }];
   save.army = withVehicles({ credits: 100, crews: [], soldiers: [1, 2, 3].map(id => ({ id, level: 3, name: `S${id}`, inventory: 1 })) }, [
-    { id: 1, type: 'walker', team: 0, crew: [1, 2] }, { id: 2, type: 'truck', team: 0, crew: [3] },
+    { id: 1, type: 'walker', team: 0, crew: [1, 2], squadId: 'a' }, { id: 2, type: 'truck', team: 0, crew: [3], squadId: 'a' },
   ]);
   assert.deepEqual(decodeCampaign(JSON.stringify(decodeCampaign(JSON.stringify(save)))).army, save.army);
   const corrupt = structuredClone(save); corrupt.army.vehicles![1].crew = [1];

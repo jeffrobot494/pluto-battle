@@ -20,7 +20,7 @@ export class WalkerInstances {
   private readonly color = new THREE.Color();
   private readonly knee = { x: 0, y: 0, z: 0 };
   private readonly meshes: THREE.InstancedMesh[];
-  constructor(scene: THREE.Scene, capacity: number) {
+  constructor(scene: THREE.Object3D, capacity: number) {
     const make = (geometry: THREE.BufferGeometry, n = capacity, material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })) => {
       const mesh = new THREE.InstancedMesh(geometry, material, n);
       mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
@@ -41,6 +41,36 @@ export class WalkerInstances {
     this.delta.set(bx - ax, by - ay, bz - az);
     d.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); d.scale.set(1, this.delta.length(), 1);
     d.quaternion.setFromUnitVectors(this.up, this.delta.normalize()); d.updateMatrix(); mesh.setMatrixAt(instance, d.matrix);
+  }
+  /** Parked walkers standing square on flat ground, feet under the hips and cannon level (the squad hangar). */
+  standing(walkers: readonly { x: number; z: number; yaw: number; team: number }[]) {
+    const d = this.dummy;
+    let n = 0;
+    for (const { x, z, yaw, team } of walkers) {
+      if (n >= this.hulls.instanceMatrix.count) break;
+      const sn = Math.sin(yaw), cs = Math.cos(yaw);
+      d.scale.setScalar(1); d.position.set(x, 0, z); d.rotation.set(0, yaw, 0); d.updateMatrix();
+      this.hulls.setMatrixAt(n, d.matrix); this.windows.setMatrixAt(n, d.matrix); this.markers.setMatrixAt(n, d.matrix);
+      this.color.set(team === 0 ? '#75ff32' : '#ff352b'); this.markers.setColorAt(n, this.color);
+      for (let leg = 0; leg < 2; leg++) {
+        const side = leg ? 1 : -1, fx = x + side * WALKER.footOffset * cs, fz = z - side * WALKER.footOffset * sn;
+        d.scale.setScalar(1); d.position.set(fx, 0, fz); d.rotation.set(0, yaw, 0); d.updateMatrix(); this.feet.setMatrixAt(n * 2 + leg, d.matrix);
+        const hx = x + side * WALKER.footOffset * cs + WALKER.hipBack * sn, hy = WALKER.hipHeight, hz = z - side * WALKER.footOffset * sn + WALKER.hipBack * cs;
+        const knee = walkerKnee(this.knee, hx, hy, hz, fx, WALKER.ankleHeight, fz, sn, cs);
+        this.link(this.legs, n * 2 + leg, knee.x, knee.y, knee.z, hx, hy, hz);
+        this.link(this.lowerLegs, n * 2 + leg, fx, WALKER.ankleHeight, fz, knee.x, knee.y, knee.z);
+      }
+      const gun = WALKER.turret;
+      d.scale.setScalar(1); d.position.set(x + gun.z * sn, gun.y, z + gun.z * cs); d.rotation.set(0, yaw, 0, 'YXZ'); d.updateMatrix(); this.guns.setMatrixAt(n, d.matrix); d.rotation.order = 'XYZ';
+      n++;
+    }
+    this.finish(n);
+  }
+  private finish(n: number) {
+    for (const mesh of this.meshes) {
+      mesh.count = mesh === this.legs || mesh === this.lowerLegs || mesh === this.feet ? n * 2 : n; mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
   update(sim: BattleSimulation, alpha: number) {
     const f = sim.vehicles, w = f.walker, d = this.dummy, lerp = THREE.MathUtils.lerp;
@@ -65,7 +95,7 @@ export class WalkerInstances {
       d.scale.setScalar(1); d.position.set(x + gun.z * sn, y + gun.y, z + gun.z * cs); d.rotation.set(-f.turretPitch[v], aim, 0, 'YXZ'); d.updateMatrix(); this.guns.setMatrixAt(n, d.matrix); d.rotation.order = 'XYZ';
       n++;
     }
-    for (const mesh of this.meshes) { mesh.count = mesh === this.legs || mesh === this.lowerLegs || mesh === this.feet ? n * 2 : n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+    this.finish(n);
   }
   dispose() { for (const mesh of this.meshes) { mesh.removeFromParent(); mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); mesh.dispose(); } }
 }

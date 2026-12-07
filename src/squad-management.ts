@@ -4,23 +4,26 @@ import { WEAPON_ID } from './config.ts';
 import { changeSquadRoster, type SquadChange } from './squads.ts';
 import type { CampaignSave } from './campaign.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
+import { ownedVehicles, withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
+import { VEHICLE_KINDS, idleVehicles, type VehicleCommand, type VehicleKind, type VehiclePreview } from './squad-vehicles.ts';
 
 const items = ARMY_ITEMS.filter(item => item.id !== 'rifle');
 export const SQUAD_ITEMS = items.map(item => ({ ...item, price: CAMPAIGN_PRICES[item.id as keyof typeof CAMPAIGN_PRICES] }));
 export type EquipmentStock = Partial<Record<ItemId, number>>;
 export type EquipmentCommand = { type: 'give-equipment' | 'remove-equipment'; id: string; item: ItemId; soldiers: number[] };
-export type SquadCommand = SquadChange | { type: 'duplicate'; id: string; newId: string } | EquipmentCommand;
+export type SquadCommand = SquadChange | { type: 'duplicate'; id: string; newId: string } | EquipmentCommand | VehicleCommand;
 export interface EquipmentPreview {
   item: typeof SQUAD_ITEMS[number]; selected: number; owned: number; owners: number[];
   offered: number[]; unfunded: number[]; fromStock: number; bought: number; cost: number; stock: number;
 }
-/** `unlocked`: the squad equipment the campaign has unlocked, which the Equip bar offers. */
-export interface SquadSnapshot { readonly army: HangarArmy; readonly credits: number; readonly unlocked: readonly ItemId[] }
+/** `unlocked`: the squad equipment the campaign has unlocked, and `vehicles` the vehicle kinds; the Equip bar offers both. */
+export interface SquadSnapshot { readonly army: HangarArmy; readonly credits: number; readonly unlocked: readonly ItemId[]; readonly vehicles: readonly VehicleKind[] }
 export interface DuplicatePreview { members: number[]; missing: number; equipmentCost: number; affordable: boolean; cost: number }
 export interface SquadManagement {
   read(): SquadSnapshot;
   duplicatePreview(id: string): DuplicatePreview;
   equipmentPreview(id: string, selected: number[], item: ItemId): EquipmentPreview;
+  vehiclePreview(id: string, kind: VehicleKind): VehiclePreview;
   change(command: SquadCommand): Promise<SquadSnapshot>;
 }
 
@@ -68,6 +71,11 @@ export function duplicateSquadPreview(save: CampaignSave, id: string): Duplicate
     const needed = members.filter((target, i) => !(byId.get(target)!.inventory & bit) && (byId.get(source.members[i])!.inventory & bit)).length;
     equipmentCost += Math.max(0, needed - returned - (save.equipmentStock?.[item.id] ?? 0)) * CAMPAIGN_PRICES[item.id as keyof typeof CAMPAIGN_PRICES];
   }
+  // The copy gets the same vehicles, on idle chassis first.
+  const vehicles = ownedVehicles(save.army), copied = vehicles.filter(v => v.squadId === id && v.crew.length);
+  for (const kind of VEHICLE_KINDS) {
+    equipmentCost += Math.max(0, copied.filter(v => v.type === kind).length - idleVehicles(vehicles, kind).length) * CAMPAIGN_PRICES[kind];
+  }
   const affordable = equipmentCost <= save.army.credits;
   return { members, missing: source.members.length - members.length, equipmentCost, affordable, cost: affordable ? equipmentCost : 0 };
 }
@@ -101,6 +109,19 @@ export function duplicateSquad(save: CampaignSave, id: string, newId: string): C
     const equipment = preview.affordable ? byId.get(source.members[i])!.inventory & extraMask : 0;
     return { ...s, inventory: (s.inventory & ~extraMask) | equipment | (1 << WEAPON_ID.rifle) };
   });
-  return { ...save, squads, equipmentStock: stock, army: { ...save.army, soldiers, credits: save.army.credits - preview.cost },
+  let army = { ...save.army, soldiers, credits: save.army.credits - preview.cost }, nextTruck = save.nextTruck;
+  if (preview.affordable) {
+    // Each copied vehicle seats the copies of its crew, in the same seats.
+    const vehicles = ownedVehicles(save.army), crewFor = (id: number) => preview.members[source.members.indexOf(id)];
+    nextTruck = Math.max(nextTruck, ...vehicles.map(v => v.id + 1));
+    const copies: OwnedVehicle[] = vehicles.filter(v => v.squadId === id && v.crew.length).map(v => ({ ...v, crew: v.crew.map(crewFor), squadId: newId }));
+    for (const copy of copies) {
+      const chassis = idleVehicles(vehicles, copy.type)[0];
+      if (chassis) Object.assign(chassis, { crew: copy.crew, squadId: newId });
+      else vehicles.push({ ...copy, id: nextTruck++ });
+    }
+    army = { ...withVehicles(army, vehicles), soldiers, credits: army.credits };
+  }
+  return { ...save, nextTruck, squads, equipmentStock: stock, army,
     run: save.run && { ...save.run, armorySpent: save.run.armorySpent + preview.cost } };
 }

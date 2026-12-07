@@ -10,6 +10,7 @@ import type { MissionResult } from './mission.ts';
 import type { PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
+import { VEHICLE_KINDS, changeSquadVehicles, vehiclePreview } from './squad-vehicles.ts';
 import { SQUAD_ITEMS, assignSquadEquipment, squadEquipmentPreview, duplicateSquad, duplicateSquadPreview, type SquadManagement } from './squad-management.ts';
 import { snapshotSquadView, type SquadSessionContext, type SquadViewContext } from './squad-screen-state.ts';
 import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, type MenuRoute, type OpenRoute,
@@ -227,8 +228,9 @@ export class FrontendController {
           const read = () => {
             const save = this.state.save;
             const unlocks = battleUnlocks(save);
-            return Object.freeze({ army: Object.freeze({ soldiers: save.army.soldiers, squads: save.squads }), credits: save.army.credits,
-              unlocked: Object.freeze(SQUAD_ITEMS.filter(item => unlocks.has(item.id)).map(item => item.id)) });
+            return Object.freeze({ army: Object.freeze({ soldiers: save.army.soldiers, squads: save.squads, vehicles: ownedVehicles(save.army) }), credits: save.army.credits,
+              unlocked: Object.freeze(SQUAD_ITEMS.filter(item => unlocks.has(item.id)).map(item => item.id)),
+              vehicles: Object.freeze(VEHICLE_KINDS.filter(kind => unlocks.has(kind))) });
           };
           const initial = this.navigation.state.current.view.squad ?? (route.selectedId
             ? snapshotSquadView({ focusedId: route.selectedId, viewMode: 'squad', page: 'home',
@@ -236,12 +238,15 @@ export class FrontendController {
           await this.sessions.squads(read().army, back, {
             read, duplicatePreview: id => freezeSnapshot(structuredClone(duplicateSquadPreview(this.store.save, id))),
             equipmentPreview: (id, selected, item) => freezeSnapshot(structuredClone(squadEquipmentPreview(this.store.save, id, selected, item))),
+            vehiclePreview: (id, kind) => freezeSnapshot(structuredClone(vehiclePreview(this.store.save, id, kind))),
             change: async command => {
               await this.trackWrite(this.store.commit(previous => {
                 if (this.disposed || this.screen !== 'squads' || key !== this.squadSession) throw new Error('This squad screen is closed.');
                 if (previous.revision !== revision) throw new Error('The army changed. Reopen Squads to continue.');
                 if (command.type === 'give-equipment' && !new Set<string>(battleUnlocks(previous)).has(command.item)) throw new Error('This equipment is still locked.');
+                if (command.type === 'form-vehicles' && !new Set<string>(battleUnlocks(previous)).has(command.vehicle)) throw new Error('This vehicle is still locked.');
                 if ('item' in command) return assignSquadEquipment(previous, command);
+                if (command.type === 'form-vehicles' || command.type === 'disband-vehicle') return changeSquadVehicles(previous, command);
                 return command.type === 'duplicate' ? duplicateSquad(previous, command.id, command.newId) : changeSquads(previous, command);
               }));
               revision = this.store.save.revision; this.publish(); return read();

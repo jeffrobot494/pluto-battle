@@ -397,10 +397,10 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) {
     const persistent = carriedId ?? truckIds.next++; trucks.set(id, persistent); sim.vehicles.persistentId[sim.vehicles.byId.get(id)!] = persistent;
   } };
-  const assigned = new Set(carried.flatMap(truck => truck.crew));
-  const spare = [...byRecord.keys()].filter(id => !assigned.has(id));
   for (const vehicle of carried) {
-    const crew = vehicle.crew.length ? vehicle.crew : vehicle.type === 'truck' ? spare.splice(0, 3) : [];
+    // A chassis without a crew is idle stock and stays out of the battle; crews are formed in the squad hangar.
+    const crew = vehicle.crew;
+    if (!crew.length) continue;
     // Partial deployments cannot recruit a different operator or field half a pair.
     if (vehicle.type === 'walker' && (crew.length !== 2 || crew.some(id => !byRecord.has(id)))) continue;
     sim.vehicles.deployCrews([crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)], [vehicle.id], vehicleTypeId(vehicle));

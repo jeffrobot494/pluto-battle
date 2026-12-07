@@ -47,8 +47,9 @@ export class DeployPhase {
     this.panel = document.createElement('section');
     this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
-    const walkers = ownedVehicles(army).filter(v => v.type === 'walker');
-    const issues = walkers.map(v => v.crew.length ? walkerAssignmentIssue(army, v, v.crew, mission.sim.vehicles.walkerMinCrewRank) : `Walker #${v.id} is unassigned.`).filter(Boolean);
+    // Idle walkers are stock (crews are formed in the squad hangar) and stay out of battle, so only crewed ones are listed.
+    const walkers = ownedVehicles(army).filter(v => v.type === 'walker' && v.crew.length);
+    const issues = walkers.map(v => walkerAssignmentIssue(army, v, v.crew, mission.sim.vehicles.walkerMinCrewRank)).filter(Boolean);
     this.panel.innerHTML = `<p data-walker-status role="status">${walkers.length ? `${walkers.length} walkers · ${walkers.filter(v => v.crew.length === 2).length * 2} assigned operators` : ''}${issues.length ? ' · ' + issues.join(' ') : ''}</p><p class="deploy-error" role="alert" data-error hidden></p>
       <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
