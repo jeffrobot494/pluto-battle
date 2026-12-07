@@ -5,7 +5,14 @@ import type { FrontendPresenter, FrontendState } from './frontend-controller.ts'
 import { ownedVehicles } from './owned-vehicles.ts';
 import { walkerRankEligible } from './walker-crew.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
+import { UPGRADES } from './upgrades.ts';
 import { DEFAULT_PLANET, CAMPAIGN_PRICES, enemyCount } from './content.ts';
+
+/** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name. */
+const rewardBadge = (id: string) => {
+  const upgrade = UPGRADES.find(item => item.id === id);
+  return `<strong style="--upgrade:${upgrade?.color ?? 'currentColor'}">${upgrade ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${upgrade.icon}</svg>` : ''}${safe(upgradeName(id))}</strong>`;
+};
 
 export interface FrontendView { render(state: FrontendState): void; dispose(): void }
 const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x: 72, z: 62 }];
@@ -27,7 +34,7 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
     id: campaign.id, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
-    details: `${campaignPreview(campaign)}${campaign.rewards?.length ? `<p>Equipment reward <strong>${campaign.rewards.map(id => safe(upgradeName(id))).join(', ')}</strong></p>` : ''}
+    details: `${campaignPreview(campaign)}${campaign.rewards?.length ? `<p class="campaign-reward"><span>Equipment reward</span>${campaign.rewards.map(rewardBadge).join('')}</p>` : ''}
       <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }

@@ -184,15 +184,19 @@
 
 /* Campaign map planet preview (campaign-views.ts campaignPreview), shared by every menu presentation. */
 .campaign-preview { display: grid; gap: 8px; margin: 0; }
-.campaign-preview > img, .campaign-preview-placeholder { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px;
+.campaign-preview > img, .campaign-preview-placeholder { display: block; width: 100%; aspect-ratio: 32 / 9; border-radius: 6px;
   border: 1px solid var(--holo-dim); object-fit: cover; background: #020602; }
 .campaign-preview-placeholder { position: relative; overflow: hidden;
   background: radial-gradient(circle at 50% 50%, transparent 0 30%, #b8ff1a14 30.5% 31%, transparent 31.5%),
     repeating-linear-gradient(0deg, #b8ff1a10 0 1px, transparent 1px 4px), #020602; }
-.campaign-preview-placeholder::before { content: ''; position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; transform: translate(-50%, -50%);
+.campaign-preview-placeholder::before { content: ''; position: absolute; left: 50%; top: 50%; height: 68%; aspect-ratio: 1; transform: translate(-50%, -50%);
   border-radius: 50%; background: radial-gradient(circle at 35% 32%, color-mix(in srgb, var(--planet) 55%, white), var(--planet) 45%, #000 100%);
   box-shadow: 0 0 22px color-mix(in srgb, var(--planet) 45%, transparent); opacity: .85; }
 .campaign-preview figcaption { display: grid; gap: 6px; }
+.campaign-reward { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.campaign-reward > span { color: var(--holo-ink-dim); }
+.campaign-reward strong { display: inline-flex; align-items: center; gap: 5px; }
+.campaign-reward svg { width: 22px; height: 22px; flex: none; color: var(--upgrade); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--upgrade) 55%, transparent)); }
 .campaign-preview figcaption p { margin: 0; }
 .campaign-difficulty { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
 .campaign-difficulty > span:first-child { color: var(--holo-ink-dim); }

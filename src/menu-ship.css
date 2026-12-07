@@ -58,6 +58,11 @@
 .ship-list button.holo span { font-size: 11px; letter-spacing: .08em; color: var(--holo-soft); }
 .ship-list button.holo[aria-pressed="true"] { background: var(--holo-fill-active); border-color: var(--holo); }
 .ship-details { display: grid; gap: 10px; }
+.ship-campaign { display: grid; gap: 8px; }
+.ship-campaign > header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ship-campaign > header h2 { margin: 0; }
+.ship-campaign > header span { font-size: 11px; letter-spacing: .08em; color: var(--holo-soft); }
+.ship-campaign .ship-start-mission { margin: 0 !important; }
 .ship-start-mission { min-height: 56px !important; font-size: 16px !important; }
 .ship-panel > button.danger { margin-top: auto; }
 /* Armory: Continue sits below the scrolling shop panel, never inside it. */
