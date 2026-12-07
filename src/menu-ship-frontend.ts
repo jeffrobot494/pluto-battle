@@ -13,7 +13,7 @@ type Scene = ReturnType<typeof import('./menu-ship/ship-scene.js').createShipSce
 type Phase = 'title' | 'entering' | 'room' | 'leaving';
 const MENU_SCREENS = ['home', 'campaign', 'armory'];
 /** Inside C&C the clear room shows for this long before the menu and its dim layer fade in. */
-const ROOM_MENU_DELAY_MS = 500;
+const ROOM_MENU_DELAY_MS = 150;
 const nextFrames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
