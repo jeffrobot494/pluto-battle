@@ -42,7 +42,8 @@ try {
   await page.waitForTimeout(800); await shot('08-back-from-squads');
 
   await tap('Campaigns'); await page.waitForTimeout(500); await shot('09-campaigns');
-  await page.locator('[data-campaign]:not([disabled])').first().click();
+  await page.locator('[data-planet]').first().click();
+  await page.locator('[data-campaign]:not([disabled])').click();
   await page.locator('[data-mission]:not([disabled])').first().waitFor();
   await page.locator('[data-mission]:not([disabled])').first().click();
   await page.waitForTimeout(300); await shot('10-mission');

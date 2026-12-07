@@ -1,5 +1,6 @@
 import type { acceptMission } from './campaign.ts';
 import type { MissionResult } from './mission.ts';
+import { DEFAULT_PLANET, DIFFICULTY_NAMES, MAX_DIFFICULTY, validPreviewImage, type Campaign } from './content.ts';
 import { UPGRADES } from './upgrades.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -7,6 +8,25 @@ export const safe = (value: unknown) => String(value).replace(/[&<>"']/g, char =
 export const credits = (value: number) => `${value.toLocaleString()} cr`;
 export const upgradeName = (id: string) => UPGRADES.find(item => item.id === id)?.name ?? id;
 export const facts = (values: [string, string | number][]) => `<dl class="campaign-facts">${values.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+/** A file under public/ as the running game (or editor) serves it. */
+export const publicUrl = (file: string) => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'}${file}`;
+export const difficultyLabel = (difficulty: number) => `${difficulty} / ${MAX_DIFFICULTY} · ${DIFFICULTY_NAMES[difficulty - 1]}`;
+/**
+ * The campaign map's planet preview: image, difficulty and one-line description from the level editor. Missing image:
+ * a planet disc in the campaign's ground colour. Missing difficulty: a greyed "Unrated". Missing description: omitted.
+ */
+export function campaignPreview(campaign: Campaign) {
+  const { image, description, difficulty } = campaign.preview ?? {};
+  const label = safe(campaign.planet ?? campaign.name);
+  const art = image && validPreviewImage(image)
+    ? `<img src="${safe(publicUrl(image))}" alt="${label}" loading="lazy" decoding="async">`
+    : `<span class="campaign-preview-placeholder" role="img" aria-label="${label}, no preview image" style="--planet:${safe((campaign.appearance ?? DEFAULT_PLANET).ground)}"></span>`;
+  const pips = Array.from({ length: MAX_DIFFICULTY }, (_, i) => `<i${difficulty && i < difficulty ? ' class="on"' : ''}></i>`).join('');
+  return `<figure class="campaign-preview">${art}<figcaption>
+    <p class="campaign-difficulty${difficulty ? '' : ' unrated'}" aria-label="Difficulty ${difficulty ? difficultyLabel(difficulty) : 'unrated'}"><span>Difficulty</span>
+      <span class="campaign-pips" aria-hidden="true">${pips}</span><span>${difficulty ? safe(DIFFICULTY_NAMES[difficulty - 1]) : 'Unrated'}</span></p>
+    ${description?.trim() ? `<p class="campaign-description">${safe(description.trim())}</p>` : ''}</figcaption></figure>`;
+}
 const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledger">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 
 export function reportView(result: MissionResult, heading: string, finale: boolean) {
