@@ -17,6 +17,7 @@ export class DeployPhase {
   readonly preview: ArmyPreview;
   readonly tap = (point: GroundPoint | null) => this.placeTapGroup(point);
   private readonly panel: HTMLElement;
+  private readonly header: HTMLElement;
   private readonly labels: HTMLElement;
   private readonly squadPanel: HTMLElement;
   private selectedSquad?: string;
@@ -50,6 +51,11 @@ export class DeployPhase {
     this.panel.innerHTML = `<p data-walker-status role="status">${walkers.length ? `${walkers.length} walkers · ${walkers.filter(v => v.crew.length === 2).length * 2} assigned operators` : ''}${issues.length ? ' · ' + issues.join(' ') : ''}</p><p class="deploy-error" role="alert" data-error hidden></p>
       <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
+    // Top bar: the reserve count in the middle; the audio button covers the right corner.
+    this.header = document.createElement('div');
+    this.header.className = 'deploy-header';
+    this.header.innerHTML = `<p class="deploy-remaining" role="status">Soldiers remaining: <strong data-remaining></strong></p>`;
+    host.append(this.header);
     this.squadPanel = document.createElement('section');
     this.squadPanel.className = 'deploy-squads'; this.squadPanel.setAttribute('aria-label', 'Squads');
     const heading = document.createElement('h2'); heading.textContent = 'Squads'; this.squadPanel.append(heading);
@@ -161,6 +167,7 @@ export class DeployPhase {
   }
   private refresh() {
     const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
+    this.header.querySelector('[data-remaining]')!.textContent = String(reserve);
     const locked = this.saving || (!!this.draft && this.draft.at === undefined);
     for (const button of this.labels.querySelectorAll<HTMLButtonElement>('.deploy-remove, .squad-go')) button.disabled = locked;
     this.panel.hidden = count < 1;
@@ -299,7 +306,7 @@ export class DeployPhase {
   flush() { return this.savingPlan ?? Promise.resolve(true); }
   dispose() {
     this.disposed = true;
-    this.panel.remove(); this.labels.remove(); this.squadPanel.remove();
+    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }
 }

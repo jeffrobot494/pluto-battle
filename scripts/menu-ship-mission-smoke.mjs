@@ -37,6 +37,9 @@ try {
   await tap('Start mission');
   await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
   await page.waitForTimeout(2500);
+  const remaining = () => page.locator('[data-remaining]').textContent().then(Number);
+  const reserve = await remaining();
+  assert.ok(reserve > 0, 'The deploy screen shows the soldiers left to place.');
   for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
     if (await page.evaluate(() => window.__mission.sim.alive[0]) >= 20) break;
     const point = await page.evaluate(({ level, dx, dz }) => {
@@ -49,6 +52,7 @@ try {
     for (let i = 0; i < 3; i++) await page.touchscreen.tap(point.x, point.y);
   }
   await page.waitForTimeout(400); await shot('05-deploy');
+  assert.equal(await remaining(), reserve - await page.evaluate(() => window.__mission.records.size), 'Soldiers remaining counts down as soldiers are placed.');
   await page.locator("[data-deploy]:enabled").tap({ timeout: 30000 });
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.waitForTimeout(500); await shot('06-battle');
