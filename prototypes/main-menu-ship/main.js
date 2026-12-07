@@ -680,12 +680,17 @@ function setInterior(key) {
 
 const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3();
 // Move the camera from where the ship view put it to the room camera, c = 0..1, as ONE motion with no legs or pauses. Its
-// position follows one smooth curve (roomEntryPosition) that crosses over the hull and drops through the open roof, and it
-// always looks at a point that glides from what the ship view was looking at to the map, so the ship and then the room stay in
-// frame the whole way, and the turn and tilt happen together instead of in steps. The room camera is fixed in the ship, so the
-// ship's hover doesn't shake the room on screen.
+// position follows one smooth curve (roomEntryPosition) that crosses over the hull and drops through the open roof.
+// Its pitch always follows a look-at point that glides from what the ship view was looking at to the map, so the ship and then
+// the room stay in frame. Its heading (yaw) is NOT taken from the look-at: when the camera is overhead the direction to the map
+// flips by 180 degrees in an instant (that was the snap), so the heading is turned smoothly from the starting heading to the room
+// camera's during the drop through the roof, the short way round. The room camera is fixed in the ship, so the ship's hover
+// doesn't shake the room on screen.
 const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4(); // (the Deck dive uses these too)
-const roomStart = new THREE.Vector3(), roomPath = new THREE.Vector3(), roomLook = new THREE.Vector3();
+const roomStart = new THREE.Vector3(), roomPath = new THREE.Vector3(), roomLook = new THREE.Vector3(), roomEnd = new THREE.Vector3();
+const headFrom = new THREE.Vector3(), headTo = new THREE.Vector3(), headNow = new THREE.Vector3(), roomEuler = new THREE.Euler();
+const headingOf = (v) => Math.atan2(-v.x, -v.z);
+const ROOM_YAW = [0.45, 1.0]; // when the heading turns (it is looking steeply down for most of this, so it reads as a swing over the map)
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
   const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
@@ -695,10 +700,16 @@ function applyRoomCamera(c) {
   roomPath.copy(roomEntryPosition(roomStart, pose.position, c, clearanceY));
   roomPos.copy(roomPath).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomTarget.copy(pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
-  roomUp.set(0, 1, 0).transformDirection(ship.sceneRoot.matrixWorld);
+  roomEnd.copy(pose.position).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomLook.copy(target).lerp(roomTarget, windowOf(c, [0, 0.75])); // centred on the map by the time it is overhead
+  headFrom.set(0, 0, -1).applyQuaternion(camera.quaternion); // the ship view's own heading
+  headTo.copy(roomTarget).sub(roomEnd).normalize(); // the room camera's heading
+  headNow.copy(roomLook).sub(roomPos).normalize();
+  const yaw0 = headingOf(headFrom);
+  let turn = headingOf(headTo) - yaw0;
+  turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI; // the short way round
   camera.position.copy(roomPos);
-  camera.quaternion.setFromRotationMatrix(lookM.lookAt(roomPos, roomLook, roomUp));
+  camera.quaternion.setFromEuler(roomEuler.set(Math.asin(THREE.MathUtils.clamp(headNow.y, -1, 1)), yaw0 + turn * windowOf(c, ROOM_YAW), 0, 'YXZ'));
 }
 // The dive, outside part: the camera turns to face the Deck's window and flies at it (ease-in, so it is moving as it crosses),
 // c = 0..1. Same construction as applyRoomCamera: one slerp, the look-at point glides to the window, distance falls exponentially.
