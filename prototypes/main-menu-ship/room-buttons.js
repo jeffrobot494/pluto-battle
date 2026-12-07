@@ -23,11 +23,11 @@ function labelTexture(label) {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  // deep green tinted pane (hides the orange plate beneath), a bright frame with cut corners, and the label
+  // deep green tinted pane (hides the orange plate beneath), a bright square-cornered frame, and the label
   ctx.fillStyle = 'rgba(64,190,32,0.72)';
-  ctx.beginPath(); frame(ctx, 6, 6, W - 12, H - 12, 22); ctx.fill();
-  ctx.lineWidth = 6; ctx.strokeStyle = LIME; ctx.shadowColor = LIME; ctx.shadowBlur = 14;
-  ctx.beginPath(); frame(ctx, 9, 9, W - 18, H - 18, 22); ctx.stroke();
+  ctx.beginPath(); frame(ctx, 6, 6, W - 12, H - 12, 0); ctx.fill();
+  ctx.lineWidth = 6; ctx.lineJoin = 'miter'; ctx.strokeStyle = LIME; ctx.shadowColor = LIME; ctx.shadowBlur = 14;
+  ctx.beginPath(); frame(ctx, 9, 9, W - 18, H - 18, 0); ctx.stroke();
   ctx.shadowBlur = 0;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const px = 78;
