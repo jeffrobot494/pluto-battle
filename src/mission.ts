@@ -1,6 +1,6 @@
 import { ownedVehicles, withVehicles, vehicleTypeId, walkerAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
 import { WALKER_TYPE } from './vehicle-types.ts';
-import { levelBiome } from './biomes.ts';
+import { levelBiome, levelPalette } from './biomes.ts';
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
 import type { GroundPoint } from './battle-input.ts';
@@ -91,7 +91,8 @@ export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
     const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind);
     const { terrain } = value, appearance = level.appearance;
     terrain.biome = biome.id;
-    if (biome.palette) terrain.palette = biome.palette;
+    const palette = levelPalette(level);
+    if (palette) terrain.palette = palette;
     if (appearance && terrain.palette) terrain.palette = { ...terrain.palette,
       low: appearance.ground, high: appearance.ground, ramp: appearance.ground, cliff: appearance.rock,
       rocks: [appearance.rock], backdrop: appearance.rock, skirt: appearance.rock, sky: appearance.sky };

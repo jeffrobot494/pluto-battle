@@ -161,8 +161,8 @@ export function battleUnlocks(save: CampaignSave) {
 }
 
 export function playerMission(level: Level, campaign: Campaign): Level {
-  // A level's own look wins; the campaign's colours only fill in for levels that have none.
-  return { ...level, appearance: level.appearance ?? campaign.appearance, upgrades: UPGRADES.map(item => item.id) };
+  // A level's own look wins; the campaign's colours only fill in for levels with no colours and no biome.
+  return { ...level, appearance: level.appearance ?? (level.biome ? undefined : campaign.appearance), upgrades: UPGRADES.map(item => item.id) };
 }
 
 export function acceptMission(save: CampaignSave, content: CampaignContent, runId: string, index: number, result: MissionResult) {

@@ -288,6 +288,7 @@ export async function mountEditors(root: HTMLElement) {
       if (key === 'active-zone') zone = Number(field.value);
       if (key === 'active-campaign') { campaignId = field.value; previewId = ''; }
       if (current && key === 'terrain') { current.terrain = field.value; changed(); }
+      if (current && key === 'biome') { if (field.value) current.biome = field.value; else delete current.biome; changed(); }
       if (current && key === 'spawn-mode') {
         current.spawnMode = SPAWN_MODES.includes(field.value as SpawnMode) ? field.value as SpawnMode : 'fixed';
         if (current.spawnMode === 'free') current.zones = [];

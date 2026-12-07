@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { parseLibrary } from '../src/content.ts';
 import { levelTerrain } from '../src/mission.ts';
 import { BIOMES, CRATER_SMOKE, biomeById, levelBiome } from '../src/biomes.ts';
+import { archetypeById } from '../src/terrain-archetypes.ts';
+import { playerMission } from '../src/campaign.ts';
 import { BattleSimulation } from '../src/simulation.ts';
 import { CONFIG } from '../src/config.ts';
 import { BIOME_COVER_KINDS } from '../src/cover.ts';
@@ -62,4 +64,18 @@ test('every campaign level gets its biome props, with cover positions', () => {
     for (const o of props) seen.set(o.kind, (seen.get(o.kind) ?? 0) + 1);
   }
   if (process.env.BIOME_COUNTS) console.log(Object.fromEntries(seen));
+});
+
+test('a biome chosen for a level brings its colours to any terrain shape; matching terrain keeps its own', () => {
+  const base = LIBRARY.levels.find(l => l.terrain === 'canyon')!;
+  assert.equal(levelTerrain({ ...base, biome: 'snow' }).terrain.palette, archetypeById('ice')!.palette);
+  assert.equal(levelTerrain({ ...base, terrain: 'mesas', biome: 'canyon' }).terrain.palette, archetypeById('mesas')!.palette);
+  assert.equal(levelTerrain({ ...base, terrain: 'ice', biome: 'blasted' }).terrain.palette, archetypeById('craters')!.palette);
+});
+
+test('levels with a biome ignore the campaign colours; other levels still take them', () => {
+  const campaign = LIBRARY.campaigns.find(c => c.appearance)!;
+  const level = LIBRARY.levels.find(l => campaign.levels.includes(l.id) && !l.biome && !l.appearance)!;
+  assert.deepEqual(playerMission(level, campaign).appearance, campaign.appearance);
+  assert.equal(playerMission({ ...level, biome: 'snow' }, campaign).appearance, undefined);
 });

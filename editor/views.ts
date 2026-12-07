@@ -6,6 +6,7 @@ import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
 import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH } from '../src/progression.ts';
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
+import { ARCHETYPE_BIOME, BIOMES, biomeById } from '../src/biomes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { ALL_COVER_KINDS, COVER_KINDS, COVER_NAMES, type CoverKind, type CoverStyle } from '../src/cover.ts';
 
@@ -56,6 +57,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           <div class="editor-row spread"><h3>Battlefield</h3>${button('reroll', '↻ Generate terrain')}</div>
           <div class="editor-fields terrain-fields">
             ${select('Terrain type', 'terrain', ARCHETYPES.map(item => [item.id, item.name]), level.terrain)}
+            ${select('Biome', 'biome', [['', `Terrain's own (${biomeById(ARCHETYPE_BIOME[level.terrain])?.name ?? 'default'})`], ...BIOMES.map(item => [item.id, item.name] as [string, string])], level.biome ?? '')}
             ${number('Width (u)', 'width', level.width, 12, 100)}
             ${number('Length (u)', 'length', level.length, 16, 130)}
             ${number('Seed', 'seed', level.seed, 0, 0xffffffff)}
