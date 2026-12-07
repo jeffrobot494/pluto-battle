@@ -15,7 +15,10 @@ if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test') &&
   await mountSandbox(root);
 } else {
   const { mountFrontend } = await import('./frontend.ts');
-  await mountFrontend(root, query.get('frontend') === '3d' ? '3d' : 'buttons');
+  // The ship menu is the default. Automated browsers keep the button menu that the older smoke scripts drive,
+  // unless they ask for ?frontend=ship (scripts/menu-ship-smoke.mjs).
+  const frontend = query.get('frontend') ?? (navigator.webdriver ? 'buttons' : 'ship');
+  await mountFrontend(root, frontend === '3d' || frontend === 'buttons' ? frontend : 'ship');
 }
 
 // Start immediately when the browser/host allows it; gesture listeners retry if blocked.

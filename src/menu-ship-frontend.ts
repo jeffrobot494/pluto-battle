@@ -1,0 +1,202 @@
+import { ARMORY } from './campaign.ts';
+import { credits, safe } from './campaign-views.ts';
+import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
+import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
+import { mountAudioControls } from './audio-controls.ts';
+import './menu-ship.css';
+
+type Scene = ReturnType<typeof import('./menu-ship/ship-scene.js').createShipScene>;
+/** title: outside the ship; entering/leaving: the window dive; room: inside C&C, where the controller's screens show. */
+type Phase = 'title' | 'entering' | 'room' | 'leaving';
+const MENU_SCREENS = ['home', 'campaign', 'armory'];
+const ROOM_MENU_DELAY_MS = 700;
+const nextFrames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/**
+ * The ship menu: the 3D mothership and C&C room (src/menu-ship/ship-scene.js) with flat 2D hologram buttons on top.
+ * Title → Start flies in through the C&C window → main menu (Campaigns, Armory, Squad Management, Settings).
+ */
+export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
+  const element = document.createElement('main');
+  element.className = 'ship-menu';
+  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-ui"></div><dialog aria-label="Abandon campaign"></dialog>`;
+  host.replaceChildren(element);
+  const view = element.querySelector<HTMLElement>('.ship-menu-scene')!;
+  const ui = element.querySelector<HTMLElement>('.ship-menu-ui')!;
+  const dialog = element.querySelector('dialog')!;
+  const cover = document.createElement('div');
+  cover.className = 'ship-cover'; cover.dataset.kind = 'green';
+  document.body.append(cover);
+  const session = () => host.nextElementSibling as HTMLElement | null;
+  const events = new AbortController();
+  let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined;
+  let lastScreen = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
+  let disposeAudio: (() => void) | undefined;
+
+  function setCover(kind: 'green' | 'dark', on: boolean, ms = 300) {
+    cover.dataset.kind = kind; cover.style.setProperty('--cover-ms', `${ms}ms`);
+    cover.toggleAttribute('data-on', on);
+    return wait(on ? ms : 0);
+  }
+  /** Lift the cover once the session (a battle or the hangar) has drawn, so its loading freeze stays hidden. */
+  async function revealWhenDrawn(kind: 'green' | 'dark') {
+    const ticket = ++covering, start = performance.now();
+    while (!disposed && ticket === covering && !session()?.childElementCount && performance.now() - start < 8000) await wait(50);
+    await nextFrames(); await wait(kind === 'green' ? 350 : 150);
+    if (!disposed && ticket === covering) void setCover(kind, false, 500);
+  }
+
+  void import('./menu-ship/ship-scene.js').then(async ({ createShipScene }) => {
+    if (disposed) return;
+    scene = createShipScene(view);
+    scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
+    scene.on('left', () => { phase = 'title'; fadeNext = true; render(); });
+    await scene.ready;
+    // Fetch the C&C room early; the green flash still holds until its shaders are ready.
+    setTimeout(() => { void scene?.preloadCommand(); }, 1500);
+    render();
+  }).catch(reason => console.warn('Ship menu scene could not render', reason));
+
+  function start() {
+    if (phase !== 'title' || !scene?.enterCommand()) return;
+    phase = 'entering'; render();
+  }
+  function leave() {
+    if (settings) { settings = false; fadeNext = true; render(); return; }
+    if (phase !== 'room' || !scene?.leaveCommand()) return;
+    phase = 'leaving'; render();
+  }
+  async function back() {
+    if (lastState?.screen === 'home') leave();
+    else { missionId = undefined; fadeNext = true; await controller.back(); }
+  }
+  async function squads() {
+    await setCover('green', true, 280);
+    await controller.navigate('squads');
+    if (controller.state.screen !== 'squads') void setCover('green', false, 400);
+  }
+  async function startMission() {
+    await setCover('dark', true, 350);
+    await controller.openMission();
+    if (controller.state.screen !== 'mission') void setCover('dark', false, 300);
+  }
+
+  element.addEventListener('click', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled || !element.contains(button)) return;
+    if (button.closest('dialog, .game-audio')) return;
+    const data = button.dataset;
+    if (data.start !== undefined) start();
+    else if (data.back !== undefined) void back();
+    else if (data.go === 'campaign' || data.go === 'armory') { fadeNext = true; void controller.navigate(data.go); }
+    else if (data.go === 'squads') void squads();
+    else if (data.go === 'settings') { settings = true; fadeNext = true; render(); }
+    else if (data.go === 'simulator') void controller.navigate('simulator');
+    else if (controller.state.busy) return;
+    else if (data.campaign) void controller.selectCampaign(data.campaign);
+    else if (data.mission) { missionId = data.mission; render(); }
+    else if (data.launch !== undefined) void startMission();
+    else if (data.abandon !== undefined) confirmAbandon(dialog, controller);
+    else if (data.recruit) void controller.recruit(Number(data.recruit));
+    else if (button.hasAttribute('data-assign-walker')) {
+      const scope = button.parentElement!, value = (name: string) => scope.querySelector<HTMLSelectElement>(`[data-walker-${name}]`)!.value;
+      const chassis = value('chassis');
+      void controller.assignWalker([Number(value('driver')), Number(value('gunner'))], chassis ? Number(chassis) : undefined);
+    } else if (data.releaseWalker) void controller.assignWalker([], Number(data.releaseWalker));
+    else {
+      const offer = ARMORY.find(item => item.id === data.unlock);
+      if (offer) void controller.unlock(offer.id);
+    }
+  }, { signal: events.signal });
+  // Escape on the C&C main menu or Settings goes back here; everything else is the controller's Back.
+  document.addEventListener('keydown', event => {
+    if (event.code !== 'Escape' || event.repeat || element.closest('[hidden]') || dialog.open) return;
+    if (lastState?.screen !== 'home') return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    leave();
+  }, { capture: true, signal: events.signal });
+
+  const bar = (title: string, state: FrontendState, money = true) => `<header class="ship-bar">
+    <button type="button" class="holo" data-back aria-label="Back">‹ Back</button><h1>${safe(title)}</h1>
+    ${money ? `<span class="ship-money">${credits(state.save.army.credits)}</span>` : ''}</header>
+    <p class="ship-error" role="alert" ${state.error ? '' : 'hidden'}>${safe(state.error ?? '')}</p>`;
+
+  function campaignBody(state: FrontendState) {
+    const menu = campaignMenu(controller, state);
+    if (!state.save.run) {
+      return `${bar(menu.title, state)}<section class="ship-panel"><div class="ship-list">${menu.entries.map(entry =>
+        `<button type="button" class="holo" data-campaign="${safe(entry.id)}" ${entry.status === 'Available' || entry.status === 'Ready' ? '' : 'disabled'}>
+          ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('') || '<p>No published campaigns are available.</p>'}</div></section>`;
+    }
+    const ready = menu.entries.find(entry => entry.status === 'Ready');
+    const chosen = menu.entries.find(entry => entry.id === missionId && entry.status === 'Ready');
+    return `${bar(menu.title, state)}<section class="ship-panel"><div class="ship-list">${menu.entries.map(entry =>
+      `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry === ready ? '' : 'disabled'}>
+        ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
+      ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
+        <button type="button" class="holo ship-start-mission" data-launch>Start mission</button></div>` : '<p class="campaign-muted">Choose a mission.</p>'}
+      <button type="button" class="holo danger" data-abandon>Abandon campaign</button></section>`;
+  }
+
+  function render(state = lastState) {
+    if (!state || disposed) return;
+    lastState = state;
+    const inMenu = MENU_SCREENS.includes(state.screen);
+    const fromMenu = MENU_SCREENS.includes(lastScreen);
+    if (state.screen !== lastScreen) {
+      // Leaving the menu for the hangar or a battle: keep the cover up until that screen has drawn.
+      if (state.screen === 'squads') void revealWhenDrawn('green');
+      else if (state.screen === 'mission' || state.screen === 'simulator') void revealWhenDrawn('dark');
+      else if (inMenu && lastScreen && !fromMenu) { // back from the hangar (green) or a mission (dark)
+        const kind = lastScreen === 'squads' ? 'green' : 'dark';
+        covering++; cover.style.setProperty('--cover-ms', '0ms'); cover.dataset.kind = kind; cover.toggleAttribute('data-on', true);
+        void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
+      }
+      if (state.screen !== 'campaign') missionId = undefined;
+      fadeNext = true; lastScreen = state.screen;
+    }
+    scene?.setActive(inMenu);
+    if (!inMenu) { ui.replaceChildren(); return; }
+    let html = '';
+    if (phase === 'title') {
+      html = scene ? `<h1 class="ship-title"><small>Plutonian</small><strong>Tactics</strong></h1>
+        <button type="button" class="holo ship-title-start" data-start>Start</button>` : '';
+    } else if (phase === 'room' && state.screen === 'home' && settings) {
+      html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
+        <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button></section>`;
+    } else if (phase === 'room' && state.screen === 'home') {
+      const delay = Math.max(0, menuShownAt - performance.now());
+      if (delay > 0) { setTimeout(() => render(), delay + 10); html = ''; }
+      else html = `${bar('Command & Control', state)}<nav class="ship-main-menu" aria-label="Main menu">
+        <button type="button" class="holo" data-go="campaign">Campaigns</button>
+        <button type="button" class="holo" data-go="armory">Armory</button>
+        <button type="button" class="holo" data-go="squads">Squad Management</button>
+        <button type="button" class="holo" data-go="settings">Settings</button></nav>`;
+    } else if (phase === 'room' && state.screen === 'campaign') html = campaignBody(state);
+    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel">${armoryMenu(controller, state)}</section>`;
+    const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${html}`;
+    if (ui.dataset.key !== key) {
+      disposeAudio?.(); disposeAudio = undefined;
+      ui.innerHTML = html; ui.dataset.key = key;
+      const audio = ui.querySelector<HTMLElement>('[data-audio]');
+      if (audio) {
+        disposeAudio = mountAudioControls(audio);
+        audio.querySelector('details')?.setAttribute('open', '');
+      }
+      if (fadeNext && html) { ui.removeAttribute('data-fade'); void ui.offsetWidth; ui.setAttribute('data-fade', ''); fadeNext = false; }
+      const panel = ui.querySelector('.ship-panel');
+      if (panel && !fadeNext) panel.scrollTop = scroll;
+    }
+    ui.setAttribute('aria-busy', String(state.busy));
+    if (state.busy) for (const button of ui.querySelectorAll<HTMLButtonElement>('button:not([data-back])')) button.disabled = true;
+  }
+
+  return {
+    render(state) { render(state); },
+    dispose() {
+      disposed = true; events.abort(); disposeAudio?.(); scene?.dispose(); scene = undefined;
+      cover.remove(); element.remove();
+    },
+  };
+}

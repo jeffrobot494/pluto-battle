@@ -1,0 +1,13 @@
+/** Types for ship-scene.js (ported from the prototype as plain JS). */
+export interface ShipScene {
+  readonly ready: Promise<void>;
+  enterCommand(): boolean;
+  leaveCommand(): boolean;
+  preloadCommand(): Promise<void>;
+  readonly inCommand: boolean;
+  readonly moving: boolean;
+  on(name: 'arrived' | 'left', listener: () => void): () => void;
+  setActive(on: boolean): void;
+  dispose(): void;
+}
+export function createShipScene(screen: HTMLElement): ShipScene;
