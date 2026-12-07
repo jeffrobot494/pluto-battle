@@ -4,7 +4,7 @@ import type { FrontendPresenter, FrontendState } from './frontend-controller.ts'
 import { armoryMenu, campaignMenu, confirmAbandon, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
-import { hints, type HintScreen } from './hints.ts';
+import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
 import './holo-theme.css';
 import './menu-ship.css';
 
@@ -43,7 +43,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || performance.now() < Math.max(coverUntil, fadeUntil));
   function showHints(screen: HintScreen | undefined, state: FrontendState) {
     if (screen !== hintScreen && hintScreen) hints.screenHidden(hintScreen);
-    if (screen && screen !== hintScreen) hints.screenShown(screen, { firstCampaignBeaten: state.save.completed.length > 0 });
+    if (screen && screen !== hintScreen) hints.screenShown(screen, {
+      firstCampaignBeaten: state.save.completed.length > 0, fewTroops: state.save.army.soldiers.length < FEW_TROOPS });
     hintScreen = screen;
   }
 

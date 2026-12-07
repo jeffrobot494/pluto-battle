@@ -53,6 +53,19 @@ test('the squads hint needs the first campaign beaten and a visible Back, and is
   assert.deepEqual(JSON.parse(readSetting(HINTS_SEEN_KEY)!), ['campaign_after_first_win']);
 });
 
+test('the reset-profile hint shows on the main menu only with few troops, and is dismissed by tapping Settings', () => {
+  const { manager, tap } = setup();
+  manager.screenShown('MainMenu', { fewTroops: false });
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('MainMenu');
+  manager.screenShown('MainMenu', { fewTroops: true });
+  assert.equal(manager.current?.id, 'main_menu_few_troops');
+  tap();
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('MainMenu'); manager.screenShown('MainMenu', { fewTroops: true });
+  assert.equal(manager.current, undefined, 'seen once dismissed');
+});
+
 test('hints wait for blockers, chain on the same screen, and reset for testing', () => {
   const list: Hint[] = [
     { id: 'a', screen: 'MainMenu', placement: 'centered', text: 'A', dismissOn: 'tapAnywhere' },

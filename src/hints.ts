@@ -8,7 +8,9 @@ import { readSetting, writeSetting } from './settings-store.ts';
 /** Screens that report to the hint manager. */
 export type HintScreen = 'MainMenu' | 'Campaign' | 'Deploy';
 /** Extra conditions a screen supplies when it opens. */
-export type HintFlag = 'firstCampaignBeaten';
+export type HintFlag = 'firstCampaignBeaten' | 'fewTroops';
+/** The player has "few troops" (the fewTroops flag) below this many soldiers. New players start with 100. */
+export const FEW_TROOPS = 50;
 export type HintFlags = Partial<Record<HintFlag, boolean>>;
 /** Game events a hint can wait for; fire them with `hints.notify`. */
 export type HintEvent = 'soldier_deployed';
@@ -44,6 +46,9 @@ export const HINTS: readonly Hint[] = [
   { id: 'campaign_after_first_win', screen: 'Campaign', condition: 'firstCampaignBeaten', placement: 'anchored',
     target: '.ship-menu-ui .ship-bar [data-back]', arrowSide: 'up',
     text: 'Create squads for more control over your troops.', dismissOn: 'tapTarget' },
+  { id: 'main_menu_few_troops', screen: 'MainMenu', condition: 'fewTroops', placement: 'anchored',
+    target: '.ship-menu-ui .ship-main-menu [data-go="settings"]', arrowSide: 'down',
+    text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },
 ];
 
 /** What the manager needs from the screen: drawing, target checks and a clock. The DOM version is hint-overlay.ts. */
