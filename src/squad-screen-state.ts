@@ -1,5 +1,9 @@
 import type { ItemId } from './equipment.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
+import type { VehicleKind } from './squad-vehicles.ts';
+
+/** What the Equip bar can hold: a piece of soldier equipment or a vehicle. */
+export type HeldItem = ItemId | VehicleKind;
 
 export type SquadPage = 'home' | 'manage' | 'add' | 'remove' | 'leader' | 'rename' | 'delete' | 'duplicate' | 'equip';
 const PAGES: readonly SquadPage[] = ['home', 'manage', 'add', 'remove', 'leader', 'rename', 'delete', 'duplicate', 'equip'];
@@ -9,7 +13,7 @@ export interface SquadViewContext {
   readonly page: SquadPage;
   readonly selectedSoldiers: readonly number[];
   /** The equipment held down on the Equip bar, if any: tapping or boxing soldiers then equips them with it. */
-  readonly itemId?: ItemId;
+  readonly itemId?: HeldItem;
 }
 export interface SquadSessionContext {
   readonly initial?: SquadViewContext;
@@ -26,7 +30,9 @@ export class SquadScreenState {
   message = '';
   assembly?: { id: string; name: string; fresh: boolean };
   readonly selected = new Set<number>();
-  itemId?: ItemId;
+  itemId?: HeldItem;
+  /** Soldiers tapped into the seats of a vehicle that is not formed (or paid for) yet. Never saved: leaving drops it. */
+  readonly crew: number[] = [];
   viewMode: 'army' | 'squad' = 'squad';
 
   constructor(army: HangarArmy, context?: SquadViewContext) {
@@ -41,16 +47,19 @@ export class SquadScreenState {
   reconcile(army: HangarArmy) {
     const squad = army.squads.find(q => q.id === this.activeId);
     if (!squad) {
-      this.activeId = 'unassigned'; this.page = 'home'; this.selected.clear();
+      this.activeId = 'unassigned'; this.page = 'home'; this.selected.clear(); this.crew.length = 0;
     } else {
       const members = new Set(squad.members);
       for (const id of this.selected) if (!members.has(id)) this.selected.delete(id);
+      if (this.crew.some(id => !members.has(id))) this.crew.length = 0;
     }
   }
   go(page: SquadPage) {
     if (page !== 'equip') this.itemId = undefined;
-    this.page = page; this.selected.clear(); this.message = '';
+    this.page = page; this.selected.clear(); this.message = ''; this.crew.length = 0;
   }
+  /** Picks up (or puts down) an Equip bar item. A half-filled crew is cancelled, without charge. */
+  hold(item: HeldItem | undefined) { this.itemId = item; this.crew.length = 0; }
   backAction(): 'blocked' | 'dismiss' | 'cancel-add' | 'exit' | SquadPage {
     if (this.pending) return 'blocked';
     if (this.message) return 'dismiss';

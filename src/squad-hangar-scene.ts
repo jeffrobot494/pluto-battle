@@ -10,6 +10,9 @@ import {
   soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
 } from './soldier-model.ts';
 import { hangarFrame, layoutHangar, type HangarArmy, type HangarLayout } from './squad-hangar-layout.ts';
+import { truckGeometry, turretGeometry } from './truck-model.ts';
+import { TRUCK } from './vehicle-types.ts';
+import { WalkerInstances } from './walker-model.ts';
 
 const modelURL = new URL('./assets/squad-hangar.glb', import.meta.url).href;
 const PITCH = Math.PI / 3;
@@ -22,6 +25,8 @@ export class SquadHangarScene {
   onSoldierTap?: (id: number, formation: string) => boolean;
   selectionFormation?: string;
   onRectangle?: (ids: number[]) => void;
+  /** A parked truck or walker was tapped; return true when the tap was used. */
+  onVehicleTap?: (id: number, formation: string) => boolean;
   /** A squad's name label (with its pencil) was tapped in squad view: the screen opens renaming. In the whole-army view a label tap only zooms in. */
   onLabelTap?: (id: string) => void;
   private selectionBox?: HTMLDivElement;
@@ -78,7 +83,7 @@ export class SquadHangarScene {
     const key = new THREE.DirectionalLight(0xfff0d9, 2.5); key.position.set(-8, 18, 12); this.scene.add(key);
     const fill = new THREE.DirectionalLight(0xaca4e7, .8); fill.position.set(8, 10, -5); this.scene.add(fill);
     this.scene.add(this.actors, this.marks, this.environmentGroup);
-    this.soldiers(); this.formationMarks();
+    this.soldiers(); this.vehicles(); this.formationMarks();
     this.eventsAndLabels();
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
@@ -97,7 +102,7 @@ export class SquadHangarScene {
     this.focusedIndex = Math.max(0, this.layout.formations.findIndex(f => f.id === focusId));
     this.disposeObject(this.actors); this.actors.clear(); this.bindings = []; this.selectionMesh = undefined;
     this.disposeObject(this.marks); this.marks.clear();
-    this.soldiers(); this.formationMarks(); this.refreshLabels(); this.setSelection(this.selected);
+    this.soldiers(); this.vehicles(); this.formationMarks(); this.refreshLabels(); this.setSelection(this.selected);
     const moved = this.layout.formations.some(f => f.slots.some(s => {
       const previous = from.get(s.soldier.id); return previous && Math.hypot(previous.x - s.x, previous.z - s.z) > .001;
     }));
@@ -193,7 +198,8 @@ export class SquadHangarScene {
     const point = new THREE.Vector3();
     for (const [index, label] of this.labels.entries()) {
       const f = this.layout.formations[index];
-      point.set(f.x, .3, -f.side / 2 - .8).project(this.camera);
+      // A walker parks in the back row, so the label floats above its canopy.
+      point.set(f.x, f.vehicles.some(v => v.type === 'walker') ? 3.9 : .3, -f.side / 2 - .8).project(this.camera);
       label.hidden = Math.abs(point.x) > 1.12 || Math.abs(point.y) > 1 || point.z > 1;
       label.style.left = `${(point.x + 1) * this.host.clientWidth / 2}px`;
       label.style.top = `${(1 - point.y) * this.host.clientHeight / 2}px`;
@@ -277,6 +283,18 @@ export class SquadHangarScene {
     const leaders = slots.filter(s => s.leader);
     this.batch(new THREE.RingGeometry(.33, .4, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffb62e', depthWrite: false }), leaders.map(s => new THREE.Matrix4().makeTranslation(s.x, .045, s.z)), 'Squad leaders', leaders.map(s => s.soldier.id));
   }
+  /** Trucks and walkers as they look in battle (truck-model.ts, walker-model.ts): trucks side-on, walkers facing the camera. */
+  private vehicles() {
+    const parked = this.layout.formations.flatMap(f => f.vehicles), trucks = parked.filter(v => v.type === 'truck'), walkers = parked.filter(v => v.type === 'walker');
+    if (trucks.length) {
+      const material = new THREE.MeshLambertMaterial({ vertexColors: true }), yaw = Math.PI / 2, gun = TRUCK.turret, dummy = new THREE.Object3D();
+      const body = trucks.map(v => { dummy.position.set(v.x, 0, v.z); dummy.rotation.set(0, yaw, 0); dummy.updateMatrix(); return dummy.matrix.clone(); });
+      const turret = trucks.map(v => { dummy.position.set(v.x + gun.z, gun.y, v.z - gun.x); dummy.rotation.set(0, yaw, 0); dummy.updateMatrix(); return dummy.matrix.clone(); });
+      this.batch(truckGeometry(), material, body, 'Squad trucks', []);
+      this.batch(turretGeometry(), material.clone(), turret, 'Squad truck turrets', []);
+    }
+    if (walkers.length) new WalkerInstances(this.actors, walkers.length).standing(walkers.map(v => ({ x: v.x, z: v.z, yaw: 0, team: 0 })));
+  }
   private formationMarks() {
     for (const formation of this.layout.formations) {
       const size = formation.side / 2, vertices: number[] = [], corner = .7;
@@ -293,7 +311,7 @@ export class SquadHangarScene {
       if (f.unassigned) continue;
       const label = document.createElement('button'); label.type = 'button'; label.className = 'hangar-formation-label';
       const name = document.createElement('span'); name.textContent = f.name; label.append(name);
-      label.insertAdjacentHTML('beforeend', PENCIL); label.setAttribute('aria-label', `Rename ${f.name}, ${f.slots.length} soldiers`);
+      label.insertAdjacentHTML('beforeend', PENCIL); label.setAttribute('aria-label', `Rename ${f.name}, ${f.members} soldiers`);
       label.onclick = () => { const overview = this.viewMode === 'army'; this.focus(index); if (!overview) this.onLabelTap?.(f.id); }; label.hidden = true; this.host.append(label); this.labels.push(label);
     }
   }
@@ -359,6 +377,17 @@ export class SquadHangarScene {
           if (d < distance) { distance = d; nearest = { id: slot.soldier.id, formation: f.id }; }
         }
         if (nearest && this.onSoldierTap(nearest.id, nearest.formation)) return;
+      }
+      if (this.onVehicleTap) {
+        const rect = canvas.getBoundingClientRect(), point = new THREE.Vector3();
+        let nearest: { id: number; formation: string } | undefined, distance = 48;
+        for (const f of this.layout.formations) for (const v of f.vehicles) {
+          point.set(v.x, v.type === 'walker' ? 2.2 : .55, v.z).project(this.camera);
+          if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue;
+          const d = Math.hypot(e.clientX - rect.left - (point.x + 1) * rect.width / 2, e.clientY - rect.top - (1 - point.y) * rect.height / 2);
+          if (d < distance) { distance = d; nearest = { id: v.id, formation: f.id }; }
+        }
+        if (nearest && this.onVehicleTap(nearest.id, nearest.formation)) return;
       }
       const rect = canvas.getBoundingClientRect(); this.pointer.set((e.clientX - rect.left) / rect.width * 2 - 1, -(e.clientY - rect.top) / rect.height * 2 + 1);
       this.ray.setFromCamera(this.pointer, this.camera); const hit = this.ray.ray.intersectPlane(this.floor, new THREE.Vector3());

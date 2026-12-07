@@ -6,6 +6,7 @@ import { defaultGameSettings, rankCap, type GameSettings } from './game-settings
 import { STARTING_SOLDIER_LEVEL, promotedLevel } from './progression.ts';
 import { changeSquadRoster, reconcileSquads, validSquads, type SquadChange, type SquadRecord } from './squads.ts';
 import { validEquipmentStock, type EquipmentStock } from './squad-management.ts';
+import { reconcileSquadVehicles } from './squad-vehicles.ts';
 import { ArmyPreview, deploymentAssignmentIssue, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
@@ -155,7 +156,9 @@ export function resetProfile(save: CampaignSave, settings?: GameSettings): Campa
 }
 
 export function changeSquads(save: CampaignSave, change: SquadChange): CampaignSave {
-  return { ...save, squads: changeSquadRoster({ soldiers: save.army.soldiers, squads: save.squads }, change) };
+  const squads = changeSquadRoster({ soldiers: save.army.soldiers, squads: save.squads }, change);
+  // A crew member leaving the squad, or the squad being deleted, returns that vehicle to stock.
+  return { ...save, squads, army: reconcileSquadVehicles(save.army, squads) };
 }
 
 /** The purchasable price, including free unlocks, or null when unavailable. */
@@ -217,6 +220,8 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   const next = structuredClone(save);
   next.army = structuredClone(result.army);
   next.squads = reconcileSquads(save.squads, next.army.soldiers);
+  // Survivors keep their vehicle; vehicles bought in battle, or left without crew, come back as idle stock.
+  next.army = reconcileSquadVehicles(next.army, next.squads, true);
   // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
   next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
   const summary: AcceptedLevel = { id: level.id, index, defeated: result.defeated,
@@ -274,7 +279,8 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
   if (run && deploymentAssignmentIssue(run.plan.zones, value.army.soldiers)) throw new Error('This campaign deployment roster could not be read.');
   if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
   if (value.equipmentStock !== undefined && !validEquipmentStock(value.equipmentStock)) throw new Error('This campaign equipment stock could not be read.');
-  const army = withVehicles(value.army, ownedVehicles(value.army));
-  if (!validateOwnedVehicles(army, value.nextTruck)) throw new Error('This campaign save has invalid vehicle assignments.');
-  return { ...value, army, squads, abandoned: [] };
+  const typed = withVehicles(value.army, ownedVehicles(value.army));
+  if (!validateOwnedVehicles(typed, value.nextTruck)) throw new Error('This campaign save has invalid vehicle assignments.');
+  // Crews from before squad vehicles, or outside any squad, return their chassis to stock.
+  return { ...value, army: reconcileSquadVehicles(typed, squads), squads, abandoned: [] };
 }

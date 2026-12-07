@@ -19,7 +19,8 @@ export function walkerAssignmentIssue(army: MissionArmy, vehicle: OwnedVehicle, 
   if (vehicle.type !== 'walker' || ids.length !== 2 || ids[0] === ids[1]) return 'Choose two distinct crew members.';
   const records = ids.map(id => army.soldiers.find(s => s.id === id));
   if (records.some(s => !s || !walkerRankEligible(s.level, minimum))) return `Both operators need rank ${minimum} or higher.`;
-  if (records[0]!.squadId !== records[1]!.squadId || vehicle.squadId !== undefined && records.some(s => s!.squadId !== vehicle.squadId)) return 'Pair operators within the same squad.';
+  // Squad vehicles are checked against the squad roster when the crew is formed (src/squad-vehicles.ts).
+  if (records[0]!.squadId !== records[1]!.squadId) return 'Pair operators within the same squad.';
   if (ownedVehicles(army).some(v => v.id !== vehicle.id && v.crew.some(id => ids.includes(id)))) return 'A selected soldier already operates another vehicle.';
   return '';
 }

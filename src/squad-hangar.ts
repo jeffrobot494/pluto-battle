@@ -5,7 +5,8 @@ import { SQUAD_ITEMS, type SquadCommand, type SquadManagement } from './squad-ma
 import type { ItemId } from './equipment.ts';
 import { UPGRADES } from './upgrades.ts';
 import { playDeniedSound, playPurchaseSound } from './ui-sounds.ts';
-import { SquadScreenState, type SquadPage as Page, type SquadSessionContext } from './squad-screen-state.ts';
+import { SquadScreenState, type HeldItem, type SquadPage as Page, type SquadSessionContext } from './squad-screen-state.ts';
+import { VEHICLE_NAMES, isVehicleKind, type VehicleKind, type VehiclePreview } from './squad-vehicles.ts';
 import './holo-theme.css';
 import './squad-hangar.css';
 
@@ -49,6 +50,15 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${look.icon}</svg>
       <span>${esc(look.label)}</span><small>${cost}</small></button>`;
   }
+  /** A vehicle on the Equip bar: held, tapped soldiers fill its seats and it is formed (and paid for) once they are full. */
+  function vehicleTile(squadId: string, kind: VehicleKind) {
+    const preview = management.vehiclePreview(squadId, kind), look = UPGRADES.find(u => u.id === kind)!;
+    const cost = preview.stock ? `${preview.stock} in stock` : `${preview.price} cr`;
+    return `<button type="button" class="hangar-item" data-action="item-${kind}" aria-pressed="${state.itemId === kind}" style="--upgrade: ${look.color}"
+      aria-label="${esc(look.name)}, ${preview.seats} crew, ${preview.price} credits each, ${preview.vehicles.length} in this squad" ${state.pending ? 'disabled' : ''}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${look.icon}</svg>
+      <span>${esc(look.label)}</span><small>${cost}</small></button>`;
+  }
   /** Purchase feedback on the credits readout: it pops (or shakes red when nothing was affordable) and the spend floats up from it. */
   function walletEffect(kind: 'spend' | 'denied', text: string) {
     wallet.removeAttribute('data-effect'); void wallet.offsetWidth; wallet.dataset.effect = kind;
@@ -60,7 +70,7 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
   /** Equips the held item: soldiers without it get it (cha-ching); a tap on a soldier who already has it takes it off into stock. */
   function equipSoldiers(ids: number[], tap: boolean) {
     const q = squad(), item = state.itemId;
-    if (!q || !item || !ids.length) return;
+    if (!q || !item || isVehicleKind(item) || !ids.length) return;
     const preview = management.equipmentPreview(q.id, ids, item), owned = new Set(preview.owners);
     if (ids.every(id => owned.has(id))) {
       if (tap) void perform({ type: 'remove-equipment', id: q.id, item, soldiers: ids }, () => sync(q.id));
@@ -74,6 +84,43 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       const short = preview.unfunded.length ? ` · ${preview.unfunded.length} short` : '';
       walletEffect('spend', (preview.cost ? `−${preview.cost.toLocaleString()} cr` : 'From stock') + short);
     });
+  }
+  /** Seats the soldiers: empty seats in the squad's damaged vehicles first, then as many full crews as stock and credits allow.
+   * Fewer soldiers than a full crew wait in `state.crew`; nothing is charged until a crew is complete. */
+  function seatSoldiers(ids: number[]) {
+    const q = squad(), kind = state.itemId;
+    if (!q || !isVehicleKind(kind)) return;
+    const preview = management.vehiclePreview(q.id, kind), riders = new Set(preview.riders);
+    const pool = [...state.crew, ...ids.filter(id => !riders.has(id) && !state.crew.includes(id))];
+    const board: { vehicle: number; soldiers: number[] }[] = [];
+    for (const open of preview.open) if (pool.length) board.push({ vehicle: open.vehicle, soldiers: pool.splice(0, open.seats) });
+    const full = Math.floor(pool.length / preview.seats), formed = Math.min(full, preview.affordable);
+    const crews = Array.from({ length: formed }, () => pool.splice(0, preview.seats));
+    state.crew.length = 0;
+    if (full > formed) pool.splice(0, (full - formed) * preview.seats);
+    state.crew.push(...pool.slice(0, preview.seats - 1));
+    if (!board.length && !crews.length) {
+      if (full) { playDeniedSound(); walletEffect('denied', 'Not enough credits'); }
+      scene?.setSelection(state.crew); render(); return;
+    }
+    const fromStock = Math.min(preview.stock, crews.length), cost = (crews.length - fromStock) * preview.price;
+    if (crews.length) playPurchaseSound();
+    void perform({ type: 'form-vehicles', id: q.id, vehicle: kind, crews, board }, () => {
+      sync(q.id);
+      if (crews.length) walletEffect('spend', (cost ? `−${cost.toLocaleString()} cr` : 'From stock') + (full > formed ? ` · ${full - formed} short` : ''));
+    });
+  }
+  /** A tap adds the soldier to the waiting crew, or takes them back out of it. */
+  function seatTap(id: number) {
+    const at = state.crew.indexOf(id);
+    if (at < 0) { seatSoldiers([id]); return; }
+    state.crew.splice(at, 1); scene?.setSelection(state.crew); render();
+  }
+  function crewTitle(preview: VehiclePreview) {
+    const name = VEHICLE_NAMES[preview.kind];
+    if (state.crew.length) return `${name} · ${state.crew.length} of ${preview.seats} seats`;
+    const empty = preview.open.reduce((sum, open) => sum + open.seats, 0);
+    return empty ? `${name} · ${empty} empty seat${empty === 1 ? '' : 's'} · tap soldiers` : `${name} · tap or box ${preview.seats} soldiers`;
   }
   function render() {
     if (!scene || restoring || events.signal.aborted) return;
@@ -89,21 +136,24 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     newButton.disabled = state.pending || !!state.assembly || !free().length;
     scene.setEquipmentPreview([], []);
     wallet.textContent = `${management.read().credits.toLocaleString()} cr`;
-    let title = scene.viewMode === 'army' ? `${army.soldiers.length} soldiers · Whole army` : `${focused.name} · ${focused.slots.length} soldiers`;
+    let title = scene.viewMode === 'army' ? `${army.soldiers.length} soldiers · Whole army` : `${focused.name} · ${focused.members} soldiers`;
     let middle = '', bottom = '';
     if (state.assembly) {
       title = q ? `${q.name} · ${count} soldiers` : 'Choose leader';
       middle = button('unassigned', 'Unassigned') + button('assembly', 'Squad');
       bottom = button('finish-add', 'Done', !q, 'primary');
     } else if (state.page === 'equip' && q) {
-      const unlocked = management.read().unlocked, held = SQUAD_ITEMS.find(item => item.id === state.itemId);
-      if (state.itemId && !unlocked.includes(state.itemId)) state.itemId = undefined;
-      title = !unlocked.length ? 'Equip · no equipment unlocked yet' : held && state.itemId ? `${held.name} · tap or box soldiers` : 'Equip · choose equipment';
-      middle = barBack()
-        + (unlocked.length ? unlocked.map(id => itemTile(q.id, id, count)).join('') : '<span>Win missions to unlock equipment.</span>');
-      // The held item's owners are ringed, so each tap visibly adds (or removes) one.
+      const { unlocked, vehicles } = management.read(), offered: HeldItem[] = [...unlocked, ...vehicles];
+      if (state.itemId && !offered.includes(state.itemId)) state.hold(undefined);
+      const kind = isVehicleKind(state.itemId) ? state.itemId : undefined, held = SQUAD_ITEMS.find(item => item.id === state.itemId);
+      title = !offered.length ? 'Equip · no equipment unlocked yet' : kind ? crewTitle(management.vehiclePreview(q.id, kind))
+        : held ? `${held.name} · tap or box soldiers` : 'Equip · choose equipment';
+      middle = barBack() + (offered.length ? unlocked.map(id => itemTile(q.id, id, count)).join('') + vehicles.map(id => vehicleTile(q.id, id)).join('')
+        : '<span>Win missions to unlock equipment.</span>');
+      // The held item's owners are ringed, so each tap visibly adds (or removes) one; a vehicle rings its waiting crew.
       state.selected.clear();
-      if (state.itemId) management.equipmentPreview(q.id, [], state.itemId).owners.forEach(id => state.selected.add(id));
+      if (kind) state.crew.forEach(id => state.selected.add(id));
+      else if (held) management.equipmentPreview(q.id, [], held.id).owners.forEach(id => state.selected.add(id));
       scene.setSelection(state.selected);
     } else if (state.page === 'manage' && q) {
       title = `${q.name} · ${count} soldiers`;
@@ -187,7 +237,8 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       return true;
     }
     if (equipping()) {
-      if (q && formation === q.id && state.itemId) equipSoldiers([id], true);
+      if (q && formation === q.id && isVehicleKind(state.itemId)) seatTap(id);
+      else if (q && formation === q.id && state.itemId) equipSoldiers([id], true);
       return true;
     }
     if (q && formation === q.id && state.page === 'remove') {
@@ -206,7 +257,7 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     if (action === 'exit' || action === 'back') { if (!requestBack()) back(); return; }
     if (!scene) return;
     if (action === 'dismiss') { state.message = ''; render(); return; }
-    if (action?.startsWith('item-') && q) { const id = action.slice(5) as ItemId; state.itemId = state.itemId === id ? undefined : id; render(); return; }
+    if (action?.startsWith('item-') && q) { const id = action.slice(5) as HeldItem; state.hold(state.itemId === id ? undefined : id); render(); return; }
     if (action === 'create') {
       const used = new Set(army.squads.map(s => s.name)); let number = 1;
       while (used.has(`Squad ${number}`)) number++;
@@ -261,7 +312,16 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       if (state.assembly && q) {
         const available = new Set(free().map(s => s.id)), recruits = ids.filter(id => available.has(id));
         if (recruits.length) void perform({ type: 'add', id: q.id, soldiers: recruits }, () => sync('unassigned'));
-      } else if (equipping()) equipSoldiers(ids, false);
+      } else if (equipping() && isVehicleKind(state.itemId)) seatSoldiers(ids);
+      else if (equipping()) equipSoldiers(ids, false);
+    };
+    // With a vehicle held, tapping one of the squad's vehicles of that kind returns it to stock; its crew step out.
+    scene.onVehicleTap = (vehicle, formation) => {
+      const q = squad(), parked = scene?.formation.vehicles.find(v => v.id === vehicle);
+      if (state.pending || state.message || !equipping() || !q || formation !== q.id || !parked || parked.type !== state.itemId) return false;
+      state.crew.length = 0;
+      void perform({ type: 'disband-vehicle', id: q.id, vehicle }, () => sync(q.id));
+      return true;
     };
     scene.focusId(state.activeId);
     if (state.viewMode === 'army') scene.wholeArmy();
