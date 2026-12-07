@@ -9,17 +9,17 @@ initializeAudio();
 
 const root = document.querySelector<HTMLElement>('#app')!;
 const query = new URLSearchParams(location.search);
-if ((import.meta.env.DEV || import.meta.env.MODE === 'browser-test') &&
-  ['sandbox', 'terrain', 'flat', 'map', 'replay'].some(key => query.has(key))) {
-  const { mountSandbox } = await import('./main.ts');
-  await mountSandbox(root);
-} else {
-  const { mountFrontend } = await import('./frontend.ts');
-  // The ship menu is the default. Automated browsers keep the button menu that the older smoke scripts drive,
-  // unless they ask for ?frontend=ship (scripts/menu-ship-smoke.mjs).
-  const frontend = query.get('frontend') ?? (navigator.webdriver ? 'buttons' : 'ship');
-  await mountFrontend(root, frontend === '3d' || frontend === 'buttons' ? frontend : 'ship');
-}
+// No top-level await here: lazily loaded screens (the ship menu) import modules bundled into this entry chunk, and an
+// entry that awaits them would deadlock the production build (a blank screen with only the audio button).
+const mounted = (import.meta.env.DEV || import.meta.env.MODE === 'browser-test') &&
+  ['sandbox', 'terrain', 'flat', 'map', 'replay'].some(key => query.has(key))
+  ? import('./main.ts').then(({ mountSandbox }) => mountSandbox(root))
+  : import('./frontend.ts').then(({ mountFrontend }) => {
+    // The ship menu is the default. Automated browsers keep the button menu that the older smoke scripts drive,
+    // unless they ask for ?frontend=ship (scripts/menu-ship-smoke.mjs).
+    const frontend = query.get('frontend') ?? (navigator.webdriver ? 'buttons' : 'ship');
+    return mountFrontend(root, frontend === '3d' || frontend === 'buttons' ? frontend : 'ship');
+  });
 
-// Start immediately when the browser/host allows it; gesture listeners retry if blocked.
-void music.unlock();
+// Start once the screen is up when the browser/host allows it; gesture listeners retry if blocked.
+void mounted.then(() => music.unlock());
