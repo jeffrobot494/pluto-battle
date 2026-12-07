@@ -1,6 +1,5 @@
 {
   "version": 1,
-  "squadGoOrders": true,
   "profiles": [
     {
       "id": "built-in",
@@ -53,6 +52,7 @@
     "mobile": "just-tap",
     "desktop": "tap-to-hold"
   },
+  "squadGoOrders": true,
   "armoryPrices": {
     "plasma": 250,
     "smoke": 100,
