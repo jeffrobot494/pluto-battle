@@ -102,7 +102,8 @@ export function createTicker(centre, y) {
   const mats = [];
   const add = (geom, mat, order, base) => { const m = new THREE.Mesh(geom, mat); m.renderOrder = order; m.frustumCulled = false; group.add(m); mats.push({ mat, base }); return m; };
   const additive = { ...flat, blending: THREE.AdditiveBlending };
-  add(annulus(cx, cz, r0, r1), new THREE.MeshBasicMaterial({ ...flat, color: 0xb8ff1a }), 2, 0.3);           // light, 30% band: secondary
+  add(annulus(cx, cz, r0, r0 + 0.022), new THREE.MeshBasicMaterial({ ...additive, color: 0xb8ff1a }), 3, 1);  // bright lime edge rings
+  add(annulus(cx, cz, r1 - 0.022, r1), new THREE.MeshBasicMaterial({ ...additive, color: 0xb8ff1a }), 3, 1);
   const circumference = 2 * Math.PI * (r0 + r1) / 2, band = r1 - r0;
   const probe = document.createElement('canvas').getContext('2d');
   const textMat = new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff, opacity: 0 });
