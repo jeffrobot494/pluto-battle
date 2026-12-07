@@ -8,8 +8,8 @@
 .hangar-corner:disabled { opacity: .4; }
 .hangar-status { position: absolute; inset: 40% 12% auto; text-align: center; }
 .hangar-controls { box-sizing: border-box; flex: 0 0 auto; height: min(24dvh, 190px); padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); display: grid; grid-template-rows: 20px minmax(44px, 1fr) 44px; gap: 5px; background: var(--holo-tint-strong); border-top: 1px solid var(--holo-soft); box-shadow: 0 -4px 14px #b8ff1a26; }
-.hangar-controls:has(.hangar-actions:empty) { height: auto; grid-template-rows: 20px 44px; }
-.hangar-heading { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hangar-controls:has(.hangar-actions:empty) { height: auto; grid-template-rows: 20px minmax(44px, auto); }
+.hangar-heading { position: relative; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hangar-heading strong { min-width: 0; text-shadow: var(--holo-text-glow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(12px, calc(3.5 * var(--frame-width, 100vw) / 100), 16px); }
 .hangar-heading small { color: var(--holo-money); font-size: 11px; white-space: nowrap; }
 .hangar-body, .hangar-actions { min-width: 0; display: flex; align-items: center; gap: 6px; }
@@ -25,6 +25,10 @@
 .hangar-equipment-summary em { color: #ffaaa2; font-style: normal; }
 .hangar-selection-box { position: absolute; box-sizing: border-box; border: 1px solid var(--holo); background: #b8ff1a2b; pointer-events: none; }
 .hangar-formation-label { position: absolute; top: 0; left: 0; transform: translate(-50%, -50%); border: 0; border-radius: 4px; padding: 5px 9px; min-height: 44px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; background: var(--holo-tint); color: var(--holo-ink); box-shadow: 0 0 0 1px var(--holo-dim), 0 0 8px #b8ff1a33; text-shadow: var(--holo-text-glow); font: 600 12px system-ui; white-space: nowrap; }
+.hangar-formation-label { display: flex; align-items: center; gap: 5px; }
+.hangar-formation-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hangar-label-pencil { flex: 0 0 auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; opacity: .85; }
+.hangar-formation-label.overview .hangar-label-pencil { display: none; }
 .hangar-formation-label[aria-pressed="true"] { color: var(--holo); box-shadow: 0 0 0 1px var(--holo), 0 0 12px #b8ff1a66; }
 /* Landscape phones only: the desktop column (src/ui-frame.css) is always portrait. */
 @media (max-height: 500px) { :root:not([data-ui-frame]) .hangar-controls { grid-template-columns: 1fr 1.5fr 1.6fr; grid-template-rows: 1fr; gap: 10px; } :root:not([data-ui-frame]) .hangar-heading { flex-direction: column; align-items: start; justify-content: center; gap: 0; } :root:not([data-ui-frame]) .hangar-heading strong { max-width: 100%; } }
@@ -34,3 +38,21 @@
 :root[data-ui-frame] .hangar-stage { position: absolute; inset: 0; }
 :root[data-ui-frame] .hangar-controls { position: absolute; z-index: 2; left: var(--frame-side); right: var(--frame-side); bottom: 0;
   border: 1px solid var(--holo-soft); border-bottom: 0; border-radius: 8px 8px 0 0; }
+/* Equip bar: one tile per unlocked item, drawn like the mission's equipment buttons (src/mission.css .upgrade-button).
+   The held item stays pressed while the player taps or boxes soldiers. */
+.hangar-controls .hangar-bar-back { flex: 0 0 auto; min-width: 56px; align-self: stretch; }
+.hangar-controls .hangar-item { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 55px; padding: 5px 2px; border-radius: 7px; font-size: clamp(.58rem, 2.6vw, .78rem); }
+.hangar-item svg { width: 20px; height: 20px; color: var(--upgrade); }
+.hangar-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hangar-item small { color: var(--holo-money); font-size: .68rem; white-space: nowrap; }
+.hangar-controls .hangar-item[aria-pressed="true"] { border-color: var(--upgrade); color: #fff; background: color-mix(in srgb, var(--upgrade) 24%, #10170a);
+  box-shadow: 0 0 0 1px var(--upgrade), 0 0 16px color-mix(in srgb, var(--upgrade) 50%, transparent); }
+/* Purchase feedback on the credits readout (src/squad-hangar.ts walletEffect). */
+.hangar-heading small[data-effect="spend"] { animation: wallet-pop .45s ease-out; }
+.hangar-heading small[data-effect="denied"] { animation: wallet-denied .4s ease-out; }
+.hangar-wallet-float { position: absolute; right: 0; bottom: 100%; z-index: 3; pointer-events: none; white-space: nowrap; font: 700 13px system-ui; color: var(--holo-money); text-shadow: 0 0 8px currentColor, 0 1px 2px #000; animation: wallet-float 1.1s ease-out forwards; }
+.hangar-wallet-float[data-effect="denied"] { color: #ff8a7a; }
+@keyframes wallet-pop { 0% { transform: scale(1); } 30% { transform: scale(1.35); color: #fff; text-shadow: 0 0 10px var(--holo-money); } 100% { transform: scale(1); } }
+@keyframes wallet-denied { 0%, 100% { transform: none; } 20% { transform: translateX(-4px); color: #ff8a7a; } 40% { transform: translateX(4px); color: #ff8a7a; } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes wallet-float { from { opacity: 1; transform: translateY(4px); } to { opacity: 0; transform: translateY(-26px); } }
+@media (prefers-reduced-motion: reduce) { .hangar-heading small[data-effect], .hangar-wallet-float { animation-duration: .01s; } }

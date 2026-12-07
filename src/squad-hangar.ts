@@ -3,6 +3,8 @@ import { makeId } from './content.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
 import { SQUAD_ITEMS, type SquadCommand, type SquadManagement } from './squad-management.ts';
 import type { ItemId } from './equipment.ts';
+import { UPGRADES } from './upgrades.ts';
+import { playDeniedSound, playPurchaseSound } from './ui-sounds.ts';
 import { SquadScreenState, type SquadPage as Page, type SquadSessionContext } from './squad-screen-state.ts';
 import './holo-theme.css';
 import './squad-hangar.css';
@@ -35,12 +37,54 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     return state.assembly?.fresh && !squad() ? { ...army, squads: [...army.squads, { id: state.assembly.id, name: state.assembly.name, members: [] }] } : army;
   }
   const button = (action: string, label: string, disabled = false, style = '') => `<button type="button" data-action="${action}" ${disabled || state.pending ? 'disabled' : ''} class="${style}">${esc(label)}</button>`;
+  /** The bar's own Back to the squad's Equip/Manage choice; named apart from the corner Back, which leaves the screen. */
+  const barBack = () => `<button type="button" class="hangar-bar-back" data-action="home" aria-label="Back to squad" ${state.pending ? 'disabled' : ''}>Back</button>`;
+  /** An Equip bar item, drawn like the mission's equipment buttons; pressed while it is the held item. */
+  function itemTile(squadId: string, id: ItemId, count: number) {
+    const item = SQUAD_ITEMS.find(item => item.id === id)!, look = UPGRADES.find(u => u.id === id)!;
+    const preview = management.equipmentPreview(squadId, [], id);
+    const cost = preview.stock ? `${preview.stock} in stock` : `${item.price} cr`;
+    return `<button type="button" class="hangar-item" data-action="item-${id}" aria-pressed="${state.itemId === id}" style="--upgrade: ${look.color}"
+      aria-label="${esc(item.name)}, ${item.price} credits each, ${preview.owners.length} of ${count} equipped" ${state.pending ? 'disabled' : ''}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${look.icon}</svg>
+      <span>${esc(look.label)}</span><small>${cost}</small></button>`;
+  }
+  /** Purchase feedback on the credits readout: it pops (or shakes red when nothing was affordable) and the spend floats up from it. */
+  function walletEffect(kind: 'spend' | 'denied', text: string) {
+    wallet.removeAttribute('data-effect'); void wallet.offsetWidth; wallet.dataset.effect = kind;
+    wallet.addEventListener('animationend', () => wallet.removeAttribute('data-effect'), { once: true });
+    const float = document.createElement('span'); float.className = 'hangar-wallet-float'; float.dataset.effect = kind;
+    float.textContent = text; float.setAttribute('aria-hidden', 'true');
+    wallet.parentElement!.append(float); float.addEventListener('animationend', () => float.remove(), { once: true });
+  }
+  /** Equips the held item: soldiers without it get it (cha-ching); a tap on a soldier who already has it takes it off into stock. */
+  function equipSoldiers(ids: number[], tap: boolean) {
+    const q = squad(), item = state.itemId;
+    if (!q || !item || !ids.length) return;
+    const preview = management.equipmentPreview(q.id, ids, item), owned = new Set(preview.owners);
+    if (ids.every(id => owned.has(id))) {
+      if (tap) void perform({ type: 'remove-equipment', id: q.id, item, soldiers: ids }, () => sync(q.id));
+      return;
+    }
+    if (!preview.offered.length) { playDeniedSound(); walletEffect('denied', 'Not enough credits'); return; }
+    // The sound plays inside the tap so mobile browsers allow it; the store write that follows is local and quick.
+    playPurchaseSound();
+    void perform({ type: 'give-equipment', id: q.id, item, soldiers: ids }, () => {
+      sync(q.id);
+      const short = preview.unfunded.length ? ` · ${preview.unfunded.length} short` : '';
+      walletEffect('spend', (preview.cost ? `−${preview.cost.toLocaleString()} cr` : 'From stock') + short);
+    });
+  }
   function render() {
     if (!scene || restoring || events.signal.aborted) return;
-    const focused = scene.formation;
-    if (!state.assembly && focused.id !== state.activeId) { state.activeId = focused.id; state.page = 'home'; state.selected.clear(); scene.setSelection(state.selected); }
+    const focused = scene.formation, heldItem = state.itemId;
+    if (!state.assembly && focused.id !== state.activeId) {
+      // Moving to another squad keeps the Equip bar (and the held item) so the player can carry on equipping there.
+      state.activeId = focused.id; state.go(state.page === 'equip' && focused.id !== 'unassigned' ? 'equip' : 'home');
+      if (state.page === 'equip') state.itemId = heldItem; scene.setSelection(state.selected);
+    }
     const q = squad(), count = q?.members.length ?? 0;
-    scene.selectionFormation = !state.pending && !state.message ? state.assembly && q ? 'unassigned' : equipping() && q ? q.id : undefined : undefined;
+    scene.selectionFormation = !state.pending && !state.message ? state.assembly && q ? 'unassigned' : equipping() && q && state.itemId ? q.id : undefined : undefined;
     backButton.disabled = state.pending;
     newButton.disabled = state.pending || !!state.assembly || !free().length;
     scene.setEquipmentPreview([], []);
@@ -52,49 +96,43 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       middle = button('unassigned', 'Unassigned') + button('assembly', 'Squad');
       bottom = button('finish-add', 'Done', !q, 'primary');
     } else if (state.page === 'equip' && q) {
-      title = `Equip · ${state.selected.size} selected`;
-      middle = button('all', 'All') + button('clear', 'Clear', !state.selected.size);
-      bottom = button('catalog', 'Choose equipment', false, 'primary') + button('home', 'Done');
-    } else if (state.page === 'catalog' && q) {
-      title = `Equipment · ${state.selected.size} selected`;
-      middle = SQUAD_ITEMS.slice(state.catalogPage * 2, state.catalogPage * 2 + 2).map(item => button(`item-${item.id}`, item.name)).join('');
-      bottom = button('catalog-more', 'More equipment') + button('home', 'Done');
-    } else if (state.page === 'item' && q) {
-      const preview = management.equipmentPreview(q.id, [...state.selected], state.itemId);
-      title = `${preview.item.name} · ${preview.item.price} cr each`;
-      middle = `<span class="hangar-equipment-summary">${preview.selected} selected · ${preview.owned} equipped<br>${preview.stock} in stock${preview.unfunded.length ? ` · <em>${preview.unfunded.length} unfunded</em>` : ''}</span>` + button('owners', 'Select owners', !preview.owners.length);
-      bottom = button('give-equipment', `Give ${preview.offered.length} · ${preview.cost} cr`, !preview.offered.length, 'primary') + button('remove-equipment', `Remove ${preview.owned}`, !preview.owned);
-      scene.setEquipmentPreview(preview.offered, preview.unfunded);
-    } else if (state.page === 'members' && q) {
+      const unlocked = management.read().unlocked, held = SQUAD_ITEMS.find(item => item.id === state.itemId);
+      if (state.itemId && !unlocked.includes(state.itemId)) state.itemId = undefined;
+      title = !unlocked.length ? 'Equip · no equipment unlocked yet' : held && state.itemId ? `${held.name} · tap or box soldiers` : 'Equip · choose equipment';
+      middle = barBack()
+        + (unlocked.length ? unlocked.map(id => itemTile(q.id, id, count)).join('') : '<span>Win missions to unlock equipment.</span>');
+      // The held item's owners are ringed, so each tap visibly adds (or removes) one.
+      state.selected.clear();
+      if (state.itemId) management.equipmentPreview(q.id, [], state.itemId).owners.forEach(id => state.selected.add(id));
+      scene.setSelection(state.selected);
+    } else if (state.page === 'manage' && q) {
+      title = `${q.name} · ${count} soldiers`;
       middle = button('add', 'Add') + button('remove', 'Remove') + button('leader', 'Leader');
-      bottom = button('home', 'Done', false, 'primary');
+      bottom = barBack() + button('duplicate', 'Duplicate') + button('delete', 'Delete', false, 'danger');
     } else if (state.page === 'remove' && q) {
       title = `${q.name} · ${state.selected.size} selected`;
       middle = button('all', 'All') + button('clear', 'Clear', !state.selected.size) + button('remove-selected', `Remove ${state.selected.size}`, !state.selected.size, 'danger');
-      bottom = button('home', 'Done', false, 'primary');
+      bottom = button('manage', 'Done', false, 'primary');
     } else if (state.page === 'leader' && q) {
       title = 'Choose leader';
       middle = `<span>${esc(army.soldiers.find(s => s.id === q.leader)?.name ?? '')} · Leader</span>`;
-      bottom = button('home', 'Done', false, 'primary');
-    } else if (state.page === 'manage' && q) {
-      middle = button('rename', 'Rename') + button('delete', 'Delete', false, 'danger');
-      bottom = button('home', 'Done', false, 'primary');
+      bottom = button('manage', 'Done', false, 'primary');
     } else if (state.page === 'rename' && q) {
       title = 'Squad name';
       middle = `<input aria-label="Squad name" maxlength="40" value="${esc(q.name)}" ${state.pending ? 'disabled' : ''}>`;
-      bottom = button('save-name', 'Save', false, 'primary');
+      bottom = button('home', 'Cancel') + button('save-name', 'Save', false, 'primary');
     } else if (state.page === 'delete' && q) {
       title = `Delete ${q.name}?`;
       middle = `<span>${count} soldiers and their gear return to Unassigned.</span>`;
-      bottom = button('confirm-delete', 'Delete squad', false, 'danger');
+      bottom = button('manage', 'Cancel') + button('confirm-delete', 'Delete squad', false, 'danger');
     } else if (state.page === 'duplicate' && q) {
       title = `Duplicate ${q.name}`;
       const preview = management.duplicatePreview(q.id);
       middle = `<span>${preview.missing ? `${preview.missing} more soldiers needed` : preview.affordable ? `${count} soldiers · ${preview.cost} cr` : `${count} soldiers · Size only, no extra equipment`}</span>`;
-      bottom = button('confirm-duplicate', preview.affordable ? `Duplicate · ${preview.cost} cr` : 'Duplicate · Free', !!preview.missing, 'primary');
+      bottom = button('manage', 'Cancel') + button('confirm-duplicate', preview.affordable ? `Duplicate · ${preview.cost} cr` : 'Duplicate · Free', !!preview.missing, 'primary');
     } else {
       state.page = 'home';
-      middle = q && scene.viewMode === 'squad' ? button('equip', 'Equip', false, 'primary') + button('members', 'Members') + button('duplicate', 'Duplicate', false, 'primary') + button('manage', 'Manage')
+      middle = q && scene.viewMode === 'squad' ? button('equip', 'Equip', false, 'primary') + button('manage', 'Manage')
         : `<span>${army.soldiers.length ? `${free().length} unassigned` : 'No soldiers in army'}</span>`;
       bottom = '';
     }
@@ -148,12 +186,16 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       else void perform({ type: 'add', id: q.id, soldiers: [id] }, () => sync('unassigned'));
       return true;
     }
-    if (q && formation === q.id && (state.page === 'remove' || equipping())) {
+    if (equipping()) {
+      if (q && formation === q.id && state.itemId) equipSoldiers([id], true);
+      return true;
+    }
+    if (q && formation === q.id && state.page === 'remove') {
       if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
       scene?.setSelection(state.selected); render(); return true;
     }
     if (q && formation === q.id && state.page === 'leader') {
-      void perform({ type: 'leader', id: q.id, soldier: id }, () => { state.page = 'members'; sync(q.id); }); return true;
+      void perform({ type: 'leader', id: q.id, soldier: id }, () => { state.page = 'manage'; sync(q.id); }); return true;
     }
     return false;
   }
@@ -164,12 +206,7 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     if (action === 'exit' || action === 'back') { if (!requestBack()) back(); return; }
     if (!scene) return;
     if (action === 'dismiss') { state.message = ''; render(); return; }
-    if (action?.startsWith('item-') && q) { state.itemId = action.slice(5) as ItemId; state.page = 'item'; render(); return; }
-    if (action === 'catalog-more') { state.catalogPage = (state.catalogPage + 1) % Math.ceil(SQUAD_ITEMS.length / 2); render(); return; }
-    if (action === 'owners' && q) { state.selected.clear(); management.equipmentPreview(q.id, [], state.itemId).owners.forEach(id => state.selected.add(id)); scene.setSelection(state.selected); render(); return; }
-    if ((action === 'give-equipment' || action === 'remove-equipment') && q) {
-      void perform({ type: action, id: q.id, item: state.itemId, soldiers: [...state.selected] }, () => sync(q.id)); return;
-    }
+    if (action?.startsWith('item-') && q) { const id = action.slice(5) as ItemId; state.itemId = state.itemId === id ? undefined : id; render(); return; }
     if (action === 'create') {
       const used = new Set(army.squads.map(s => s.name)); let number = 1;
       while (used.has(`Squad ${number}`)) number++;
@@ -187,7 +224,7 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     }
     if (action === 'save-name' && q) {
       const name = body.querySelector<HTMLInputElement>('input')!.value;
-      void perform({ type: 'rename', id: q.id, name }, () => { state.page = 'manage'; sync(q.id); }); return;
+      void perform({ type: 'rename', id: q.id, name }, () => { state.page = 'home'; sync(q.id); }); return;
     }
     if (action === 'confirm-delete' && q) {
       void perform({ type: 'delete', id: q.id }, () => { state.page = 'home'; sync('unassigned'); scene?.focusId('unassigned'); }); return;
@@ -196,7 +233,7 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
       const newId = makeId();
       void perform({ type: 'duplicate', id: q.id, newId }, () => { state.page = 'home'; sync(newId); scene?.focusId(newId); }); return;
     }
-    if (['home', 'members', 'remove', 'leader', 'manage', 'rename', 'delete', 'duplicate', 'equip', 'catalog'].includes(action ?? '')) go(action as Page);
+    if (['home', 'remove', 'leader', 'manage', 'rename', 'delete', 'duplicate', 'equip'].includes(action ?? '')) go(action as Page);
   }, { signal: events.signal });
   root.addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.target as Element).matches('input')) root.querySelector<HTMLButtonElement>('[data-action="save-name"]')?.click();
@@ -212,13 +249,19 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
   void SquadHangarScene.open(stage, army, render, events.signal).then(loaded => {
     if (events.signal.aborted) { loaded.dispose(); return; }
     scene = loaded; scene.onSoldierTap = tapSoldier; fitBand();
+    // Tapping a squad's name label (or its pencil) renames that squad; the label tap has already focused it.
+    scene.onLabelTap = id => {
+      if (state.pending || state.message || state.assembly || !army.squads.some(q => q.id === id)) return;
+      go('rename');
+      const input = body.querySelector<HTMLInputElement>('input'); input?.focus(); input?.select();
+    };
     scene.onRectangle = ids => {
       if (state.pending || state.message) return;
       const q = squad();
       if (state.assembly && q) {
         const available = new Set(free().map(s => s.id)), recruits = ids.filter(id => available.has(id));
         if (recruits.length) void perform({ type: 'add', id: q.id, soldiers: recruits }, () => sync('unassigned'));
-      } else if (equipping()) { ids.forEach(id => state.selected.add(id)); scene?.setSelection(state.selected); render(); }
+      } else if (equipping()) equipSoldiers(ids, false);
     };
     scene.focusId(state.activeId);
     if (state.viewMode === 'army') scene.wholeArmy();

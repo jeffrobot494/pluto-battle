@@ -52,18 +52,23 @@ export async function exerciseSquadManagement(page, viewport) {
   assert.equal(await page.evaluate(() => window.__hangar.formation.id), source.id);
   await bounds();
   await page.screenshot({ path: `artifacts/squad-management-${viewport.width}x${viewport.height}.png` });
-  await button('Manage').click(); await button('Rename').click(); await bounds();
+  assert.deepEqual(await page.locator('.hangar-controls button').allInnerTexts(), ['Equip', 'Manage']);
+  // The squad's name label (with its pencil) opens renaming, with the name field focused.
+  await page.locator('.hangar-formation-label:not([hidden])', { hasText: source.name }).click(); await bounds();
+  assert.ok(await page.locator('.hangar-formation-label .hangar-label-pencil').count() > 0);
+  assert.ok(await page.getByRole('textbox', { name: 'Squad name' }).evaluate(input => input === document.activeElement));
   await page.getByRole('textbox', { name: 'Squad name' }).fill('Red squad');
-  await button('Save').click(); await settled(); await button('Done').click();
+  await button('Save').click(); await settled();
+  assert.match(await page.locator('.hangar-current').innerText(), /^Red squad/);
   for (let i = 0; i < 4; i++) {
-    await button('Duplicate').click(); await bounds(); await button('Duplicate · 0 cr').click(); await settled();
+    await button('Manage').click(); await button('Duplicate').click(); await bounds(); await button('Duplicate · 0 cr').click(); await settled();
     assert.equal(await page.evaluate(() => window.__hangar.formation.slots.length), 20);
   }
   assert.equal((await state()).filter(f => f.id !== 'unassigned').length, 5);
   assert.ok(await button('New squad').isDisabled());
-  await button('Duplicate').click(); assert.ok(await button('Duplicate · 0 cr').isDisabled()); await button('Back').click();
+  await button('Manage').click(); await button('Duplicate').click(); assert.ok(await button('Duplicate · 0 cr').isDisabled()); await button('Cancel').click();
   const selectedSquad = await page.evaluate(() => window.__hangar.formation.id);
-  await button('Members').click(); await button('Leader').click();
+  await button('Leader').click();
   const newLeader = await tap(selectedSquad, 1);
   assert.equal((await state()).find(f => f.id === selectedSquad).leader, newLeader);
   await button('Remove').click(); await bounds();
@@ -78,10 +83,10 @@ export async function exerciseSquadManagement(page, viewport) {
   await button('New squad').click(); await settled(); await tap('unassigned'); await button('Back').click(); await settled();
   assert.equal((await state()).find(f => f.id === 'unassigned').members.length, 2);
   await page.evaluate(id => window.__hangar.focusId(id), selectedSquad); await settled();
-  await button('Members').click(); await button('Add').click(); await settled(); await recruitRectangle(page, [0, 1]); await settled();
+  await button('Manage').click(); await button('Add').click(); await settled(); await recruitRectangle(page, [0, 1]); await settled();
   assert.equal(await button('Add 5').count(), 0); await button('Done').click(); await settled();
   assert.equal((await state()).find(f => f.id === selectedSquad).members.length, 20);
-  await button('Members').click(); await button('Remove').click(); await button('All').click(); await button('Remove 20').click(); await settled();
+  await button('Manage').click(); await button('Remove').click(); await button('All').click(); await button('Remove 20').click(); await settled();
   assert.ok(!(await state()).some(f => f.id === selectedSquad));
   const remaining = (await state()).find(f => f.id !== 'unassigned');
   await page.evaluate(id => window.__hangar.focusId(id), remaining.id); await settled();

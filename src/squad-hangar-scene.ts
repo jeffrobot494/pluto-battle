@@ -13,6 +13,7 @@ import { hangarFrame, layoutHangar, type HangarArmy, type HangarLayout } from '.
 
 const modelURL = new URL('./assets/squad-hangar.glb', import.meta.url).href;
 const PITCH = Math.PI / 3;
+const PENCIL = '<svg class="hangar-label-pencil" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17l1-4 9.5-9.5 3 3L7 16zM12 5l3 3"/></svg>';
 export class SquadHangarScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(45, 1, .1, 1600);
@@ -21,6 +22,8 @@ export class SquadHangarScene {
   onSoldierTap?: (id: number, formation: string) => boolean;
   selectionFormation?: string;
   onRectangle?: (ids: number[]) => void;
+  /** A squad's name label (with its pencil) was tapped in squad view: the screen opens renaming. In the whole-army view a label tap only zooms in. */
+  onLabelTap?: (id: string) => void;
   private selectionBox?: HTMLDivElement;
   private actors = new THREE.Group();
   private marks = new THREE.Group();
@@ -193,6 +196,7 @@ export class SquadHangarScene {
       label.style.left = `${(point.x + 1) * this.host.clientWidth / 2}px`;
       label.style.top = `${(1 - point.y) * this.host.clientHeight / 2}px`;
       label.setAttribute('aria-pressed', String(this.viewMode === 'squad' && index === this.focusedIndex));
+      label.classList.toggle('overview', this.viewMode === 'army');
     }
     if (this.motion || Math.abs(this.current.x - this.desired.x) + Math.abs(this.current.vertical - this.desired.vertical) > .003) this.invalidate();
     else this.lastTime = 0;
@@ -286,8 +290,9 @@ export class SquadHangarScene {
     for (const [index, f] of this.layout.formations.entries()) {
       if (f.unassigned) continue;
       const label = document.createElement('button'); label.type = 'button'; label.className = 'hangar-formation-label';
-      label.textContent = f.name; label.setAttribute('aria-label', `${f.name}, ${f.slots.length} soldiers`);
-      label.onclick = () => this.focus(index); label.hidden = true; this.host.append(label); this.labels.push(label);
+      const name = document.createElement('span'); name.textContent = f.name; label.append(name);
+      label.insertAdjacentHTML('beforeend', PENCIL); label.setAttribute('aria-label', `Rename ${f.name}, ${f.slots.length} soldiers`);
+      label.onclick = () => { const overview = this.viewMode === 'army'; this.focus(index); if (!overview) this.onLabelTap?.(f.id); }; label.hidden = true; this.host.append(label); this.labels.push(label);
     }
   }
   private eventsAndLabels() {

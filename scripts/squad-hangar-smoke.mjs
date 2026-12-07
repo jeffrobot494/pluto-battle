@@ -21,7 +21,7 @@ if (new URLSearchParams(location.search).has('equipment-fixture')) {
   await store.commit(save => {
     let next = changeSquads(save, { type: 'create', id: 'equip-test', name: 'Equipment squad', leader: 1 });
     next = changeSquads(next, { type: 'add', id: 'equip-test', soldiers: Array.from({ length: 19 }, (_, i) => i + 2) });
-    return { ...next, army: { ...next.army, credits: 1000 } };
+    return { ...next, equipment: ['sniper', 'shotgun', 'rocket', 'jumpjets'], army: { ...next.army, credits: 1000 } };
   });
 }
 if (new URLSearchParams(location.search).has('empty-fixture')) await store.commit(save => ({ ...save, army: { ...save.army, soldiers: [] } }));
