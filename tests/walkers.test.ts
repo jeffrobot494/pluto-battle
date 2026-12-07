@@ -79,7 +79,10 @@ test('shared hull rays hit torso and legs while preserving the open leg gap', ()
   f.setPose(v, 0, 0, 0); f.walker.initialize(v);
   assert.equal(f.castHull(0, .7, -3, 0, 0, 1, 6), 6);
   assert.ok(f.castHull(0, 2.4, -3, 0, 0, 1, 6) < 6);
-  assert.ok(f.castHull(.62, .7, -3, 0, 0, 1, 6) < 6);
+  // Feet sit 1.07 to each side and are only ~0.56 tall: a low ray just inside the foot's edge hits it,
+  // and the same ray at shin height passes between the legs.
+  assert.ok(f.castHull(.7, .2, -3, 0, 0, 1, 6) < 6);
+  assert.ok(f.castHull(.9, .7, -3, 0, 0, 1, 6) < 6);
 });
 test('low cover edges differ from truck movement and do not destroy cover; tall and deep obstacles are refused', () => {
   const terrain = new Terrain(28, 34, 0, []); terrain.rebuild();
@@ -91,7 +94,8 @@ test('low cover edges differ from truck movement and do not destroy cover; tall 
 });
 test('walking fires physical cannon bolts without firing either handheld inventory', () => {
   const s = battle({ walkerSettledSpread: 0, walkerMovingSpread: 0 }), { v, ids } = pair(s);
-  soldier(s, 0, -12, 1); s.weaponsEnabled = true;
+  // Beyond 0.65 × cannon range (16.25 at the default 25), so the walker keeps advancing.
+  soldier(s, 0, -20, 1); s.weaponsEnabled = true;
   const start = s.vehicles.z[v]; ticks(s, 120);
   assert.ok(Math.abs(s.vehicles.z[v] - start) > .5);
   assert.ok(s.vehicles.metrics.shots > 0, 'walking cannon fired');
@@ -202,7 +206,8 @@ test('a walker crosses a low barricade with supported feet and leaves the cover 
   const s = battle({}, terrain), { v } = pair(s, 0, -3), f = s.vehicles;
   terrain.cover.add({ id: 1, kind: 'barricade', style: 'human', x: 0, z: 0, angle: 0 });
   const hp = terrain.cover.objects[0].hp;
-  soldier(s, 0, 16, 1); f.setPose(v, 0, -3, 0); f.walker.initialize(v); f.desiredYaw[v] = 0;
+  // Far enough that the walker does not halt at its 0.65 × cannon-range stand-off before the barricade.
+  soldier(s, 0, 30, 1); f.setPose(v, 0, -3, 0); f.walker.initialize(v); f.desiredYaw[v] = 0;
   let crossed = false;
   for (let n = 0; n < 500; n++) {
     s.step();
@@ -225,7 +230,8 @@ test('a small blast touching a foot damages the shared hull and never the crew',
 
 test('crowded edge-of-map destruction yields space without injuring crew or nearby soldiers', () => {
   const s = battle(), { v, ids } = pair(s), f = s.vehicles;
-  f.setPose(v, s.grid.halfWidth - 1.1, s.grid.halfDepth - 1.1, 0); f.walker.initialize(v);
+  // As close to the corner as a walker can stand: one body radius in, so both feet land on the map.
+  f.setPose(v, s.grid.halfWidth - 1.6, s.grid.halfDepth - 1.6, 0); f.walker.initialize(v);
   const x = f.x[v], z = f.z[v];
   f.damage(f.id[v], 1e6);
   for (let px = x - 4; px <= s.grid.halfWidth - .3; px += .6) for (let pz = z - 4; pz <= s.grid.halfDepth - .3; pz += .6) s.spawn(1, px, pz);
