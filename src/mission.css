@@ -181,3 +181,23 @@
   .mission-hud button:not(.upgrade-button) { min-height: 36px; }
   .mission-hud-center { min-height: 36px; }
 }
+
+/* Campaign map planet preview (campaign-views.ts campaignPreview), shared by every menu presentation. */
+.campaign-preview { display: grid; gap: 8px; margin: 0; }
+.campaign-preview > img, .campaign-preview-placeholder { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px;
+  border: 1px solid var(--holo-dim); object-fit: cover; background: #020602; }
+.campaign-preview-placeholder { position: relative; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, transparent 0 30%, #b8ff1a14 30.5% 31%, transparent 31.5%),
+    repeating-linear-gradient(0deg, #b8ff1a10 0 1px, transparent 1px 4px), #020602; }
+.campaign-preview-placeholder::before { content: ''; position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  border-radius: 50%; background: radial-gradient(circle at 35% 32%, color-mix(in srgb, var(--planet) 55%, white), var(--planet) 45%, #000 100%);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--planet) 45%, transparent); opacity: .85; }
+.campaign-preview figcaption { display: grid; gap: 6px; }
+.campaign-preview figcaption p { margin: 0; }
+.campaign-difficulty { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.campaign-difficulty > span:first-child { color: var(--holo-ink-dim); }
+.campaign-pips { display: inline-flex; gap: 3px; }
+.campaign-pips i { width: 14px; height: 6px; border-radius: 2px; border: 1px solid var(--holo-soft); }
+.campaign-pips i.on { background: var(--holo); box-shadow: 0 0 6px var(--holo-soft); }
+.campaign-difficulty.unrated { opacity: .5; }
+.campaign-description { line-height: 1.4; }

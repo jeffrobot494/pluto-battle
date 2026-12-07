@@ -1,6 +1,6 @@
 import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission, recruitPrice } from './campaign.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
-import { credits, facts, safe, upgradeName } from './campaign-views.ts';
+import { campaignPreview, credits, facts, safe, upgradeName } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
 import { ownedVehicles } from './owned-vehicles.ts';
 import { walkerRankEligible } from './walker-crew.ts';
@@ -27,7 +27,7 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
     id: campaign.id, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
-    details: `${campaign.rewards?.length ? `<p>Equipment reward <strong>${campaign.rewards.map(id => safe(upgradeName(id))).join(', ')}</strong></p>` : ''}
+    details: `${campaignPreview(campaign)}${campaign.rewards?.length ? `<p>Equipment reward <strong>${campaign.rewards.map(id => safe(upgradeName(id))).join(', ')}</strong></p>` : ''}
       <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }

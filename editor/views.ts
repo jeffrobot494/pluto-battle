@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_PLANET, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -110,7 +110,22 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
     </div>`;
 }
 
-export function campaignEditor(library: Library, settings: GameSettings, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean) {
+/** The campaign map preview (Campaign.preview): image, one-sentence description and difficulty 1–5. */
+function previewFields(campaign: Campaign, uploading: boolean) {
+  const { image, description = '', difficulty } = campaign.preview ?? {};
+  return `<section class="editor-panel editor-section campaign-preview-fields"><h3>Campaign map preview</h3>
+    <div class="campaign-preview-image">${image ? `<img src="/${html(image)}" alt="Preview of ${html(campaign.name)}">`
+      : `<span class="campaign-preview-empty" style="--planet:${html((campaign.appearance ?? DEFAULT_PLANET).ground)}">No image · the map shows a planet placeholder</span>`}</div>
+    <div class="editor-row"><label class="editor-file">${uploading ? 'Uploading…' : image ? 'Replace image' : 'Upload image'}
+      <input type="file" accept="image/png,image/jpeg,image/webp" data-field="preview-image" ${uploading ? 'disabled' : ''}></label>
+      ${button('remove-preview-image', 'Remove image', image && !uploading ? '' : 'disabled')}</div>
+    <p class="editor-muted">For example a shot of the planet that shows its biome. Saved as a 16:9 image up to 960 px wide.</p>
+    <label class="editor-field">Description (one sentence)<textarea data-field="preview-description" rows="2" maxlength="${MAX_PREVIEW_DESCRIPTION}"
+      placeholder="What the player will face on this planet.">${html(description)}</textarea></label>
+    ${select('Difficulty', 'preview-difficulty', [['', 'Not rated'], ...DIFFICULTY_NAMES.map((name, i) => [String(i + 1), `${i + 1} · ${name}`] as [string, string])], difficulty ? String(difficulty) : '')}
+  </section>`;
+}
+export function campaignEditor(library: Library, settings: GameSettings, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean, uploading = false) {
   if (!campaign) return `<div class="editor-heading"><h2>Saved campaigns</h2>${button('new-campaign', '+ New campaign', 'class="primary"')}</div>`;
   const ordered = campaign.levels.map(id => library.levels.find(level => level.id === id)!);
   const available = library.levels.filter(level => !campaign.levels.includes(level.id));
@@ -122,6 +137,7 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
     </div><div class="editor-grid campaign-grid">
       <div class="editor-stack">
         <section class="editor-panel editor-section">${nameField('Planet name', 'campaign-name', campaign.name)}</section>
+        ${previewFields(campaign, uploading)}
         ${preview ? `<section class="editor-panel"><div class="editor-section"><div class="editor-row spread">
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
           <p class="editor-muted">${html(levelBiome(preview).name)} · ${html(archetypeById(preview.terrain)?.name)} · ${enemyCount(preview)} enemies · ${{ fixed: 'Fixed spawn', choice: 'Player chooses spawn', free: 'Player draws spawn zones' }[preview.spawnMode]}</p></div><div data-map></div></section>` : ''}

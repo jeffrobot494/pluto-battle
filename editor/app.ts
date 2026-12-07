@@ -1,4 +1,4 @@
-import { ENEMY_REWARD, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { ENEMY_REWARD, MAX_DIFFICULTY, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
@@ -7,7 +7,7 @@ import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement } fro
 import { levelTerrain } from '../src/mission.ts';
 import { biomeById } from '../src/biomes.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
-import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary } from './storage.ts';
+import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary, uploadCampaignPreview } from './storage.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
@@ -29,6 +29,23 @@ interface Playtest {
   title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy;
   /** Deployment choices for the current level, kept across retries. */
   plan: PlaytestDeployPlan;
+}
+/** Campaign preview images are cropped to 16:9 and scaled to at most this width before upload, to keep the game download small. */
+const PREVIEW_WIDTH = 960;
+async function previewImage(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  // Crop to 16:9 around the centre, then scale down.
+  const cropW = Math.min(bitmap.width, bitmap.height * 16 / 9), cropH = cropW * 9 / 16;
+  const width = Math.round(Math.min(PREVIEW_WIDTH, cropW)), height = Math.round(width * 9 / 16);
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  canvas.getContext('2d')!.drawImage(bitmap, (bitmap.width - cropW) / 2, (bitmap.height - cropH) / 2, cropW, cropH, 0, 0, width, height);
+  bitmap.close();
+  const encode = (type: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.85));
+  const webp = await encode('image/webp');
+  const blob = webp?.type === 'image/webp' ? webp : await encode('image/jpeg');
+  if (!blob) throw new Error('The image could not be encoded.');
+  return blob;
 }
 const numberValue = (field: HTMLInputElement) => {
   const value = Number.isFinite(field.valueAsNumber) ? Math.round(field.valueAsNumber) : Number(field.defaultValue);
@@ -59,7 +76,7 @@ export async function mountEditors(root: HTMLElement) {
   let editor: Editor = 'level-editor';
   let levelId = library.levels[0]?.id ?? '', campaignId = library.campaigns[0]?.id ?? '';
   let groupId = library.levels[0]?.groups[0]?.id ?? '', zone = 0, previewId = '';
-  let placing: '' | 'spawn' | 'group' | 'cover' = '', pendingDelete = false;
+  let placing: '' | 'spawn' | 'group' | 'cover' = '', pendingDelete = false, uploading = false;
   const coverTool: { id: number; kind: CoverKind; style: CoverStyle; angle: number } = { id: 0, kind: 'barricade', style: 'human', angle: 0 };
   let dirty = false, saving = false, revision = 0, status = '', error = false;
   let run: Playtest | undefined;
@@ -166,7 +183,7 @@ export async function mountEditors(root: HTMLElement) {
         <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
       </section>` : ''}
       ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details, coverTool)
-        : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'))
+        : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'), uploading)
         : gameSettingsEditor(settings, library, models, settingsTab, profileId)}
       <p class="editor-status" data-editor-status aria-live="polite"></p>
     </main>`;
@@ -240,6 +257,36 @@ export async function mountEditors(root: HTMLElement) {
     changed(); updateSave(); setStatus('');
     if (key === 'profile-model') renderEditor(`[data-field="${key}"]`);
   }
+  /** Campaign.preview fields; empty values are removed so older and unrated campaigns read the same. */
+  function setPreview(planet: Campaign, values: Partial<NonNullable<Campaign['preview']>>) {
+    const next = { ...planet.preview, ...values };
+    for (const key of Object.keys(next) as (keyof typeof next)[]) if (next[key] === undefined || next[key] === '') delete next[key];
+    if (Object.keys(next).length) planet.preview = next; else delete planet.preview;
+    changed(); updateSave(); setStatus('');
+  }
+  function previewChange(planet: Campaign, field: HTMLInputElement | HTMLSelectElement, key: string) {
+    if (key === 'preview-difficulty') {
+      const value = Number(field.value);
+      setPreview(planet, { difficulty: Number.isInteger(value) && value >= 1 && value <= MAX_DIFFICULTY ? value : undefined });
+    } else if (key === 'preview-description') {
+      const text = field.value.replace(/\s+/g, ' ').trim().slice(0, MAX_PREVIEW_DESCRIPTION);
+      field.value = text;
+      setPreview(planet, { description: text || undefined });
+    } else if (key === 'preview-image' && field instanceof HTMLInputElement && field.files?.[0]) void uploadPreview(planet, field.files[0]);
+  }
+  async function uploadPreview(planet: Campaign, file: File) {
+    if (uploading) return;
+    if (loadError) { setStatus('Preview images need the editor server; this session cannot save.', true); return; }
+    uploading = true; renderEditor('[data-field=preview-image]');
+    try {
+      const image = await uploadCampaignPreview(planet.id, await previewImage(file));
+      setPreview(planet, { image });
+      status = 'Preview image uploaded. Save the library to keep it.';
+    } catch (reason) {
+      status = `The preview image could not be uploaded: ${reason instanceof Error ? reason.message : String(reason)}`; error = true;
+    } finally { uploading = false; }
+    if (editor === 'campaign-editor') renderEditor('[data-field=preview-image]'); else setStatus(status, error);
+  }
   function updateText(input: HTMLInputElement, text: string, heading?: string, picker?: string) {
     input.value = text; input.defaultValue = text;
     if (heading) root.querySelector(heading)!.textContent = text;
@@ -266,6 +313,7 @@ export async function mountEditors(root: HTMLElement) {
     if (!key || key === 'add-level') return;
     if (editor === 'game-settings') { settingsChange(field, key); return; }
     const current = level(), item = group(), planet = campaign();
+    if (planet && key.startsWith('preview-')) { previewChange(planet, field, key); return; }
     if (current && key.startsWith('cover-')) {
       if (key === 'cover-active') {
         coverTool.id = Number(field.value);
@@ -422,6 +470,7 @@ export async function mountEditors(root: HTMLElement) {
           campaignId = library.campaigns[0]?.id ?? '';
         }
         pendingDelete = false; changed(); break;
+      case 'remove-preview-image': if (planet) setPreview(planet, { image: undefined }); focus = '[data-field=preview-image]'; break;
       case 'preview-level': previewId = id; focus = `[data-action=preview-level][data-id="${id}"]`; break;
       case 'edit-preview': chooseLevel(preview()!.id); editor = 'level-editor'; showEditor(); return;
       case 'add-to-campaign': {

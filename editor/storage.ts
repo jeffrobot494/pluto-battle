@@ -19,3 +19,10 @@ export const saveLibrary = (value: string) => save('/api/library', value);
 export const loadGameSettings = () => load('/api/game-settings');
 export const saveGameSettings = (value: string) => save('/api/game-settings', value);
 export const loadTuningDefaults = () => load('/api/tuning-defaults');
+
+/** Saves a campaign preview image into public/campaign-previews and returns its path for Campaign.preview.image. */
+export async function uploadCampaignPreview(campaignId: string, image: Blob): Promise<string> {
+  const response = await fetch(`/api/campaign-preview?id=${encodeURIComponent(campaignId)}`, { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
+  if (!response.ok) throw new Error(await response.text());
+  return (await response.json() as { path: string }).path;
+}
