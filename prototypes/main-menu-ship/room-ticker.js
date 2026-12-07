@@ -33,7 +33,7 @@ function annulus(cx, cz, r0, r1, repeats = 1, segments = 192) {
 }
 
 // Load the embedded alien display face once; tickers redraw their text when it arrives.
-const fontReady = (typeof FontFace === 'undefined') ? Promise.resolve() : new FontFace('Zen Dots', `url(data:font/woff2;base64,${TICKER_FONT_WOFF2})`).load().then((f) => { document.fonts.add(f); }).catch(() => {});
+export const fontReady = (typeof FontFace === 'undefined') ? Promise.resolve() : new FontFace('Zen Dots', `url(data:font/woff2;base64,${TICKER_FONT_WOFF2})`).load().then((f) => { document.fonts.add(f); }).catch(() => {});
 
 const FONT = (px) => `400 ${px}px "Zen Dots", "Orbitron", sans-serif`;
 const TRACK = 0.18; // letter spacing, in ems

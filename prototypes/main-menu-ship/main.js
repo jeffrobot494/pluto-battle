@@ -962,7 +962,7 @@ window.__menu = {
   enterRoom: (key) => enterRoom(current.sectionByKey[key]),
   leaveRoom,
   setRoomView(v) { Object.assign(roomView, v); roomView.radiusTarget = v.radius ?? roomView.radiusTarget; }, // review aid: place the room camera ({ azimuth, radius, lookHeight })
-  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight, radius: roomView.radius, radiusTarget: roomView.radiusTarget, holoMeshes: roomView.section?.roomModel?.holoMeshes ?? 0, ticker: roomView.section?.roomModel?.ticker ?? null }; },
+  get room() { return { key: roomView.section?.key ?? null, p: roomView.p, goal: roomView.goal, model: roomView.section?.roomModel?.group.name ?? null, azimuth: roomView.azimuth, lookHeight: roomView.lookHeight, radius: roomView.radius, radiusTarget: roomView.radiusTarget, holoMeshes: roomView.section?.roomModel?.holoMeshes ?? 0, ticker: roomView.section?.roomModel?.ticker ?? null, buttons: roomView.section?.roomModel?.buttons ?? 0 }; },
   holdRoom(p) { roomView.hold = p; }, // freeze the transition at p (null lets it run), for review shots
   setInteriorCamera(position, target, fov) { interiorOverride = position ? { position: new THREE.Vector3(...position), target: new THREE.Vector3(...target), fov } : null; },
   enterDeck: (key) => enterDeck(current.sectionByKey[key]),

@@ -4,6 +4,7 @@
 // and the HTML overlay (Back and the room's menus).
 import * as THREE from 'three';
 import { createTicker, TICKER_RING } from './room-ticker.js';
+import { createButtonPanels } from './room-buttons.js';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
@@ -146,6 +147,9 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   if (projector) box.setFromObject(projector); else box.set(new THREE.Vector3(MAP_CAMERA.x, 22.71, MAP_CAMERA.z), new THREE.Vector3(MAP_CAMERA.x, 23.6, MAP_CAMERA.z));
   const ticker = createTicker([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], box.min.y + TICKER_RING.height);
   group.add(ticker.group);
+  // Seven holographic button panes over the long orange plates on the projector's shoulder band.
+  const buttons = createButtonPanels([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], box.min.y);
+  group.add(buttons.group);
   const fill = new THREE.PointLight(0xe8daff, 0, 40, 2);
   fill.position.set(0, 30, 24); group.add(fill);
   const roomKey = new THREE.DirectionalLight(0xffffff, 0);
@@ -154,6 +158,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   return {
     group,
     get holoMeshes() { return holoMeshes; },
+    get buttons() { return buttons.count; },
     get ticker() { return { name: ticker.name, repeats: ticker.repeats }; },
     setTicker(name, immediate) { ticker.setText(name, immediate); },
     maxCameraRadius(azimuth, floorY) {
@@ -175,6 +180,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
       holoUniforms.uHoloT.value = (performance.now() / 1000) % 4000;
       holoUniforms.uHoloMotion.value = reduceMotion?.matches ? 0 : 1;
       ticker.update(lightP);
+      buttons.update(lightP);
       fill.intensity = 180 * lightP;
       roomKey.intensity = 1.6 * lightP;
       for (const {material, intensity} of glows) material.emissiveIntensity = intensity * lightP;
