@@ -201,9 +201,17 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
   root.addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.target as Element).matches('input')) root.querySelector<HTMLButtonElement>('[data-action="save-name"]')?.click();
   }, { signal: events.signal });
+  // On desktop the stage fills the window and the controls band sits over its bottom (src/ui-frame.css); on phones the band
+  // sits below the stage, so this is 0. The camera frames the squads above the band, and the New squad button clears it.
+  const footer = root.querySelector<HTMLElement>('.hangar-controls')!;
+  const coveredByBand = () => Math.max(0, stage.getBoundingClientRect().bottom - footer.getBoundingClientRect().top);
+  function fitBand() { const band = coveredByBand(); root.style.setProperty('--hangar-band', `${band}px`); scene?.setBottomInset(band); }
+  const bandObserver = new ResizeObserver(fitBand);
+  bandObserver.observe(stage); bandObserver.observe(footer);
+  events.signal.addEventListener('abort', () => bandObserver.disconnect());
   void SquadHangarScene.open(stage, army, render, events.signal).then(loaded => {
     if (events.signal.aborted) { loaded.dispose(); return; }
-    scene = loaded; scene.onSoldierTap = tapSoldier;
+    scene = loaded; scene.onSoldierTap = tapSoldier; fitBand();
     scene.onRectangle = ids => {
       if (state.pending || state.message) return;
       const q = squad();

@@ -39,6 +39,8 @@ export class SquadHangarScene {
   private current = { x: 0, vertical: 20 };
   private desired = { x: 0, vertical: 20 };
   private observer: ResizeObserver;
+  /** Pixels at the bottom of the canvas hidden behind UI drawn over it (the desktop controls band); framing leaves them out. */
+  private bottomInset = 0;
   private labels: HTMLButtonElement[] = [];
   private events = new AbortController();
   private disposed = false;
@@ -146,12 +148,20 @@ export class SquadHangarScene {
     }
     if (t >= 1) this.motion = undefined;
   }
+  /** The canvas keeps filling its host; formations are framed in the part above this many pixels at the bottom. */
+  setBottomInset(pixels: number) {
+    const inset = Math.max(0, Math.round(pixels));
+    if (inset !== this.bottomInset) { this.bottomInset = inset; this.resize(true); }
+  }
+  /** Height of the part of the canvas the camera frames: all of it, less what sits behind the bottom UI. */
+  private framedHeight() { return Math.max(1, this.host.clientHeight - Math.min(this.bottomInset, this.host.clientHeight * .6)); }
   private resize(immediate = false) {
     if (this.disposed) return;
     const width = this.host.clientWidth, height = this.host.clientHeight;
     if (!width || !height) return;
     this.renderer.setSize(width, height, false);
-    const squad = hangarFrame(this.layout, this.formation, width / height), army = hangarFrame(this.layout, undefined, width / height);
+    const aspect = width / this.framedHeight();
+    const squad = hangarFrame(this.layout, this.formation, aspect), army = hangarFrame(this.layout, undefined, aspect);
     this.desired = { x: THREE.MathUtils.lerp(squad.x, army.x, this.overview), vertical: Math.max(12, THREE.MathUtils.lerp(squad.vertical, army.vertical, this.overview)) };
     if (immediate || this.reduced) this.current = { ...this.desired };
     this.invalidate();
@@ -164,8 +174,11 @@ export class SquadHangarScene {
     const blend = this.reduced ? 1 : 1 - Math.exp(-11 * dt);
     this.current.x += (this.desired.x - this.current.x) * blend;
     this.current.vertical += (this.desired.vertical - this.current.vertical) * blend;
-    const aspect = this.host.clientWidth / Math.max(1, this.host.clientHeight), half = this.current.vertical / 2;
-    this.camera.aspect = aspect;
+    const width = this.host.clientWidth, height = Math.max(1, this.host.clientHeight), framed = this.framedHeight();
+    const half = this.current.vertical / 2;
+    this.camera.aspect = width / framed;
+    // Frame the area above the bottom inset; the canvas below it still draws the scene, extending the same view down.
+    if (framed < height) this.camera.setViewOffset(width, framed, 0, 0, width, height); else this.camera.clearViewOffset();
     // Fit the frame by moving the camera, with room for the nearer formation rows.
     const distance = half / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) + this.layout.depth * .25 + 2.5;
     this.camera.position.set(this.current.x, distance * Math.sin(PITCH) + .5, distance * Math.cos(PITCH) - 2);

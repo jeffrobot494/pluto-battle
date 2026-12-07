@@ -1,0 +1,13 @@
+/* Desktop UI frame. The game is laid out for phones; on desktop the menu screens (C&C, Campaigns, Armory, Settings,
+   Squad Management) put their UI in a centred portrait-phone column as tall as the window, while their 3D scenes still
+   fill the whole window. Missions (deployment, battle, results) use the whole window, anchored to its corners.
+
+   src/frontend.ts sets data-ui-frame on <html> on those menu screens when detectPlatform() says desktop. Screens read
+     --frame-width  the column's width (default: the whole viewport, 100vw)
+     --frame-side   the gap either side of it (default: 0px)
+   always with those fallbacks, so phones (and pages that never load this file) lay out exactly as before. Inside the
+   column, size things with calc(N * var(--frame-width, 100vw) / 100) instead of Nvw. */
+:root[data-ui-frame] {
+  --frame-width: min(100vw, 100dvh * 9 / 19.5);
+  --frame-side: calc((100vw - var(--frame-width)) / 2);
+}

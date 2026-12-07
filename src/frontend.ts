@@ -10,8 +10,12 @@ import { music } from './music.ts';
 import { journey } from './analytics.ts';
 import { mountHintOverlay } from './hint-overlay.ts';
 import './holo-theme.css';
+import './ui-frame.css';
 import './mission.css';
 import './ship.css';
+
+/** Screens whose UI sits in the desktop phone column. Missions, the simulator and their result overlays do not. */
+const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'squads'];
 
 /** Browser integration only: attaches the same controller to either presentation. */
 export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'buttons' | '3d' = 'ship') {
@@ -69,6 +73,10 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     },
   };
   const controller = new FrontendController(content, store, sessions, journey);
+  // Desktop: menu screens lay their UI out in a centred phone column (src/ui-frame.css); battles use the whole window.
+  let desktop = false;
+  const frameUi = () => document.documentElement.toggleAttribute('data-ui-frame', desktop && FRAMED_SCREENS.includes(controller.state.screen));
+  void detectPlatform().then(platform => { desktop = platform === 'desktop'; if (!disposed) frameUi(); });
   const disposeHints = mountHintOverlay();
   let view: FrontendView;
   if (presentation === 'ship') { const { mountMenuShip } = await import('./menu-ship-frontend.ts'); view = mountMenuShip(menu, controller); }
@@ -78,6 +86,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     const inMenu = ['home', 'campaign', 'armory'].includes(state.screen);
     menu.hidden = !inMenu; session.hidden = inMenu;
     music.setContext(state.screen === 'home' ? 'title' : ['mission', 'simulator'].includes(state.screen) ? 'mission' : 'ui');
+    frameUi();
     view.render(state);
     if (state.screen === 'results' && state.report && results) {
       results.innerHTML = reportView(state.report.result, state.report.heading, state.report.finale);
@@ -104,7 +113,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   }, { capture: true, signal: events.signal });
   function dispose() {
     if (disposed) return;
-    disposed = true; events.abort(); unsubscribe(); controller.dispose(); view.dispose(); disposeHints();
+    disposed = true; events.abort(); unsubscribe(); document.documentElement.removeAttribute('data-ui-frame'); controller.dispose(); view.dispose(); disposeHints();
   }
   window.addEventListener('pagehide', event => { if (!event.persisted) dispose(); }, { signal: events.signal });
   if (import.meta.hot) import.meta.hot.dispose(dispose);

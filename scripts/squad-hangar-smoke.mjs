@@ -49,9 +49,12 @@ await buildVite({ mode: 'browser-test',
   } }], build: { outDir: build } });
 const browser = await launchBattleBrowser();
 const origin = 'http://hangar.test';
+const PHONE_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36';
 try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 412, height: 915 }, { width: 915, height: 412 }]) {
-    const ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    // A phone user agent: detectPlatform() must keep saying mobile (no desktop UI frame) even after the CDP touch helpers
+    // detach, which leaves Chromium reporting a fine pointer.
+    const ctx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce', userAgent: PHONE_AGENT });
     await ctx.route(`${origin}/**`, route => {
       const path = new URL(route.request().url()).pathname;
       const file = resolve(build, `.${path === '/' ? '/index.html' : path}`);
