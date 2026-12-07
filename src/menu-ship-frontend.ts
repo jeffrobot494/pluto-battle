@@ -136,6 +136,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.launch !== undefined) void startMission();
     else if (data.abandon !== undefined) confirmAbandon(dialog, controller);
     else if (data.recruit) void recruit(Number(data.recruit));
+    else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
     else if (button.hasAttribute('data-assign-walker')) {
       const scope = button.parentElement!, value = (name: string) => scope.querySelector<HTMLSelectElement>(`[data-walker-${name}]`)!.value;
       const chassis = value('chassis');
