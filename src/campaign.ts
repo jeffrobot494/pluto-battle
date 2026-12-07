@@ -204,9 +204,9 @@ export function settleCreditClaim(save: CampaignSave, referenceId: string): Camp
   return rest;
 }
 
-/** Jumpjets, like every other piece of equipment, stay locked until a campaign reward unlocks them. */
+/** Every piece of equipment (jumpjets, trucks and walkers included) stays locked until its own campaign reward unlocks it. */
 export function battleUnlocks(save: CampaignSave) {
-  return new Set<UpgradeId>([...save.equipment, ...(save.equipment.includes('truck') ? ['walker' as const] : []), ...save.abilities]);
+  return new Set<UpgradeId>([...save.equipment, ...save.abilities]);
 }
 
 export function playerMission(level: Level, campaign: Campaign): Level {
