@@ -156,7 +156,6 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (upgrade) inspect(0);
     updateTiles();
   }, id => unlocked.has(id), true);
-  find('.mission-equipment-panel').prepend(pause);
   let deploy: DeploymentPhase | undefined;
   const goLayer = document.createElement('div');
   goLayer.className = 'squad-go-layer';
@@ -165,7 +164,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function drawGoOrders() {
     if (!squadOrders.size) return;
     const viewport = find('#viewport').getBoundingClientRect();
-    const equipment = find('.mission-equipment-panel').getBoundingClientRect();
+    const equipment = find('.mission-equipment').getBoundingClientRect();
     const abilities = find('.mission-abilities').getBoundingClientRect();
     const hud = find('.mission-hud').getBoundingClientRect();
     for (const [id, ids] of squadOrders) {

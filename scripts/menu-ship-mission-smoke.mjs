@@ -52,6 +52,22 @@ try {
   await page.locator("[data-deploy]:enabled").tap({ timeout: 30000 });
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.waitForTimeout(500); await shot('06-battle');
+  // HUD layout with every ability unlocked: no button may overlap another or the HUD bars.
+  const overlaps = await page.evaluate(() => {
+    const hidden = [...document.querySelectorAll('.upgrade-button[hidden]')];
+    for (const button of hidden) button.hidden = false;
+    const boxes = [...document.querySelectorAll('.mission-battle .upgrade-button, .mission-battle > .mission-pause, .mission-hud, .game-audio')]
+      .map(e => ({ name: e.dataset.upgrade ?? e.className, r: e.getBoundingClientRect() })).filter(b => b.r.width > 0);
+    const hits = [];
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+      if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom) hits.push(`${a.name} × ${b.name}`);
+      if (a.r.right > innerWidth + .5 || a.r.bottom > innerHeight + .5) hits.push(`${a.name} off screen`);
+    }
+    return { hits, restore: hidden.length };
+  });
+  await shot('06b-battle-all-abilities');
+  await page.evaluate(() => { for (const b of document.querySelectorAll('.upgrade-button[disabled]')) if (b.querySelector('small')?.textContent === 'Locked') b.hidden = true; });
+  assert.deepEqual(overlaps.hits, [], 'HUD buttons do not overlap');
   const result = await page.evaluate(() => {
     const { sim } = window.__mission;
     for (let i = 0; i < 4000 && sim.result === 'running'; i++) sim.step();

@@ -64,19 +64,24 @@
 .mission-counts [data-credits] { margin-left: auto; color: var(--money); font-weight: 750; white-space: nowrap; }
 .mission-battle .upgrade-controls { display: contents; }
 .mission-upgrades { display: contents; }
-.mission-equipment-panel { position: absolute; left: var(--safe-left); right: var(--safe-right); bottom: var(--safe-bottom); z-index: 2; display: grid; justify-items: center; pointer-events: none; }
-.mission-equipment { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; width: 100%; pointer-events: auto; }
+/* Unlocked abilities only, in the bottom-right thumb corner: equipment fills the bottom row from the corner leftward
+   (wrapping upward), command abilities stack upward at the right edge above it. The pause button holds the bottom-left. */
+.mission-equipment-panel { position: absolute; left: calc(var(--safe-left) + 64px); right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 8px); z-index: 2;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+.mission-equipment { display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; pointer-events: auto; }
+.mission-battle .upgrade-button[hidden] { display: none; }
+.mission-equipment:not(:has(.upgrade-button:not([hidden]))), .mission-abilities:not(:has(.upgrade-button:not([hidden]))) { display: none; }
 .mission-battle .mission-pause { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 9px; pointer-events: auto; }
 .mission-pause svg { width: 24px; height: 24px; }
-.mission-battle > .mission-pause { position: absolute; bottom: calc(var(--safe-bottom) + 8px); left: 50%; transform: translateX(-50%); z-index: 2; }
-.mission-abilities { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 90px); z-index: 2; display: grid; gap: 5px; }
+.mission-battle > .mission-pause { position: absolute; bottom: calc(var(--safe-bottom) + 8px); left: calc(var(--safe-left) + 10px); z-index: 2; }
+.mission-abilities { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; pointer-events: auto; }
 .mission-battle .upgrade-button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 4px; min-height: 55px; background: var(--holo-tint); border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-size: .78rem; box-shadow: var(--holo-glow); }
-.mission-battle .mission-equipment .upgrade-button { font-size: clamp(.58rem, 2.6vw, .78rem); }
+.mission-battle .mission-equipment .upgrade-button { width: 60px; font-size: clamp(.58rem, 2.6vw, .78rem); }
 .mission-battle .upgrade-button[aria-pressed=true] { border-color: var(--accent); background: var(--holo-fill-active); }
 .mission-battle .upgrade-button svg { color: var(--upgrade); }
 .mission-battle .upgrade-button small { color: var(--money); font-size: .68rem; }
 .mission-battle .upgrade-button kbd { display: none; }
-.mission-abilities .upgrade-button { min-width: 65px; }
+.mission-abilities .upgrade-button { width: 66px; }
 .mission-aim { position: absolute; z-index: 2; pointer-events: none; margin: 0; transform: translate(-50%, -100%); background: var(--panel); color: var(--money); padding: 6px 8px; border-radius: 6px; white-space: nowrap; font-size: .8rem; }
 .mission-cancel-zone { position: absolute; top: 8px; right: 8px; z-index: 2; }
 .scale-zone-cue { position: absolute; z-index: 1; pointer-events: none; color: #e3ffc4; user-select: none; }
@@ -161,7 +166,7 @@
 .mission-result .lost h2 { color: var(--threat); }
 .mission-result .result-panel :is(h2,p) { margin: 0; }
 @media (max-height: 540px) {
-  .mission-abilities { grid-template-columns: repeat(5, auto); bottom: calc(var(--safe-bottom) + 132px); }
+  .mission-abilities { flex-direction: row-reverse; flex-wrap: wrap-reverse; }
   .mission-hud { padding-block: 4px; gap: 4px; }
   .mission-hud button:not(.upgrade-button) { min-height: 36px; }
   .mission-hud-center { min-height: 36px; }

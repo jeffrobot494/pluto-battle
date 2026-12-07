@@ -107,7 +107,7 @@ try {
         background: getComputedStyle(document.querySelector('.mission-equipment-panel')).backgroundColor };
     });
     assert.equal(layout.background, 'rgba(0, 0, 0, 0)', 'equipment backing is transparent');
-    assert.ok(Math.abs(layout.pause.x + layout.pause.width / 2 - (layout.equipment.x + layout.equipment.width / 2)) < 1);
+    assert.ok(layout.pause.x + layout.pause.width <= layout.equipment.x, 'pause sits bottom-left, clear of the bottom-right equipment');
     assert.ok(layout.pause.y + layout.pause.height <= layout.equipment.y, 'pause sits above equipment');
     assert.ok(layout.equipment.y + layout.equipment.height <= layout.field.y + layout.field.height, 'battlefield extends behind equipment');
     assert.ok(layout.menu.x > layout.field.width / 2, 'Menu sits at the top right');
@@ -150,7 +150,7 @@ try {
       const originalSize = view.viewportSize();
       await view.setViewportSize({ width: 568, height: 320 });
       const pauseBox = await pause.boundingBox(), abilities = await view.locator('.mission-abilities').boundingBox();
-      assert.ok(abilities.y + abilities.height <= pauseBox.y, 'landscape abilities stay above the pause button');
+      assert.ok(abilities.y + abilities.height <= pauseBox.y || pauseBox.x + pauseBox.width <= abilities.x, 'landscape abilities stay clear of the pause button');
       await view.screenshot({ path: 'artifacts/battle-paused-landscape.png' });
       await view.setViewportSize(originalSize);
     }
