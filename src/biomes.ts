@@ -27,6 +27,9 @@ export interface Biome {
   enemy?: EnemyLook;
   /** Most props of a kind one map gets. */
   maxPerKind?: Partial<Record<BiomeCoverKind, number>>;
+  /** Background: a gradient from `top` (screen top) to `horizon`, and the fog colour distant ground fades into.
+   * Absent: the palette's flat sky colour. */
+  sky?: { top: string; horizon: string; fog: string };
   /** Smoking craters' timer; absent = CRATER_SMOKE. */
   craterSmoke?: CraterSmoke;
 }
@@ -47,19 +50,27 @@ const jungle: Biome = {
   cover: ['alien-tree', 'alien-tree', 'mushrooms', 'mushrooms'],
   // Crimson-magenta is green's complement: it stands out on the jungle floor and is far from the player's near-black.
   enemy: { body: '#b4416a', visor: '#ffe23d', claws: '#eadcb8' },
+  // Deep canopy green above a humid, misty horizon.
+  sky: { top: '#16302a', horizon: '#86ad96', fog: '#7aa38c' },
 };
 
 /** The three original biomes keep their terrain archetypes' palettes. */
 export const BIOMES: readonly Biome[] = [
   { id: 'blasted', name: 'Purple blasted land', cover: ['smoking-crater', 'smoking-crater', 'smoking-crater', 'fungal-spires', 'dead-creature', 'dead-creature'], maxPerKind: { 'smoking-crater': 4, 'dead-creature': 3 }, craterSmoke: CRATER_SMOKE,
     // Mustard-gold is the complement of the lavender ground; a magenta visor and a head spike.
-    enemy: { body: '#c99a2e', visor: '#ff3de8', shape: 'spiked' } },
+    enemy: { body: '#c99a2e', visor: '#ff3de8', shape: 'spiked' },
+    // Bruised violet dusk over a smoky lilac horizon.
+    sky: { top: '#2b1a3c', horizon: '#8f7896', fog: '#88728f' } },
   { id: 'canyon', name: 'Red canyon', cover: ['crashed-ship', 'crashed-ship', 'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones', 'creature-bones'],
     // Deep teal against the red rock, with a hot amber visor; broader, stockier bodies.
-    enemy: { body: '#23757c', visor: '#ffb21e', shape: 'stocky' } },
+    enemy: { body: '#23757c', visor: '#ffb21e', shape: 'stocky' },
+    // Dust-red high sky fading to a hot, hazy horizon.
+    sky: { top: '#5e2a2c', horizon: '#c9876e', fog: '#b98070' } },
   { id: 'snow', name: 'Snow', cover: ['radio-outpost', 'radio-outpost', 'ice-crystal', 'ice-lattice', 'ice-lattice'],
     // Burnt orange reads hard against white and pale blue; a cyan visor; boxy bodies.
-    enemy: { body: '#c4481f', visor: '#36f0ff', shape: 'boxy' } },
+    enemy: { body: '#c4481f', visor: '#36f0ff', shape: 'boxy' },
+    // Cold steel-blue sky over a white, misty horizon.
+    sky: { top: '#3f5b8c', horizon: '#c9d6e8', fog: '#b4c3d9' } },
   jungle,
 ];
 export const biomeById = (id: string | undefined) => BIOMES.find(b => b.id === id);

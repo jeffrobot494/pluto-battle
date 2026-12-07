@@ -171,6 +171,8 @@ export class BattleRenderer {
   private readonly claws: THREE.InstancedMesh;
   private readonly clawMaterial = soldierClawMaterial();
   private showClaws = false;
+  private readonly skyColor = new THREE.Color();
+  private skyTexture: THREE.CanvasTexture | null = null;
   /** Enemy (team 1) bodies when the biome gives them a shape other than the capsule; same skin and hit flash. */
   private readonly enemyBodies: THREE.InstancedMesh;
   private readonly enemyHit = new THREE.InstancedBufferAttribute(new Float32Array(CONFIG.capacity), 1);
@@ -200,7 +202,7 @@ export class BattleRenderer {
     this.webgl.domElement.setAttribute('aria-label', 'Live battlefield: black Plutonians versus brown Sectoids');
     this.webgl.domElement.setAttribute('role', 'img');
     host.append(this.webgl.domElement);
-    this.scene.background = new THREE.Color('#9a7886');
+    this.scene.background = this.skyColor.set('#9a7886');
     this.scene.fog = new THREE.Fog('#9a7886', 95, 185);
     this.hemi = new THREE.HemisphereLight('#e5d8f5', '#68313b', 2.3); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffd8b9', 3.0); this.sun.position.set(-25, 50, 10); this.scene.add(this.sun);
@@ -406,12 +408,15 @@ export class BattleRenderer {
     addTerrainWorld(this.world, this.terrain ?? Terrain.flat(this.worldHalfWidth, this.worldHalfDepth), this.bedrockDetail);
     // Each map carries its own sky, fog and light colours.
     const palette = paletteOf(this.terrain), relief = Math.max(0, this.terrain?.maxHeight ?? 0);
-    (this.scene.background as THREE.Color).set(palette.sky); this.webgl.setClearColor(palette.sky);
-    const fog = this.scene.fog as THREE.Fog; fog.color.set(palette.sky); fog.near = 110 + relief * 3; fog.far = 220 + relief * 5;
+    const biome = biomeById(this.terrain?.biome ?? undefined), sky = biome?.sky;
+    // A biome's sky is a screen gradient behind the map (the RTS camera never sees a sky dome), with a matching fog.
+    this.skyTexture?.dispose(); this.skyTexture = sky ? skyGradient(sky.top, sky.horizon) : null;
+    this.scene.background = this.skyTexture ?? this.skyColor.set(palette.sky); this.webgl.setClearColor(sky?.horizon ?? palette.sky);
+    const fog = this.scene.fog as THREE.Fog; fog.color.set(sky?.fog ?? palette.sky); fog.near = 110 + relief * 3; fog.far = 220 + relief * 5;
     this.hemi.color.set(palette.hemiSky); this.hemi.groundColor.set(palette.hemiGround);
     this.sun.color.set(palette.sun); this.sun.intensity = palette.sunIntensity;
-    // Each biome can give the enemy its own colours and clawed hands (biomes.ts).
-    const biome = biomeById(this.terrain?.biome ?? undefined), look = biome?.enemy, colors = soldierTeamColors(look);
+    // Each biome can give the enemy its own colours, shape and clawed hands (biomes.ts).
+    const look = biome?.enemy, colors = soldierTeamColors(look);
     colors.body.forEach((c, team) => this.teamColors.body[team].copy(c));
     colors.visor.forEach((c, team) => this.teamColors.visor[team].copy(c));
     this.lookKey = look ? (BIOMES.indexOf(biome!) + 1) * 2 : 0;
@@ -910,7 +915,7 @@ export class BattleRenderer {
   dispose() {
     this.snipers.dispose();
     this.coverRenderer.dispose();
-    this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null;
+    this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null; this.skyTexture?.dispose();
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();
     this.bedrockDetail.texture.dispose();
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
@@ -921,4 +926,14 @@ export class BattleRenderer {
     this.scene.traverse(object => { const mesh = object as THREE.Mesh; if (mesh.geometry) geometries.add(mesh.geometry); if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m); });
     geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); this.shadowTexture.dispose(); this.webgl.dispose();
   }
+}
+
+/** A vertical screen gradient from `top` to `horizon`, used as a biome's sky behind the battlefield. */
+function skyGradient(top: string, horizon: string) {
+  const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 256;
+  const context = canvas.getContext('2d')!, gradient = context.createLinearGradient(0, 0, 0, 256);
+  gradient.addColorStop(0, top); gradient.addColorStop(0.75, horizon); gradient.addColorStop(1, horizon);
+  context.fillStyle = gradient; context.fillRect(0, 0, 2, 256);
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
