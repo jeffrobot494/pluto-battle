@@ -11,7 +11,7 @@ import { SHIP_FILES } from './ship-files.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../../src/mothership-arms.ts';
 import { MothershipRings } from '../../src/mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
-import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roofEntryPosition, createModelInterior, createRoomOverlay } from './room-view.js';
+import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior, createRoomOverlay } from './room-view.js';
 
 const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
@@ -679,25 +679,26 @@ function setInterior(key) {
 }
 
 const roomUp = new THREE.Vector3(), roomPos = new THREE.Vector3(), roomTarget = new THREE.Vector3();
-// Reach the open roof before descending. Direct interpolation to the eye-height endpoint
-// cuts through the ship's side, so camera position follows explicit clearance waypoints instead.
-const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4();
-const roomStart = new THREE.Vector3(), roomPath = new THREE.Vector3();
+// Move the camera from where the ship view put it to the room camera, c = 0..1, as ONE motion with no legs or pauses. Its
+// position follows one smooth curve (roomEntryPosition) that crosses over the hull and drops through the open roof, and it
+// always looks at a point that glides from what the ship view was looking at to the map, so the ship and then the room stay in
+// frame the whole way, and the turn and tilt happen together instead of in steps. The room camera is fixed in the ship, so the
+// ship's hover doesn't shake the room on screen.
+const startQ = new THREE.Quaternion(), endQ = new THREE.Quaternion(), lookM = new THREE.Matrix4(); // (the Deck dive uses these too)
+const roomStart = new THREE.Vector3(), roomPath = new THREE.Vector3(), roomLook = new THREE.Vector3();
 function applyRoomCamera(c) {
   const ship = current, section = roomView.section;
   const pose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
   ship.sceneRoot.updateWorldMatrix(true, false);
   roomStart.copy(camera.position); ship.sceneRoot.worldToLocal(roomStart);
   const clearanceY = ship.center.y + ship.size.y / 2 + section.interior.roofLift + 2;
-  roomPath.copy(roofEntryPosition(roomStart, pose.position, c, clearanceY));
+  roomPath.copy(roomEntryPosition(roomStart, pose.position, c, clearanceY));
   roomPos.copy(roomPath).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomTarget.copy(pose.target).applyMatrix4(ship.sceneRoot.matrixWorld);
   roomUp.set(0, 1, 0).transformDirection(ship.sceneRoot.matrixWorld);
-  startQ.copy(camera.quaternion);
-  // Above the roof, look down at the map; during the vertical descent this turns naturally to eye level.
-  endQ.setFromRotationMatrix(lookM.lookAt(roomPos, roomTarget, roomUp));
+  roomLook.copy(target).lerp(roomTarget, windowOf(c, [0, 0.75])); // centred on the map by the time it is overhead
   camera.position.copy(roomPos);
-  camera.quaternion.slerpQuaternions(startQ, endQ, windowOf(c, [0, 0.3]));
+  camera.quaternion.setFromRotationMatrix(lookM.lookAt(roomPos, roomLook, roomUp));
 }
 // The dive, outside part: the camera turns to face the Deck's window and flies at it (ease-in, so it is moving as it crosses),
 // c = 0..1. Same construction as applyRoomCamera: one slerp, the look-at point glides to the window, distance falls exponentially.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MAP_CAMERA, mapRoomCamera, roofEntryPosition, createModelInterior } from './room-view.js';
+import { MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior } from './room-view.js';
 const load = async path => {
   const bytes = await readFile(path);
   return (await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')).scene;
@@ -29,8 +29,8 @@ for (let origin = 0; origin < 8; origin++) for (let angle = 0; angle < 36; angle
   const limit = interior.maxCameraRadius(azimuth, 22.7);
   for (const radius of [MAP_CAMERA.minRadius, Math.min(MAP_CAMERA.radius, limit), limit]) {
     const end = mapRoomCamera({ floorY: 22.7 }, azimuth, MAP_CAMERA.lookHeight, radius).position;
-    const start = new THREE.Vector3(Math.sin(origin * Math.PI / 4) * 300, -30, Math.cos(origin * Math.PI / 4) * 300);
-    const points = [0, .3, .65, 1].map(p => roofEntryPosition(start, end, p, clearance));
+    const start = new THREE.Vector3(Math.sin(origin * Math.PI / 4) * 300, [-60, -30, 30, 100][origin % 4], Math.cos(origin * Math.PI / 4) * 300);
+    const points = Array.from({ length: 41 }, (_, i) => roomEntryPosition(start, end, i / 40, clearance));
     for (let i = 1; i < points.length; i++) {
       delta.copy(points[i]).sub(points[i - 1]); ray.far = delta.length(); delta.normalize();
       for (const offset of offsets) {

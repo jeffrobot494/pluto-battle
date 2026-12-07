@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
-export const ROOM_SECONDS = 2.2; // 0 -> 1
+export const ROOM_SECONDS = 1.4; // 0 -> 1
 // The windows overlap on purpose: the camera move (turn, travel and zoom together) and the roof are one continuous motion, not steps.
 export const WINDOWS = {
   outline: [0.0, 0.15], // the section outlines fade out
@@ -18,14 +18,19 @@ export const WINDOWS = {
 export const smooth = (x) => x * x * (3 - 2 * x);
 export const windowOf = (p, [a, b]) => smooth(THREE.MathUtils.clamp((p - a) / (b - a), 0, 1));
 
-// Three safe legs, reversible with the same progress: rise outside the hull, move above
-// the cockpit, then descend vertically through the open roof at the current map-orbit position.
-export function roofEntryPosition(start, end, progress, clearanceY) {
-  const raised = start.clone(); raised.y = Math.max(start.y, clearanceY);
-  const overhead = end.clone(); overhead.y = raised.y;
-  if (progress < 0.3) return start.clone().lerp(raised, windowOf(progress, [0, 0.3]));
-  if (progress < 0.65) return raised.lerp(overhead, windowOf(progress, [0.3, 0.65]));
-  return overhead.lerp(end, windowOf(progress, [0.65, 1]));
+// One continuous curve from where the camera is to the room camera, with no pauses: all three axes move from the first frame,
+// each on its own overlapping smooth window. Across the ship it arrives over the room (0 to 0.75), staying above the hull
+// (it first rises to `clearanceY` if it is lower), and it drops through the open roof at the end (0.6 to 1), when it is
+// already almost over the room. progress is the already-eased 0..1 of the camera window.
+const ENTRY = { across: [0, 0.75], rise: [0, 0.3], drop: [0.6, 1] };
+export function roomEntryPosition(start, end, progress, clearanceY, out = new THREE.Vector3()) {
+  const across = windowOf(progress, ENTRY.across), drop = windowOf(progress, ENTRY.drop);
+  const high = THREE.MathUtils.lerp(start.y, Math.max(start.y, clearanceY), windowOf(progress, ENTRY.rise));
+  return out.set(
+    THREE.MathUtils.lerp(start.x, end.x, across),
+    THREE.MathUtils.lerp(high, end.y, drop),
+    THREE.MathUtils.lerp(start.z, end.z, across),
+  );
 }
 
 // Eye-height orbit around the map, in ship glTF coordinates. The map/projector centre is
