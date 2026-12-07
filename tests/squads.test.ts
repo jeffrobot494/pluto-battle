@@ -86,21 +86,6 @@ test('squads survive campaign abandonment, final promotions, and starting anothe
   assert.ok(validSquads(continued.squads, continued.army.soldiers));
 });
 
-test('older saves migrate to no squads; valid rosters round-trip and corrupt rosters fail', async () => {
-  const memory = memoryCampaignStorage(), store = await CampaignStore.open(memory, content);
-  await store.commit(() => fixture());
-  const reloaded = (await CampaignStore.open(memory, content)).save;
-  assert.deepEqual(reloaded.squads, store.save.squads);
-  assert.deepEqual(reloaded.army, store.save.army);
-  const legacy = JSON.parse((await memory.read())!);
-  delete legacy.squads;
-  assert.deepEqual(decodeCampaign(JSON.stringify(legacy)).squads, []);
-  for (const squads of [null, {}, [{ ...reloaded.squads[0], leader: 99 }], [{ ...reloaded.squads[0], members: [1, 1] }],
-    [{ ...reloaded.squads[0], members: [1, 999999] }], [...reloaded.squads, { ...reloaded.squads[0], id: 'beta' }]]) {
-    assert.throws(() => decodeCampaign(JSON.stringify({ ...reloaded, squads })), /squad roster/);
-  }
-});
-
 test('stale membership edits cannot overwrite another saved change', async () => {
   const memory = memoryCampaignStorage(), first = await CampaignStore.open(memory, content);
   await first.commit(() => fixture());

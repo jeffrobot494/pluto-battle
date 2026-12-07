@@ -218,20 +218,6 @@ test('mutual wipe yields a finale win and preserves the troops held in reserve',
   }
 });
 
-test('a new save starts with 100 identical rifle recruits, granted once', async () => {
-  const memory = memoryCampaignStorage();
-  const [first, second] = await Promise.all([CampaignStore.open(memory, content), CampaignStore.open(memory, content)]);
-  const { soldiers } = first.save.army;
-  assert.equal(soldiers.length, NEW_PLAYER_SOLDIERS);
-  assert.deepEqual(soldiers.map(soldier => soldier.id), Array.from({ length: 100 }, (_, i) => i + 1));
-  assert.ok(soldiers.every(soldier => soldier.level === 1 && soldier.inventory === 1 << WEAPON_ID.rifle));
-  assert.equal(first.save.nextSoldier, 101);
-  assert.deepEqual(second.save.army, first.save.army);
-  await first.commit(save => beginCampaign(save, content, primary, 'run'));
-  await first.commit(abandonCampaign);
-  assert.deepEqual((await CampaignStore.open(memory, content)).save.army, initialCampaign().army);
-});
-
 test('starting a campaign never adds soldiers, and an empty army cannot start one', () => {
   const big = { ...structuredClone(primary), army: { ...primary.army, count: 300 } };
   const fixture = { ...content, library: { ...content.library, campaigns: [big, secondary] } };

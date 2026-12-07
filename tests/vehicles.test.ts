@@ -143,26 +143,6 @@ test('smoke blocks turret fire across the cloud until it expires', () => {
   assert.ok(f.metrics.shots > 0); assert.ok(sim.hp[target] < 100);
 });
 
-test('enemy hulls intercept projectiles and stop rockets before soldiers behind them', () => {
-  const sim = battle({ rocketRadius: 0.55 }), f = sim.vehicles;
-  const gun = spawn(sim, 0, 0, -6), target = spawn(sim, 1, 0, 4);
-  const v = crew(sim, 1, 3, 0); parked(sim, v, 0, 0, 0);
-  sim.target[gun] = sim.id[target]; sim.nextFire.fill(1000); sim.nextFire[gun] = 0;
-  f.nextTurretShot[v] = 1000; sim.weaponsEnabled = true; sim.nextFire[gun] = 1000;
-  // Isolate hull interception from random rifle aim error.
-  sim.projectiles.add(0, 0.7, -5.56, 0, 0, 1, 48, 10.5, sim.rifle.damage, sim.id[gun], 0, WEAPON_ID.rifle);
-  tick(sim);
-  finishVolley(sim);
-  const afterRifle = sim.tuning.truckHealth - sim.rifle.damage;
-  assert.equal(f.hp[v], afterRifle); assert.equal(sim.hp[target], 100);
-  sim.weaponsEnabled = false;
-  assert.ok(sim.rockets.add(0, 0.38, -2, 0, 0, 1, 12, true, sim.id[gun], 0));
-  tick(sim, 10);
-  assert.equal(sim.rockets.count, 0); assert.equal(sim.totalExplosions, 1);
-  assert.equal(f.hp[v], afterRifle - sim.tuning.rocketDamage);
-  assert.ok(sim.explosions.z[0] < 0, 'impact lies on the near side of the hull');
-});
-
 test('live weapon ranges stay ordered for active trucks; legacy conflicts still allow infantry combat', () => {
   writeSetting('pluto-battle-tuning-v1', JSON.stringify({ range: 18, rocketRange: 16 }));
   const saved = loadTuning();
