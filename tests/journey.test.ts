@@ -14,7 +14,8 @@ test('the entry funnel counts once per open while repeated missions remain obser
   const { journey, events, steps } = setup();
   for (const step of ENTRY_STEPS) journey.checkpoint(step);
   journey.checkpoint('mission_started', { mission_id: 'second' });
-  assert.deepEqual(steps.map(entry => entry.step), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(steps.map(entry => entry.step), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(steps.at(-1)!.name, 'live_mission_started');
   assert.equal(events.filter(event => event.name === 'mission_started').length, 2);
   assert.equal(events.at(-1)!.payload.mission_id, 'second');
 });
@@ -42,4 +43,15 @@ test('screen rerenders do not reset dwell time and changing missions replaces co
   assert.equal(events.at(-1)!.payload.previous_screen_seconds, 4);
   journey.view('planet_select'); journey.end('hidden');
   assert.equal(events.at(-1)!.payload.mission_id, undefined);
+});
+
+test('player traits ride on every later event without being replaced by screen context', () => {
+  const { journey, events } = setup();
+  journey.describePlayer({ returning: true });
+  journey.view('mission_select', { campaign_id: 'epsilon' });
+  journey.checkpoint('planet_selected', { resumed: true });
+  assert.equal(events.at(-1)!.payload.returning, true);
+  assert.equal(events.at(-1)!.payload.campaign_id, 'epsilon');
+  assert.ok(journey.hasReached('planet_selected'));
+  assert.ok(!journey.hasReached('mission_started'));
 });

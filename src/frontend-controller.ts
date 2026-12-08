@@ -50,7 +50,7 @@ export interface FrontendState {
   report?: { result: MissionResult; heading: string; finale: boolean; mode: MissionMode };
   victory?: NonNullable<ReturnType<typeof acceptMission>['victory']>;
 }
-type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint'>;
+type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint' | 'describePlayer' | 'hasReached'>;
 type Attempt = { revision: number; plan: NonNullable<CampaignSave['run']>['plan']; runId: string; index: number; acceptanceId: string; mode: MissionMode;
   /** A live result once it is saved; `victory` when it won the campaign. */
   saved?: { victory?: FrontendState['victory'] } };
@@ -83,6 +83,8 @@ export class FrontendController {
 
   constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop) {
     this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id; this.shop = shop;
+    // Hosted builds keep the save between visits; a saved revision means this player has played before.
+    journey.describePlayer({ returning: store.save.revision > 0 });
   }
   /** Whether the Armory can sell credit packs (only inside the RUN host). */
   get canBuyCredits() { return !!this.shop; }
@@ -166,9 +168,16 @@ export class FrontendController {
       // After the navigation action that opened the Armory has finished.
       if (this.shop) setTimeout(() => void this.collectCredits(), 0);
     }
-    else if (this.store.save.run) this.journey.view('mission_select', {
-      campaign_id: this.store.save.run.campaignId, mission_index: this.store.save.run.index + 1,
-    });
+    else if (this.store.save.run) {
+      const campaign = { campaign_id: this.store.save.run.campaignId };
+      this.journey.view('mission_select', { ...campaign, mission_index: this.store.save.run.index + 1 });
+      // A player continuing a saved campaign goes straight to its missions. Their planet was chosen on an earlier
+      // visit, so mark steps 4-5 as resumed instead of leaving a gap before mission_selected.
+      if (!this.journey.hasReached('planet_selected')) {
+        this.journey.checkpoint('campaign_screen_viewed', { ...campaign, resumed: true });
+        this.journey.checkpoint('planet_selected', { ...campaign, resumed: true });
+      }
+    }
     else { this.journey.view('planet_select'); this.journey.checkpoint('campaign_screen_viewed'); }
     this.publish();
   }
@@ -212,8 +221,10 @@ export class FrontendController {
       await this.settleWrites();
       const destination = route.id;
       if (this.screen === 'home' && destination !== 'home') {
-        this.journey.event('start_action', { destination });
-        if (destination === 'campaign') this.journey.checkpoint('campaign_clicked');
+        // With a campaign in progress, Campaign and Continue open its planet route directly.
+        const section = destination === 'planet' ? 'campaign' : destination;
+        this.journey.event('start_action', { destination: section });
+        if (section === 'campaign') this.journey.checkpoint('campaign_clicked');
       }
       await this.activate(route, destination === 'home' || this.screen === 'victory' ? 'reset' : 'push');
     });
@@ -347,6 +358,7 @@ export class FrontendController {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
           this.setRoute({ ...route, id: 'battle' }, 'replace'); this.publish();
           this.journey.view('mission', context); this.journey.checkpoint('mission_started', context);
+          if (mode === 'live') this.journey.checkpoint('live_mission_started', context);
         },
         onStartFailed: () => {
           if (!this.disposed && this.attempt === attempt) this.journey.event('navigation_error', { ...context, stage: 'deploy_army' });

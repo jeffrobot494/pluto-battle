@@ -1,7 +1,7 @@
 /** Stable first-mission funnel. Never renumber existing steps when adding checkpoints. */
 export const ENTRY_STEPS = [
   'game_loaded', 'start_screen_viewed', 'campaign_clicked', 'campaign_screen_viewed',
-  'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started',
+  'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started', 'live_mission_started',
 ] as const;
 export type EntryCheckpoint = typeof ENTRY_STEPS[number];
 export type JourneyContext = Record<string, string | number | boolean>;
@@ -16,6 +16,7 @@ export class PlayerJourney {
   private screenAt: number;
   private screen = 'loading';
   private context: JourneyContext = {};
+  private player: JourneyContext = {};
   private readonly reached = new Set<EntryCheckpoint>();
   private lastCheckpoint = '';
   private ended = false;
@@ -28,7 +29,7 @@ export class PlayerJourney {
     this.started = this.screenAt = now();
   }
   private payload(extra: JourneyContext = {}): JourneyContext {
-    return { ...this.context, ...extra, schema_version: 1, journey_id: this.sessionId, screen: this.screen,
+    return { ...this.player, ...this.context, ...extra, schema_version: 1, journey_id: this.sessionId, screen: this.screen,
       elapsed_seconds: Math.max(0, (this.now() - this.started) / 1000), last_checkpoint: this.lastCheckpoint };
   }
   event(name: string, extra: JourneyContext = {}) { this.sink.event(name, this.payload(extra)); }
@@ -40,6 +41,10 @@ export class PlayerJourney {
     this.reached.add(name);
     this.sink.funnel(ENTRY_STEPS.indexOf(name) + 1, name);
   }
+  /** Facts about the player that every later event carries, such as whether they arrived with saved progress. */
+  describePlayer(traits: JourneyContext) { this.player = { ...this.player, ...traits }; }
+  /** Whether this game open has already reached a funnel step. */
+  hasReached(name: EntryCheckpoint) { return this.reached.has(name); }
   view(screen: string, context: JourneyContext = {}) {
     const changed = this.screen !== screen || JSON.stringify(this.context) !== JSON.stringify(context);
     if (!changed) return;

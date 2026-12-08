@@ -69,6 +69,9 @@ try {
   const checkpoints = ['game_loaded', 'start_screen_viewed', 'campaign_clicked', 'campaign_screen_viewed',
     'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started'];
   assert.deepEqual((await names()).filter(name => checkpoints.includes(name)), checkpoints);
+  const started = await page.evaluate(() => window.__journeyEvents.find(event => event.name === 'mission_started').payload);
+  assert.equal(started.returning, false, 'a fresh standalone save is a new player');
+  assert.equal((await names()).includes('live_mission_started'), started.mode === 'live', 'only live battles reach step 9');
   assert.deepEqual(errors, []);
   await ctx.close();
 

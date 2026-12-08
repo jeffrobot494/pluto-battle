@@ -29,7 +29,7 @@ test('squad view uses the campaign army and returns without changing campaign da
   assert.equal(f.controller.state.screen, 'home');
 });
 async function fixture(overrides: Partial<FrontendSessions> = {}, storage: CampaignStorage = memoryCampaignStorage()) {
-  const missions: MissionSession[] = [], events: string[] = [];
+  const missions: MissionSession[] = [], events: string[] = [], reached = new Set<string>();
   let closes = 0, simulatorBack: (() => void) | undefined, simulatorUnlocks: ReadonlySet<string> | undefined, ids = 0;
   const store = await CampaignStore.open(storage, content);
   const sessions: FrontendSessions = {
@@ -38,7 +38,8 @@ async function fixture(overrides: Partial<FrontendSessions> = {}, storage: Campa
     close() { closes++; }, ...overrides,
   };
   const controller = new FrontendController(content, store, sessions, {
-    view(name) { events.push(name); }, event(name) { events.push(name); }, checkpoint(name) { events.push(name); },
+    view(name) { events.push(name); }, event(name) { events.push(name); },
+    checkpoint(name) { events.push(name); reached.add(name); }, hasReached: name => reached.has(name), describePlayer() {},
   }, () => `frontend-${++ids}`);
   controller.start();
   return { controller, store, missions, events, get closes() { return closes; },
@@ -117,6 +118,33 @@ test('navigation runs without a DOM, returns to the originating menu, and preser
   assert.ok(f.closes >= 5);
   assert.deepEqual(f.events.slice(0, 7), ['start_screen', 'start_screen_viewed', 'start_action', 'campaign_clicked',
     'planet_select', 'campaign_screen_viewed', 'planet_selected']);
+});
+
+test('a returning player continuing a saved campaign still reaches the entry steps in order', async () => {
+  const memory = memoryCampaignStorage();
+  await begin(await fixture({}, memory));
+  const f = await fixture({}, memory);
+  await f.controller.navigate('campaign');
+  assert.equal(f.controller.state.screen, 'campaign');
+  assert.deepEqual(f.events, ['start_screen', 'start_screen_viewed', 'start_action', 'campaign_clicked',
+    'mission_select', 'campaign_screen_viewed', 'planet_selected']);
+  await f.controller.navigate('home');
+  await f.controller.navigate('campaign');
+  assert.equal(f.events.filter(name => name === 'planet_selected').length, 1, 'resumed steps are marked once per open');
+});
+
+test('only live battles reach the live_mission_started step', async () => {
+  const f = await fixture();
+  await begin(f);
+  await f.controller.openMission('simulate');
+  f.missions[0].onStarted!();
+  assert.ok(f.events.includes('mission_started'));
+  assert.ok(!f.events.includes('live_mission_started'));
+  f.missions[0].leave();
+  await settled();
+  await f.controller.openMission('live');
+  f.missions[1].onStarted!();
+  assert.equal(f.events.at(-1), 'live_mission_started');
 });
 
 test('simulations keep nothing and return to the same mission; live acceptance happens once and unlocks carry to the simulator', async () => {
