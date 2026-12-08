@@ -51,7 +51,9 @@ export interface FrontendState {
   victory?: NonNullable<ReturnType<typeof acceptMission>['victory']>;
 }
 type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint'>;
-type Attempt = { revision: number; plan: NonNullable<CampaignSave['run']>['plan']; runId: string; index: number; acceptanceId: string; mode: MissionMode };
+type Attempt = { revision: number; plan: NonNullable<CampaignSave['run']>['plan']; runId: string; index: number; acceptanceId: string; mode: MissionMode;
+  /** A live result once it is saved; `victory` when it won the campaign. */
+  saved?: { victory?: FrontendState['victory'] } };
 export type BackResult = 'modal' | 'session' | 'back' | 'root' | 'blocked';
 
 /** Owns application flow and saves. Views only render state and invoke these actions. */
@@ -366,7 +368,7 @@ export class FrontendController {
         retreat: result => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission' || mode !== 'live') return;
           this.journey.event('mission_retreat', context);
-          void this.work(async () => { await this.settleWrites(); await this.commitLive(attempt, result); });
+          void this.work(async () => { await this.settleWrites(); await this.saveLive(attempt, result); this.afterLive(attempt); });
         },
         finish: result => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
@@ -374,6 +376,8 @@ export class FrontendController {
           this.journey.view('mission_results', context);
           this.journey.event('mission_finished', { ...context, outcome: result.outcome });
           this.publish();
+          // A live result is saved the moment the battle ends, so closing the game on the results screen cannot undo it.
+          if (mode === 'live') void this.work(async () => { await this.settleWrites(); await this.saveLive(attempt, result); });
         },
       });
       if (!this.disposed) {
@@ -399,23 +403,31 @@ export class FrontendController {
       this.menu('campaign', { id: 'mission-details', planetId: run.campaignId, missionId: level.id });
     });
   }
-  /** Live results: save them, won or lost, then go on to the Armory (or the campaign victory). */
+  /** Live results' Continue: go on to the Armory (or the campaign victory). Saves the result first if that has not happened yet. */
   acceptResult() {
     return this.work(async () => {
       if (this.screen !== 'results' || !this.report || !this.attempt || this.attempt.mode !== 'live') throw new Error('There is no result to accept.');
-      await this.commitLive(this.attempt, this.report.result);
+      const attempt = this.attempt;
+      await this.saveLive(attempt, this.report.result);
+      this.afterLive(attempt);
     });
   }
-  private async commitLive(attempt: Attempt, result: MissionResult) {
+  /** Saves a live result, won or lost, once; a failed save is tried again by Continue. */
+  private async saveLive(attempt: Attempt, result: MissionResult) {
+    if (attempt.saved) return;
     this.check(attempt);
     const won = result.outcome === 'plutonians';
     const { victory } = won ? acceptMission(this.store.save, this.content, attempt.runId, attempt.index, result) : { victory: undefined };
-    await this.store.commit(previous => {
+    const updated = await this.store.commit(previous => {
       this.check(attempt, previous);
       return won ? acceptMission(previous, this.content, attempt.runId, attempt.index, result).next
         : acceptDefeat(previous, this.content, attempt.runId, attempt.index, result);
     }, attempt.acceptanceId);
-    if (this.disposed) return;
+    attempt.revision = updated.revision; attempt.saved = { victory };
+  }
+  private afterLive(attempt: Attempt) {
+    if (this.disposed || this.attempt !== attempt || !attempt.saved) return;
+    const { victory } = attempt.saved;
     if (!victory) {
       // Between missions: C&C → mission list → Armory, so Back from the Armory picks any remaining mission.
       this.navigation.reset({ id: 'home' }); this.navigation.open(this.defaultRoute('campaign'));

@@ -65,6 +65,8 @@ test('reopening squads reflects the latest campaign membership, ranks and invent
   assert.equal(received!.soldiers[0].level, 4);
   assert.equal(received!.soldiers[0].inventory, 0);
 });
+/** Lets the save a live battle's end starts finish. */
+const settled = () => new Promise(resolve => setTimeout(resolve, 0));
 function victory(f: Awaited<ReturnType<typeof fixture>>): MissionResult {
   return { outcome: 'plutonians', army: structuredClone(f.store.save.army), defeated: 1, spent: 0 };
 }
@@ -147,6 +149,9 @@ test('simulations keep nothing and return to the same mission; live acceptance h
   assert.equal(f.missions[2].mode, 'live');
   assert.deepEqual(f.missions[2].plan, plan, 'Simulate and Live share the deployment');
   f.missions[2].finish(victory(f));
+  await settled();
+  assert.equal(f.store.save.run!.index, 1, 'a live result is saved when the battle ends, before Continue');
+  assert.equal(f.controller.state.screen, 'results');
   await f.controller.retryMission();
   assert.match(f.controller.state.error!, /no simulation to retry/);
   await Promise.all([f.controller.acceptResult(), f.controller.acceptResult()]);
@@ -162,6 +167,7 @@ test('simulations keep nothing and return to the same mission; live acceptance h
   await f.controller.navigate('campaign');
   await f.controller.openMission('live');
   f.missions[3].finish(victory(f));
+  await settled();
   const closes = f.closes;
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'victory');
@@ -185,6 +191,9 @@ test('a live defeat is permanent and goes to the Armory; a simulated defeat chan
   await f.controller.openMission('live');
   f.missions[1].finish(defeat());
   assert.equal(f.controller.state.report?.mode, 'live');
+  await settled();
+  assert.equal(f.store.save.army.credits, 7, 'a live defeat is saved when the battle ends, before Continue');
+  assert.equal(f.controller.state.screen, 'results');
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'armory');
   assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 10);
@@ -239,9 +248,11 @@ test('stale result acceptance and stale deployment writes leave the newer checkp
   await begin(f);
   await f.controller.openMission('live');
   const session = f.missions[0], run = f.store.save.run!;
-  session.finish(victory(f));
   await f.store.commit(save => setPlacement(save, run.id, run.index, { zone: 0, zones: [] }));
   const checkpoint = structuredClone(f.store.save);
+  session.finish(victory(f));
+  await settled();
+  assert.match(f.controller.state.error!, /checkpoint changed/);
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'results');
   assert.match(f.controller.state.error!, /checkpoint changed/);
@@ -268,10 +279,10 @@ test('retrying acceptance reconciles a lost save acknowledgement without chargin
   });
   await begin(f);
   await f.controller.openMission('live');
-  f.missions[0].finish(victory(f));
   const revision = f.store.save.revision;
   loseAcknowledgement = true;
-  await f.controller.acceptResult();
+  f.missions[0].finish(victory(f));
+  await settled();
   assert.equal(f.controller.state.screen, 'results');
   assert.match(f.controller.state.error!, /Lost acknowledgement/);
   await f.controller.acceptResult();
