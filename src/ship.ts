@@ -34,7 +34,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
     if (!entry) return;
     controller.remember({ selectedId: entry.id });
     // Focusing a planet opens its mission sites; focusing a mission site only shows its details.
-    if (menu.kind === 'planets') void controller.open({ id: 'planet', planetId: entry.id });
+    if (menu.kind === 'planets' && entry.status !== 'Locked') void controller.open({ id: 'planet', planetId: entry.id });
   }
   function openShip() {
     stopStart?.(); stopStart = undefined;

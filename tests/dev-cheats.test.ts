@@ -20,7 +20,7 @@ test('everything gives credits, every unlock, full stock and top rank, and still
   for (const id of [...Object.keys(CAMPAIGN_PRICES), ...ARMORY.map(offer => offer.id)]) assert.ok(battleUnlocks(save).has(id as never), id);
   assert.ok(Object.values(save.equipmentStock ?? {}).every(count => count === DEV_STOCK));
   assert.ok(save.army.soldiers.every(soldier => soldier.level === rankCap(settings)));
-  assert.equal(campaignStatus(save, primary), 'Available');
+  assert.equal(campaignStatus(save, content.library, primary), 'Available');
 });
 
 test('credits refuse negatives; recruits stop at the army cap and cost nothing', () => {
@@ -39,11 +39,11 @@ test('ranks clamp to the settings', () => {
 
 test('complete and reopen a campaign, winning and then clearing its missions', () => {
   const done = roundTrip(completeCampaigns(initialCampaign(settings), content, [primary.id]));
-  assert.equal(campaignStatus(done, primary), 'Completed');
+  assert.equal(campaignStatus(done, content.library, primary), 'Completed');
   for (const levelId of primary.levels) assert.equal(missionStatus(done, { campaignId: primary.id, levelId }), 'Completed');
   for (const reward of primary.rewards ?? []) assert.ok(done.equipment.includes(reward));
   const open = roundTrip(reopenCampaigns(done, [primary.id]));
-  assert.equal(campaignStatus(open, primary), 'Available');
+  assert.equal(campaignStatus(open, content.library, primary), 'Available');
   assert.deepEqual(open.progress, {});
 });
 

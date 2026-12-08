@@ -52,7 +52,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
         body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
           ${menu.kind === 'missions' ? ['simulate', 'live'].map(mode => `<button type="button" data-mission="${safe(entry.id)}" data-planet="${safe(menu.campaignId)}" data-mode="${mode}"
             aria-label="${safe(entry.label)}, ${entry.status}${mode === 'live' ? '' : ', Simulate'}" ${entry.status === 'Ready' ? '' : 'disabled'}>${safe(entry.label)} · ${mode === 'live' ? 'Live' : 'Simulate'}</button>`).join('')
-            : `<button type="button" data-campaign="${safe(entry.id)}" aria-label="${safe(entry.label)}, ${entry.status}">${safe(entry.label)} · ${entry.status}</button>`}
+            : `<button type="button" data-campaign="${safe(entry.id)}" aria-label="${safe(entry.label)}, ${entry.status}" ${entry.status === 'Locked' ? 'disabled' : ''}>${safe(entry.label)} · ${entry.status}</button>`}
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>`;
       } else if (state.screen === 'armory') { title = 'Armory'; body = armoryMenu(controller, state); }
       element.innerHTML = `<header class="campaign-heading"><div><p>Main menu</p><h1>${safe(title)}</h1></div>

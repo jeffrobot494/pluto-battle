@@ -61,7 +61,7 @@ export function campaignMenu(controller: FrontendPresenter, state: FrontendState
   const rank = (campaign: Campaign) => campaign.preview?.difficulty ?? MAX_DIFFICULTY + 1;
   const campaigns = [...controller.campaigns].sort((a, b) => rank(a) - rank(b));
   return { kind: 'planets', title: 'Choose a planet', planet: undefined, entries: campaigns.map((campaign, index) => ({
-    id: campaign.id, index, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
+    id: campaign.id, index, label: campaign.planet ?? campaign.name, status: campaignStatus(save, controller.content.library, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
     details: `${campaignPreview(campaign)}${campaign.rewards?.length ? `<p class="campaign-reward"><span>Equipment reward</span>${campaign.rewards.map(rewardBadge).join('')}</p>` : ''}

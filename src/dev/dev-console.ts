@@ -115,7 +115,7 @@ export function mountDevConsole(host: DevConsoleHost) {
       await edit(save => setRanks(save, settings, level)); return `Every soldier is now rank ${Math.max(1, Math.min(rankCap(settings), level))}.`;
     } },
     campaigns: { usage: 'campaigns', help: 'List published campaigns and their status. Other commands take a name or planet; one word is enough.', run: () =>
-      findCampaigns(host.content, 'all').map(c => `${campaignStatus(host.save(), c).padEnd(12)} ${c.name}${c.planet && c.planet !== c.name ? ` (${c.planet})` : ''}`).join('\n') },
+      findCampaigns(host.content, 'all').map(c => `${campaignStatus(host.save(), host.content.library, c).padEnd(12)} ${c.name}${c.planet && c.planet !== c.name ? ` (${c.planet})` : ''}`).join('\n') },
     complete: { usage: 'complete <campaign | all>', help: 'Mark campaigns won (grants their unlocks). Completed campaigns cannot be replayed until reopened.', run: async ([which]) => {
       if (!which) throw new Error('Usage: complete <campaign | all>');
       const found = findCampaigns(host.content, which);

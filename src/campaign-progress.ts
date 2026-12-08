@@ -15,13 +15,30 @@ export interface CampaignProgress { won: AcceptedLevel[] }
 export interface ProgressSave { progress: Readonly<Record<string, CampaignProgress>>; completed: readonly string[] }
 
 export type MissionStatus = 'Ready' | 'Completed';
-export type CampaignStatus = 'Completed' | 'In progress' | 'Available' | 'Unavailable';
+export type CampaignStatus = 'Completed' | 'In progress' | 'Available' | 'Locked' | 'Unavailable';
+
+/** Epsilon IV in content/library.json; campaign names and ordering are editable, so neither is an identity. */
+export const STARTER_CAMPAIGN_ID = '3771915158-661579380-3118479143-1294242304';
 
 export const sameMission = (a: MissionRef, b: MissionRef) => a.campaignId === b.campaignId && a.levelId === b.levelId;
 
-/** Campaigns the player can open: published, with at least one level. */
+/** Campaigns that exist for the player: published, with at least one level. Some may still be locked. */
 export function playableCampaigns(library: Library) {
   return library.campaigns.filter(campaign => campaign.levels.length && campaign.published !== false);
+}
+
+/** The starter campaign while it gates the others: playable and not yet won. */
+export function lockingStarter(save: ProgressSave, library: Library) {
+  if (save.completed.includes(STARTER_CAMPAIGN_ID)) return undefined;
+  return playableCampaigns(library).find(campaign => campaign.id === STARTER_CAMPAIGN_ID);
+}
+/** Until the starter campaign is won, every other campaign is shown but cannot be opened. */
+export function campaignLocked(save: ProgressSave, library: Library, campaignId: string) {
+  return campaignId !== STARTER_CAMPAIGN_ID && !!lockingStarter(save, library);
+}
+/** Campaigns the player can open now. */
+export function openCampaigns(save: ProgressSave, library: Library) {
+  return playableCampaigns(library).filter(campaign => !campaignLocked(save, library, campaign.id));
 }
 
 export function wonMissions(save: ProgressSave, campaignId: string): readonly AcceptedLevel[] {
@@ -33,9 +50,10 @@ export function isWon(save: ProgressSave, mission: MissionRef) {
 export function missionStatus(save: ProgressSave, mission: MissionRef): MissionStatus {
   return isWon(save, mission) ? 'Completed' : 'Ready';
 }
-export function campaignStatus(save: ProgressSave, campaign: Campaign): CampaignStatus {
+export function campaignStatus(save: ProgressSave, library: Library, campaign: Campaign): CampaignStatus {
   if (save.completed.includes(campaign.id)) return 'Completed';
   if (!campaign.levels.length || campaign.published === false) return 'Unavailable';
+  if (campaignLocked(save, library, campaign.id)) return 'Locked';
   return wonMissions(save, campaign.id).length ? 'In progress' : 'Available';
 }
 /** Winning `levelId` would win the campaign: every other level is won and its reward has not been paid. */
@@ -44,9 +62,9 @@ export function isFinale(save: ProgressSave, campaign: Campaign, levelId: string
     && campaign.levels.every(id => id === levelId || isWon(save, { campaignId: campaign.id, levelId: id }));
 }
 
-/** A mission the player may start: its campaign is playable, the level is in it, and it is not yet won. */
+/** A mission the player may start: its campaign is playable and unlocked, the level is in it, and it is not yet won. */
 export function playableMission(save: ProgressSave, library: Library, mission: MissionRef) {
-  const campaign = playableCampaigns(library).find(item => item.id === mission.campaignId);
+  const campaign = openCampaigns(save, library).find(item => item.id === mission.campaignId);
   const index = campaign?.levels.indexOf(mission.levelId) ?? -1;
   const level = library.levels.find(item => item.id === mission.levelId);
   if (!campaign || index < 0 || !level || isWon(save, mission)) throw new Error('This mission is unavailable.');

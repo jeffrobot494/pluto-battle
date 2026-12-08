@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { acceptDefeat, acceptMission, armoryPrice, decodeCampaign, initialCampaign, missionToPlay,
   battleUnlocks, publicationIssue, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS, type CampaignSave } from '../src/campaign.ts';
-import { campaignStatus, isFinale, missionStatus, playableMission, type MissionRef } from '../src/campaign-progress.ts';
+import { campaignStatus, isFinale, missionStatus, openCampaigns, playableMission, STARTER_CAMPAIGN_ID, type MissionRef } from '../src/campaign-progress.ts';
 import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
@@ -82,7 +82,7 @@ test('deployments persist, acceptance reconciles writes, and completed campaigns
   await ambiguous.commit(save => acceptMission(save, content, second, { ...mockResult, army: { ...save.army, credits: 240 } }).next);
   const completed = await CampaignStore.open(memory, content);
   assert.ok(completed.save.completed.includes(primary.id));
-  assert.equal(campaignStatus(completed.save, primary), 'Completed');
+  assert.equal(campaignStatus(completed.save, content.library, primary), 'Completed');
   assert.equal(completed.save.victories?.[primary.id].levels.length, 2);
   assert.deepEqual(completed.save.equipment, ['sniper', 'rocket']);
   assert.deepEqual(completed.save.abilities, ['smoke']);
@@ -156,10 +156,10 @@ test('recruits cost credits and get fresh ids', () => {
 test('missions from different campaigns can be mixed in any order; each campaign completes on its own last mission', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
   await store.commit(save => recruitSoldiers(save, 5, content.settings));
-  assert.equal(campaignStatus(store.save, primary), 'Available');
+  assert.equal(campaignStatus(store.save, content.library, primary), 'Available');
   assert.equal(isFinale(store.save, primary, second.levelId), false);
   await store.commit(save => win(save, second).next);
-  assert.equal(campaignStatus(store.save, primary), 'In progress');
+  assert.equal(campaignStatus(store.save, content.library, primary), 'In progress');
   assert.equal(missionStatus(store.save, second), 'Completed');
   assert.throws(() => missionToPlay(store.save, content, second), /unavailable/, 'a won mission cannot be played again');
   // A mission from another campaign, between the two of the first.
@@ -287,4 +287,20 @@ test('a retreat loses every soldier on the field and keeps the reserve, the cred
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Left behind').length, 4);
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Fallen').length, 1);
   assert.strictEqual(attempt.retreat(), result);
+});
+
+test('until the starter campaign is won, every other campaign is locked', () => {
+  const starter = { ...primary, id: STARTER_CAMPAIGN_ID };
+  const library = { ...content.library, campaigns: [starter, secondary] };
+  const save = initialCampaign();
+  assert.equal(campaignStatus(save, library, starter), 'Available');
+  assert.equal(campaignStatus(save, library, secondary), 'Locked');
+  assert.deepEqual(openCampaigns(save, library).map(c => c.id), [STARTER_CAMPAIGN_ID]);
+  assert.throws(() => playableMission(save, library, { campaignId: secondary.id, levelId: secondary.levels[0] }), /unavailable/);
+  const won = { ...save, completed: [STARTER_CAMPAIGN_ID] };
+  assert.equal(campaignStatus(won, library, secondary), 'Available');
+  assert.equal(playableMission(won, library, { campaignId: secondary.id, levelId: secondary.levels[0] }).campaign.id, secondary.id);
+  // Without a playable starter (unpublished or deleted), nothing is locked.
+  const unpublished = { ...library, campaigns: [{ ...starter, published: false }, secondary] };
+  assert.equal(campaignStatus(save, unpublished, secondary), 'Available');
 });

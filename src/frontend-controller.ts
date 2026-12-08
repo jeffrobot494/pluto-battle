@@ -1,6 +1,6 @@
 import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
   recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
-import { playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
+import { openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
@@ -202,7 +202,7 @@ export class FrontendController {
     return this.sessions.closeModal?.() ?? false;
   }
   private validateRoute(route: OpenRoute) {
-    if (route.id === 'planet' && !this.campaigns.some(campaign => campaign.id === route.planetId)) throw new Error('This campaign is unavailable.');
+    if (route.id === 'planet' && !openCampaigns(this.store.save, this.content.library).some(campaign => campaign.id === route.planetId)) throw new Error('This campaign is unavailable.');
     if (route.id === 'mission-details') playableMission(this.store.save, this.content.library, { campaignId: route.planetId, levelId: route.missionId });
   }
   open(route: OpenRoute) {
@@ -386,7 +386,7 @@ export class FrontendController {
   /** Armory's Continue: the missions of the planet last played (Back then leads to the planets), or the planet list. */
   continueCampaign() {
     const planetId = this.lastPlanet;
-    if (!planetId || !this.campaigns.some(campaign => campaign.id === planetId)) return this.navigate('campaign');
+    if (!planetId || !openCampaigns(this.store.save, this.content.library).some(campaign => campaign.id === planetId)) return this.navigate('campaign');
     return this.work(async () => {
       if (!['home', 'campaign', 'armory'].includes(this.screen)) throw new Error('Use the battle menu or result actions before leaving this mission.');
       await this.settleWrites();

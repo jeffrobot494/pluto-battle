@@ -25,6 +25,12 @@ try {
   await tap('Start');
   await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(700); await shot('01-main-menu');
+  // Only the one-mission starter campaign opens on a new profile; winning it (dev console) unlocks the rest.
+  await page.keyboard.press('Backquote');
+  await page.locator('.pdc input').fill('complete epsilon');
+  await page.locator('.pdc input').press('Enter');
+  await page.locator('.pdc-log').filter({ hasText: /Completed: Epsilon IV/ }).waitFor();
+  await page.keyboard.press('Escape');
   await tap('Campaigns'); await page.waitForTimeout(600); await shot('02-campaigns');
   // A campaign with more than one mission, so winning its first mission is not the campaign victory.
   const candidates = page.locator('.ship-campaign').filter({ hasText: process.argv[3] ?? '' }).locator('[data-campaign]:not([disabled])');

@@ -1,11 +1,12 @@
+import { STARTER_CAMPAIGN_ID } from './campaign-progress.ts';
+
 /** Historical numbering is retained for interpreting older downloaded records. */
 export const LEGACY_ENTRY_STEPS = [
   'game_loaded', 'start_screen_viewed', 'campaign_clicked', 'campaign_screen_viewed',
   'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started', 'live_mission_started',
 ] as const;
 export const ENTRY_FUNNEL = 'starter_campaign_v2';
-/** Epsilon IV in content/library.json; campaign names and ordering are editable, so neither is an identity. */
-export const STARTER_CAMPAIGN_ID = '3771915158-661579380-3118479143-1294242304';
+export { STARTER_CAMPAIGN_ID };
 export const ENTRY_STEPS = [
   'game_loaded', 'start_screen_viewed', 'start_clicked', 'main_menu_viewed', 'campaign_clicked',
   'planet_selected', 'mission_selected', 'deployment_viewed', 'soldiers_placed', 'deploy_clicked',

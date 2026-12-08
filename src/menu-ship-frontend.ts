@@ -1,4 +1,5 @@
 import { ARMORY } from './campaign.ts';
+import { STARTER_CAMPAIGN_ID } from './campaign-progress.ts';
 import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
@@ -171,9 +172,13 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const menu = campaignMenu(controller, state);
     if (menu.kind === 'planets') {
       // Every planet is a card with its own preview (image, difficulty, description, reward); it opens the planet's missions.
+      // Locked planets keep their card, but their button stays disabled until the starter campaign is won.
+      const starter = menu.entries.find(entry => entry.id === STARTER_CAMPAIGN_ID)?.label ?? 'the first campaign';
       return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
         `<article class="ship-campaign campaign-block"><header><h2>${safe(entry.label)}</h2><span>${safe(entry.status)}</span></header>${entry.details}
-          <button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}">View missions</button></article>`).join('')
+          ${entry.status === 'Locked'
+            ? `<button type="button" class="holo ship-start-mission" disabled>Beat ${safe(starter)} to unlock</button>`
+            : `<button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}">View missions</button>`}</article>`).join('')
         || '<p>No published campaigns are available.</p>'}</div></section>`;
     }
     // Missions can be played in any order: every unwon mission can be chosen.
