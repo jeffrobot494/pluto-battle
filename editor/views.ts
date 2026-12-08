@@ -101,10 +101,6 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
             <details ${detail('group-equipment')}><summary>Equipment percentages</summary>${equipmentFields(group.equipment, group.trucks, 'group')}</details>` :
             '<p class="editor-muted">Add a group to place enemies on this map.</p>'}
         </section>
-        <details class="editor-panel" ${detail('upgrades')}><summary>Player upgrades</summary>
-          <div class="editor-section">${UPGRADES.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="upgrade-${upgrade.id}" ${level.upgrades.includes(upgrade.id) ? 'checked' : ''}>
-            ${upgrade.name}<small>${upgrade.kind === 'ability' ? 'cr per u² · Abilities tuning' : `${CAMPAIGN_PRICES[upgrade.id]} cr`}</small></label>`).join('')}</div>
-        </details>
         <div>${button('delete-level', 'Delete level', 'class="danger"')}</div>
       </aside>
     </div>`;

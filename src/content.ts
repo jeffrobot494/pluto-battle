@@ -1,7 +1,7 @@
 import { defaultEquipment, validArmyEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
 import { biomeById } from './biomes.ts';
-import { UPGRADES, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
+import { type PricedUpgradeId } from './upgrades.ts';
 import { validCoverSettings, type CoverSettings } from './cover.ts';
 
 export const MAX_ARMY = 500;
@@ -18,7 +18,7 @@ export interface Level {
   id: string; name: string; terrain: string; seed: number; width: number; length: number;
   /** Fixed uses spawn, choice uses zones, and free lets the player draw zones. */
   spawnMode: SpawnMode; spawn: Position; zones: Position[];
-  groups: EnemyGroup[]; upgrades: UpgradeId[]; testArmy: ArmySetup;
+  groups: EnemyGroup[]; testArmy: ArmySetup;
   /** Game Settings AI profile for the enemies; absent (or deleted) = the built-in behaviour. */
   enemyProfile?: string;
   /** Free deployment: ground (world units) kept clear beyond each enemy formation; absent = DEFAULT_SPAWN_MARGIN. */
@@ -63,7 +63,7 @@ export function makeGroup(index: number): EnemyGroup {
 export function makeLevel(): Level {
   return { id: makeId(), name: 'Untitled battlefield', terrain: 'canyon', biome: 'canyon', seed: 74319, width: 56, length: 68,
     spawnMode: 'fixed', spawn: { x: 50, z: 72 }, zones: [{ x: 30, z: 73 }, { x: 70, z: 73 }],
-    groups: [makeGroup(0)], upgrades: ['sniper', 'shotgun'], testArmy: makeArmy() };
+    groups: [makeGroup(0)], testArmy: makeArmy() };
 }
 export function makeCampaign(): Campaign {
   return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: { ...makeArmy(), credits: 0 } };
@@ -74,7 +74,7 @@ export function sampleLibrary(): Library {
   const second = { ...makeLevel(), name: 'Broken Ridge', terrain: 'terraces', biome: 'blasted', seed: 74538, spawnMode: 'choice' as const };
   second.groups.push(makeGroup(2));
   second.groups[0].count = 40; second.groups[1].count = 35;
-  second.groups[1].equipment.sniper = 20; second.upgrades.push('rocket', 'truck');
+  second.groups[1].equipment.sniper = 20;
   const campaign = { ...makeCampaign(), name: 'Vesper Prime', levels: [first.id, second.id] };
   return { version: 1, levels: [first, second], campaigns: [campaign] };
 }
@@ -101,7 +101,6 @@ function level(value: unknown): value is Level {
     && Array.isArray(value.zones) && value.zones.length <= 8 && value.zones.every(point)
     && (value.spawnMode !== 'choice' || value.zones.length > 0)
     && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
-    && Array.isArray(value.upgrades) && unique(value.upgrades) && value.upgrades.every(id => UPGRADES.some(upgrade => upgrade.id === id))
     && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile))
     && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN))
     && (value.victoryPayout === undefined || integer(value.victoryPayout, 0, 99999))

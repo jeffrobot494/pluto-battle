@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { acceptMission, armoryPrice, beginCampaign, chooseMission, currentMission, abandonCampaign, campaignStatus, decodeCampaign, initialCampaign,
-  playerMission, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
+  battleUnlocks, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
 import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
@@ -93,9 +93,8 @@ test('retry keeps the checkpoint, acceptance reconciles writes, and completed ca
   assert.equal(completed.save.army.soldiers.length, secondary.army.count);
   assert.equal(completed.save.army.credits, 240);
   assert.equal(completed.save.army.soldiers[primary.army.count].id, primary.army.count + 1);
-  const { level } = currentMission(completed.save, content);
-  const upgrades = playerMission(level, secondary).upgrades;
-  assert.ok(completed.save.equipment.every(reward => upgrades.includes(reward)));
+  const unlocks = battleUnlocks(completed.save);
+  assert.ok(completed.save.equipment.every(reward => unlocks.has(reward)));
 });
 
 function legacyCreditFixture() {

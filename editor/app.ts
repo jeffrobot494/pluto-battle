@@ -21,7 +21,7 @@ import type { PlaytestDeployPlan } from './playtest-deploy.ts';
 import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
 import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
-import { type PricedUpgradeId, type UpgradeId } from '../src/upgrades.ts';
+import { type PricedUpgradeId } from '../src/upgrades.ts';
 import './editor.css';
 
 type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
@@ -82,7 +82,7 @@ export async function mountEditors(root: HTMLElement) {
   let run: Playtest | undefined;
   let mapHost: HTMLElement;
   const scroll = { 'level-editor': 0, 'campaign-editor': 0, 'game-settings': 0 };
-  const details = new Set(['upgrades']);
+  const details = new Set<string>();
   const level = () => library.levels.find(item => item.id === levelId);
   const campaign = () => library.campaigns.find(item => item.id === campaignId);
   const group = () => level()?.groups.find(item => item.id === groupId);
@@ -377,10 +377,6 @@ export async function mountEditors(root: HTMLElement) {
         updateText(field, item.name = value);
         root.querySelector('[data-field=active-group] option:checked')!.textContent = `G${current.groups.indexOf(item)+1} · ${value}`;
       }
-    } else if (current && field.type === 'checkbox') {
-      const id = key.slice('upgrade-'.length) as UpgradeId;
-      if (field.checked) current.upgrades.push(id);
-      else current.upgrades = current.upgrades.filter(item => item !== id);
     } else if (field.type === 'number') {
       const value = numberValue(field);
       field.value = field.defaultValue = String(value);

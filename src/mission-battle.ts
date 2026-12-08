@@ -92,7 +92,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   let tapToScale = controlStyle === 'tap-to-scale', justTap = controlStyle === 'just-tap';
   const maxRadius = Math.hypot(level.width, level.length);
   const dev = import.meta.env.DEV || import.meta.env.MODE === 'browser-test';
-  const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: level.upgrades };
+  const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: UPGRADES.map(upgrade => upgrade.id) };
   const unlocked = new Set(rules.unlocks);
   /** Builds the battle from a spawn; replays rebuild it from the same inputs. */
   function launch(spawn: PlayerSpawn) {

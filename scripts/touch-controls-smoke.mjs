@@ -14,7 +14,6 @@ const level = library.levels[0];
 level.spawnMode = 'free';
 level.groups = [{ ...level.groups[0], count: 8, position: { x: 10, z: 10 } }];
 level.spawnMargin = 0;
-level.upgrades = ['sniper', 'truck', 'smoke', 'reinforce'];
 level.testArmy.count = 100;
 level.testArmy.credits = 500;
 level.testArmy.trucks = 0;

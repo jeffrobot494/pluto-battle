@@ -10,7 +10,7 @@ import { reconcileSquadVehicles } from './squad-vehicles.ts';
 import { ArmyPreview, deploymentAssignmentIssue, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
-import { UPGRADES, type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
+import { type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
 
 export { ARMORY } from './armory.ts';
 type AbilityId = AbilityUpgrade['id'];
@@ -210,7 +210,7 @@ export function battleUnlocks(save: CampaignSave) {
 
 export function playerMission(level: Level, campaign: Campaign): Level {
   // A level's own look wins; the campaign's colours only fill in for levels with no colours and no biome.
-  return { ...level, appearance: level.appearance ?? (level.biome ? undefined : campaign.appearance), upgrades: UPGRADES.map(item => item.id) };
+  return { ...level, appearance: level.appearance ?? (level.biome ? undefined : campaign.appearance) };
 }
 
 export function acceptMission(save: CampaignSave, content: CampaignContent, runId: string, index: number, result: MissionResult) {
