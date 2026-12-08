@@ -36,6 +36,20 @@ button.holo:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px;
 button.holo:disabled { opacity: .45; cursor: default; animation: none; }
 button.holo.danger { --holo-soft: #ff8a5a99; border-color: #ff8a5a99; text-shadow: 0 0 6px #ff8a5acc, 0 1px 2px #000; }
 
+/* Scrollbars everywhere: a thin lime rail on the dark tint, the thumb lighting up on hover/drag. WebKit/Blink take the
+   pseudo-elements (richer: rounded, glowing); Firefox takes scrollbar-color. Blink ignores the pseudo-elements on any
+   element that sets scrollbar-color itself, so a panel with its own look (the Tuning panel) keeps it. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #071003b0; border-radius: 4px; box-shadow: inset 0 0 0 1px #b8ff1a1f; }
+::-webkit-scrollbar-thumb { background: #b8ff1a59; border: 1px solid #b8ff1a99; border-radius: 4px;
+  box-shadow: inset 0 0 4px #b8ff1a55; }
+::-webkit-scrollbar-thumb:hover { background: #b8ff1a8c; box-shadow: 0 0 6px #b8ff1a99, inset 0 0 4px #b8ff1a88; }
+::-webkit-scrollbar-thumb:active { background: var(--holo); }
+::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: #b8ff1a8c #071003b0; }
+}
+
 @keyframes holo-lines { to { background-position: 0 -3px; } }
 @keyframes holo-sweep { from { background-position: 0 100%; } to { background-position: 0 -200%; } }
 /* Random-looking dips, like the map's flicker (brief drops on a steady base). Kept shallow so text stays readable. */
