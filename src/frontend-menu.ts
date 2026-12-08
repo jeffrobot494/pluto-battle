@@ -6,7 +6,7 @@ import { ownedVehicles } from './owned-vehicles.ts';
 import { walkerRankEligible } from './walker-crew.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
 import { UPGRADES } from './upgrades.ts';
-import { DEFAULT_PLANET, CAMPAIGN_PRICES, enemyCount } from './content.ts';
+import { DEFAULT_PLANET, CAMPAIGN_PRICES, MAX_DIFFICULTY, enemyCount, type Campaign } from './content.ts';
 import { CREDIT_PACKS } from './credit-shop.ts';
 
 /** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name. */
@@ -31,7 +31,9 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
         details: facts([['Level', `${index + 1} / ${run.levelIds.length}`], ['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]]) };
     }) };
   }
-  const campaigns = controller.campaigns;
+  // Easiest first; unrated campaigns go last. Ties keep the editor's library order (sort is stable).
+  const rank = (campaign: Campaign) => campaign.preview?.difficulty ?? MAX_DIFFICULTY + 1;
+  const campaigns = [...controller.campaigns].sort((a, b) => rank(a) - rank(b));
   return { title: 'Choose a planet', planet: undefined, entries: campaigns.map((campaign, index) => ({
     id: campaign.id, index, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
