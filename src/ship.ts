@@ -78,8 +78,11 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
       const key = `${state.navigation.generation}:${state.screen}:${state.save.run?.id}:${state.save.run?.index}`;
       const changed = key !== previousKey;
       if (changed) {
-        const selected = campaignMenu(controller, state).entries.findIndex(item => item.id === state.navigation.current.view.selectedId);
-        focused = selected >= 0 ? selected : state.save.run?.index ?? 0;
+        // Keep a remembered selection unless it has since been completed; otherwise open on the first uncompleted entry.
+        const entries = campaignMenu(controller, state).entries;
+        const selected = entries.findIndex(item => item.id === state.navigation.current.view.selectedId && item.status !== 'Completed');
+        const open = entries.findIndex(item => item.status !== 'Completed');
+        focused = selected >= 0 ? selected : open >= 0 ? open : 0;
         previousKey = key;
       }
       ship!.dataset.stationView = state.screen;
