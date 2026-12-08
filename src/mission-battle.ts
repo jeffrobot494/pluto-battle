@@ -189,9 +189,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         // Keep a waiting squad's order reachable above the purchase controls.
         let x = Math.max(24, Math.min(viewport.width - 24, point.x));
         const top = hud.bottom - viewport.top + 48;
-        const bottom = (menu.element.hidden ? viewport.height : equipment.top - viewport.top) - 6;
+        // A bar with nothing unlocked has an empty 0×0 box at the corner: there is nothing to keep clear of.
+        const onScreen = (box: DOMRect) => !menu.element.hidden && box.width > 0 && box.height > 0;
+        const bottom = (onScreen(equipment) ? equipment.top - viewport.top : viewport.height) - 6;
         const y = Math.max(top, Math.min(bottom, point.y));
-        if (!menu.element.hidden && y > abilities.top - viewport.top && x + 22 > abilities.left - viewport.left) x = abilities.left - viewport.left - 26;
+        if (onScreen(abilities) && y > abilities.top - viewport.top && x + 22 > abilities.left - viewport.left) x = Math.max(24, abilities.left - viewport.left - 26);
         button.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
       }
     }
