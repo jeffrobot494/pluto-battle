@@ -56,8 +56,6 @@ export interface BattleOptions {
   savePlan?: (plan: DeployPlan) => Promise<void>;
   createDeployment?: (host: HTMLElement, renderer: BattleRenderer, mission: PreparedMission, start: (spawn: PlayerSpawn) => void) => DeploymentPhase;
   rules?: AttemptRules;
-  /** A line above the deploy panel's title, such as the campaign and level number. */
-  heading?: string;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
   controlStyle: TouchControlStyle;
@@ -114,8 +112,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <header class="mission-hud">
       <button type="button" data-back hidden></button>
-      <div class="mission-hud-center"><strong data-title></strong><small data-heading></small></div>
-      <div class="mission-counts"><span data-allies></span><span data-enemies></span><span data-credits></span></div>
+      <div class="mission-counts"><span data-allies></span></div>
     </header>
     <div id="viewport" aria-label="Battlefield" tabindex="0"><p class="mission-aim" data-aim hidden></p>
       <button type="button" class="mission-cancel-zone" data-cancel-zone hidden>Cancel zone</button></div>
@@ -138,17 +135,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const audio = new BattleAudio();
   music.setContext('mission');
   const listeners = new AbortController();
-  const pause = find<HTMLButtonElement>('[data-pause]'), creditsLabel = find('[data-credits]');
+  const pause = find<HTMLButtonElement>('[data-pause]');
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
   let paused = false, disposed = false, showResultsAt = 0, result: MissionResult | undefined, shown = false;
   let hold: { point: GroundPoint; at: number } | undefined;
   let scale: { point: GroundPoint; radius: number; limit: number; count?: number; resized: boolean; wheelUntil: number } | undefined;
 
-  const title = find('[data-title]'), heading = find('[data-heading]'), dialog = find<HTMLDialogElement>('[data-menu]');
-  title.textContent = player ? `Replay · ${level.name}` : prepared ? 'Deploy' : level.name;
-  heading.textContent = [options.heading, prepared ? level.name : ''].filter(Boolean).join(' · ');
+  const dialog = find<HTMLDialogElement>('[data-menu]');
   find('[data-back]').textContent = 'Menu';
-  creditsLabel.hidden = !!player && !attempt;
   const card = new SoldierCard(find('#viewport'), () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
   const menu = new UpgradeMenu(app, upgrade => {
     input?.cancel();
@@ -218,8 +212,6 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (player) app.append(pause);
     pause.hidden = pause.disabled = false;
     find('[data-back]').hidden = !paused;
-    title.textContent = player ? `Replay · ${level.name}` : level.name;
-    heading.textContent = options.heading ?? '';
     lastFrame = 0; accumulator = 0;
     updateHud();
     if (!player) options.onStarted?.();
@@ -411,8 +403,6 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   function updateHud() {
     find('[data-allies]').textContent = `Plutonians ${deploy ? deploy.preview.records.size : sim.alive[0]}`;
-    find('[data-enemies]').textContent = `Sectoids ${sim.alive[1]}`;
-    creditsLabel.textContent = `${result?.army.credits ?? attempt?.available ?? army.credits} cr`;
     card.update(sim);
     updateTiles();
     updatePanel();

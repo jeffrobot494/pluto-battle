@@ -536,9 +536,8 @@ export async function mountEditors(root: HTMLElement) {
       ]);
       if (run !== test) return;
       const controlStyle = settings.touchControlStyles[platform];
-      const heading = test.campaign ? `${test.title} · Level ${test.index + 1} of ${test.levels.length}` : 'Level playtest';
       // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, heading, settings, controlStyle, tuning,
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, settings, controlStyle, tuning,
         createDeployment: (host, renderer, mission, start) => new PlaytestDeployPhase(host, renderer, mission, test.army, test.plan, settings, controlStyle, start),
         leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
