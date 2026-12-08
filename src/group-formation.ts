@@ -90,3 +90,17 @@ export function formationUnits(count: number, trucks: number, walkers: number) {
   for (let i = trucks + pairs * 2; i < count; i++) units.push(1);
   return units;
 }
+
+/**
+ * The starting facing (radians, `atan2(dx, dz)` like soldier `facing`) of a rectangle formation: square to its long
+ * side, toward the side nearer `toward` (where the player starts). Circles have no front: undefined keeps the team's.
+ */
+export function formationFacing(f: GroupFormation, cx: number, cz: number, toward: { x: number; z: number }) {
+  if (f.shape !== 'rect') return undefined;
+  const a = f.angle * Math.PI / 180;
+  let nx = -Math.sin(a), nz = Math.cos(a);
+  const dot = nx * (toward.x - cx) + nz * (toward.z - cz);
+  // With the player straight along the line, face down the map, the enemy's usual front.
+  if (dot < 0 || dot === 0 && (nz < 0 || nz === 0 && nx < 0)) { nx = -nx; nz = -nz; }
+  return Math.atan2(nx, nz);
+}

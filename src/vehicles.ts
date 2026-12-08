@@ -27,10 +27,13 @@ interface Deployment {
   boarded: number;
   trucks: number;
 }
+/** Where a queued crew's vehicle starts: its facing, and (optionally) the ground kept for it, else the crew's middle. */
+export interface CrewStart { outward: number; x?: number; z?: number }
 interface Crew {
   readonly job: Deployment;
   readonly ids: number[];
   readonly outward: number;
+  readonly at?: { x: number; z: number };
   readonly carriedId?: number;
   readonly type?: number;
   pose: number;
@@ -376,7 +379,8 @@ export class VehicleFleet {
     this.metrics.paints++; this.metrics.painted += job.selected.length; this.metrics.groupingMs += performance.now() - start;
   }
 
-  assignWalkers(ids: readonly number[], limit = Infinity) {
+  /** `starts`, when given, is where each pair's walker starts (see `deployCrews`). */
+  assignWalkers(ids: readonly number[], limit = Infinity, starts?: readonly (CrewStart | undefined)[]) {
     const pairs: number[][] = [], seen = new Set<number>(), teams: number[][] = [[], []];
     for (const id of ids) {
       const i = this.sim.byId.get(id);
@@ -384,7 +388,7 @@ export class VehicleFleet {
       seen.add(id); teams[this.sim.team[i]].push(id);
     }
     for (const selected of teams) for (let n = 0; n + 1 < selected.length && pairs.length < limit; n += 2) pairs.push(selected.slice(n, n + 2));
-    this.deployCrews(pairs, undefined, WALKER_TYPE);
+    this.deployCrews(pairs, undefined, WALKER_TYPE, starts);
     return pairs.length;
   }
   paintWalkers(x: number, z: number, radius: number, teams: number, limit = Infinity) {
@@ -393,8 +397,12 @@ export class VehicleFleet {
     for (let i = 0; i < s.used; i++) if ((teams & (1 << s.team[i])) && this.canAssignWalker(i) && (s.x[i] - x) ** 2 + (s.z[i] - z) ** 2 <= radius ** 2) ids.push(s.id[i]);
     this.assignWalkers(ids.sort((a, b) => a - b), limit);
   }
-  /** Queues specifically assigned crews, preserving who shares a truck between missions. */
-  deployCrews(crews: readonly (readonly number[])[], carriedIds?: readonly number[], type = TRUCK_TYPE) {
+  /**
+   * Queues specifically assigned crews, preserving who shares a truck between missions. `starts` gives a crew's
+   * vehicle its facing and the spot to search from (an enemy formation's front and kept ground); absent, it faces its
+   * team's way from the crew's middle.
+   */
+  deployCrews(crews: readonly (readonly number[])[], carriedIds?: readonly number[], type = TRUCK_TYPE, starts?: readonly (CrewStart | undefined)[]) {
     if (type === TRUCK_TYPE && this.range === null) return;
     const job: Deployment = { id: this.nextPaintId++, selected: [], deadline: this.sim.time + this.sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
     for (const [index, ids] of crews.entries()) {
@@ -405,7 +413,8 @@ export class VehicleFleet {
       const team = this.sim.team[slots[0]];
       if (slots.some(slot => this.sim.team[slot] !== team || this.paintFor[slot] || this.sim.hp[slot] <= 0 || !this.onFoot(slot))) continue;
       for (const slot of slots) this.paintFor[slot] = job.id;
-      this.placement.push({ job, ids: [...ids], outward: team === 0 ? Math.PI : 0, carriedId: carriedIds?.[index], type, pose: 0, retry: this.sim.tick });
+      this.placement.push({ job, ids: [...ids], outward: starts?.[index]?.outward ?? (team === 0 ? Math.PI : 0),
+        at: starts?.[index]?.x === undefined ? undefined : { x: starts[index]!.x!, z: starts[index]!.z! }, carriedId: carriedIds?.[index], type, pose: 0, retry: this.sim.tick });
       job.selected.push(...ids); job.left++;
     }
   }
@@ -462,6 +471,7 @@ export class VehicleFleet {
     if (!slots.length) return true;
     if (slots.some(i => !sim.grounded[i])) return false;
     x /= slots.length; z /= slots.length;
+    if (crew.at) ({ x, z } = crew.at);
     const rings = Math.ceil(t.truckPlacementDistance / (crew.type === WALKER_TYPE ? 1.2 : 0.65)), poses = RING_ANGLES.length * (rings + 1);
     // A paused walker assignment must search beyond the crew's occupied center on its first flush.
     // Eight poses only try that same center at different angles; the next ring starts at pose twelve.

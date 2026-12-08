@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { enemyClearance, prepareMission } from '../src/mission.ts';
-import { formationCircles, formationPoints, formationUnits, insideFormation, validFormation, type GroupFormation } from '../src/group-formation.ts';
+import { formationCircles, formationFacing, formationPoints, formationUnits, insideFormation, validFormation, type GroupFormation } from '../src/group-formation.ts';
 import { WALKER_TYPE } from '../src/vehicle-types.ts';
 
 test('formation points spread evenly inside the area, one soldier stands at the centre', () => {
@@ -55,4 +55,25 @@ test('a group spread over a formation finds room for every walker, around cover'
   level.spawnMode = 'free';
   const [zone] = enemyClearance(level);
   assert.equal(zone.radius, 16 + 8);
+});
+
+test('a rotated rectangle faces its long side nearer the player, and so do its walkers and trucks', () => {
+  const rect = (angle: number): GroupFormation => ({ shape: 'rect', width: 30, depth: 6, angle });
+  const near = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 1e-6;
+  assert.ok(near(formationFacing(rect(0), 0, 0, { x: 0, z: 20 })!, 0), 'player below: face down the map');
+  assert.ok(near(formationFacing(rect(0), 0, 0, { x: 0, z: -20 })!, Math.PI), 'player above: face up the map');
+  assert.ok(near(formationFacing(rect(90), 0, 0, { x: 20, z: 0 })!, Math.PI / 2), 'a line down the map faces the player to its right');
+  assert.equal(formationFacing({ shape: 'circle', radius: 5 }, 0, 0, { x: 0, z: 20 }), undefined);
+
+  const { levels: [level] } = sampleLibrary();
+  level.width = 80; level.length = 100; level.spawnMode = 'fixed'; level.spawn = { x: 90, z: 30 };
+  level.groups = [{ ...level.groups[0], count: 40, walkers: 50, trucks: 15, position: { x: 30, z: 30 }, formation: { shape: 'rect', width: 50, depth: 16, angle: 90 } }];
+  const { sim } = prepareMission(level), f = sim.vehicles;
+  // The player is to the right (+x): soldiers face +x, atan2(1, 0) = π/2.
+  for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1 && f.onFoot(i)) assert.ok(near(sim.facing[i], Math.PI / 2), `soldier ${i} faces ${sim.facing[i]}`);
+  assert.ok(f.count >= 8, `${f.count} vehicles`);
+  for (let n = 0; n < f.count; n++) {
+    const v = f.active[n], off = Math.abs(Math.atan2(Math.sin(f.yaw[v] - Math.PI / 2), Math.cos(f.yaw[v] - Math.PI / 2)));
+    assert.ok(off < 0.6, `vehicle ${v} yaw ${f.yaw[v]}`);
+  }
 });

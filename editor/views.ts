@@ -35,7 +35,7 @@ function formationFields(formation: GroupFormation | undefined) {
   const shape = select('Formation', 'group-formation', [['packed', 'Packed'], ['circle', 'Circle'], ['rect', 'Rectangle']], formation?.shape ?? 'packed');
   const size = !formation ? '' : formation.shape === 'circle' ? number('Radius (u)', 'group-radius', formation.radius, 1, MAX_FORMATION_SIZE)
     : `${number('Width (u)', 'group-width', formation.width, 1, MAX_FORMATION_SIZE)}${number('Depth (u)', 'group-depth', formation.depth, 1, MAX_FORMATION_SIZE)}${number('Rotation (°)', 'group-angle', formation.angle, 0, 179)}`;
-  return `<div class="editor-fields">${shape}${size}</div>${formation ? '<p class="editor-muted">Soldiers spread evenly over the area, around cover and rocks; walker and truck crews keep room for their vehicles.</p>' : ''}`;
+  return `<div class="editor-fields">${shape}${size}</div>${formation ? `<p class="editor-muted">Soldiers spread evenly over the area, around cover and rocks; walker and truck crews keep room for their vehicles.${formation.shape === 'rect' ? ' A rectangle faces its long side nearer the player, vehicles included.' : ''}</p>` : ''}`;
 }
 export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
   const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.spawnMode === 'choice' ? level.zones : [];
