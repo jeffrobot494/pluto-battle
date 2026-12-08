@@ -1,0 +1,18 @@
+{
+  "requiresToken": false,
+  "enableScoreSealing": false,
+  "scoreOrder": "highest",
+  "minScore": 0,
+  "maxScore": 999999999,
+  "minDurationSec": 0,
+  "maxDurationSec": 3600,
+  "modes": {
+    "default": { "displayName": "Default" },
+    "player_sessions_v1": { "displayName": "Session discovery proof" }
+  },
+  "periods": {
+    "alltime": { "displayName": "All Time", "type": "alltime" },
+    "daily": { "displayName": "Daily", "type": "daily" }
+  },
+  "antiCheat": { "enableZScoreDetection": false, "enableRateLimit": true, "minTimeBetweenSubmissionsSec": 60 }
+}

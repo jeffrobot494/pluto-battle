@@ -16,6 +16,8 @@
     "benchmark:walkers": "node --experimental-strip-types --no-warnings scripts/walker-benchmark.mjs",
     "test:walkers:browser": "node scripts/walker-smoke.mjs",
     "analytics:fetch": "node scripts/fetch-journey.mjs",
+    "sessions:fetch": "node --experimental-strip-types --no-warnings scripts/fetch-sessions.mjs",
+    "build:session-proof": "node scripts/build-session-proof.mjs",
     "test:journey:browser": "node scripts/journey-smoke.mjs",
     "ai:test": "node --experimental-strip-types --no-warnings scripts/ai-test.ts",
     "ai:rescore": "node --experimental-strip-types --no-warnings scripts/ai-rescore.ts",

@@ -44,6 +44,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
   let sessionBack: (() => boolean | void) | undefined;
   let generation = 0, disposed = false;
+  let observedVictory = '';
   const sessions: FrontendSessions = {
     close() {
       generation++;
@@ -103,6 +104,9 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     music.setContext(state.screen === 'home' ? 'title' : ['mission', 'simulator'].includes(state.screen) ? 'mission' : 'ui');
     frameUi();
     view.render(state);
+    if (presentation !== 'ship' && state.screen === 'home' && !journey.hasReached('start_screen_viewed')) {
+      journey.view('start_screen'); journey.checkpoint('start_screen_viewed');
+    }
     if (state.screen === 'results' && state.report && results) {
       results.innerHTML = reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode);
       const error = results.querySelector<HTMLElement>('[data-report-error]')!;
@@ -117,6 +121,11 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       const host = results ?? session;
       host.innerHTML = victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === 'buttons' ? 'Return to menu' : 'Return to Ship');
       host.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
+      const key = `${state.navigation.generation}:${state.victory.campaign.id}`;
+      if (observedVictory !== key) {
+        observedVictory = key;
+        journey.checkpoint('campaign_results_viewed', { campaign_id: state.victory.campaign.id, mode: 'live' });
+      }
     }
   });
   controller.start();

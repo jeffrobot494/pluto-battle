@@ -5,6 +5,7 @@ import { armoryMenu, campaignMenu, confirmAbandon, confirmResetProfile, type Fro
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
+import { journey } from './analytics.ts';
 import './holo-theme.css';
 import './menu-ship.css';
 
@@ -38,6 +39,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined;
   let lastScreen = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
+  let observedMenu = '';
   /** Hints wait until the cover and the menu fade have finished moving. */
   let coverUntil = 0, fadeUntil = 0, hintScreen: HintScreen | undefined;
   const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || performance.now() < Math.max(coverUntil, fadeUntil));
@@ -74,7 +76,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }).catch(reason => console.warn('Ship menu scene could not render', reason));
 
   function start() {
-    if (phase !== 'title' || !scene?.enterCommand()) return;
+    if (phase !== 'title') return;
+    journey.checkpoint('start_clicked');
+    if (!scene?.enterCommand()) return;
     phase = 'entering'; render();
   }
   function leave() {
@@ -205,7 +209,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       fadeNext = true; lastScreen = state.screen;
     }
     scene?.setActive(inMenu);
-    if (!inMenu) { ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }
+    if (!inMenu) { observedMenu = ''; ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }
     let html = '';
     if (phase === 'title') {
       html = scene ? `<h1 class="ship-title"><small>Plutonian</small><strong>Tactics</strong></h1>
@@ -242,6 +246,13 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (panel && !fadeNext) panel.scrollTop = scroll;
     }
     ui.setAttribute('aria-busy', String(state.busy));
+    // Observe the actual mounted controls, after arrival/delay, rather than the controller's shared home state.
+    const shown = ui.querySelector('[data-start]') ? 'start_screen' : ui.querySelector('.ship-main-menu') ? 'main_menu' : '';
+    if (shown && shown !== observedMenu) {
+      journey.view(shown);
+      journey.checkpoint(shown === 'start_screen' ? 'start_screen_viewed' : 'main_menu_viewed');
+    }
+    observedMenu = shown;
     const missionChosen = !!ui.querySelector('[data-launch]');
     showHints(!html || phase !== 'room' ? undefined : state.screen === 'home' ? (settings ? undefined : 'MainMenu')
       : state.screen === 'campaign' ? (missionChosen ? 'MissionSelect' : 'Campaign') : undefined, state);

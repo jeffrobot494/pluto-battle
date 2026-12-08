@@ -31,10 +31,12 @@ export class DeployPhase {
   private pendingPlan?: DeployPlan;
   private launching = false;
   private disposed = false;
+  private placementObserved = false;
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
     private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
-    private onPlan?: (plan: DeployPlan) => Promise<void>, private squads: readonly SquadRecord[] = []) {
+    private onPlan?: (plan: DeployPlan) => Promise<void>, private squads: readonly SquadRecord[] = [],
+    private observe?: { placed(count: number): void; deployClicked(): void }) {
     const { level } = mission;
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
@@ -200,8 +202,9 @@ export class DeployPhase {
     this.drawEnemyInfo();
     this.refresh();
   }
-  private async changed() {
+  private async changed(placement = false) {
     this.show();
+    if (placement) this.observePlacement();
     if (!this.preview.failure) await this.save();
   }
   /** Keep accepting taps while the checkpoint is saving, and write the latest plan in order. */
@@ -227,6 +230,7 @@ export class DeployPhase {
   }
   private async launch() {
     if (this.find<HTMLButtonElement>('[data-deploy]').disabled) return;
+    this.observe?.deployClicked();
     this.launching = true;
     const saved = await this.save();
     this.launching = false;
@@ -246,10 +250,19 @@ export class DeployPhase {
       this.plan.zones.push(group);
       this.selectedSquad = undefined;
       this.show(false);
+      this.observePlacement();
       void this.save();
       hints.notify('soldier_deployed');
     }
     return true;
+  }
+
+  /** A real preview placement, not a tap/zone draft or a restored plan on initial mount. */
+  private observePlacement() {
+    const count = this.preview.records.size;
+    if (this.placementObserved || this.preview.failure || count < 1) return;
+    this.placementObserved = true;
+    this.observe?.placed(count);
   }
 
   private draftZone(point: GroundPoint, at?: number) {
@@ -293,7 +306,7 @@ export class DeployPhase {
     const draft = this.draft, zone = draft?.zone;
     this.draft = undefined;
     this.renderer.setZone(null);
-    if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(); hints.notify('soldier_deployed'); }
+    if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(true); hints.notify('soldier_deployed'); }
     else if (draft && draft.at === undefined) this.refresh();
   }
   frame(now: number) {

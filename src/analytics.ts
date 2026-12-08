@@ -1,4 +1,5 @@
 import { PlayerJourney, type JourneyContext } from './journey.ts';
+import { JourneyStorage } from './journey-storage.ts';
 
 interface AnalyticsHost {
   analytics: {
@@ -11,17 +12,21 @@ const events: { name: string; payload: JourneyContext }[] = [];
 const pending: ((host: AnalyticsHost) => Promise<void>)[] = [];
 let host: AnalyticsHost | undefined;
 const hosted = window.parent !== window || 'ReactNativeWebView' in window;
+const sessionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+// Explicit proof builds only. The same journey ID/events/lifecycle callbacks feed both outputs.
+const journeyStore = hosted && import.meta.env.VITE_PLAYER_SESSION_PROOF === '1' ? new JourneyStorage(sessionId) : undefined;
 function send(call: (api: AnalyticsHost) => Promise<void>) {
   if (host) void Promise.resolve().then(() => call(host!)).catch(() => {});
   else if (hosted && pending.length < 100) pending.push(call);
 }
 export const journey = new PlayerJourney({
   event(name, payload) {
+    journeyStore?.record(name, payload);
     if (debug) { events.push({ name, payload }); if (events.length > 250) events.shift(); }
     send(api => api.analytics.recordCustomEvent(name, payload));
   },
-  funnel(step, name) { send(api => api.analytics.trackFunnelStep(step, name, 'mission_entry_v1')); },
-}, () => performance.now(), crypto.getRandomValues(new Uint32Array(4)).join('-'));
+  funnel(step, name, funnel) { send(api => api.analytics.trackFunnelStep(step, name, funnel)); },
+}, () => performance.now(), sessionId);
 
 journey.checkpoint('game_loaded');
 document.addEventListener('visibilitychange', () => {
@@ -37,4 +42,7 @@ if (hosted) void import('@series-inc/rundot-game-sdk/api').then(({ default: api 
   for (const call of pending.splice(0)) send(call);
   // onPause can mean a host overlay/ad, so it must not count as a player quitting.
   api.lifecycles.onQuit(() => journey.end('quit'));
+  if (journeyStore) void api.initializeAsync().then(() => {
+    if (api.system.isMobile()) return journeyStore.connect(api);
+  }).catch(() => { console.warn('Journey proof: SDK initialization failed'); });
 }).catch(() => { pending.length = 0; });

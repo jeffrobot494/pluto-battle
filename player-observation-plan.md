@@ -1,6 +1,6 @@
 # Player sessions, checkpoints and mission replays
 
-Updated November 18, 2026. This is the current implementation plan for player observation. It supersedes the replay
+Updated December 8, 2026. This is the current implementation plan for player observation. It supersedes the replay
 scope and delivery order in [replay-and-physics-plan.md](replay-and-physics-plan.md); that document retains the original
 design discussion and the separate physics evaluation.
 
@@ -9,18 +9,27 @@ design discussion and the separate physics evaluation.
 Find out when people play, whether they reach missions, where they stop, whether they retry, and what happens inside
 each battle. Deliver useful individual session records before requiring reliable gameplay replay.
 
+**Scope:** Measure player behavior only for mobile players playing on their phones. Tracking or reconciling the same
+person across mobile and desktop, or across different devices, is out of scope; do not add sign-in or cross-device
+identity requirements for this measurement system. Developer downloads, desktop replay viewing of mobile recordings,
+and desktop development/testing remain in scope.
+
 ## Current state
 
 | Capability | Status |
 | --- | --- |
-| Aggregate launch-to-combat funnel, screen changes and background events | Implemented in `src/journey.ts`, `src/analytics.ts`, `src/start-screen.ts` and `src/ship.ts` |
+| Revised 12-step Epsilon IV starter funnel, outcomes, mode and background observations | Implemented in the existing journey/controller pipeline and actual ship/deployment/results mounts; `starter_campaign_v2` is locally verified, not yet deployed |
 | Download aggregate reports | Implemented: `npm run analytics:fetch`; see [analytics.md](analytics.md) |
 | Hosted delivery of checkpoint events | Confirmed by the first downloaded reports |
-| Individual sessions with calendar dates and times | Not implemented; current exports aggregate sessions |
+| Bounded individual sessions with UTC times and developer download | Opt-in storage extension implemented; one real schema-1 guest session retrieved. Schema 2 adds campaign/mission/mode/attempt metadata; revised collection awaits hosted validation |
 | Explicit Retry and Continue actions | Not implemented; repeated mission starts do not prove a retry |
 | Battle recorder and viewer | Development prototype in `src/replay.ts`, `src/mission-replay.ts` and `src/mission-battle.ts` |
 | Production replay saving, discovery and downloading | Not implemented |
 | Reliable playback across devices and game versions | Not established; an older recording desynced against newer code |
+
+An opt-in extension of the existing journey pipeline now provides a small storage/discovery/download proof; see
+[the proof and hosted acceptance flow](analytics.md#individual-session-storage-and-retrieval-proof-opt-in). It is locally
+tested in its revised schema-2 form; the original schema-1 proof succeeded for one real guest. It does not complete the phases below.
 
 ## Model and recording boundaries
 
@@ -47,12 +56,26 @@ in one session does not merge distinct runs.
 
 ## Phase 1: Aggregate checkpoints — implemented
 
-Keep `mission_entry_v1` step numbers stable. Preserve the current aggregate reporting while adding individual records.
+`mission_entry_v1` is historical and its numbers remain unchanged. New builds emit the approved 12-step
+`starter_campaign_v2`, documented in [analytics.md](analytics.md#implemented-funnel), rather than reinterpreting old
+numbers. Campaign-screen-shown is removed from the new funnel. Epsilon IV is filtered by its actual content ID;
+other campaigns retain contextual events without counting toward starter milestones. No new campaign gating is added.
+
+Start click, completed animation/main-menu mount, first successful placement, Deploy click, initialized battle, and
+mounted live campaign results are distinct observations. Simulations carry `mode: simulate` and never imply live
+campaign completion. Outcomes remain separate from background/exit signals and preserve the last meaningful action.
+Ordinary hosted builds emit aggregate v2 telemetry; individual storage still uses the existing `npm run build:session-proof`
+opt-in. See the analytics document for the exact build/deploy commands and schema-1/2 compatibility.
 Background signals are observations of hiding, not proof of abandonment. Continue treating host overlays/pause separately.
 
 ## Phase 2: Dated sessions and explicit results actions — next
 
 ### Session record
+
+Implemented subset: the same per-open journey ID now has a bounded dated record, selected checkpoint/outcome events,
+and contextual campaign/run/mission/mode/attempt IDs. `attempt_number_in_open` and `first_attempt_in_open` are scoped
+to that page open and split by mode; they do not establish a player's lifetime first attempt. Schema-1 records remain
+readable with missing metadata left unknown. The complete record/report/viewer requirements below remain planned.
 
 Store a versioned session header plus a small chronological event log:
 
@@ -103,8 +126,8 @@ Build this for small session logs first, then reuse it for replay payloads:
 - Use per-player RUN `appStorage` for small versioned records. Bound both item count and byte usage, reserve room for
   game settings, and split payloads or use the Files API when recordings exceed practical per-value limits.
 - Use stable session/attempt keys and monotonic revisions. Persist payloads before advertising them in an index;
-  serialize writes per key so a slow old write cannot replace a newer saved state. Handle player identity changes
-  without writing one player's queued data into another player's bucket.
+  serialize writes per key so a slow old write cannot replace a newer saved state. If the active Run identity changes
+  on the phone, keep queued data in its original player bucket; this does not require reconciling identities across devices.
 - Retain a bounded ring of recent sessions/attempts with a documented retention policy. Keep summaries even when an
   older replay is evicted, and mark missing/evicted/incomplete recordings explicitly.
 - Recover available pending data on the next launch. Track save acknowledgements and retry transient failures without
@@ -120,8 +143,9 @@ Build this for small session logs first, then reuse it for replay payloads:
   timestamps in a separate manifest. Export a readable session/attempt CSV with UTC and Central display dates/times.
 
 Completion: fetch multiple dated sessions, including a title-only open, retries and an interrupted session; repeat the
-fetch without duplicates; verify bounded retention, failed writes, missing payloads and identity changes. Confirm the
-target hosted surfaces can save/discover records; surface unsupported or unidentified sessions as coverage gaps.
+fetch without duplicates; verify bounded retention, failed writes, missing payloads and isolation when the active Run
+identity changes on the phone. Confirm the target hosted mobile surfaces can save/discover records; surface unsupported
+or unidentified sessions as coverage gaps.
 
 ## Phase 4: Production battle recording
 

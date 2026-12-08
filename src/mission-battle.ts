@@ -47,6 +47,8 @@ export interface BattleOptions {
   /** Live campaign telemetry; editor playtests/replays do not install these callbacks. */
   onStarted?: () => void;
   onStartFailed?: () => void;
+  onSoldiersPlaced?: (count: number) => void;
+  onDeployClicked?: () => void;
   /** Saved tuning defaults (content/tuning-defaults.json) on top of DEFAULT_TUNING. */
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
@@ -183,7 +185,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
   }
   if (prepared) {
-    deploy = new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan, options.squads);
+    deploy = new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan, options.squads,
+      { placed: count => options.onSoldiersPlaced?.(count), deployClicked: () => options.onDeployClicked?.() });
   }
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
