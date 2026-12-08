@@ -106,12 +106,13 @@ try {
     return { ...g.performance(), sampledP95: frames[114], sampledP99: frames[118], shots: g.sim.totalShots - before };
   });
   assert.ok(report.performance.shots > 0);
-  await page.evaluate(() => { const g = window.__battle; g.restart(500); g.setPaused(true); g.sim.hp.fill(100000, 0, g.sim.used); g.step(180); });
+  // Scenery geometry differs between maps, so the stress and leak checks keep this map's terrain seed.
+  await page.evaluate(() => { const g = window.__battle; g.restart(500, undefined, g.terrainSeed); g.setPaused(true); g.sim.hp.fill(100000, 0, g.sim.used); g.step(180); });
   assert.deepEqual(await page.evaluate(countWeapons), [[500, 500, 500], [500, 500, 500]]);
   report.stress1000 = await page.evaluate(() => window.__battle.performance());
   assert.equal(report.stress1000.live, 1000);
   await page.screenshot({ path: 'artifacts/equipment-stress.png' });
-  for (let n = 0; n < 4; n++) await page.evaluate(() => { window.__battle.restart(100); window.__battle.setPaused(true); });
+  for (let n = 0; n < 4; n++) await page.evaluate(() => { const g = window.__battle; g.restart(100, undefined, g.terrainSeed); g.setPaused(true); });
   assert.deepEqual(await page.evaluate(() => ({ ...window.__battle.renderer.webgl.info.memory })), resources);
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const phone = await mobile.newPage(); phone.on('pageerror', e => errors.push(e.message));

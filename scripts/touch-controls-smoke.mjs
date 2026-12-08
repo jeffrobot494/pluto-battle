@@ -43,7 +43,7 @@ try {
   const desktopStyle = page.getByLabel('Desktop control style');
   const place = page.locator('[data-deploy]');
   const cancel = page.getByRole('button', { name: 'Cancel zone' });
-  const reserve = page.locator('[data-reserve]');
+  const remaining = page.locator('[data-remaining]');
   const count = page.locator('[data-zone-count]');
   const cue = page.locator('.scale-zone-cue');
   const arrows = cue.locator('.scale-zone-arrow i').first();
@@ -62,7 +62,9 @@ try {
   async function openMission(page) {
     await page.locator('[data-action=show-levels]').click();
     await page.locator('[data-action=test-level]').click();
-    await page.locator('[data-deploy]').waitFor();
+    // Playtests open the game's deploy screen; its Deploy button appears once soldiers are placed.
+    await page.waitForFunction(() => window.__mission?.deploying);
+    await page.locator('[data-remaining]').waitFor();
     // Find an open spot with enough nearby walkable ground to exercise changes in capacity.
     return page.evaluate(() => {
       const { renderer, sim } = window.__mission;
@@ -107,9 +109,9 @@ try {
     });
     assert.equal(layout.background, 'rgba(0, 0, 0, 0)', 'equipment backing is transparent');
     assert.ok(layout.pause.x + layout.pause.width <= layout.equipment.x, 'pause sits bottom-left, clear of the bottom-right equipment');
-    assert.ok(layout.pause.y + layout.pause.height <= layout.equipment.y, 'pause sits above equipment');
+    assert.ok(layout.pause.x + layout.pause.width < layout.field.width / 2 && layout.pause.y > layout.field.y + layout.field.height / 2, 'pause sits bottom-left');
     assert.ok(layout.equipment.y + layout.equipment.height <= layout.field.y + layout.field.height, 'battlefield extends behind equipment');
-    assert.ok(layout.menu.x > layout.field.width / 2, 'Menu sits at the top right');
+    assert.ok(layout.menu.x + layout.menu.width < layout.field.width / 2 && layout.menu.y < layout.field.y + layout.field.height / 2, 'Menu sits at the top left, leaving the top right to the audio button');
     const cameraState = () => view.evaluate(() => ({ position: window.__mission.renderer.camera.position.toArray(), target: window.__mission.renderer.controls.target.toArray() }));
     const start = await cameraState();
     const x = before.x + before.width * .4, y = before.y + before.height * .4;
@@ -157,14 +159,15 @@ try {
     assert.equal(await dialog.isVisible(), true);
     assert.equal(await dialog.locator('[data-leave]').isVisible(), true, 'Menu includes the quit action');
     await dialog.locator('[data-resume]').click();
-    assert.equal(await menu.isVisible(), false);
+    await menu.waitFor({ state: 'hidden', timeout: 2000 }); // resuming happens on the dialog's close event, a task later
     await view.waitForFunction(tick => window.__mission.sim.tick > tick, tick);
     await pause.click();
     await view.keyboard.press('Escape');
     assert.equal(await dialog.isVisible(), true, 'Escape still opens the menu');
     await view.keyboard.press('Escape');
     assert.equal(await dialog.isVisible(), false);
-    assert.equal(await pause.getAttribute('aria-label'), 'Pause battle');
+    // The dialog's close event, which resumes the battle, fires in a later task.
+    await view.waitForFunction(() => document.querySelector('[data-pause]').getAttribute('aria-label') === 'Pause battle', null, { timeout: 2000 });
     await pause.click();
     await pause.click();
     assert.equal(await menu.isVisible(), false, 'the play icon resumes without opening the menu');
@@ -175,17 +178,18 @@ try {
   await settingsButton.tap();
   assert.equal(await mobileStyle.inputValue(), 'tap-to-hold');
   assert.equal(await desktopStyle.inputValue(), 'tap-to-hold');
+  // Deployment is tap-to-place in every control style, exactly as players see it: a tap places a group, a hold draws no zone.
   let point = await openMission(page);
-  let original = await reserve.textContent();
-  await page.touchscreen.tap(point.x, point.y);
-  assert.equal(await reserve.textContent(), original);
-  assert.equal(await cancel.isVisible(), false);
+  let original = await remaining.textContent();
   await touch('touchStart', [{ ...point, id: 0 }]);
-  await page.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
-  await touch('touchEnd', []);
-  await page.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, original);
-  await page.locator('[data-back]').tap();
-  await page.locator('[data-leave]').tap();
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__mission.renderer.zoneFill.visible), false, 'holding draws no deployment zone');
+  await touch('touchCancel', []);
+  assert.equal(await remaining.textContent(), original);
+  await page.touchscreen.tap(point.x, point.y);
+  await page.waitForFunction(previous => document.querySelector('[data-remaining]').textContent !== previous, original);
+  assert.equal(await cancel.isVisible(), false);
+  await page.locator('[data-deploy-back]').tap();
 
   await settingsButton.tap();
   await mobileStyle.selectOption('tap-to-scale');
@@ -197,10 +201,20 @@ try {
   assert.equal(await mobileStyle.inputValue(), 'tap-to-scale');
   assert.equal(await desktopStyle.inputValue(), 'tap-to-hold');
   point = await openMission(page);
-  original = await reserve.textContent();
+  original = await remaining.textContent();
+  await page.touchscreen.tap(point.x, point.y);
+  await page.waitForFunction(previous => document.querySelector('[data-remaining]').textContent !== previous, original);
+  assert.equal(await cue.isVisible(), false, 'Tap to Scale does not size deployment groups');
+  await place.tap();
+  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  // Tap to Scale sizes an ability's zone: the drop pod's zone and its soldier count.
+  await page.locator('[data-upgrade=reinforce]').tap();
+  const status = page.locator('#upgrade-status');
+  assert.equal(await status.count(), 0, 'selecting an ability leaves the battlefield clear');
   const view = await camera();
   await page.touchscreen.tap(point.x, point.y);
   await count.waitFor();
+  assert.match(await page.locator('[data-scale-quote]').textContent(), /\d+ cr/);
   await state('initial').waitFor({ state: 'attached' });
   assert.equal(await arrows.isVisible(), true);
   assert.equal(await confirm.isVisible(), false);
@@ -220,37 +234,27 @@ try {
   await page.waitForFunction(value => parseInt(document.querySelector('[data-zone-count]').textContent) === value, initial);
   assert.equal(parseInt(await count.textContent()), initial);
   await page.mouse.move(point.x, point.y);
-  await page.mouse.wheel(0, -350);
+  // A drop pod carries few soldiers per square unit, so the wheel spins twice to add one.
+  await page.mouse.wheel(0, -350); await page.mouse.wheel(0, -350);
   await page.waitForFunction(small => parseInt(document.querySelector('[data-zone-count]').textContent) > small, initial);
   assert.deepEqual(await camera(), view, 'resizing does not zoom or pan the camera');
-  assert.equal(await reserve.textContent(), original, 'the draft stays uncommitted through both pinches');
+  assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0, 'the draft stays uncommitted through both pinches');
   await cancel.tap();
   await count.waitFor({ state: 'hidden' });
-  assert.equal(await reserve.textContent(), original);
+  assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
 
   await page.touchscreen.tap(point.x, point.y);
   await cancel.waitFor();
   await page.touchscreen.tap(point.x - 100, point.y);
   assert.equal(await cancel.isVisible(), true, 'a tap outside the circle leaves it open');
-  await pinch(point, 36, 72);
-  await confirm.waitFor();
-  const button = await confirm.boundingBox();
-  await page.touchscreen.tap(button.x + button.width * .8, button.y + button.height / 2);
-  await cancel.waitFor({ state: 'hidden' });
-  await page.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, original);
-  await place.tap();
-  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
-  await page.locator('[data-upgrade=reinforce]').tap();
-  const status = page.locator('#upgrade-status');
-  assert.equal(await status.count(), 0, 'selecting an ability leaves the battlefield clear');
-  await page.touchscreen.tap(point.x, point.y);
-  await count.waitFor();
-  assert.match(await page.locator('[data-scale-quote]').textContent(), /\d+ cr/);
   const smallDrop = parseInt(await count.textContent());
   await pinch(point, 30, 150);
   await page.waitForFunction(small => parseInt(document.querySelector('[data-zone-count]').textContent) > small, smallDrop);
+  await confirm.waitFor();
   assert.equal(await page.evaluate(() => window.__mission.sim.abilities.totalCasts), 0);
-  await confirm.press('Enter');
+  const button = await confirm.boundingBox();
+  await page.touchscreen.tap(button.x + button.width * .8, button.y + button.height / 2);
+  await cancel.waitFor({ state: 'hidden' });
   await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
   assert.equal(await status.count(), 0, 'submitting an ability leaves the battlefield clear');
   await page.waitForFunction(() => window.__mission.sim.abilities.landed.size === 1);
@@ -262,15 +266,10 @@ try {
   desktopPage.on('pageerror', error => errors.push(error.message));
   await desktopPage.goto(origin);
   point = await openMission(desktopPage);
-  assert.match(await desktopPage.locator('[data-hint]').textContent(), /Hold the ground/);
-  const desktopReserve = await desktopPage.locator('[data-reserve]').textContent();
+  const desktopRemaining = await desktopPage.locator('[data-remaining]').textContent();
   await desktopPage.mouse.click(point.x, point.y);
-  assert.equal(await desktopPage.locator('[data-reserve]').textContent(), desktopReserve);
+  await desktopPage.waitForFunction(previous => document.querySelector('[data-remaining]').textContent !== previous, desktopRemaining);
   assert.equal(await desktopPage.getByRole('button', { name: 'Cancel zone' }).isVisible(), false);
-  await desktopPage.mouse.down();
-  await desktopPage.waitForFunction(() => window.__mission.renderer.zoneFill.visible);
-  await desktopPage.mouse.up();
-  await desktopPage.waitForFunction(previous => document.querySelector('[data-reserve]').textContent !== previous, desktopReserve);
 
   await desktopPage.locator('[data-deploy]').click();
   await desktopPage.waitForFunction(() => window.__mission && !window.__mission.deploying);
@@ -335,7 +334,6 @@ try {
     const tap = ({ x, y }) => mobile ? view.touchscreen.tap(x, y) : view.mouse.click(x, y);
     const position = await openMission(view);
     const allies = () => view.evaluate(() => window.__mission.sim.alive[0]);
-    assert.match(await view.locator('[data-hint]').textContent(), /Tap open ground to place up to 5/);
     if (mobile) {
       await touch('touchStart', [{ ...position, id: 0 }]);
       await touch('touchCancel', []);
@@ -351,9 +349,20 @@ try {
       await view.keyboard.press('c');
     }
     assert.equal(await allies(), 0);
-    for (let i = 0; i < 4; i++) await tap(position);
+    // Each tap places five soldiers. A placed group carries its remove button, so later taps go on open ground nearby
+    // (taps that land on rock or a cliff are refused and place no one).
+    const offsets = [[0, 0]];
+    for (let ring = 1; ring <= 4; ring++) for (let k = 0; k < 8; k++) offsets.push([Math.round(Math.cos(k * Math.PI / 4) * ring * 45), Math.round(Math.sin(k * Math.PI / 4) * ring * 45)]);
+    for (const [dx, dy] of offsets) {
+      const at = { x: position.x + dx, y: position.y + dy }, before = await allies();
+      if (before >= 20) break;
+      if (!await view.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', at)) continue;
+      await tap(at);
+      const placed = await allies() - before;
+      assert.ok(placed === 0 || placed === 5, `a Just Tap places five soldiers, not ${placed}`);
+    }
     assert.equal(await allies(), 20);
-    assert.match(await view.locator('[data-reserve]').textContent(), /80 stay in reserve/);
+    assert.equal(await view.locator('[data-remaining]').textContent(), '80');
     assert.equal(await view.locator('[data-cancel-zone]').isVisible(), false);
     assert.equal(await view.locator('.scale-zone-cue').count(), 0);
     await view.locator('[data-deploy]').click();

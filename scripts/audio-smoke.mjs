@@ -103,7 +103,8 @@ try {
   for (const [i, id] of ids.entries()) assert.equal(await page.locator(`#volume-${id}`).inputValue(), String(levels[i]));
   await page.click('#sound-panel summary'); await page.click('#diagnostics-toggle');
   assert.equal(await page.locator('#sound-panel').getAttribute('open'), null);
-  await page.click('#sound-panel summary'); assert.equal(await page.locator('#diagnostics').isVisible(), false);
+  // <details> fires its toggle event in a later task, so give the panel switch a moment to land.
+  await page.click('#sound-panel summary'); await page.locator('#diagnostics').waitFor({ state: 'hidden', timeout: 2000 });
   await page.locator('#sound-panel summary').focus(); await page.keyboard.press('Space');
   assert.equal(await page.locator('#sound-panel').getAttribute('open'), null);
   assert.equal(await page.evaluate(() => window.__battle.paused), true);
