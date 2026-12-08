@@ -10,6 +10,7 @@ import { reconcileSquadVehicles } from './squad-vehicles.ts';
 import { ArmyPreview, deploymentAssignmentIssue, openingArmy, prepareMission, startPositions, type MissionArmy, type MissionResult } from './mission.ts';
 import type { DeployPlan } from './mission-deploy.ts';
 import type { TuningDefaults } from './tuning.ts';
+import { isWon, playableMission, recordWin, sameMission, validProgress, type AcceptedLevel, type CampaignProgress, type MissionRef } from './campaign-progress.ts';
 import { type AbilityUpgrade, type PricedUpgradeId, type UpgradeId } from './upgrades.ts';
 
 export { ARMORY } from './armory.ts';
@@ -20,24 +21,21 @@ export const NEW_PLAYER_SOLDIERS = 100;
 /** Fixed so that every new save, including competing first opens of one store, starts with the same soldiers. */
 const NEW_PLAYER_SEED = 0x5017d1e5;
 
-export interface AcceptedLevel {
-  id: string; defeated: number; casualties: number; earned: number; spent: number;
-  /** The level's position in the campaign. Saves from before missions could be played in any order omit it: their levels were won in order. */
-  index?: number;
-}
-export interface CampaignRun {
-  /** `index` is the mission the player has chosen to play next; missions can be played in any order. */
-  id: string; campaignId: string; revision: string; levelIds: string[]; index: number;
-  plan: DeployPlan; accepted: AcceptedLevel[]; armorySpent: number;
-}
-interface CompletedCampaign { levels: AcceptedLevel[]; armorySpent: number; promoted: number }
+export type { AcceptedLevel, MissionRef } from './campaign-progress.ts';
+interface CompletedCampaign { levels: AcceptedLevel[]; promoted: number }
+/** The deployment last drawn, and the mission it was drawn for. Opening a different mission starts a new plan. */
+export interface SavedDeployment { mission: MissionRef; plan: DeployPlan }
+/** Version 2 has no campaign run: missions are chosen freely from any campaign. Older saves are reset on load. */
+export const SAVE_VERSION = 2;
 export interface CampaignSave {
-  version: 1; revision: number; operation: string; nextSoldier: number; nextTruck: number;
+  version: typeof SAVE_VERSION; revision: number; operation: string; nextSoldier: number; nextTruck: number;
   army: MissionArmy; squads: SquadRecord[]; equipment: PricedUpgradeId[]; abilities: AbilityId[];
   equipmentStock?: EquipmentStock;
-  completed: string[]; run: CampaignRun | null;
-  /** Kept empty for compatibility with older version 1 readers. */
-  abandoned: string[];
+  /** Won missions per campaign id (see campaign-progress.ts). */
+  progress: Record<string, CampaignProgress>;
+  /** Campaigns whose every mission is won and whose reward has been paid. */
+  completed: string[];
+  deployment: SavedDeployment | null;
   victories?: Record<string, CompletedCampaign>;
   /** Bought credits already added to `army.credits` whose consume on the RUN server is not yet confirmed. */
   creditClaim?: CreditClaim;
@@ -54,9 +52,9 @@ function freshRecruits(count: number, firstId: number, seed: number, settings: G
   return army.soldiers.map((soldier, index) => ({ ...soldier, id: firstId + index, inventory: 1 << WEAPON_ID.rifle }));
 }
 export const initialCampaign = (settings: GameSettings = defaultGameSettings()): CampaignSave => ({
-  version: 1, revision: 0, operation: '', nextSoldier: NEW_PLAYER_SOLDIERS + 1, nextTruck: 1,
+  version: SAVE_VERSION, revision: 0, operation: '', nextSoldier: NEW_PLAYER_SOLDIERS + 1, nextTruck: 1,
   army: { soldiers: freshRecruits(NEW_PLAYER_SOLDIERS, 1, NEW_PLAYER_SEED, settings), crews: [], trucks: [], credits: NEW_PLAYER_CREDITS },
-  squads: [], equipment: [], abilities: [], completed: [], abandoned: [], run: null, victories: {},
+  squads: [], equipment: [], abilities: [], progress: {}, completed: [], deployment: null, victories: {},
 });
 export const newDeployPlan = (): DeployPlan => ({ zone: 0, zones: [] });
 
@@ -84,72 +82,26 @@ export function publicationIssue(content: CampaignContent, campaign: Campaign) {
   }
   return '';
 }
-export function campaignRevision(content: CampaignContent, campaign: Campaign) {
-  const source = JSON.stringify([campaign, campaignLevels(content, campaign), content.settings, content.tuning]);
-  let hash = 2166136261;
-  for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
-  return (hash >>> 0).toString(16);
-}
-export function campaignStatus(save: CampaignSave, campaign: Campaign) {
-  if (save.completed.includes(campaign.id)) return 'Completed';
-  if (save.run?.campaignId === campaign.id) return 'In progress';
-  return campaign.levels.length && campaign.published !== false ? 'Available' : 'Unavailable';
+
+/** A mission the player may start now, with its saved deployment plan (a new plan unless it was the last one drawn). */
+export function missionToPlay(save: CampaignSave, content: CampaignContent, mission: MissionRef) {
+  const found = playableMission(save, content.library, mission);
+  if (missionIssue(found.level)) throw new Error('This mission is invalid.');
+  const plan = save.deployment && sameMission(save.deployment.mission, mission) ? save.deployment.plan : newDeployPlan();
+  return { ...found, mission: { campaignId: found.campaign.id, levelId: found.level.id }, plan };
 }
 
-export function beginCampaign(save: CampaignSave, content: CampaignContent, campaign: Campaign, id: string): CampaignSave {
-  if (save.run || campaignStatus(save, campaign) !== 'Available') throw new Error('This campaign is unavailable.');
-  const levels = campaignLevels(content, campaign);
-  if (levels.some(level => !level || missionIssue(level))) throw new Error('This campaign contains an invalid mission.');
-  if (!save.army.soldiers.length) throw new Error('Recruit soldiers in the Armory before starting a campaign.');
-  const next = structuredClone(save);
-  next.run = { id, campaignId: campaign.id, revision: campaignRevision(content, campaign),
-    levelIds: [...campaign.levels], index: 0, plan: newDeployPlan(), accepted: [], armorySpent: 0 };
-  return next;
-}
-
-/** Positions of the run's levels that have been won. */
-export function wonLevels(run: CampaignRun) {
-  return new Set(run.accepted.map((level, order) => level.index ?? order));
-}
-
-export function currentMission(save: CampaignSave, content: CampaignContent) {
-  const run = save.run;
-  if (!run) throw new Error('There is no active campaign.');
-  const campaign = content.library.campaigns.find(item => item.id === run.campaignId);
-  const level = content.library.levels.find(item => item.id === run.levelIds[run.index]);
-  if (!campaign || !level || campaignRevision(content, campaign) !== run.revision) {
-    throw new Error('This saved campaign was made with a different content revision. Restore that version to resume it.');
-  }
-  // The finale is whichever mission is won last, not the campaign's last level.
-  return { run, campaign, level, finale: run.accepted.length === run.levelIds.length - 1 };
-}
-
-/** Choose which unwon mission of the active run to play next. */
-export function chooseMission(save: CampaignSave, runId: string, index: number): CampaignSave {
-  const run = save.run;
-  if (run?.id !== runId || !Number.isInteger(index) || index < 0 || index >= run.levelIds.length || wonLevels(run).has(index)) {
-    throw new Error('This mission is unavailable.');
-  }
-  if (index === run.index) return save;
-  return { ...save, run: { ...run, index, plan: newDeployPlan() } };
-}
-
-export function setPlacement(save: CampaignSave, runId: string, index: number, plan: DeployPlan): CampaignSave {
-  if (save.run?.id !== runId || save.run.index !== index) throw new Error('This mission checkpoint has changed.');
+export function setPlacement(save: CampaignSave, mission: MissionRef, plan: DeployPlan): CampaignSave {
+  if (isWon(save, mission)) throw new Error('This mission checkpoint has changed.');
   const issue = deploymentAssignmentIssue(plan.zones, save.army.soldiers); if (issue) throw new Error(issue);
-  return { ...save, run: { ...save.run, plan: structuredClone(plan) } };
-}
-
-export function abandonCampaign(save: CampaignSave): CampaignSave {
-  if (!save.run) throw new Error('There is no active campaign.');
-  return { ...save, run: null };
+  return { ...save, deployment: { mission: { ...mission }, plan: structuredClone(plan) } };
 }
 
 /**
  * Settings → Reset profile: back to a new player's save (starting troops and credits; no wins, unlocks, vehicles or
  * bought credits). An open credit claim is kept so its server entitlement is still consumed, not granted again.
  */
-export function resetProfile(save: CampaignSave, settings?: GameSettings): CampaignSave {
+export function resetProfile(save: Pick<CampaignSave, 'creditClaim'>, settings?: GameSettings): CampaignSave {
   const fresh = initialCampaign(settings);
   return save.creditClaim ? { ...fresh, creditClaim: save.creditClaim } : fresh;
 }
@@ -163,14 +115,13 @@ export function changeSquads(save: CampaignSave, change: SquadChange): CampaignS
 /** The purchasable price, including free unlocks, or null when unavailable. */
 export function armoryPrice(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices) {
   const price = armoryCost(prices, id);
-  return save.run?.accepted.length && !save.abilities.includes(id) && save.army.credits >= price ? price : null;
+  return !save.abilities.includes(id) && save.army.credits >= price ? price : null;
 }
 
 export function unlockAbility(save: CampaignSave, id: AbilityId, prices?: ArmoryPrices): CampaignSave {
   const price = armoryPrice(save, id, prices);
   if (price === null) throw new Error('This ability cannot be purchased now.');
-  return { ...save, army: { ...save.army, credits: save.army.credits - price },
-    run: { ...save.run!, armorySpent: save.run!.armorySpent + price }, abilities: [...save.abilities, id] };
+  return { ...save, army: { ...save.army, credits: save.army.credits - price }, abilities: [...save.abilities, id] };
 }
 
 /** The total price of `count` recruits, or null when they cannot be bought now. */
@@ -180,14 +131,13 @@ export function recruitPrice(save: CampaignSave, count: number, settings?: GameS
     && save.army.credits >= price ? price : null;
 }
 
-/** Buys `count` level-one riflemen. They join unassigned; spending during a run counts toward its Armory total. */
+/** Buys `count` level-one riflemen. They join unassigned. */
 export function recruitSoldiers(save: CampaignSave, count: number, settings: GameSettings): CampaignSave {
   const price = recruitPrice(save, count, settings);
   if (price === null) throw new Error('These soldiers cannot be recruited now.');
   const recruits = freshRecruits(count, save.nextSoldier, NEW_PLAYER_SEED ^ save.nextSoldier, settings);
   return { ...save, nextSoldier: save.nextSoldier + count,
-    army: { ...save.army, soldiers: [...save.army.soldiers, ...recruits], credits: save.army.credits - price },
-    run: save.run && { ...save.run, armorySpent: save.run.armorySpent + price } };
+    army: { ...save.army, soldiers: [...save.army.soldiers, ...recruits], credits: save.army.credits - price } };
 }
 
 /** Adds purchased credits and records the claim, in one save, before the server entitlement is consumed. */
@@ -213,52 +163,53 @@ export function playerMission(level: Level, campaign: Campaign): Level {
   return { ...level, appearance: level.appearance ?? (level.biome ? undefined : campaign.appearance) };
 }
 
-export function acceptMission(save: CampaignSave, content: CampaignContent, runId: string, index: number, result: MissionResult) {
-  const { run, campaign, level, finale } = currentMission(save, content);
-  if (run.id !== runId || run.index !== index || result.outcome !== 'plutonians') throw new Error('This result cannot be accepted.');
-  const next = structuredClone(save);
+/** The army, squads and vehicles a finished live battle brings back. */
+function returningArmy(save: CampaignSave, result: MissionResult, next: CampaignSave, keepVehicles: boolean) {
   next.army = structuredClone(result.army);
   next.squads = reconcileSquads(save.squads, next.army.soldiers);
   // Survivors keep their vehicle; vehicles bought in battle, or left without crew, come back as idle stock.
-  next.army = reconcileSquadVehicles(next.army, next.squads, true);
+  if (keepVehicles) next.army = reconcileSquadVehicles(next.army, next.squads, true);
   // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
   next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
-  const summary: AcceptedLevel = { id: level.id, index, defeated: result.defeated,
+}
+
+/** A won live mission: it is recorded as won, and when it was the campaign's last unwon mission, the campaign's rewards are paid. */
+export function acceptMission(save: CampaignSave, content: CampaignContent, mission: MissionRef, result: MissionResult) {
+  if (isWon(save, mission) || result.outcome !== 'plutonians') throw new Error('This result cannot be accepted.');
+  const { campaign, level, finale } = playableMission(save, content.library, mission);
+  const next = structuredClone(save);
+  returningArmy(save, result, next, true);
+  const summary: AcceptedLevel = { id: level.id, defeated: result.defeated,
     casualties: result.report?.casualties ?? save.army.soldiers.length - result.army.soldiers.length,
     earned: result.army.credits - save.army.credits + result.spent, spent: result.spent };
-  const accepted = [...run.accepted, summary];
+  next.progress = recordWin(save.progress, campaign.id, summary);
+  next.deployment = next.deployment && !sameMission(next.deployment.mission, mission)
+    ? { ...next.deployment, plan: survivingPlan(next.deployment.plan, next.army.soldiers) } : null;
+  if (!finale) return { next, victory: undefined };
+  const accepted = next.progress[campaign.id].won;
   let promoted = 0;
-  const creditReward = finale ? campaign.creditReward ?? 0 : 0;
-  if (finale) {
-    next.completed.push(campaign.id);
-    next.army.credits += creditReward;
-    next.equipment = [...new Set([...next.equipment, ...(campaign.rewards ?? [])])];
-    for (const soldier of next.army.soldiers) {
-      const level = promotedLevel(soldier.level, rankCap(content.settings));
-      if (level > soldier.level) { soldier.level = level; promoted++; }
-    }
-    next.victories = { ...next.victories, [campaign.id]: { levels: accepted, armorySpent: run.armorySpent, promoted } };
-    next.run = null;
-  } else {
-    // Point at the first mission still to win; the player can choose any other.
-    const won = wonLevels({ ...run, accepted });
-    next.run = { ...run, index: run.levelIds.findIndex((_, i) => !won.has(i)), plan: newDeployPlan(), accepted };
+  const creditReward = campaign.creditReward ?? 0;
+  next.completed.push(campaign.id);
+  next.army.credits += creditReward;
+  next.equipment = [...new Set([...next.equipment, ...(campaign.rewards ?? [])])];
+  for (const soldier of next.army.soldiers) {
+    const level = promotedLevel(soldier.level, rankCap(content.settings));
+    if (level > soldier.level) { soldier.level = level; promoted++; }
   }
-  return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted, creditReward } : undefined };
+  next.victories = { ...next.victories, [campaign.id]: { levels: accepted, promoted } };
+  return { next, victory: { campaign, accepted, promoted, creditReward } };
 }
 
 /**
  * A lost Live mission (or a retreat from one): the army is what came back, so the fallen, lost vehicles and spent credits
  * stay gone and kill rewards are kept. The mission stays unwon; its deployment keeps only soldiers who are still alive.
  */
-export function acceptDefeat(save: CampaignSave, content: CampaignContent, runId: string, index: number, result: MissionResult): CampaignSave {
-  const { run } = currentMission(save, content);
-  if (run.id !== runId || run.index !== index || result.outcome === 'plutonians') throw new Error('This result cannot be accepted.');
+export function acceptDefeat(save: CampaignSave, content: CampaignContent, mission: MissionRef, result: MissionResult): CampaignSave {
+  if (result.outcome === 'plutonians') throw new Error('This result cannot be accepted.');
+  playableMission(save, content.library, mission);
   const next = structuredClone(save);
-  next.army = structuredClone(result.army);
-  next.squads = reconcileSquads(save.squads, next.army.soldiers);
-  next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
-  next.run = { ...run, plan: survivingPlan(run.plan, next.army.soldiers) };
+  returningArmy(save, result, next, false);
+  if (next.deployment) next.deployment.plan = survivingPlan(next.deployment.plan, next.army.soldiers);
   return next;
 }
 /** `plan` without soldiers who are no longer in the army; a group left empty is removed. */
@@ -275,8 +226,13 @@ function survivingPlan(plan: DeployPlan, soldiers: readonly { id: number }[]): D
 export function decodeCampaign(raw: string | null, settings?: GameSettings): CampaignSave {
   if (raw === null) return initialCampaign(settings);
   const value = JSON.parse(raw) as CampaignSave | null;
-  if (!value || value.version !== 1) throw new Error('This campaign save uses an unsupported version.');
-  const { run } = value;
+  // Saves from before free mission choice (version 1) start over, keeping only an open credit claim so its server
+  // entitlement is consumed rather than granted again. The revision carries on so the store's history stays ordered.
+  if (value && (value.version as number) === 1 && Number.isInteger(value.revision)) {
+    return { ...resetProfile(value, settings), revision: value.revision };
+  }
+  if (!value || value.version !== SAVE_VERSION) throw new Error('This campaign save uses an unsupported version.');
+  const { deployment } = value;
   if (!Number.isInteger(value.revision) || value.revision < 1 || typeof value.operation !== 'string'
     || !Array.isArray(value.army?.soldiers) || !Array.isArray(value.army?.trucks) || !Number.isSafeInteger(value.army?.credits)
     || !Array.isArray(value.army.crews) || value.army.credits < 0
@@ -288,25 +244,21 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
     || !validateOwnedVehicles(value.army, value.nextTruck)
     || !Array.isArray(value.equipment) || value.equipment.some(id => !Object.hasOwn(CAMPAIGN_PRICES, id))
     || !Array.isArray(value.abilities) || value.abilities.some(id => !ARMORY.some(offer => offer.id === id))
-    || !Array.isArray(value.completed) || !Array.isArray(value.abandoned)
-    || run !== null && (!run || typeof run.id !== 'string' || typeof run.campaignId !== 'string' || typeof run.revision !== 'string'
-      || !Array.isArray(run.levelIds) || !Number.isInteger(run.index) || run.index < 0 || run.index >= run.levelIds.length
-      || !Array.isArray(run.accepted) || run.accepted.length >= run.levelIds.length
-      || run.accepted.some(level => level.index !== undefined && (!Number.isInteger(level.index) || level.index < 0 || level.index >= run.levelIds.length))
-      || wonLevels(run).size !== run.accepted.length || wonLevels(run).has(run.index) || !Array.isArray(run.plan?.zones)
-      || !Number.isInteger(run.plan.zone) || run.plan.counts !== undefined && (!Array.isArray(run.plan.counts)
-        || run.plan.counts.some(count => !Number.isInteger(count) || count < 0)))
+    || !Array.isArray(value.completed) || !validProgress(value.progress)
+    || deployment !== null && (!deployment || typeof deployment.mission?.campaignId !== 'string' || typeof deployment.mission.levelId !== 'string'
+      || !Array.isArray(deployment.plan?.zones) || !Number.isInteger(deployment.plan.zone)
+      || deployment.plan.counts !== undefined && (!Array.isArray(deployment.plan.counts)
+        || deployment.plan.counts.some(count => !Number.isInteger(count) || count < 0)))
     || value.creditClaim !== undefined && (typeof value.creditClaim?.referenceId !== 'string'
       || !Number.isSafeInteger(value.creditClaim.amount) || value.creditClaim.amount <= 0)) {
     throw new Error('This campaign save could not be read.');
   }
-  // Version 1 saves from before player squads have no squad field.
-  const squads = value.squads === undefined ? [] : value.squads;
-  if (run && deploymentAssignmentIssue(run.plan.zones, value.army.soldiers)) throw new Error('This campaign deployment roster could not be read.');
+  const squads = value.squads ?? [];
+  if (deployment && deploymentAssignmentIssue(deployment.plan.zones, value.army.soldiers)) throw new Error('This campaign deployment roster could not be read.');
   if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
   if (value.equipmentStock !== undefined && !validEquipmentStock(value.equipmentStock)) throw new Error('This campaign equipment stock could not be read.');
   const typed = withVehicles(value.army, ownedVehicles(value.army));
   if (!validateOwnedVehicles(typed, value.nextTruck)) throw new Error('This campaign save has invalid vehicle assignments.');
-  // Crews from before squad vehicles, or outside any squad, return their chassis to stock.
-  return { ...value, army: reconcileSquadVehicles(typed, squads), squads, abandoned: [] };
+  // Crews outside any squad return their chassis to stock.
+  return { ...value, army: reconcileSquadVehicles(typed, squads), squads };
 }

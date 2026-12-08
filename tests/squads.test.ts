@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { acceptMission, abandonCampaign, beginCampaign, changeSquads, decodeCampaign, initialCampaign } from '../src/campaign.ts';
+import { acceptMission, changeSquads, decodeCampaign, initialCampaign } from '../src/campaign.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
 import { parseLibrary } from '../src/content.ts';
 import { defaultGameSettings } from '../src/game-settings.ts';
@@ -13,8 +13,9 @@ const content = {
   settings: defaultGameSettings(),
 };
 const campaign = content.library.campaigns[0];
+const mission = (index: number) => ({ campaignId: campaign.id, levelId: campaign.levels[index] });
 function fixture() {
-  let save = beginCampaign(initialCampaign(), content, campaign, 'squad-run');
+  let save = initialCampaign();
   save.army.soldiers[1].level = 3;
   save.army.soldiers[2].level = 4;
   save = changeSquads(save, { type: 'create', id: 'alpha', name: 'Alpha', leader: 1 });
@@ -65,23 +66,23 @@ test('accepted results clean up casualties without assigning replacements or los
   const save = fixture(), army = structuredClone(save.army);
   army.soldiers = army.soldiers.filter(s => s.id !== 1);
   army.soldiers.find(s => s.id === 3)!.inventory = 0;
-  const next = acceptMission(save, content, 'squad-run', 0, { outcome: 'plutonians', army, defeated: 1, spent: 0 }).next;
+  const next = acceptMission(save, content, mission(0), { outcome: 'plutonians', army, defeated: 1, spent: 0 }).next;
   assert.deepEqual(next.squads[0], { id: 'alpha', name: 'Alpha', leader: 3, members: [2, 3] });
   assert.equal(next.army.soldiers.find(s => s.id === 3)!.inventory, 0);
   assert.equal(next.army.soldiers.length, army.soldiers.length);
   assert.equal(save.squads[0].leader, 1, 'unaccepted/retried results leave the checkpoint untouched');
-  const wiped = acceptMission(save, content, 'squad-run', 0, { outcome: 'plutonians', army: { ...army, soldiers: army.soldiers.filter(s => s.id > 3) }, defeated: 1, spent: 0 }).next;
+  const wiped = acceptMission(save, content, mission(0), { outcome: 'plutonians', army: { ...army, soldiers: army.soldiers.filter(s => s.id > 3) }, defeated: 1, spent: 0 }).next;
   assert.deepEqual(wiped.squads, []);
 });
 
-test('squads survive campaign abandonment, final promotions, and starting another campaign', () => {
+test('squads survive final promotions and missions from another campaign', () => {
   const save = fixture();
-  assert.deepEqual(abandonCampaign(save).squads, save.squads);
   const result = { outcome: 'plutonians' as const, army: structuredClone(save.army), defeated: 0, spent: 0 };
-  const middle = acceptMission(save, content, 'squad-run', 0, result).next;
-  const completed = acceptMission(middle, content, 'squad-run', 1, result).next;
+  const middle = acceptMission(save, content, mission(0), result).next;
+  const completed = acceptMission(middle, content, mission(1), result).next;
   assert.deepEqual(completed.squads, save.squads);
-  const continued = beginCampaign(completed, content, content.library.campaigns[1], 'next-run');
+  const other = content.library.campaigns[1];
+  const continued = acceptMission(completed, content, { campaignId: other.id, levelId: other.levels[0] }, { ...result, army: structuredClone(completed.army) }).next;
   assert.deepEqual(continued.squads, save.squads);
   assert.ok(validSquads(continued.squads, continued.army.soldiers));
 });

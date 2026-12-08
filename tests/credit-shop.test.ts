@@ -37,7 +37,7 @@ async function fixture(shop?: CreditShop) {
   const sessions: FrontendSessions = { async mission() {}, async simulator() {}, close() {} };
   let ids = 0;
   const controller = new FrontendController(content, store, sessions,
-    { view() {}, event() {}, checkpoint() {} }, () => `ref-${++ids}`, shop);
+    { view() {}, event() {}, checkpoint() {}, describePlayer() {} }, () => `ref-${++ids}`, shop);
   controller.start();
   await controller.navigate('armory');
   await settle();

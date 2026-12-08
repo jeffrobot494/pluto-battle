@@ -45,7 +45,7 @@ export function freeRecruits(save: CampaignSave, count: number, settings: GameSe
   // Recruit through the real path (ids, names, inventory), paying with credits that are then taken back.
   const funded = setCredits(save, save.army.credits + added * recruitCost(settings));
   const next = recruitSoldiers(funded, added, settings);
-  return { ...next, army: { ...next.army, credits: save.army.credits }, run: save.run };
+  return { ...next, army: { ...next.army, credits: save.army.credits } };
 }
 
 /** Sets every soldier to `level` (1-based rank), clamped to the ranks the game settings define. */
@@ -67,23 +67,27 @@ export function findCampaigns(content: CampaignContent, which: string) {
   throw new Error(prefix.length ? `"${which}" matches ${prefix.map(c => c.name).join(', ')}.` : `No published campaign called "${which}". Try "campaigns".`);
 }
 
-/** Marks campaigns won: their rewards unlock, any run of theirs ends. Completed campaigns can't be started again. */
+/** Marks campaigns won: every mission of theirs counts as won and their rewards unlock. */
 export function completeCampaigns(save: CampaignSave, content: CampaignContent, ids: readonly string[]): CampaignSave {
   const campaigns = content.library.campaigns.filter(campaign => ids.includes(campaign.id));
-  const victories = { ...save.victories };
-  for (const campaign of campaigns) victories[campaign.id] ??= { levels: [], armorySpent: 0, promoted: 0 };
+  const victories = { ...save.victories }, progress = { ...save.progress };
+  for (const campaign of campaigns) {
+    victories[campaign.id] ??= { levels: [], promoted: 0 };
+    const won = progress[campaign.id]?.won ?? [];
+    progress[campaign.id] = { won: [...won, ...campaign.levels.filter(id => !won.some(level => level.id === id))
+      .map(id => ({ id, defeated: 0, casualties: 0, earned: 0, spent: 0 }))] };
+  }
   return { ...save,
     completed: [...new Set([...save.completed, ...campaigns.map(campaign => campaign.id)])],
     equipment: [...new Set([...save.equipment, ...campaigns.flatMap(campaign => campaign.rewards ?? [])])],
-    victories,
-    run: save.run && ids.includes(save.run.campaignId) ? null : save.run };
+    progress, victories };
 }
 
-/** Makes completed campaigns playable again. Unlocks they granted are kept. */
+/** Makes completed campaigns playable again from no missions won. Unlocks they granted are kept. */
 export function reopenCampaigns(save: CampaignSave, ids: readonly string[]): CampaignSave {
-  const victories = { ...save.victories };
-  for (const id of ids) delete victories[id];
-  return { ...save, completed: save.completed.filter(id => !ids.includes(id)), victories };
+  const victories = { ...save.victories }, progress = { ...save.progress };
+  for (const id of ids) { delete victories[id]; delete progress[id]; }
+  return { ...save, completed: save.completed.filter(id => !ids.includes(id)), victories, progress };
 }
 
 /** "Unlock everything": unlimited credits, every unlock, full stock, top rank. Campaigns stay playable. */

@@ -33,15 +33,20 @@ try {
   await page.waitForFunction(() => window.__battle?.ready); await page.evaluate(() => window.__battle.setPaused(true));
   assert.equal(await page.locator('#tuning-panel').isVisible(), false);
   await page.click('#tuning-toggle'); assert.equal(await page.locator('#tuning-panel').isVisible(), true);
-  assert.equal(await page.locator('[data-tuning-key]').count(), Object.keys(changed).length);
-  const resources = await page.evaluate(() => ({ ...window.__battle.renderer.webgl.info.memory }));
+  // Every tuning value has a control; `changed` exercises a representative subset of them.
+  const initial = await page.evaluate(() => ({ ...window.__battle.tuning }));
+  const controls = Object.keys(initial).length;
+  assert.equal(await page.locator('[data-tuning-key]').count(), controls);
+  for (const key of Object.keys(changed)) assert.ok(key in initial, key);
   for (const [key, value] of Object.entries(changed)) {
     await tune(page, key, value);
     assert.equal(await page.evaluate(key => window.__battle.tuning[key], key), value, key);
   }
   assert.equal(await page.evaluate(() => window.__battle.sim.tuning.radius), 0.29);
   assert.equal(await page.evaluate(() => window.__battle.sim.grid.halfWidth), 28);
-  assert.equal(await page.evaluate(() => window.__battle.sim.hp[0]), 150);
+  // Rank and specialty scale each soldier's health, so check the full-health soldier against his own maximum.
+  const hp = await page.evaluate(() => { const s = window.__battle.sim; return { health: s.tuning.health, hp: s.hp[0], max: s.maxHealth(0) }; });
+  assert.ok(hp.health === 150 && hp.hp === hp.max, JSON.stringify(hp));
   assert.equal(await page.evaluate(() => window.__battle.sim.rifle.damage), 12);
   await page.waitForFunction(() => window.__battle.renderer.uniforms.duration.value === 0.2 && window.__battle.renderer.uniforms.intensity.value === 1.4);
   assert.match(await page.locator('#tuning-status').innerText(), /new battle/i);
@@ -51,10 +56,13 @@ try {
   assert.deepEqual(await page.evaluate(() => Array.from(window.__battle.sim.alive)), [64, 64]);
   assert.equal(await page.evaluate(() => window.__battle.sim.grid.halfWidth), 20);
   assert.equal(await page.evaluate(() => window.__battle.sim.tuning.radius), 0.35);
-  await page.waitForFunction(() => window.__battle.renderer.bodies.geometry.parameters.radius === 0.35);
+  await page.waitForFunction(() => window.__battle.renderer.bodyRadius === 0.35);
+  // The new battlefield's size and scenery set its geometry count, so the leak check replays this map.
+  const resources = await page.evaluate(() => ({ ...window.__battle.renderer.webgl.info.memory }));
+  for (let n = 0; n < 3; n++) await page.evaluate(() => { window.__battle.restartMap(); window.__battle.setPaused(true); });
   assert.deepEqual(await page.evaluate(() => ({ ...window.__battle.renderer.webgl.info.memory })), resources);
   await page.reload(); await page.waitForFunction(() => window.__battle?.ready); await page.evaluate(() => window.__battle.setPaused(true));
-  assert.deepEqual(await page.evaluate(() => window.__battle.tuning), changed);
+  assert.deepEqual(await page.evaluate(() => window.__battle.tuning), { ...initial, ...changed });
   await page.keyboard.press('t'); assert.equal(await page.locator('#tuning-panel').isVisible(), true);
   await tune(page, 'rowSpacing', '0.25');
   assert.equal(await page.locator('#deploy-tuning').isDisabled(), true);
@@ -83,7 +91,7 @@ try {
   const phone = await mobile.newPage(); phone.on('pageerror', error => errors.push(error.message));
   await phone.goto(process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1'); await phone.waitForFunction(() => window.__battle?.ready);
   await phone.evaluate(() => window.__battle.setPaused(true)); await phone.tap('#tuning-toggle');
-  assert.equal(await phone.locator('[data-tuning-key]').count(), Object.keys(changed).length);
+  assert.equal(await phone.locator('[data-tuning-key]').count(), controls);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await tune(phone, 'damage', 20); assert.equal(await phone.evaluate(() => window.__battle.sim.rifle.damage), 20);
   await phone.locator('.tuning-scroll').evaluate(element => { element.scrollTop = 0; });
@@ -95,6 +103,6 @@ try {
   await phone.screenshot({ path: 'artifacts/tuning-landscape.png' });
   await phone.tap('#close-tuning'); assert.equal(await phone.locator('#tuning-panel').isVisible(), false);
   assert.deepEqual(errors, []);
-  const report = { passed: true, controls: Object.keys(changed).length, persistence: true, liveTuning: true, deploymentValidation: true, desktopAndTouch: true, errors };
+  const report = { passed: true, controls, changedControls: Object.keys(changed).length, persistence: true, liveTuning: true, deploymentValidation: true, desktopAndTouch: true, errors };
   await writeFile('artifacts/tuning-report.json', JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
 } finally { await browser.close(); }

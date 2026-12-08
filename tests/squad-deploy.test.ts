@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sampleLibrary, parseLibrary } from '../src/content.ts';
 import { ArmyPreview, deployArmy, openingArmy, prepareMission, type CountedSpawn } from '../src/mission.ts';
-import { beginCampaign, initialCampaign, decodeCampaign, setPlacement } from '../src/campaign.ts';
+import { initialCampaign, decodeCampaign, setPlacement } from '../src/campaign.ts';
 import { defaultGameSettings } from '../src/game-settings.ts';
 import { JUMPJET_BIT } from '../src/equipment.ts';
 
@@ -77,14 +77,14 @@ test('adding an exact squad to an older loose-troop checkpoint keeps the origina
 });
 test('invalid exact rosters are rejected by deployment and saved checkpoints', () => {
   const content = { library: parseLibrary(readFileSync(new URL('./fixtures/campaign-library.json', import.meta.url), 'utf8')), settings: defaultGameSettings() };
-  const campaign = content.library.campaigns[0], save = beginCampaign(initialCampaign(), content, campaign, 'run');
+  const campaign = content.library.campaigns[0], save = initialCampaign(), mission = { campaignId: campaign.id, levelId: campaign.levels[0] };
   const level = content.library.levels.find(l => l.id === campaign.levels[0])!;
   const zone = { ...level.spawn, radius: 10, count: 2, squadId: 'a', soldierIds: [91, 92] };
   for (const zones of [[{ ...zone, soldierIds: [91, 91] }], [{ ...zone, soldierIds: [91] }], [{ ...zone, soldierIds: [91, 999999] }], [zone, zone]]) {
     const plan = { zone: 0, counts: [], zones };
-    assert.throws(() => setPlacement(save, 'run', 0, plan));
+    assert.throws(() => setPlacement(save, mission, plan));
     assert.throws(() => deployArmy(prepareMission(level), save.army, plan));
   }
-  const next = setPlacement(save, 'run', 0, { zone: 0, counts: [], zones: [zone] }); next.revision = 1; next.operation = 'placed';
-  assert.deepEqual(decodeCampaign(JSON.stringify(next)).run!.plan.zones[0].soldierIds, [91, 92]);
+  const next = setPlacement(save, mission, { zone: 0, counts: [], zones: [zone] }); next.revision = 1; next.operation = 'placed';
+  assert.deepEqual(decodeCampaign(JSON.stringify(next)).deployment!.plan.zones[0].soldierIds, [91, 92]);
 });

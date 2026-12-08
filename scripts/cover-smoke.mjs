@@ -37,7 +37,12 @@ try {
       renderer.controls.target.set(0, 0.5, 0); renderer.camera.position.set(0, 13, 16); renderer.controls.update(); renderer.update();
       const beams = [];
       for (let i = 0; i < sim.shots.cursor; i++) beams.push({ start: [sim.shots.x[i], sim.shots.y[i], sim.shots.z[i]], end: [sim.shots.endX[i], sim.shots.endY[i], sim.shots.endZ[i]] });
-      return { kind, hp: Array.from(sim.hp.slice(0, 2)), visible: Array.from(sim.visible.slice(0, 2)), shots: sim.totalShots, renderedBeams: renderer.beams.count, beams };
+      const visible = Array.from(sim.visible.slice(0, 2)), shots = sim.totalShots, renderedBeams = renderer.beams.count;
+      // Aimed shots are traveling projectiles (8e268dc): hold fire and let the first volley land before reading damage.
+      sim.nextFire.fill(Infinity);
+      let flightTicks = 0;
+      while (flightTicks < 120 && sim.hp[0] === 100 && sim.hp[1] === 100) { sim.step(); flightTicks++; }
+      return { kind, hp: Array.from(sim.hp.slice(0, 2)), visible, shots, renderedBeams, flightTicks, beams };
     }, kind);
     if (kind === 'clear') { assert.equal(result.shots, 2); assert.equal(result.renderedBeams, 2); assert.deepEqual(result.hp, [91, 91]); }
     else { assert.equal(result.shots, 0); assert.equal(result.renderedBeams, 0); assert.deepEqual(result.hp, [100, 100]); assert.deepEqual(result.visible, [0, 0]); }

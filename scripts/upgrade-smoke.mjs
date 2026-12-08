@@ -218,9 +218,13 @@ try {
   assert.equal(layout.menu.left, layout.bar.left);
   assert.equal(layout.menu.right, layout.bar.right);
   assert.ok(layout.menu.bottom <= layout.hints.top);
+  // The phone HUD lays the upgrade tiles out five to a row (style.css .mobile-hud .sandbox-upgrade-items).
+  const PER_ROW = 5;
   for (const [index, weapon] of layout.weapons.entries()) {
-    assert.equal(weapon.top, layout.weapons[0].top);
-    if (index > 0) assert.ok(weapon.left > layout.weapons[index - 1].right);
+    const column = index % PER_ROW, rowStart = layout.weapons[index - column];
+    assert.equal(weapon.top, rowStart.top);
+    if (column > 0) assert.ok(weapon.left > layout.weapons[index - 1].right);
+    else if (index > 0) { assert.ok(weapon.top >= layout.weapons[index - PER_ROW].bottom); assert.equal(weapon.left, layout.weapons[0].left); }
   }
   await mobile.tap('[data-target="sectoids"]');
   assert.equal(await mobile.evaluate(() => window.__battle.upgradeTarget), 'sectoids');

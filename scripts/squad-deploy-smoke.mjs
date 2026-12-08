@@ -10,9 +10,9 @@ const build = resolve('artifacts/squad-deploy-browser-build'), origin = 'http://
 await mkdir('artifacts', { recursive: true });
 const seed = `
 content.settings.squadGoOrders = !new URLSearchParams(location.search).has('no-go');
-const { beginCampaign, changeSquads } = await import('./campaign.ts');
+const { changeSquads } = await import('./campaign.ts');
 await store.commit(save => {
-  let next = beginCampaign(save, content, content.library.campaigns[0], 'squad-deploy-test');
+  let next = save;
   next = changeSquads(next, { type: 'create', id: 'snipers', name: 'Snipers', leader: 91 });
   next = changeSquads(next, { type: 'add', id: 'snipers', soldiers: [92, 93, 94] });
   next = changeSquads(next, { type: 'create', id: 'scouts', name: 'Scouts', leader: 81 });
@@ -58,6 +58,8 @@ try {
       if (!best) throw new Error('No visible legal deployment ground.'); return best;
     }, offset);
     await page.goto(origin + (viewport.noGo ? '/?no-go' : '')); await button('Campaign').click();
+    // Campaign opens the planet list; the planet opens its missions.
+    await button(`${library.campaigns[0].name}, Available`).click();
     await button(`${library.levels[0].name}, Ready`).click(); await ready();
     await page.getByRole('region', { name: 'Squads', exact: true }).waitFor();
     assert.equal(await page.locator('[data-deploy]').isVisible(), false);

@@ -1,7 +1,8 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
 import { FRONTEND_DESTINATIONS, type FrontendPresenter, type FrontendState } from './frontend-controller.ts';
-import { armoryMenu, campaignMenu, confirmAbandon, type FrontendView } from './frontend-menu.ts';
+import { armoryMenu, campaignMenu, type FrontendView } from './frontend-menu.ts';
+import { routeKey } from './frontend-navigation.ts';
 import { ShipScene } from './ship-scene.ts';
 import { mountStart } from './start-screen.ts';
 import './ship.css';
@@ -15,32 +16,32 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
 
   function details(state: FrontendState) {
     const menu = campaignMenu(controller, state), entry = menu.entries[focused];
+    const ready = menu.kind === 'missions' && entry?.status === 'Ready';
+    const launch = (mode: string) => `data-launch="${mode}" data-campaign="${safe(menu.kind === 'missions' ? menu.campaignId : '')}" data-level="${safe(entry!.id)}"`;
     find('[data-panel]').innerHTML = entry ? `<section class="campaign-block"><div class="campaign-between"><h2>${safe(entry.label)}</h2><span class="campaign-status">${entry.status}</span></div>
-      ${entry.details}<p class="campaign-hint" aria-live="polite">${state.save.run
-        ? entry.status === 'Ready' ? 'Simulate it with no consequences, or fight it live.' : 'This mission has been accepted.'
-        : entry.status === 'Available' ? 'Select a planet to begin its campaign.' : 'This campaign is closed.'}</p>
-      ${state.save.run && entry.status === 'Ready' ? `<div class="campaign-actions"><button type="button" data-launch="simulate" data-index="${entry.index}">Simulate</button>
-        <button type="button" class="primary" data-launch="live" data-index="${entry.index}">Live</button></div>` : ''}</section>
-      ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}` : '<p>No published campaigns are available.</p>';
+      ${entry.details}<p class="campaign-hint" aria-live="polite">${menu.kind === 'missions'
+        ? ready ? 'Simulate it with no consequences, or fight it live.' : 'This mission has been won.'
+        : 'Select a planet to see its missions.'}</p>
+      ${ready ? `<div class="campaign-actions"><button type="button" ${launch('simulate')}>Simulate</button>
+        <button type="button" class="primary" ${launch('live')}>Live</button></div>` : ''}</section>` : '<p>No published campaigns are available.</p>';
   }
   function select(index: number) {
     const state = controller.state;
     if (state.busy || state.screen !== 'campaign') return;
     focused = index;
-    scene!.focus(index, !state.save.run); details(state);
-    const entry = campaignMenu(controller, state).entries[index];
+    const menu = campaignMenu(controller, state), entry = menu.entries[index];
+    scene!.focus(index, menu.kind === 'planets'); details(state);
     if (!entry) return;
     controller.remember({ selectedId: entry.id });
-    // Focusing a site is a presentation choice, independent of application actions.
-    if (!state.save.run && entry.status === 'Available') void controller.selectCampaign(entry.id);
+    // Focusing a planet opens its mission sites; focusing a mission site only shows its details.
+    if (menu.kind === 'planets') void controller.open({ id: 'planet', planetId: entry.id });
   }
   function openShip() {
     stopStart?.(); stopStart = undefined;
     ship = document.createElement('main'); ship.className = 'ship-app';
     ship.innerHTML = `<header class="campaign-heading" data-heading></header><div class="ship-scene" data-scene></div>
       <div class="ship-panel" data-panel></div><p class="campaign-error ship-error" data-error role="alert" hidden></p>
-      <nav class="ship-nav" aria-label="Ship stations">${FRONTEND_DESTINATIONS.map(item => `<button type="button" data-station="${item.id}">${item.label}</button>`).join('')}</nav>
-      <dialog aria-label="Abandon campaign"></dialog>`;
+      <nav class="ship-nav" aria-label="Ship stations">${FRONTEND_DESTINATIONS.map(item => `<button type="button" data-station="${item.id}">${item.label}</button>`).join('')}</nav>`;
     host.replaceChildren(ship); scene = new ShipScene(find('[data-scene]'));
     ship.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
@@ -56,8 +57,8 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
       if (offer) void controller.unlock(offer.id);
       if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
       if (button.dataset.buyCredits) void controller.buyCredits(button.dataset.buyCredits);
-      if (button.hasAttribute('data-abandon')) confirmAbandon(find('dialog'), controller);
-      if (button.dataset.launch === 'simulate' || button.dataset.launch === 'live') void controller.openMission(button.dataset.launch, Number(button.dataset.index));
+      const { launch, campaign, level } = button.dataset;
+      if ((launch === 'simulate' || launch === 'live') && campaign && level) void controller.openMission(launch, { campaignId: campaign, levelId: level });
     }, { signal: events.signal });
   }
   return {
@@ -75,7 +76,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
       if (state.screen !== 'campaign' && state.screen !== 'armory') { previousKey = ''; scene?.suspend(); return; }
       if (!ship) openShip();
       scene!.resume();
-      const key = `${state.navigation.generation}:${state.screen}:${state.save.run?.id}:${state.save.run?.index}`;
+      const key = `${state.navigation.generation}:${state.screen}:${routeKey(state.navigation.current.route)}`;
       const changed = key !== previousKey;
       if (changed) {
         // Keep a remembered selection unless it has since been completed; otherwise open on the first uncompleted entry.
@@ -97,7 +98,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
         find('[data-panel]').innerHTML = armoryMenu(controller, state);
       } else {
         const menu = campaignMenu(controller, state);
-        find('[data-heading]').innerHTML = `<div><p>Ship · ${state.save.run ? 'Mission sites' : 'Command bridge'}</p><h1>${safe(menu.title)}</h1></div>`;
+        find('[data-heading]').innerHTML = `<div><p>Ship · ${menu.kind === 'missions' ? 'Mission sites' : 'Command bridge'}</p><h1>${safe(menu.title)}</h1></div>`;
         if (changed) scene!.show('campaign', menu.entries.map((entry, index) => ({ ...entry, selected: index === focused })), menu.planet, select);
         details(state);
       }

@@ -26,8 +26,12 @@ try {
   await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(700); await shot('01-main-menu');
   await tap('Campaigns'); await page.waitForTimeout(600); await shot('02-campaigns');
-  const chosen = page.locator('.ship-campaign').filter({ hasText: process.argv[3] ?? '' }).locator('[data-campaign]:not([disabled])').first();
-  const id = await chosen.getAttribute('data-campaign');
+  // A campaign with more than one mission, so winning its first mission is not the campaign victory.
+  const candidates = page.locator('.ship-campaign').filter({ hasText: process.argv[3] ?? '' }).locator('[data-campaign]:not([disabled])');
+  const ids = await candidates.evaluateAll(buttons => buttons.map(button => button.dataset.campaign));
+  const id = ids.find(id => library.campaigns.find(item => item.id === id)?.levels.length > 1);
+  assert.ok(id, 'A playable campaign has more than one mission.');
+  const chosen = candidates.and(page.locator(`[data-campaign="${id}"]`)).first();
   const level = library.levels.find(item => item.id === library.campaigns.find(item => item.id === id).levels[0]);
   await chosen.click();
   await page.locator('[data-mission]').first().waitFor();
@@ -86,7 +90,10 @@ try {
   assert.ok(await page.locator('[data-mission]').count() > 0, 'Back from the post-mission armory reaches the mission list.');
   await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
   await page.waitForTimeout(800); await shot('10-after-second-back');
-  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the mission list reaches the C&C menu.');
+  assert.ok(await page.locator('[data-campaign]').count() > 0, 'Back from the mission list reaches the planet list.');
+  await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
+  await page.waitForTimeout(800); await shot('11-after-third-back');
+  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the planet list reaches the C&C menu.');
 } finally {
   await browser.close();
   await server.close();

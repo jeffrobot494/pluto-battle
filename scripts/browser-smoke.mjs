@@ -17,7 +17,7 @@ try {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await page.goto(url);
   await page.waitForFunction(() => window.__battle?.ready);
-  assert.equal(await page.title(), 'Pluto — Mass Combat');
+  assert.equal(await page.title(), 'Plutonian Tactics');
   assert.deepEqual(await page.evaluate(() => Array.from(window.__battle.sim.alive)), [100, 100]);
   await page.screenshot({ path: 'artifacts/deployment-desktop.png' });
   await page.waitForFunction(() => window.__battle.sim.totalShots > 30, null, { timeout: 30000 });
@@ -56,7 +56,6 @@ try {
   await page.click('#diagnostics-toggle'); assert.equal(await page.locator('#diagnostics').isVisible(), true);
   await page.selectOption('#quality', 'low'); assert.equal(await page.evaluate(() => window.__battle.renderer.quality), 'low');
   await page.selectOption('#quality', 'balanced');
-  const resources = await page.evaluate(() => ({ geometries: window.__battle.renderer.webgl.info.memory.geometries, textures: window.__battle.renderer.webgl.info.memory.textures }));
   await page.selectOption('#deployment', '500'); await page.click('#apply-battle');
   assert.deepEqual(await page.evaluate(() => Array.from(window.__battle.sim.alive)), [500, 500]);
   await page.evaluate(() => { window.__battle.setPaused(true); window.__battle.step(300); });
@@ -78,6 +77,9 @@ try {
   assert.notEqual(rerolled.archetype, first.archetype); assert.equal(rerolled.label, rerolled.name.toUpperCase());
   await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('KeyN'); assert.notEqual((await map()).archetype, rerolled.archetype);
   reports.maps = [first, rerolled];
+  // Geometry counts depend on the map's scenery, so the leak check compares restarts of one map.
+  await page.click('#restart');
+  const resources = await page.evaluate(() => ({ geometries: window.__battle.renderer.webgl.info.memory.geometries, textures: window.__battle.renderer.webgl.info.memory.textures }));
   for (let n = 0; n < 6; n++) await page.click('#restart');
   const afterResources = await page.evaluate(() => ({ geometries: window.__battle.renderer.webgl.info.memory.geometries, textures: window.__battle.renderer.webgl.info.memory.textures }));
   assert.deepEqual(afterResources, resources);

@@ -57,7 +57,7 @@ can truncate events. Run groups by host session, which may span reloads, while o
 Standalone play sends nothing to Run. Dev/browser-test builds retain `window.__journeyEvents` for local verification.
 The editor's battle playtests and replay viewer do not install these campaign callbacks. SDK failures do not block play.
 Ordinary hosted builds emit the revised aggregate funnel; **individual records still require the existing opt-in build**
-described below. This change is in the implementation checkout, not merged into the saved project's branch.
+described below.
 
 ## Individual-session storage and retrieval proof (opt-in)
 

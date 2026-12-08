@@ -109,8 +109,7 @@ export function changeSquadVehicles(save: CampaignSave, command: VehicleCommand)
       if (chassis) Object.assign(chassis, { crew: [...crew], squadId: command.id });
       else vehicles.push({ id: nextTruck++, type: kind, team: 0, crew: [...crew], squadId: command.id });
     }
-    return { ...save, nextTruck, army: { ...withVehicles(save.army, vehicles), credits: save.army.credits - cost },
-      run: save.run && { ...save.run, armorySpent: save.run.armorySpent + cost } };
+    return { ...save, nextTruck, army: { ...withVehicles(save.army, vehicles), credits: save.army.credits - cost } };
   }
   const vehicle = vehicles.find(v => v.id === command.vehicle);
   if (!save.squads.some(q => q.id === command.id)) throw new Error('This squad no longer exists.');

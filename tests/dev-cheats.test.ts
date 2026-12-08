@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { battleUnlocks, beginCampaign, campaignStatus, decodeCampaign, initialCampaign, type CampaignSave } from '../src/campaign.ts';
+import { battleUnlocks, decodeCampaign, initialCampaign, type CampaignSave } from '../src/campaign.ts';
+import { campaignStatus, missionStatus } from '../src/campaign-progress.ts';
 import { ARMORY } from '../src/armory.ts';
 import { CAMPAIGN_PRICES, MAX_ARMY, parseLibrary } from '../src/content.ts';
 import { defaultGameSettings, rankCap } from '../src/game-settings.ts';
@@ -36,14 +37,14 @@ test('ranks clamp to the settings', () => {
   assert.ok(save.army.soldiers.every(soldier => soldier.level === rankCap(settings)));
 });
 
-test('complete and reopen a campaign, ending its run', () => {
-  const running = beginCampaign(initialCampaign(settings), content, primary, 'run-1');
-  const done = roundTrip(completeCampaigns(running, content, [primary.id]));
-  assert.equal(done.run, null);
+test('complete and reopen a campaign, winning and then clearing its missions', () => {
+  const done = roundTrip(completeCampaigns(initialCampaign(settings), content, [primary.id]));
   assert.equal(campaignStatus(done, primary), 'Completed');
+  for (const levelId of primary.levels) assert.equal(missionStatus(done, { campaignId: primary.id, levelId }), 'Completed');
   for (const reward of primary.rewards ?? []) assert.ok(done.equipment.includes(reward));
   const open = roundTrip(reopenCampaigns(done, [primary.id]));
   assert.equal(campaignStatus(open, primary), 'Available');
+  assert.deepEqual(open.progress, {});
 });
 
 test('campaigns are found by id or name prefix', () => {

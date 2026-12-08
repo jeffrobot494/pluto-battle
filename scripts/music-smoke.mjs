@@ -6,7 +6,8 @@ import { build as buildVite } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
 import library from '../tests/fixtures/campaign-library.json' with { type: 'json' };
 
-// Fixed deployment keeps this suite focused on music rather than placement controls.
+// Fixed deployment keeps this suite focused on music rather than placement controls: a few clicks inside the one
+// starting position (placeTroops) are all it takes.
 const fixture = structuredClone(library);
 for (const level of fixture.levels) { level.spawnMode = 'fixed'; level.zones = []; }
 await mkdir('artifacts', { recursive: true });
@@ -88,6 +89,24 @@ async function assertClearOf(page, selector) {
   }))) assert.ok(audio.x + audio.width <= box.x || box.x + box.width <= audio.x || audio.y + audio.height <= box.y || box.y + box.height <= audio.y, `audio control overlaps ${selector}`);
 }
 
+/** Clicks inside the level's fixed starting position until the deploy screen offers Deploy. */
+async function placeTroops(page, level) {
+  await page.waitForFunction(() => window.__mission?.deploying);
+  const deploy = page.locator('[data-deploy]:enabled');
+  for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
+    if (await deploy.count()) break;
+    const point = await page.evaluate(({ spawn, dx, dz }) => {
+      const { renderer, sim } = window.__mission;
+      const x = sim.grid.halfWidth * ((spawn.x + dx) / 50 - 1), z = sim.grid.halfDepth * ((spawn.z + dz) / 50 - 1);
+      const screen = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
+      const rect = renderer.webgl.domElement.getBoundingClientRect();
+      return { x: rect.left + screen.x, y: rect.top + screen.y };
+    }, { spawn: level.spawn, dx, dz });
+    await page.mouse.click(point.x, point.y);
+  }
+  await deploy.waitFor();
+}
+
 async function signal(page) {
   return page.evaluate(async () => {
     const backend = window.__music.backend, context = backend.context;
@@ -164,8 +183,9 @@ try {
   const [campaign] = fixture.campaigns;
   await button(page, `${campaign.name}, Available`).click();
   await button(page, `${fixture.levels[0].name}, Ready`).waitFor();
-  await button(page, `${fixture.levels[0].name}, Ready`).click(); await button(page, `${fixture.levels[0].name}, Ready`).click();
-  await page.locator('[data-deploy]').waitFor(); await playing(page, 'mission');
+  // A simulated attempt can be retried; the live attempts below advance the campaign.
+  await button(page, `${fixture.levels[0].name}, Ready`).click(); await button(page, 'Simulate').click();
+  await placeTroops(page, fixture.levels[0]); await playing(page, 'mission');
   assert.ok((await snapshot(page)).position >= missionPosition, 'mission music resumes during deployment');
   await rememberVoice(page);
   await page.locator('[data-deploy]').click();
@@ -193,18 +213,23 @@ try {
   await win();
   await assertClearOf(page, '[data-pause]');
   await page.screenshot({ path: 'artifacts/music-results-desktop.png' });
-  await button(page, 'Retry level').click(); await page.locator('[data-deploy]').waitFor(); await playing(page, 'mission');
+  await button(page, 'Retry').click(); await placeTroops(page, fixture.levels[0]); await playing(page, 'mission');
   assert.equal((await snapshot(page)).ducked, false, 'retry cancels the previous fanfare');
   await page.locator('[data-deploy]').click(); await win();
-  await button(page, 'Continue').click(); await playing(page, 'ui');
-  await button(page, 'Campaign').click();
-  const finale = fixture.levels[1];
-  await button(page, `${finale.name}, Ready`).click(); await button(page, `${finale.name}, Ready`).click();
+  await button(page, 'Back to missions').click(); await playing(page, 'ui');
+  await button(page, 'Live').click(); await placeTroops(page, fixture.levels[0]); await playing(page, 'mission');
   await page.locator('[data-deploy]').click(); await win();
+  await button(page, 'Continue').click(); await playing(page, 'ui');
+  // Campaign opens the planet list; the planet opens its missions.
+  await button(page, 'Campaign').click(); await button(page, `${campaign.name}, In progress`).click();
+  const finale = fixture.levels[1];
+  await button(page, `${finale.name}, Ready`).click(); await button(page, 'Live').click();
+  await placeTroops(page, finale); await page.locator('[data-deploy]').click(); await win();
   await button(page, 'Accept victory').click();
   await page.getByRole('heading', { name: 'Campaign victory', exact: true }).waitFor();
   await playing(page, 'ui');
-  assert.equal((await snapshot(page)).ducked, false);
+  // The won battle stays mounted behind the campaign victory overlay, so its fanfare plays out, then releases the duck.
+  await page.waitForFunction(() => !window.__music.snapshot().ducked, null, { timeout: 10000 });
 
   await page.evaluate(() => window.__music.setHidden(true));
   const hidden = await snapshot(page); await page.waitForTimeout(150);
@@ -245,7 +270,7 @@ try {
   await missing.page.waitForTimeout(450);
   assert.deepEqual((await snapshot(missing.page)).activeTracks, []);
   await button(missing.page, 'Armory').click();
-  await missing.page.getByRole('heading', { name: 'Activated abilities', exact: true }).waitFor();
+  await missing.page.getByRole('heading', { name: 'Recruitment', exact: true }).waitFor();
   await missing.context.close();
 
   assert.ok(requests.length >= 3);

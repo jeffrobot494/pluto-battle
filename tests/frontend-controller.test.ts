@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CampaignStore, memoryCampaignStorage, type CampaignStorage } from '../src/campaign-storage.ts';
 import { changeSquads, setPlacement } from '../src/campaign.ts';
+import { missionStatus, type MissionRef } from '../src/campaign-progress.ts';
 import { parseLibrary } from '../src/content.ts';
 import { FrontendController, type FrontendSessions, type MissionSession } from '../src/frontend-controller.ts';
 import { defaultGameSettings } from '../src/game-settings.ts';
@@ -12,6 +13,8 @@ const content = {
   library: parseLibrary(readFileSync(new URL('./fixtures/campaign-library.json', import.meta.url), 'utf8')),
   settings: defaultGameSettings(),
 };
+const [campaign] = content.library.campaigns;
+const ref = (index = 0): MissionRef => ({ campaignId: campaign.id, levelId: campaign.levels[index] });
 test('squad view uses the campaign army and returns without changing campaign data', async () => {
   let back: (() => void) | undefined;
   const f = await fixture({ async squads(army, leave) {
@@ -29,7 +32,7 @@ test('squad view uses the campaign army and returns without changing campaign da
   assert.equal(f.controller.state.screen, 'home');
 });
 async function fixture(overrides: Partial<FrontendSessions> = {}, storage: CampaignStorage = memoryCampaignStorage()) {
-  const missions: MissionSession[] = [], events: string[] = [], reached = new Set<string>();
+  const missions: MissionSession[] = [], events: string[] = [];
   const telemetry: { name: string; payload: Record<string, string | number | boolean> }[] = [];
   let closes = 0, simulatorBack: (() => void) | undefined, simulatorUnlocks: ReadonlySet<string> | undefined, ids = 0;
   const store = await CampaignStore.open(storage, content);
@@ -40,7 +43,7 @@ async function fixture(overrides: Partial<FrontendSessions> = {}, storage: Campa
   };
   const controller = new FrontendController(content, store, sessions, {
     view(name) { events.push(name); }, event(name, payload = {}) { events.push(name); telemetry.push({ name, payload }); },
-    checkpoint(name, payload = {}) { events.push(name); reached.add(name); telemetry.push({ name, payload }); }, hasReached: name => reached.has(name), describePlayer() {},
+    checkpoint(name, payload = {}) { events.push(name); telemetry.push({ name, payload }); }, describePlayer() {},
   }, () => `frontend-${++ids}`);
   controller.start();
   return { controller, store, missions, events, telemetry, get closes() { return closes; },
@@ -48,7 +51,7 @@ async function fixture(overrides: Partial<FrontendSessions> = {}, storage: Campa
 }
 async function begin(f: Awaited<ReturnType<typeof fixture>>) {
   await f.controller.navigate('campaign');
-  await f.controller.selectCampaign(content.library.campaigns[0].id);
+  await f.controller.open({ id: 'planet', planetId: campaign.id });
 }
 test('reopening squads reflects the latest campaign membership, ranks and inventories', async () => {
   let received: Parameters<NonNullable<FrontendSessions['squads']>>[0] | undefined;
@@ -120,22 +123,23 @@ test('navigation runs without a DOM, returns to the originating menu, and preser
   assert.deepEqual(f.events.slice(0, 6), ['home', 'start_action', 'campaign_clicked', 'planet_select', 'mission_select', 'planet_selected']);
 });
 
-test('resuming a saved campaign does not manufacture a planet selection or title/animation mount', async () => {
-  const memory = memoryCampaignStorage();
-  await begin(await fixture({}, memory));
-  const f = await fixture({}, memory);
-  await f.controller.navigate('campaign');
-  assert.equal(f.controller.state.screen, 'campaign');
-  assert.deepEqual(f.events, ['home', 'start_action', 'campaign_clicked', 'mission_select']);
+test('Campaign always opens the planet list; Back from a planet returns to it without another planet step', async () => {
+  const f = await fixture();
+  await begin(f);
+  assert.equal(f.controller.state.navigation.current.route.id, 'planet');
+  await assert.rejects(f.controller.open({ id: 'planet', planetId: 'missing' }).then(() => { throw new Error(f.controller.state.error); }), /unavailable/);
+  assert.equal(await f.controller.back(), 'back');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'campaign' });
+  assert.equal(f.events.filter(name => name === 'planet_selected').length, 1);
   await f.controller.navigate('home');
   await f.controller.navigate('campaign');
-  assert.equal(f.events.filter(name => name === 'planet_selected').length, 0);
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'campaign' });
 });
 
 test('placement, Deploy intent, battle start and outcomes carry mode and attempt identity separately', async () => {
   const f = await fixture();
   await begin(f);
-  await f.controller.openMission('simulate');
+  await f.controller.openMission('simulate', ref());
   assert.ok(!f.events.includes('soldiers_placed'));
   f.missions[0].onSoldiersPlaced!(4); f.missions[0].onDeployClicked!();
   assert.ok(!f.events.includes('mission_started'));
@@ -144,7 +148,7 @@ test('placement, Deploy intent, battle start and outcomes carry mode and attempt
   assert.equal(f.telemetry.find(e => e.name === 'mission_started')!.payload.mode, 'simulate');
   f.missions[0].leave();
   await settled();
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   f.missions[1].onStarted!();
   assert.equal(f.events.at(-1), 'mission_started');
   const starts = f.telemetry.filter(e => e.name === 'mission_started');
@@ -162,8 +166,8 @@ test('placement, Deploy intent, battle start and outcomes carry mode and attempt
 test('simulations keep nothing and return to the same mission; live acceptance happens once and unlocks carry to the simulator', async () => {
   const f = await fixture();
   await begin(f);
-  await f.controller.openMission('simulate');
-  const first = f.missions[0], run = f.store.save.run!;
+  await f.controller.openMission('simulate', ref());
+  const first = f.missions[0];
   const plan = { zone: 0, zones: [{ x: 50, z: 75, radius: 4, count: 5 }] };
   Object.assign(first.plan!, plan);
   await first.savePlan!(plan);
@@ -183,37 +187,37 @@ test('simulations keep nothing and return to the same mission; live acceptance h
   await f.controller.returnToMissions();
   assert.equal(f.controller.state.screen, 'campaign');
   assert.deepEqual(f.controller.state.navigation.current.route,
-    { id: 'mission-details', planetId: run.campaignId, missionId: run.levelIds[run.index] }, 'the simulated mission is still chosen');
+    { id: 'mission-details', planetId: campaign.id, missionId: campaign.levels[0] }, 'the simulated mission is still chosen');
   assert.deepEqual(f.store.save, checkpoint, 'a simulated victory changes nothing');
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   assert.equal(f.missions[2].mode, 'live');
   assert.deepEqual(f.missions[2].plan, plan, 'Simulate and Live share the deployment');
   f.missions[2].finish(victory(f));
   await settled();
-  assert.equal(f.store.save.run!.index, 1, 'a live result is saved when the battle ends, before Continue');
+  assert.equal(missionStatus(f.store.save, ref()), 'Completed', 'a live result is saved when the battle ends, before Continue');
   assert.equal(f.controller.state.screen, 'results');
   await f.controller.retryMission();
   assert.match(f.controller.state.error!, /no simulation to retry/);
   await Promise.all([f.controller.acceptResult(), f.controller.acceptResult()]);
-  assert.equal(f.store.save.run!.id, run.id);
-  assert.equal(f.store.save.run!.index, 1);
-  assert.equal(f.store.save.run!.accepted.length, 1);
+  assert.equal(f.store.save.progress[campaign.id].won.length, 1);
   assert.equal(f.controller.state.screen, 'armory');
   await f.controller.unlock('smoke');
   assert.deepEqual(f.store.save.abilities, ['smoke']);
   assert.equal(f.store.save.army.credits, checkpoint.army.credits - 100);
   await f.controller.navigate('simulator');
   assert.ok(f.simulatorUnlocks.has('smoke'));
-  await f.controller.navigate('campaign');
-  await f.controller.openMission('live');
+  await f.controller.back();
+  assert.equal(f.controller.state.screen, 'armory');
+  await f.controller.continueCampaign();
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: campaign.id }, 'Continue returns to the planet last played');
+  await f.controller.openMission('live', ref(1));
   f.missions[3].finish(victory(f));
   await settled();
   const closes = f.closes;
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'victory');
   assert.equal(f.closes, closes, 'The final battle stays mounted behind the campaign victory overlay.');
-  assert.equal(f.store.save.run, null);
-  assert.ok(f.store.save.completed.includes(content.library.campaigns[0].id));
+  assert.ok(f.store.save.completed.includes(campaign.id));
   await f.controller.navigate('campaign');
   assert.equal(f.controller.state.screen, 'campaign');
   assert.ok(f.closes > closes, 'Leaving the victory screen closes the battle.');
@@ -222,13 +226,13 @@ test('simulations keep nothing and return to the same mission; live acceptance h
 test('a live defeat is permanent and goes to the Armory; a simulated defeat changes nothing', async () => {
   const f = await fixture();
   await begin(f);
-  const before = structuredClone(f.store.save), run = before.run!;
+  const before = structuredClone(f.store.save);
   const defeat = (): MissionResult => ({ outcome: 'sectoids', army: { ...structuredClone(before.army), soldiers: before.army.soldiers.slice(10), credits: 7 }, defeated: 2, spent: 50 });
-  await f.controller.openMission('simulate');
+  await f.controller.openMission('simulate', ref());
   f.missions[0].finish(defeat());
   await f.controller.returnToMissions();
   assert.deepEqual(f.store.save, before);
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   f.missions[1].finish(defeat());
   assert.equal(f.controller.state.report?.mode, 'live');
   await settled();
@@ -238,8 +242,8 @@ test('a live defeat is permanent and goes to the Armory; a simulated defeat chan
   assert.equal(f.controller.state.screen, 'armory');
   assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 10);
   assert.equal(f.store.save.army.credits, 7);
-  assert.equal(f.store.save.run!.index, run.index);
-  assert.deepEqual(f.store.save.run!.accepted, []);
+  assert.equal(missionStatus(f.store.save, ref()), 'Ready');
+  assert.deepEqual(f.store.save.progress, {});
 });
 
 test('retreating from a live battle saves its losses and goes to the Armory; simulations ignore retreats', async () => {
@@ -247,7 +251,7 @@ test('retreating from a live battle saves its losses and goes to the Armory; sim
   await begin(f);
   const before = structuredClone(f.store.save);
   const retreat = (): MissionResult => ({ outcome: 'sectoids', army: { ...structuredClone(before.army), soldiers: before.army.soldiers.slice(20) }, defeated: 0, spent: 0 });
-  await f.controller.openMission('simulate');
+  await f.controller.openMission('simulate', ref());
   f.missions[0].onStarted!();
   f.missions[0].retreat!(retreat());
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -256,13 +260,13 @@ test('retreating from a live battle saves its losses and goes to the Armory; sim
   f.missions[0].leave();
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(f.controller.state.screen, 'campaign');
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   f.missions[1].onStarted!();
   f.missions[1].retreat!(retreat());
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(f.controller.state.screen, 'armory');
   assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 20);
-  assert.deepEqual(f.store.save.run!.accepted, []);
+  assert.deepEqual(f.store.save.progress, {});
 });
 
 test('launch failures return to a usable menu and duplicate actions cannot mount two sessions', async () => {
@@ -270,9 +274,9 @@ test('launch failures return to a usable menu and duplicate actions cannot mount
   const barrier = new Promise<void>(resolve => { release = resolve; });
   const f = await fixture({ async mission() { calls++; await barrier; throw new Error('Mission failed to load'); } });
   await begin(f);
-  const launch = f.controller.openMission('live');
+  const launch = f.controller.openMission('live', ref());
   assert.equal(f.controller.state.busy, true);
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   await f.controller.navigate('simulator');
   assert.equal(calls, 1);
   release(); await launch;
@@ -286,9 +290,9 @@ test('launch failures return to a usable menu and duplicate actions cannot mount
 test('stale result acceptance and stale deployment writes leave the newer checkpoint intact', async () => {
   const f = await fixture();
   await begin(f);
-  await f.controller.openMission('live');
-  const session = f.missions[0], run = f.store.save.run!;
-  await f.store.commit(save => setPlacement(save, run.id, run.index, { zone: 0, zones: [] }));
+  await f.controller.openMission('live', ref());
+  const session = f.missions[0];
+  await f.store.commit(save => setPlacement(save, ref(), { zone: 0, zones: [] }));
   const checkpoint = structuredClone(f.store.save);
   session.finish(victory(f));
   await settled();
@@ -318,7 +322,7 @@ test('retrying acceptance reconciles a lost save acknowledgement without chargin
     },
   });
   await begin(f);
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   const revision = f.store.save.revision;
   loseAcknowledgement = true;
   f.missions[0].finish(victory(f));
@@ -328,24 +332,22 @@ test('retrying acceptance reconciles a lost save acknowledgement without chargin
   await f.controller.acceptResult();
   assert.equal(f.controller.state.screen, 'armory');
   assert.equal(f.store.save.revision, revision + 1);
-  assert.equal(f.store.save.run!.index, 1);
-  assert.equal(f.store.save.run!.accepted.length, 1);
+  assert.equal(missionStatus(f.store.save, ref()), 'Completed');
+  assert.equal(f.store.save.progress[campaign.id].won.length, 1);
 });
 
-test('failed purchases keep credits; abandoning preserves the army; disposal suppresses old callbacks', async () => {
+test('failed purchases keep credits; disposal suppresses old callbacks', async () => {
   const f = await fixture();
   await begin(f);
+  await f.store.commit(save => ({ ...save, army: { ...save.army, credits: 99 } }));
   const opening = structuredClone(f.store.save.army);
   await f.controller.navigate('armory');
   await f.controller.unlock('smoke');
   assert.match(f.controller.state.error!, /cannot be purchased/);
   assert.deepEqual(f.store.save.army, opening);
   await f.controller.navigate('campaign');
-  await f.controller.abandon();
-  assert.equal(f.store.save.run, null);
-  assert.deepEqual(f.store.save.army, opening);
   await begin(f);
-  await f.controller.openMission('live');
+  await f.controller.openMission('live', ref());
   let notifications = 0;
   f.controller.subscribe(() => { notifications++; });
   f.controller.dispose();
@@ -377,8 +379,7 @@ test('typed routes return from nested scenes to exact mission context and view p
   let squadBack: (() => void) | undefined;
   const f = await fixture({ async squads(_army, back) { squadBack = back; } });
   await begin(f);
-  const run = f.store.save.run!;
-  const route = { id: 'mission-details' as const, planetId: run.campaignId, missionId: run.levelIds[0] };
+  const route = { id: 'mission-details' as const, planetId: campaign.id, missionId: campaign.levels[0] };
   await f.controller.open(route);
   f.controller.remember({ scrollTop: 321, selectedId: 'soldier-5' });
   const before = f.controller.state.navigation.current;
@@ -420,7 +421,7 @@ test('protected mission Back delegates to session menu and results require expli
   let delegated = 0;
   const f = await fixture({ requestBack() { delegated++; } });
   await begin(f);
-  await f.controller.openMission('simulate');
+  await f.controller.openMission('simulate', ref());
   const first = f.missions[0];
   assert.equal(f.controller.state.navigation.current.route.id, 'deploy');
   first.onStarted!();
@@ -471,7 +472,7 @@ test('leaving deployment waits for pending checkpoint writes and closed callback
       return memory.swap(expected, value);
     },
   });
-  await begin(f); await f.controller.openMission('live');
+  await begin(f); await f.controller.openMission('live', ref());
   const mission = f.missions[0];
   release = () => {};
   const plan = { zone: 0, zones: [{ x: 30, z: 40, radius: 2, count: 5 }] };
@@ -483,7 +484,7 @@ test('leaving deployment waits for pending checkpoint writes and closed callback
   await write;
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(f.controller.state.screen, 'campaign');
-  assert.deepEqual(f.store.save.run!.plan, plan);
+  assert.deepEqual(f.store.save.deployment!.plan, plan);
   await assert.rejects(mission.savePlan!(plan), /checkpoint changed/);
 });
 
@@ -512,7 +513,7 @@ test('native modals close before the battle session handles Back', async () => {
     closeModal() { if (!open) return false; open = false; return true; },
     requestBack() { delegated++; },
   });
-  await begin(f); await f.controller.openMission('live');
+  await begin(f); await f.controller.openMission('live', ref());
   assert.equal(await f.controller.back(), 'modal');
   assert.equal(delegated, 0);
   assert.equal(await f.controller.back(), 'session');
@@ -529,7 +530,7 @@ test('a failed pending deployment write keeps its caller mounted instead of sile
       return memory.swap(expected, value);
     },
   });
-  await begin(f); await f.controller.openMission('live');
+  await begin(f); await f.controller.openMission('live', ref());
   const before = JSON.stringify(f.store.save), mission = f.missions[0];
   fail = true;
   const write = mission.savePlan!({ zone: 0, zones: [{ x: 10, z: 20, radius: 2, count: 5 }] });

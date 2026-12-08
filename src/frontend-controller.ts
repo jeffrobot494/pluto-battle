@@ -1,5 +1,6 @@
-import { acceptDefeat, acceptMission, abandonCampaign, battleUnlocks, beginCampaign, changeSquads, chooseMission, currentMission, playerMission,
-  recruitSoldiers, resetProfile, setPlacement, unlockAbility, wonLevels, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
+import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
+  recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
+import { playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
@@ -50,8 +51,8 @@ export interface FrontendState {
   report?: { result: MissionResult; heading: string; finale: boolean; mode: MissionMode };
   victory?: NonNullable<ReturnType<typeof acceptMission>['victory']>;
 }
-type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint' | 'describePlayer' | 'hasReached'>;
-type Attempt = { revision: number; plan: NonNullable<CampaignSave['run']>['plan']; runId: string; index: number; acceptanceId: string; mode: MissionMode;
+type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint' | 'describePlayer'>;
+type Attempt = { revision: number; plan: NonNullable<CampaignSave['deployment']>['plan']; mission: MissionRef; acceptanceId: string; mode: MissionMode;
   /** A live result once it is saved; `victory` when it won the campaign. */
   saved?: { victory?: FrontendState['victory'] } };
 export type BackResult = 'modal' | 'session' | 'back' | 'root' | 'blocked';
@@ -64,6 +65,8 @@ export class FrontendController {
   private report?: FrontendState['report'];
   private victory?: FrontendState['victory'];
   private attempt?: Attempt;
+  /** The planet whose mission was opened last this visit; the Armory's Continue returns to its missions. */
+  private lastPlanet?: string;
   private disposed = false;
   private started = false;
   private squadSession = 0;
@@ -109,11 +112,11 @@ export class FrontendController {
         vehicles.push({ id, type: 'walker', team: 0, crew: [] });
         const army = assignOwnedWalker(withVehicles(save.army, vehicles), id, ids, minimum);
         army.credits -= CAMPAIGN_PRICES.walker;
-        return { ...save, nextTruck: id + 1, army, run: save.run ? { ...save.run, armorySpent: save.run.armorySpent + CAMPAIGN_PRICES.walker } : null };
+        return { ...save, nextTruck: id + 1, army };
       });
     });
   }
-  get campaigns() { return this.content.library.campaigns.filter(item => item.levels.length && item.published !== false); }
+  get campaigns() { return playableCampaigns(this.content.library); }
   subscribe(listener: (state: FrontendState) => void) {
     if (this.disposed) return () => {};
     this.listeners.add(listener);
@@ -142,10 +145,6 @@ export class FrontendController {
     while (this.writes.size) await Promise.all([...this.writes]);
     if (this.disposed) throw new Error('This frontend is closed.');
   }
-  private defaultRoute(destination: FrontendDestination | 'home'): OpenRoute {
-    return destination === 'campaign' && this.store.save.run
-      ? { id: 'planet', planetId: this.store.save.run.campaignId } : { id: destination };
-  }
   private setRoute(route: FrontendRoute, mode: 'push' | 'replace' | 'reset' | 'restore') {
     if (mode === 'push') this.navigation.open(route);
     else if (mode !== 'restore') this.navigation[mode](route);
@@ -157,7 +156,7 @@ export class FrontendController {
     for (const modal of modals.reverse()) modal.dismiss();
     this.sessions.close();
   }
-  private menu(screen: MenuScreen, route: MenuRoute = this.defaultRoute(screen) as MenuRoute,
+  private menu(screen: MenuScreen, route: MenuRoute = { id: screen },
     mode: 'push' | 'replace' | 'reset' | 'restore' = 'replace') {
     this.closeSession();
     this.attempt = undefined; this.report = undefined; this.victory = undefined;
@@ -169,15 +168,18 @@ export class FrontendController {
       // After the navigation action that opened the Armory has finished.
       if (this.shop) setTimeout(() => void this.collectCredits(), 0);
     }
-    else if (this.store.save.run) {
-      const campaign = { campaign_id: this.store.save.run.campaignId, campaign_run_id: this.store.save.run.id };
-      this.journey.view('mission_select', { ...campaign, mission_index: this.store.save.run.index + 1 });
+    else if ('planetId' in route) {
+      const campaign = { campaign_id: route.planetId };
+      this.journey.view('mission_select', campaign);
     }
     else { this.journey.view('planet_select'); }
     this.publish();
+    if (screen === 'campaign' && route.id === 'planet' && mode === 'push') {
+      this.journey.checkpoint('planet_selected', { campaign_id: route.planetId });
+    }
   }
   navigate(destination: FrontendDestination | 'home') {
-    return this.open(this.defaultRoute(destination));
+    return this.open({ id: destination });
   }
   /** Remember renderer-only context without changing game state or republishing the screen. */
   remember(view: Partial<ViewPosition>) {
@@ -200,13 +202,8 @@ export class FrontendController {
     return this.sessions.closeModal?.() ?? false;
   }
   private validateRoute(route: OpenRoute) {
-    if (route.id === 'planet' || route.id === 'mission-details') {
-      const { run } = currentMission(this.store.save, this.content), won = wonLevels(run);
-      if (run.campaignId !== route.planetId || route.id === 'mission-details'
-        && !run.levelIds.some((id, index) => id === route.missionId && !won.has(index))) {
-        throw new Error('This mission is unavailable.');
-      }
-    }
+    if (route.id === 'planet' && !this.campaigns.some(campaign => campaign.id === route.planetId)) throw new Error('This campaign is unavailable.');
+    if (route.id === 'mission-details') playableMission(this.store.save, this.content.library, { campaignId: route.planetId, levelId: route.missionId });
   }
   open(route: OpenRoute) {
     return this.work(async () => {
@@ -216,7 +213,6 @@ export class FrontendController {
       await this.settleWrites();
       const destination = route.id;
       if (this.screen === 'home' && destination !== 'home') {
-        // With a campaign in progress, Campaign and Continue open its planet route directly.
         const section = destination === 'planet' ? 'campaign' : destination;
         this.journey.event('start_action', { destination: section });
         if (section === 'campaign') this.journey.checkpoint('campaign_clicked');
@@ -300,51 +296,36 @@ export class FrontendController {
     let result: BackResult = 'root';
     await this.work(async () => {
       await this.settleWrites();
-      if (this.screen === 'victory') { this.menu('campaign', this.defaultRoute('campaign') as MenuRoute, 'reset'); result = 'back'; return; }
+      if (this.screen === 'victory') { this.menu('campaign', { id: 'campaign' }, 'reset'); result = 'back'; return; }
       if (await this.restoreCaller()) result = 'back';
     });
     return result;
   }
-  selectCampaign(id: string) {
-    return this.work(async () => {
-      const campaign = this.campaigns.find(item => item.id === id);
-      if (!campaign || this.screen !== 'campaign') throw new Error('This campaign is unavailable.');
-      const runId = this.id();
-      await this.store.commit(previous => beginCampaign(previous, this.content, campaign, runId), runId);
-      if (this.disposed) return;
-      this.menu('campaign');
-      this.journey.checkpoint('planet_selected', { campaign_id: id, campaign_run_id: runId });
-    });
-  }
-  /** Open deployment, simulated or live, for the run's mission at `index` (any unwon mission), or the chosen one when omitted. */
-  openMission(mode: MissionMode, index?: number) { return this.work(async () => {
+  /** Open deployment, simulated or live, for any unwon mission of any campaign. */
+  openMission(mode: MissionMode, mission: MissionRef) { return this.work(async () => {
     if (this.screen !== 'campaign') throw new Error('Open the campaign mission before deployment.');
     await this.settleWrites();
-    const run = this.store.save.run;
-    if (run && index !== undefined && index !== run.index) {
-      await this.store.commit(previous => chooseMission(previous, run.id, index));
-      if (this.disposed) return;
-    }
-    await this.launchMission(mode);
+    await this.launchMission(mode, mission);
   }); }
   private check(attempt: Attempt, save = this.store.save) {
     if (this.disposed || this.attempt !== attempt || save.revision !== attempt.revision) {
       throw new Error('The mission checkpoint changed. Return to the menu and reopen the mission.');
     }
   }
-  private async launchMission(mode: MissionMode, planOverride?: Attempt['plan']) {
-    const data = this.store.save, { run, campaign, level, finale } = currentMission(data, this.content);
-    const attemptKey = `${run.id}:${level.id}:${mode}`;
+  private async launchMission(mode: MissionMode, ref: MissionRef, planOverride?: Attempt['plan']) {
+    const data = this.store.save, { campaign, level, index, finale, mission, plan: saved } = missionToPlay(data, this.content, ref);
+    const attemptKey = `${campaign.id}:${level.id}:${mode}`;
     const attemptNumber = (this.missionOpens.get(attemptKey) ?? 0) + 1;
     this.missionOpens.set(attemptKey, attemptNumber);
-    const context = { campaign_id: campaign.id, campaign_run_id: run.id, mission_id: level.id,
-      mission_index: run.index + 1, mode, attempt_number_in_open: attemptNumber, first_attempt_in_open: attemptNumber === 1,
-      attempt_id: this.id() };
-    const heading = `${campaign.planet ?? campaign.name} · Level ${run.index + 1} of ${run.levelIds.length}`;
-    const plan = structuredClone(planOverride ?? run.plan);
+    const attemptId = this.id();
+    const context = { campaign_id: campaign.id, mission_id: level.id, mission_index: index + 1, mode,
+      attempt_number_in_open: attemptNumber, first_attempt_in_open: attemptNumber === 1, attempt_id: attemptId };
+    const heading = `${campaign.planet ?? campaign.name} · Level ${index + 1} of ${campaign.levels.length}`;
+    const plan = structuredClone(planOverride ?? saved);
     const retry = this.screen === 'results';
     this.closeSession(); this.report = undefined;
-    const attempt: Attempt = { revision: data.revision, plan, runId: run.id, index: run.index, acceptanceId: this.id(), mode };
+    const attempt: Attempt = { revision: data.revision, plan, mission, acceptanceId: attemptId, mode };
+    this.lastPlanet = campaign.id;
     this.attempt = attempt;
     const route = { id: 'deploy', planetId: campaign.id, missionId: level.id } as const;
     this.setRoute(route, retry ? 'replace' : 'push'); this.publish();
@@ -371,10 +352,10 @@ export class FrontendController {
         savePlan: async draft => {
           this.check(attempt);
           if (this.screen !== 'mission') throw new Error('This deployment is closed.');
-          if (JSON.stringify(draft) === JSON.stringify(this.store.save.run?.plan)) return;
+          if (JSON.stringify(draft) === JSON.stringify(missionToPlay(this.store.save, this.content, mission).plan)) return;
           const updated = await this.trackWrite(this.store.commit(previous => {
             this.check(attempt, previous);
-            return setPlacement(previous, run.id, run.index, draft);
+            return setPlacement(previous, mission, draft);
           }));
           attempt.revision = updated.revision;
         },
@@ -402,12 +383,23 @@ export class FrontendController {
       }
     } catch (reason) { await this.recoverCaller(); throw reason; }
   }
+  /** Armory's Continue: the missions of the planet last played (Back then leads to the planets), or the planet list. */
+  continueCampaign() {
+    const planetId = this.lastPlanet;
+    if (!planetId || !this.campaigns.some(campaign => campaign.id === planetId)) return this.navigate('campaign');
+    return this.work(async () => {
+      if (!['home', 'campaign', 'armory'].includes(this.screen)) throw new Error('Use the battle menu or result actions before leaving this mission.');
+      await this.settleWrites();
+      this.resetToMissions(planetId);
+      this.menu('campaign', { id: 'planet', planetId }, 'restore');
+    });
+  }
   /** Simulated results: fight the same simulation again. */
   retryMission() {
     return this.work(async () => {
       if (this.screen !== 'results' || !this.attempt || this.attempt.mode !== 'simulate') throw new Error('There is no simulation to retry.');
       this.check(this.attempt);
-      await this.launchMission('simulate', this.attempt.plan);
+      await this.launchMission('simulate', this.attempt.mission, this.attempt.plan);
     });
   }
   /** Simulated results: back to mission select with the same mission chosen. Nothing from the battle is kept. */
@@ -415,9 +407,9 @@ export class FrontendController {
     return this.work(async () => {
       if (this.screen !== 'results' || !this.attempt || this.attempt.mode !== 'simulate') throw new Error('There is no simulation to leave.');
       this.check(this.attempt);
-      const { run, level } = currentMission(this.store.save, this.content);
-      this.navigation.reset({ id: 'home' }); this.navigation.open(this.defaultRoute('campaign'));
-      this.menu('campaign', { id: 'mission-details', planetId: run.campaignId, missionId: level.id });
+      const { campaignId, levelId } = this.attempt.mission;
+      this.resetToMissions(campaignId);
+      this.menu('campaign', { id: 'mission-details', planetId: campaignId, missionId: levelId }, 'replace');
     });
   }
   /** Live results' Continue: go on to the Armory (or the campaign victory). Saves the result first if that has not happened yet. */
@@ -434,26 +426,31 @@ export class FrontendController {
     if (attempt.saved) return;
     this.check(attempt);
     const won = result.outcome === 'plutonians';
-    const { victory } = won ? acceptMission(this.store.save, this.content, attempt.runId, attempt.index, result) : { victory: undefined };
+    const { victory } = won ? acceptMission(this.store.save, this.content, attempt.mission, result) : { victory: undefined };
     const updated = await this.store.commit(previous => {
       this.check(attempt, previous);
-      return won ? acceptMission(previous, this.content, attempt.runId, attempt.index, result).next
-        : acceptDefeat(previous, this.content, attempt.runId, attempt.index, result);
+      return won ? acceptMission(previous, this.content, attempt.mission, result).next
+        : acceptDefeat(previous, this.content, attempt.mission, result);
     }, attempt.acceptanceId);
     attempt.revision = updated.revision; attempt.saved = { victory };
+  }
+  /** Rebuild the Back trail C&C → planets → `campaignId`'s missions under a screen that follows a battle. */
+  private resetToMissions(campaignId: string) {
+    this.navigation.reset({ id: 'home' }); this.navigation.open({ id: 'campaign' });
+    this.navigation.open({ id: 'planet', planetId: campaignId });
   }
   private afterLive(attempt: Attempt) {
     if (this.disposed || this.attempt !== attempt || !attempt.saved) return;
     const { victory } = attempt.saved;
     if (!victory) {
-      // Between missions: C&C → mission list → Armory, so Back from the Armory picks any remaining mission.
-      this.navigation.reset({ id: 'home' }); this.navigation.open(this.defaultRoute('campaign'));
+      // Between missions: C&C → planets → that planet's missions → Armory, so Back from the Armory picks the next mission.
+      this.resetToMissions(attempt.mission.campaignId);
       this.menu('armory', { id: 'armory' }, 'push'); return;
     }
     // The finished battle stays mounted behind the campaign victory overlay; leaving the victory screen closes it.
     this.attempt = undefined; this.report = undefined;
     this.victory = victory; this.setRoute({ id: 'victory', planetId: victory.campaign.id }, 'reset');
-    this.journey.view('campaign_victory', { campaign_id: victory.campaign.id, campaign_run_id: attempt.runId, mode: 'live' });
+    this.journey.view('campaign_victory', { campaign_id: victory.campaign.id, mode: 'live' });
     this.publish();
   }
   unlock(id: Parameters<typeof unlockAbility>[1]) {
@@ -509,14 +506,6 @@ export class FrontendController {
     await this.store.commit(previous => grantPurchasedCredits(previous, claim));
     await settle(claim);
   }
-  abandon() {
-    return this.work(async () => {
-      if (this.screen !== 'campaign') throw new Error('Open the campaign menu first.');
-      await this.store.commit(abandonCampaign);
-      if (this.disposed) return;
-      this.menu('campaign', this.defaultRoute('campaign') as MenuRoute, 'reset');
-    });
-  }
   /**
    * Dev console only (src/dev/dev-console.ts, never loaded in release builds): commits `update` to the save through
    * the normal store and redraws. Throws instead of setting the menu error so the console can print it.
@@ -542,7 +531,7 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'selectCampaign' | 'openMission' | 'retryMission' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'abandon' | 'resetProfile'>;
+  | 'openMission' | 'continueCampaign' | 'retryMission' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
 function freezeSnapshot<T>(value: T): T {

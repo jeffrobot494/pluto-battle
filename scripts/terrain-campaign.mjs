@@ -9,7 +9,8 @@ for(const seed of[1,189423,74319]) {
   for(let tick=0;tick<15000&&sim.result==='running';tick++) {
     sim.step();
     if(tick%120===0)for(let i=0;i<sim.used;i++)if(sim.hp[i]>0) {
-      assert.ok(p.terrain.canStand(sim.x[i],sim.z[i],sim.radius[i]),`unsupported seed=${seed} tick=${tick} slot=${i} x=${sim.x[i]} z=${sim.z[i]}`);
+      // The battle forks the map's cover (Terrain.forkCover) so it can be destroyed; check the battle's own world.
+      assert.ok(sim.terrain.canStand(sim.x[i],sim.z[i],sim.radius[i]),`unsupported seed=${seed} tick=${tick} slot=${i} x=${sim.x[i]} z=${sim.z[i]}`);
       const reach=sim.radius[i]*2;
       for(let z=sim.grid.row(sim.z[i]-reach);z<=sim.grid.row(sim.z[i]+reach);z++)for(let x=sim.grid.column(sim.x[i]-reach);x<=sim.grid.column(sim.x[i]+reach);x++)
         for(let j=sim.grid.heads[z*sim.grid.columns+x];j>=0;j=sim.grid.next[j])if(j>i)assert.ok(Math.hypot(sim.x[i]-sim.x[j],sim.z[i]-sim.z[j])>=sim.radius[i]+sim.radius[j]-1e-6);

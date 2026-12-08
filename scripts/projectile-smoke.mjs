@@ -71,8 +71,9 @@ try {
   assert.equal(report.missedShot.count, 1);
   assert.equal(report.missedShot.initialLength, 0, 'streak cannot extend behind the launch muzzle');
   assert.ok(report.missedShot.tailZ > report.missedShot.targetZ + 5, 'entire streak is beyond the missed soldier');
-  assert.ok(report.missedShot.streakLength > 2, 'readable laser streak at battlefield zoom');
-  assert.ok(report.missedShot.streakWidth >= 0.065);
+  // Rifle bolts were refined to a shorter, thinner streak in 1160939 (length min(1.6, speed * 0.032), core >= 0.045).
+  assert.ok(report.missedShot.streakLength > 1.2, 'readable laser streak at battlefield zoom');
+  assert.ok(report.missedShot.streakWidth >= 0.045);
   assert.ok(Math.abs(report.missedShot.headZ - report.missedShot.projectileZ) < 0.0001);
   await page.screenshot({ path: 'artifacts/shooting-miss-desktop.png' });
   await page.setViewportSize({ width: 390, height: 844 });
