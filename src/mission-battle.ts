@@ -336,7 +336,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         if (!scale && deploy?.tap?.(point)) { inspect(0); return; }
         if (scaling) { tapScale(x, y, point); return; }
       }
-      if (justTap && !deploy && !player && sim.result === 'running' && menu.selected) {
+      // Tap to Hold: a quick click or tap still casts an ability at the Just Tap size; holding draws a custom size.
+      if ((justTap || menu.selected?.kind === 'ability') && !deploy && !player && sim.result === 'running' && menu.selected) {
         tapAim(renderer.pickGround(x, y, sim));
         return;
       }
