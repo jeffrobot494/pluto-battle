@@ -296,6 +296,21 @@ test('missions can be played in any order; the last one won is the finale', asyn
   assert.deepEqual(store.save.victories![primary.id].levels.map(level => level.index), [1, 0]);
 });
 
+test('winning a campaign pays its credit reward once, on the finale', () => {
+  const rewarded = { ...primary, creditReward: 250 };
+  const fixture = { ...content, library: { ...content.library, campaigns: [rewarded, secondary] } };
+  const win = (save: ReturnType<typeof initialCampaign>, index: number) => acceptMission(save, fixture, 'reward', index,
+    { outcome: 'plutonians', defeated: 1, spent: 0, army: { ...save.army, credits: save.army.credits + 50 } });
+  const first = win(beginCampaign(initialCampaign(), fixture, rewarded, 'reward'), 0);
+  assert.equal(first.victory, undefined);
+  const before = first.next.army.credits;
+  const last = win(first.next, 1);
+  assert.equal(last.next.army.credits, before + 50 + 250);
+  assert.equal(last.victory!.creditReward, 250);
+  assert.ok(parseLibrary(JSON.stringify({ ...fixture.library })).campaigns[0].creditReward === 250);
+  assert.throws(() => parseLibrary(JSON.stringify({ ...fixture.library, campaigns: [{ ...rewarded, creditReward: -1 }] })), /could not be read/);
+});
+
 test('runs saved before any-order play still read: their won levels are the first ones', () => {
   const save = acceptMission(beginCampaign(initialCampaign(), content, primary, 'old'), content, 'old', 0,
     { outcome: 'plutonians', defeated: 1, spent: 0, army: initialCampaign().army }).next;

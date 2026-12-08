@@ -39,11 +39,14 @@ export const DEFAULT_PLANET: PlanetAppearance = { ground: '#639d92', rock: '#324
 export interface Campaign {
   id: string; name: string; levels: string[]; army: ArmySetup;
   planet?: string; published?: boolean; rewards?: PricedUpgradeId[]; appearance?: PlanetAppearance;
+  /** Credits added to the player's balance when they win the campaign (absent: none). */
+  creditReward?: number;
   /** Shown on the campaign map. All optional: older campaigns have none and the map shows a fallback. */
   preview?: CampaignPreview;
 }
 /** Authored in the level editor's campaign screen. `image` is a path under public/ (public/campaign-previews/…). */
 export interface CampaignPreview { image?: string; description?: string; difficulty?: number }
+export const MAX_CREDIT_REWARD = 99999;
 export const MAX_DIFFICULTY = 5, MAX_PREVIEW_DESCRIPTION = 160;
 export const PREVIEW_IMAGE_DIR = 'campaign-previews';
 export const DIFFICULTY_NAMES = ['Easy', 'Moderate', 'Challenging', 'Hard', 'Brutal'] as const;
@@ -112,6 +115,7 @@ function campaign(value: unknown): value is Campaign {
     && (value.planet === undefined || name(value.planet)) && (value.published === undefined || typeof value.published === 'boolean')
     && (value.appearance === undefined || appearance(value.appearance))
     && (value.preview === undefined || preview(value.preview))
+    && (value.creditReward === undefined || integer(value.creditReward, 0, MAX_CREDIT_REWARD))
     && (value.rewards === undefined || Array.isArray(value.rewards) && unique(value.rewards)
       && value.rewards.every(id => Object.hasOwn(CAMPAIGN_PRICES, id)));
 }

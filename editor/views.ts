@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, DEFAULT_PLANET, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -144,6 +144,8 @@ function availabilityFields(library: Library, campaign: Campaign, ordered: (Leve
     <label class="editor-upgrade"><input type="checkbox" data-field="campaign-available" ${shown ? 'checked' : ''}>Available in game</label>
     <p class="editor-muted">${shown ? 'This campaign appears in campaign selection in the game.' : 'This campaign is hidden from players. Tick Available in game when it is ready.'}</p>
     <fieldset><legend>Completion rewards</legend>
+      <p class="editor-muted">Credits added to the player's balance when they win this campaign.</p>
+      ${number('Credit reward', 'campaign-credit-reward', campaign.creditReward ?? 0, 0, MAX_CREDIT_REWARD)}
       <p class="editor-muted">Equipment players unlock by winning this campaign. Choose at least one.</p>
       ${rewards.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="campaign-reward-${upgrade.id}" ${campaign.rewards?.includes(upgrade.id as never) ? 'checked' : ''}>${html(upgrade.name)}</label>`).join('')}
     </fieldset>

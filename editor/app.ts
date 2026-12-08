@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_DIFFICULTY, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
@@ -314,6 +314,12 @@ export async function mountEditors(root: HTMLElement) {
     if (editor === 'game-settings') { settingsChange(field, key); return; }
     const current = level(), item = group(), planet = campaign();
     if (planet && key.startsWith('preview-')) { previewChange(planet, field, key); return; }
+    if (editor === 'campaign-editor' && planet && key === 'campaign-credit-reward') {
+      const value = Number(field.value);
+      if (!Number.isInteger(value) || value < 0 || value > MAX_CREDIT_REWARD) { field.value = String(planet.creditReward ?? 0); return; }
+      if (value) planet.creditReward = value; else delete planet.creditReward;
+      changed(); return;
+    }
     if (editor === 'campaign-editor' && planet && (key === 'campaign-available' || key.startsWith('campaign-reward-')) && field instanceof HTMLInputElement) {
       if (key === 'campaign-available') planet.published = field.checked;
       else {

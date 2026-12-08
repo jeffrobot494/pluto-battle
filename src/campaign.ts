@@ -229,8 +229,10 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
     earned: result.army.credits - save.army.credits + result.spent, spent: result.spent };
   const accepted = [...run.accepted, summary];
   let promoted = 0;
+  const creditReward = finale ? campaign.creditReward ?? 0 : 0;
   if (finale) {
     next.completed.push(campaign.id);
+    next.army.credits += creditReward;
     next.equipment = [...new Set([...next.equipment, ...(campaign.rewards ?? [])])];
     for (const soldier of next.army.soldiers) {
       const level = promotedLevel(soldier.level, rankCap(content.settings));
@@ -243,7 +245,7 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
     const won = wonLevels({ ...run, accepted });
     next.run = { ...run, index: run.levelIds.findIndex((_, i) => !won.has(i)), plan: newDeployPlan(), accepted };
   }
-  return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted } : undefined };
+  return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted, creditReward } : undefined };
 }
 
 export function decodeCampaign(raw: string | null, settings?: GameSettings): CampaignSave {
