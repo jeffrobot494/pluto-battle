@@ -96,7 +96,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}`}
         </section>
         <section class="editor-panel editor-section">
-          <div class="editor-row spread"><h3>Enemy groups</h3>${button('new-group', '+ Group')}</div>
+          <div class="editor-row spread"><h3>Enemy groups</h3><div class="editor-row">${group ? button('duplicate-group', 'Duplicate') : ''}${button('new-group', '+ Group')}</div></div>
           ${select('Enemy AI', 'enemy-profile', profileOptions(settings), profileById(settings, level.enemyProfile).id)}
           ${group ? `${select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id)}
             <div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}${number('Crew rank', 'group-level', group.level ?? 1, 1, rankCap(settings))}${number('Soldiers in walkers (%)', 'group-walkers', group.walkers ?? 0, 0, 100)}</div>

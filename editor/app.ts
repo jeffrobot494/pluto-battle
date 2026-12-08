@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
@@ -51,6 +51,19 @@ const numberValue = (field: HTMLInputElement) => {
   const value = Number.isFinite(field.valueAsNumber) ? Math.round(field.valueAsNumber) : Number(field.defaultValue);
   return Math.max(Number(field.min), Math.min(Number(field.max), value));
 };
+
+/** Where a duplicated group goes: the nearest clear spot beside the original (right first, then left,
+ *  behind, ahead and the diagonals, then twice as far), staying on the map and off other groups. */
+function duplicateSpot(level: Level, from: { x: number; z: number }) {
+  const STEP = 8, CLEAR = 6, round = (v: number) => Math.round(v * 10) / 10;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (const ring of [1, 2, 3]) for (const [dx, dz] of dirs) {
+    const x = from.x + dx * STEP * ring, z = from.z + dz * STEP * ring;
+    if (x < 3 || x > 97 || z < 3 || z > 97) continue;
+    if (level.groups.every(g => Math.hypot(g.position.x - x, g.position.z - z) >= CLEAR)) return { x: round(x), z: round(z) };
+  }
+  return { x: round(Math.min(97, from.x + STEP)), z: from.z };
+}
 
 export async function mountEditors(root: HTMLElement) {
   const scenes = new SceneManager(root);
@@ -462,6 +475,12 @@ export async function mountEditors(root: HTMLElement) {
       case 'new-group': {
         const fresh = makeGroup(current!.groups.length); current!.groups.push(fresh);
         groupId = fresh.id; placing = 'group'; changed(); focus = '[data-field=group-name]'; break;
+      }
+      case 'duplicate-group': {
+        const source = group(); if (!source) break;
+        const copy: EnemyGroup = { ...structuredClone(source), id: makeId(), name: `${source.name} copy`, position: duplicateSpot(current!, source.position) };
+        current!.groups.splice(current!.groups.indexOf(source) + 1, 0, copy);
+        groupId = copy.id; placing = 'group'; changed(); break;
       }
       case 'delete-group':
         current!.groups = current!.groups.filter(item => item.id !== groupId);
