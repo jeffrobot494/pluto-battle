@@ -25,6 +25,7 @@ export function campaignPreview(campaign: Campaign) {
   return `<figure class="campaign-preview">${art}<figcaption>
     <p class="campaign-difficulty${difficulty ? '' : ' unrated'}" aria-label="Difficulty ${difficulty ? difficultyLabel(difficulty) : 'unrated'}"><span>Difficulty</span>
       <span class="campaign-pips" aria-hidden="true">${pips}</span><span>${difficulty ? safe(DIFFICULTY_NAMES[difficulty - 1]) : 'Unrated'}</span></p>
+    ${campaign.creditReward ? `<p class="campaign-credit-reward"><span>Credit reward</span><strong>${credits(campaign.creditReward)}</strong></p>` : ''}
     ${description?.trim() ? `<p class="campaign-description">${safe(description.trim())}</p>` : ''}</figcaption></figure>`;
 }
 const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledger">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;

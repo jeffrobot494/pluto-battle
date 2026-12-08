@@ -37,7 +37,6 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
     details: `${campaignPreview(campaign)}${campaign.rewards?.length ? `<p class="campaign-reward"><span>Equipment reward</span>${campaign.rewards.map(rewardBadge).join('')}</p>` : ''}
-      ${campaign.creditReward ? `<p class="campaign-reward"><span>Credit reward</span><strong>${credits(campaign.creditReward)}</strong></p>` : ''}
       <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }

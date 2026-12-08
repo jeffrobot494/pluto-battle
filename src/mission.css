@@ -198,8 +198,8 @@
 .campaign-reward strong { display: inline-flex; align-items: center; gap: 5px; }
 .campaign-reward svg { width: 22px; height: 22px; flex: none; color: var(--upgrade); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--upgrade) 55%, transparent)); }
 .campaign-preview figcaption p { margin: 0; }
-.campaign-difficulty { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
-.campaign-difficulty > span:first-child { color: var(--holo-ink-dim); }
+.campaign-difficulty, .campaign-credit-reward { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.campaign-difficulty > span:first-child, .campaign-credit-reward > span { color: var(--holo-ink-dim); }
 .campaign-pips { display: inline-flex; gap: 3px; }
 .campaign-pips i { width: 14px; height: 6px; border-radius: 2px; border: 1px solid var(--holo-soft); }
 .campaign-pips i.on { background: var(--holo); box-shadow: 0 0 6px var(--holo-soft); }
