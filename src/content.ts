@@ -25,7 +25,7 @@ export interface Level {
   spawnMargin?: number;
   /** Credits paid to the player each time they win this level (absent: none). Set in the level editor. */
   victoryPayout?: number;
-  /** Shown plain on the mission select screen (at most two short lines). Set in the level editor; absent: none. */
+  /** Shown plain on the mission select screen (at most three short lines). Set in the level editor; absent: none. */
   description?: string;
   site?: Position;
   appearance?: PlanetAppearance;

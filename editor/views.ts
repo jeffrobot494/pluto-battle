@@ -84,7 +84,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
           <label class="editor-field">Description<textarea data-field="level-description" rows="2" maxlength="${MAX_LEVEL_DESCRIPTION}"
-            placeholder="Shown on mission select, at most two short lines.">${html(level.description ?? '')}</textarea></label>
+            placeholder="Shown on mission select, at most three short lines.">${html(level.description ?? '')}</textarea></label>
           ${number('Victory payout (credits)', 'victory-payout', level.victoryPayout ?? 0, 0, MAX_VICTORY_PAYOUT)}
           <p class="editor-muted">Credits the player earns each time they win this level.</p>
           ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
