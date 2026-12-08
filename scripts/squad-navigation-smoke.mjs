@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { build as buildVite } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
+import { pinchHangar } from './squad-touch-helpers.mjs';
 
 // Functional integration only; no screenshots or visual changes.
 const build = resolve('artifacts/squad-navigation-build');
@@ -35,6 +36,8 @@ try {
       });
       await page.mouse.click(point.x, point.y); await settled();
     };
+    // Recruiting is tapping (or boxing) unassigned soldiers; there is no Add 5 button.
+    const recruit = async count => { for (let i = 0; i < count; i++) await chooseLeader(); };
     await page.goto(origin);
     await button('Squads').click(); await settled();
     await button('New squad').click();
@@ -45,12 +48,12 @@ try {
     await page.keyboard.press('Escape'); await settled();
     assert.deepEqual(await squads(), [], 'Back cancels a fresh assembly through its delete command.');
     await button('New squad').click(); await chooseLeader();
-    await button('Add 5').click(); await settled(); await button('Done').click(); await settled();
+    await recruit(5); await button('Done').click(); await settled();
     const first = (await squads())[0];
     await button('Equip').click();
     assert.equal(await page.locator('.hangar-current').textContent(), 'Equip · no equipment unlocked yet', 'Locked equipment is not offered.');
     await page.keyboard.press('Escape'); await button('Manage').waitFor();
-    await button('Manage').click(); await button('Add').click(); await button('Add 5').click(); await settled();
+    await button('Manage').click(); await button('Add').click(); await recruit(5);
     await page.keyboard.press('Escape'); await settled();
     assert.equal(await page.evaluate(() => window.__hangar.formation.slots.length), 11, 'Back from adding to an existing squad preserves committed members.');
     await button('Manage').click(); await button('Remove').click();
@@ -63,11 +66,12 @@ try {
     assert.ok(!(await page.locator('.hangar-current').textContent()).includes('Unsaved rename'));
     await button('New squad').click(); await chooseLeader(); await button('Done').click(); await settled();
     await page.evaluate(id => window.__hangar.focusId(id), first); await settled();
-    await button('Whole army').click(); await button('Back').click();
+    // Pinching out replaces the Whole army button.
+    await pinchHangar(page); await button('Back').click();
     await button('Squads').click(); await settled();
     assert.equal(await page.evaluate(() => window.__hangar.formation.id), first, 'Reopen restores squad identity instead of sorted index.');
     assert.equal(await page.evaluate(() => window.__hangar.viewMode), 'army');
-    await button('Squad view').click(); await button('Manage').click(); await button('Delete').click();
+    await pinchHangar(page, false); await button('Manage').click(); await button('Delete').click();
     await button('Delete squad').click(); await settled();
     assert.equal(await page.evaluate(() => window.__hangar.formation.id), 'unassigned');
     await button('Back').click();

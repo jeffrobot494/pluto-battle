@@ -58,6 +58,8 @@ try {
       if (!best) throw new Error('No visible legal deployment ground.'); return best;
     }, offset);
     await page.goto(origin + (viewport.noGo ? '/?no-go' : '')); await button('Campaign').click();
+    // Campaign opens the planet list; the planet opens its missions.
+    await button(`${library.campaigns[0].name}, Available`).click();
     await button(`${library.levels[0].name}, Ready`).click(); await ready();
     await page.getByRole('region', { name: 'Squads', exact: true }).waitFor();
     assert.equal(await page.locator('[data-deploy]').isVisible(), false);

@@ -36,9 +36,9 @@ try {
     await button('Campaign').click();
     await button(`${campaign.name}, Available`).click();
     await button(`${level.name}, Ready`).waitFor();
-    await button('Abandon campaign').click();
+    // There is no campaign run to abandon: Back from a planet's missions returns to the planet list.
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('dialog[open]').count(), 0);
+    await button(`${campaign.name}, Available`).click();
     await button(`${level.name}, Ready`).waitFor();
     const position = await page.locator('.placeholder-app').evaluate(element => {
       element.scrollTop = 100; element.dispatchEvent(new Event('scroll')); return element.scrollTop;

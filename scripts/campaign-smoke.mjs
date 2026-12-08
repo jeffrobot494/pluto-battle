@@ -55,13 +55,17 @@ try {
   const armoryBalance = () => page.locator('.campaign-money').textContent();
   const ready = name => page.getByRole('button', { name: `${name}, Ready`, exact: true });
   // Choose a mission site, then fight it live (the 3D ship shows Simulate and Live for the chosen site).
+  // A placed group's remove X is a 44 px touch target just above the spot, so Chromium's touch adjustment snaps a
+  // second finger tap there onto the X. Repeat placements at one point are clicked instead, which hit the ground.
+  const tapAgain = point => page.mouse.click(point.x, point.y);
   const confirm = async control => { await control.tap(); await button('Live').tap(); };
   const win = async (aim = false, spawn = first.zones[0]) => {
     await page.waitForFunction(() => window.__mission?.deploying);
     for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
       if (await page.evaluate(() => window.__mission.sim.alive[0]) >= 32) break;
       const point = await fieldPoint({ x: spawn.x + dx, z: spawn.z + dz });
-      for (let i = 0; i < 3; i++) await page.touchscreen.tap(point.x, point.y);
+      await page.touchscreen.tap(point.x, point.y);
+      for (let i = 0; i < 2; i++) await tapAgain(point);
     }
     await page.locator('[data-deploy]:enabled').waitFor();
     await page.getByRole('button', { name: 'Deploy', exact: true }).tap();
@@ -99,14 +103,15 @@ try {
   await button('Armory').tap();
   await heading('Armory').waitFor();
   assert.equal(await armoryBalance(), '100 cr');
-  assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
+  // The Armory has no campaign gate, and nothing bought persists across a reload: 100 cr buys Smokescreen.
+  assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true);
   await button('Campaign').tap();
   assert.equal(await canvas.evaluate(node => node === document.querySelector('.ship-scene canvas')), true);
   const planet = button(`${primary.name}, Available`);
   await planet.tap();
   await heading(primary.name).waitFor();
   await button('Armory').tap();
-  assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
+  assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true, 'Opening a planet does not gate the Armory.');
   // Simulator restores the station and cannot apply locked loadouts, commands or hotkeys.
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
@@ -122,7 +127,9 @@ try {
   await button('Back to Ship').tap();
   await heading('Armory').waitFor();
   assert.equal(await armoryBalance(), '100 cr');
+  // Campaign opens the planet list; the planet opens its missions.
   await button('Campaign').tap();
+  await planet.tap();
   await ready(first.name).tap();
   await page.getByText('Simulate it with no consequences, or fight it live.').waitFor();
   await button('Live').tap();
@@ -136,7 +143,8 @@ try {
     return { x: rect.left + screen.x, y: rect.top + screen.y };
   }, position);
   const assertSceneOnly = async () => {
-    assert.equal(await page.locator('#battle-app button:visible').count(), 0, 'Empty deployment shows only the scene.');
+    // Only the deploy screen's Back button (top left) sits over the scene.
+    assert.deepEqual(await page.locator('#battle-app button:visible').allTextContents(), ['Back'], 'Empty deployment shows only the scene and Back.');
     assert.equal(await page.locator('.mission-hud').isVisible(), false);
     assert.equal(await page.locator('.deploy-remove').count(), 0);
     assert.deepEqual(await page.locator('.deploy-label.enemy').allTextContents(), first.groups.map(group => `${group.name} · ${group.count}`));
@@ -147,12 +155,12 @@ try {
   const point = await fieldPoint(first.zones[0]);
   await page.touchscreen.tap(point.x, point.y);
   await page.locator('[data-deploy]:enabled').waitFor();
-  assert.deepEqual(await page.locator('#battle-app button:visible:not(.deploy-remove)').allTextContents(), ['Clear All', 'Deploy']);
+  assert.deepEqual(await page.locator('#battle-app button:visible:not(.deploy-remove)').allTextContents(), ['Clear All', 'Deploy', 'Back']);
   assert.equal(await page.getByRole('button', { name: 'Remove group 1', exact: true }).isVisible(), true);
   assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'The buttons overlay the scene without shrinking it.');
   assert.equal(await page.locator('.deploy-panel').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
   assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 5);
-  await page.touchscreen.tap(point.x, point.y);
+  await tapAgain(point);
   await page.locator('[data-deploy]:enabled').waitFor();
   assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10);
   const removeFirst = page.getByRole('button', { name: 'Remove group 1', exact: true });
@@ -165,7 +173,7 @@ try {
   await removeFirst.tap();
   await assertSceneOnly();
   await page.touchscreen.tap(point.x, point.y);
-  await page.touchscreen.tap(point.x, point.y);
+  await tapAgain(point);
   await page.locator('[data-deploy]:enabled').waitFor();
   // Escape retains the desktop exit path without displaying a menu button on the scene.
   await page.keyboard.press('Escape');
@@ -220,6 +228,7 @@ try {
   await button(/Unlock Smokescreen/, false).tap();
   await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
   await button('Campaign').tap();
+  await button(`${primary.name}, In progress`).tap();
   await confirm(ready(finale.name));
   await win(true, finale.spawn);
   await button('Accept victory').tap();
@@ -242,11 +251,8 @@ try {
   await button('Armory').tap();
   const balance = await armoryBalance();
   await button('Campaign').tap();
+  // Missions are picked freely from any campaign: another planet opens with nothing to start or abandon.
   const secondPlanet = button(`${secondary.name}, Available`);
-  await secondPlanet.tap();
-  await button('Abandon campaign').tap();
-  await page.getByRole('dialog').getByRole('button', { name: 'Abandon campaign' }).tap();
-  await secondPlanet.waitFor();
   await secondPlanet.tap();
   const openingSite = fixture.levels.find(level => level.id === secondary.levels[0]);
   await ready(openingSite.name).waitFor();
@@ -257,7 +263,8 @@ try {
   await startControl(page, 'Armory').tap();
   await heading('Armory').waitFor();
   assert.equal(await armoryBalance(), '100 cr');
-  assert.equal(await button(/Unlock Smokescreen/, false).isDisabled(), true);
+  // The Armory has no campaign gate, and nothing bought persists across a reload: 100 cr buys Smokescreen.
+  assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true);
   await button('Campaign').tap();
   await planet.waitFor();
   await secondPlanet.waitFor();
@@ -278,7 +285,7 @@ try {
     }
     await startControl(page, 'Armory').focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('heading', { name: 'Activated abilities' }).waitFor();
+    await page.getByRole('heading', { name: 'Armory', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Campaign', exact: true }).click();
     const planet = page.getByRole('button', { name: `${primary.name}, Available` });
     await planet.focus(); await page.keyboard.press('Enter');
@@ -412,7 +419,9 @@ try {
     assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '0px');
     await page.setViewportSize({ width: 915, height: 412 });
     assert.equal(await paddingTop('.mission-battle'), '0px');
-    assert.deepEqual(campaignStorageCalls, []);
+    // Hosted builds keep the campaign in RUN app storage: each load reads it once, and browsing menus and opening a
+    // mission writes nothing (the stale version 1 save is reset in memory, not overwritten).
+    assert.deepEqual(campaignStorageCalls, ['H5_APP_STORAGE_GET_ITEM', 'H5_APP_STORAGE_GET_ITEM']);
     assert.deepEqual(hostErrors, []);
     await ctx.close();
   }

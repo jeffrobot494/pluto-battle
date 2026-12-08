@@ -50,19 +50,19 @@ try {
     await button(`${campaign.name}, Available`).click();
     // Missions can be played in any order, so a later level is open from the start.
     assert.ok(await button(`${levels[1].name}, Ready`).isEnabled());
+    // The Armory has no campaign gate: a new player's 100 cr already buys Smokescreen.
     await button('Armory').click();
-    assert.ok(await page.getByRole('button', { name: /Unlock Smokescreen/ }).isDisabled());
+    assert.ok(await page.getByRole('button', { name: /Unlock Smokescreen/ }).isEnabled());
     await button('Main menu').click();
+    // Campaign opens the planet list; there is no campaign run to resume or abandon.
     await button('Campaign').click();
+    await button(`${campaign.name}, Available`).click();
     await button(`${levels[0].name}, Ready`).waitFor();
     assert.equal(await page.locator('canvas').count(), 0, 'Menus need no WebGL canvas.');
     assert.ok(!requests.some(url => /start-scene|lower-bridge|start-(sky|planet|map|poster)/.test(url)), 'Menus do not load 3D title assets.');
     await page.screenshot({ path: `artifacts/frontend-${viewport.width}x${viewport.height}.png` });
-    await button('Abandon campaign').click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Keep campaign', exact: true }).click();
-    await button(`${levels[0].name}, Ready`).waitFor();
-    await button('Abandon campaign').click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Abandon campaign', exact: true }).click();
+    await button('Main menu').click();
+    await button('Campaign').click();
     await button(`${campaign.name}, Available`).waitFor();
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -73,7 +73,25 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const button = name => page.getByRole('button', { name, exact: true });
   const heading = name => page.getByRole('heading', { name, exact: true });
-  const win = async () => {
+  // Every mission starts with an empty field: tap the spawn point to place soldiers until Deploy is enabled.
+  const place = async level => {
+    await page.waitForFunction(() => window.__mission?.deploying);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
+      if (await page.evaluate(() => window.__mission.sim.alive[0]) >= 40) break;
+      const point = await page.evaluate(({ x, z }) => {
+        const { sim, renderer } = window.__mission;
+        const wx = sim.grid.halfWidth * (x / 50 - 1), wz = sim.grid.halfDepth * (z / 50 - 1);
+        const screen = renderer.worldScreen(wx, sim.terrain.heightAt(wx, wz), wz);
+        const rect = renderer.webgl.domElement.getBoundingClientRect();
+        return { x: rect.left + screen.x, y: rect.top + screen.y };
+      }, { x: level.spawn.x + dx, z: level.spawn.z + dz });
+      for (let i = 0; i < 3; i++) await page.touchscreen.tap(point.x, point.y);
+    }
+    await page.locator('[data-deploy]:enabled').waitFor();
+  };
+  const win = async level => {
+    await place(level);
     await page.locator('[data-deploy]:enabled').tap();
     await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
     assert.equal(await page.evaluate(() => {
@@ -88,36 +106,39 @@ try {
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
   await button('Back to menu').tap();
-  await heading('Activated abilities').waitFor();
+  await heading('Armory').waitFor();
   await button('Campaign').tap();
   await button(`${campaign.name}, Available`).tap();
   await button(`${levels[0].name}, Ready`).tap();
-  await page.locator('[data-deploy]:enabled').waitFor();
-  await page.locator('[data-back]').tap();
-  await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).tap();
+  await place(levels[0]);
+  // The deploy screen's Back returns straight to mission select.
+  await page.locator('[data-deploy-back]').tap();
   await button(`${levels[0].name}, Ready, Simulate`).tap();
-  await win();
+  await win(levels[0]);
   await button('Retry').tap();
-  await win();
+  await win(levels[0]);
   await button('Back to missions').tap();
   await button(`${levels[0].name}, Ready`).tap();
-  await win();
+  await win(levels[0]);
   await button('Continue').tap();
-  await heading('Activated abilities').waitFor();
+  await heading('Armory').waitFor();
   await page.getByRole('button', { name: /Unlock Smokescreen/ }).tap();
   await page.getByText('Unlocked', { exact: true }).waitFor();
   await button('Campaign').tap();
+  await button(`${campaign.name}, In progress`).tap();
   await button(`${levels[1].name}, Ready`).tap();
-  await win();
+  await win(levels[1]);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
   await button('Return to menu').tap();
-  assert.ok(await button(`${campaign.name}, Completed`).isDisabled());
+  // A completed planet still opens, but every one of its missions is won and cannot be replayed.
+  await button(`${campaign.name}, Completed`).tap();
+  for (const level of levels) assert.ok(await button(`${level.name}, Completed`).isDisabled());
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
   assert.ok(await page.locator('[data-upgrade="smoke"]').isEnabled());
   await button('Back to menu').tap();
-  await heading('Choose a planet').waitFor();
+  await heading(campaign.planet ?? campaign.name).waitFor();
   await page.reload();
   await button('Armory').tap();
   assert.equal(await page.locator('.campaign-money').textContent(), '100 cr', 'Reload preserves the existing session-only campaign policy.');
