@@ -6,6 +6,7 @@ import { terrainMap } from './map.ts';
 import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement } from '../src/cover.ts';
 import { levelTerrain } from '../src/mission.ts';
 import { biomeById } from '../src/biomes.ts';
+import { defaultFormation } from '../src/group-formation.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
 import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary, uploadCampaignPreview } from './storage.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
@@ -381,6 +382,11 @@ export async function mountEditors(root: HTMLElement) {
         zone = 0;
         changed();
       }
+      const formed = current?.groups.find(item => item.id === groupId);
+      if (formed && key === 'group-formation') {
+        if (field.value === 'circle' || field.value === 'rect') formed.formation = defaultFormation(field.value, formed.count); else delete formed.formation;
+        changed();
+      }
       if (current && key === 'enemy-profile') {
         if (field.value === BUILT_IN_PROFILE) delete current.enemyProfile; else current.enemyProfile = field.value;
         changed();
@@ -403,7 +409,7 @@ export async function mountEditors(root: HTMLElement) {
       if (key.startsWith('army-') && army) armyChange(army, key, value);
       else if (current) {
         updateLevelNumber(current, item, key, value);
-        if (['width','length','seed','spawn-margin','spawn-x','spawn-z','group-x','group-z','group-count'].includes(key)) drawEditorMap();
+        if (['width','length','seed','spawn-margin','spawn-x','spawn-z','group-x','group-z','group-count','group-radius','group-width','group-depth','group-angle'].includes(key)) drawEditorMap();
         if (key === 'group-count') {
           root.querySelector('[data-level-summary]')!.textContent = `${enemyCount(current)} enemies · ${current.groups.length} groups`;
           const issue = missionIssue(current), label = root.querySelector<HTMLElement>('[data-mission-issue]')!;
@@ -425,6 +431,11 @@ export async function mountEditors(root: HTMLElement) {
     if (key === 'group-trucks') item.trucks = value;
     if (key === 'group-walkers') item.walkers = value;
     if (key === 'group-level') item.level = value;
+    const f = item.formation;
+    if (f?.shape === 'circle' && key === 'group-radius') f.radius = value;
+    if (f?.shape === 'rect' && key === 'group-width') f.width = value;
+    if (f?.shape === 'rect' && key === 'group-depth') f.depth = value;
+    if (f?.shape === 'rect' && key === 'group-angle') f.angle = value;
     const weapon = ARMY_ITEMS.find(item => key === `group-kit-${item.id}`);
     if (weapon) item.equipment[weapon.id] = value;
   }

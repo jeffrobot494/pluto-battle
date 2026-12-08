@@ -9,6 +9,7 @@ import { ARCHETYPES, archetypeById } from '../src/terrain-archetypes.ts';
 import { BIOMES, levelBiome } from '../src/biomes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
 import { ALL_COVER_KINDS, COVER_KINDS, COVER_NAMES, type CoverKind, type CoverStyle } from '../src/cover.ts';
+import { MAX_FORMATION_SIZE, type GroupFormation } from '../src/group-formation.ts';
 
 export const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]!));
 export const button = (action: string, label: string, attrs = '') => `<button type="button" data-action="${action}" ${attrs}>${label}</button>`;
@@ -28,6 +29,13 @@ function armyFields(army: ArmySetup, settings: GameSettings, showCredits = true)
   return `<div class="editor-fields">${number('Soldiers', 'army-count', army.count, 1, MAX_ARMY)}
     ${number(`Starting rank (1–${cap})`, 'army-level', Math.min(army.level, cap), 1, cap)}${showCredits ? number('Starting credits', 'army-credits', army.credits, 0, 99999) : ''}</div>
     ${equipmentFields(army.equipment, army.trucks, 'army')}${number('Soldiers in walkers (%)', 'army-walkers', army.walkers ?? 0, 0, 100)}`;
+}
+/** An enemy group's formation: packed around its marker, or an area its soldiers spread out to fill. */
+function formationFields(formation: GroupFormation | undefined) {
+  const shape = select('Formation', 'group-formation', [['packed', 'Packed'], ['circle', 'Circle'], ['rect', 'Rectangle']], formation?.shape ?? 'packed');
+  const size = !formation ? '' : formation.shape === 'circle' ? number('Radius (u)', 'group-radius', formation.radius, 1, MAX_FORMATION_SIZE)
+    : `${number('Width (u)', 'group-width', formation.width, 1, MAX_FORMATION_SIZE)}${number('Depth (u)', 'group-depth', formation.depth, 1, MAX_FORMATION_SIZE)}${number('Rotation (°)', 'group-angle', formation.angle, 0, 179)}`;
+  return `<div class="editor-fields">${shape}${size}</div>${formation ? '<p class="editor-muted">Soldiers spread evenly over the area, around cover and rocks; walker and truck crews keep room for their vehicles.</p>' : ''}`;
 }
 export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
   const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.spawnMode === 'choice' ? level.zones : [];
@@ -101,6 +109,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           ${group ? select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id) : ''}</div>
           ${group ? `<div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}${number('Crew rank', 'group-level', group.level ?? 1, 1, rankCap(settings))}${number('Soldiers in walkers (%)', 'group-walkers', group.walkers ?? 0, 0, 100)}</div>
             ${positionFields(group.position, 'group')}
+            ${formationFields(group.formation)}
             <div class="editor-row">${button('place-group', placing === 'group' ? 'Cancel placement' : 'Place group on map')}${button('delete-group', 'Remove', 'class="danger"')}</div>
             <details ${detail('group-equipment')}><summary>Equipment percentages</summary>${equipmentFields(group.equipment, group.trucks, 'group')}</details>` :
             '<p class="editor-muted">Add a group to place enemies on this map.</p>'}

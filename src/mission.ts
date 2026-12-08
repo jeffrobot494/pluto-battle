@@ -1,5 +1,5 @@
 import { ownedVehicles, withVehicles, vehicleTypeId, walkerAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
-import { WALKER_TYPE } from './vehicle-types.ts';
+import { TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
 import { levelBiome, levelPalette } from './biomes.ts';
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
 import type { Model } from './ai/model.ts';
@@ -15,6 +15,7 @@ import { random } from './random.ts';
 import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
 import { randomName, type SoldierRecord } from './soldiers.ts';
 import { DEFAULT_TUNING, type TuningDefaults } from './tuning.ts';
+import { formationCircles, formationPoints, formationUnits, insideFormation } from './group-formation.ts';
 
 export interface MissionSoldier extends SoldierRecord { inventory: number; squadId?: string }
 export interface MissionTruck { id: number; crew: number[] }
@@ -81,12 +82,10 @@ function missionTuning(level: Level, defaults: TuningDefaults) {
 }
 export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   // Soldier radius shapes navigation, so the saved defaults are part of the key.
-  const key = [level.terrain, level.biome, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify(level.groups.map(g => [g.position, g.count])), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
+  // Enemy groups do not shape the ground: cover is generated as if they were not there, and they deploy around it.
+  const key = [level.terrain, level.biome, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
   if (key !== terrainCache?.key) {
-    const clear = [
-      ...level.groups.map(g => ({ x: (g.position.x / 100 - 0.5) * level.width, z: (g.position.z / 100 - 0.5) * level.length, radius: formationReach(g.count) })),
-      ...startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) })),
-    ];
+    const clear = startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) }));
     const biome = levelBiome(level);
     const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind);
     const { terrain } = value, appearance = level.appearance;
@@ -136,9 +135,12 @@ function largestRegion(navigation: { regions: Int32Array; regionCount: number })
   for (let i = 1; i < size.length; i++) if (size[i] > size[region]) region = i;
   return region;
 }
-/** No-deploy circles around the enemy groups (centre in percent, radius in world units). */
+/** No-deploy circles around the enemy groups (centre in percent, radius in world units); a formation may take several. */
 export function enemyClearance(level: Level) {
-  return level.groups.map(group => ({ ...group.position, radius: formationReach(group.count) + spawnMargin(level) }));
+  const margin = spawnMargin(level);
+  return level.groups.flatMap(group => group.formation
+    ? formationCircles(group.formation, margin).map(c => ({ x: group.position.x + c.dx / level.width * 100, z: group.position.z + c.dz / level.length * 100, radius: c.radius }))
+    : [{ ...group.position, radius: formationReach(group.count) + margin }]);
 }
 /** True when a world point lies inside any enemy no-deploy circle. */
 export function insideClearance(level: Level, x: number, z: number, circles = enemyClearance(level)) {
@@ -193,8 +195,12 @@ export function claimZones(level: Level, free: ReturnType<typeof freeSpawnNodes>
 }
 
 /** Soldiers that could not be placed: `failure` with {n} for how many were. Previews ignore it; battles throw it. */
-interface Placement { ids: number[]; failure?: string }
-const strict = ({ ids, failure }: Placement) => { if (failure) throw new Error(failure); return ids; };
+interface Placement { ids: number[]; failure?: string; /** Formation groups: the walker crews that have room, by soldier id. */ walkerCrews?: number[][] }
+const strict = (placement: Placement, seen?: (placement: Placement) => void) => {
+  if (placement.failure) throw new Error(placement.failure);
+  seen?.(placement);
+  return placement.ids;
+};
 
 function deploy(sim: BattleSimulation, team: Team, point: Position, inventories: ArrayLike<number>, label: string, occupied: Set<number>, region: number): Placement {
   const nav = sim.navigation!;
@@ -208,7 +214,109 @@ function deploy(sim: BattleSimulation, team: Team, point: Position, inventories:
     if (distance <= reach * reach) nearby.push({ node, distance });
   }
   nearby.sort((a, b) => a.distance - b.distance);
-  return placeOn(sim, team, nearby, inventories, occupied, `${label} has space for only {n} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`);
+  const failure = `${label} has space for only {n} of ${inventories.length} soldiers near its marker. Move the marker or enlarge the battlefield.`;
+  // Cover is not cleared around groups, so blocked ground near the marker spills further out rather than failing.
+  if (nearby.length < inventories.length) return placeOn(sim, team, regionNodesByDistance(nav, region, occupied, x, z), inventories, occupied, failure);
+  return placeOn(sim, team, nearby, inventories, occupied, failure);
+}
+
+function regionNodesByDistance(nav: NonNullable<BattleSimulation['navigation']>, region: number, occupied: ReadonlySet<number>, x: number, z: number) {
+  const nodes: { node: number; distance: number }[] = [];
+  for (let node = 0; node < nav.walkable.length; node++)
+    if (nav.regions[node] === region && !occupied.has(node)) nodes.push({ node, distance: (nav.x(node) - x) ** 2 + (nav.z(node) - z) ** 2 });
+  return nodes.sort((a, b) => a.distance - b.distance);
+}
+
+/**
+ * Spreads a group over its formation (src/group-formation.ts). Each unit (truck crew, walker crew or soldier) is given an
+ * evenly spaced point. A crew first keeps clear ground for its vehicle at the nearest spot where the vehicle fits, and
+ * stands on either side of it; then each soldier takes the free node nearest its point. Ground the area lacks (cover,
+ * rocks, other groups, reserved vehicle spots) is made up from the nearest free nodes outside it.
+ */
+function deployFormation(sim: BattleSimulation, level: Level, group: Level['groups'][number], inventories: ArrayLike<number>, occupied: Set<number>, region: number, seed: number): Placement {
+  const nav = sim.navigation!, formation = group.formation!, { x: cx, z: cz } = toWorld(level, group.position), soldier = sim.tuning.radius;
+  const trucks = Math.min(recipientCount(group.count, group.trucks), inventories.length), walkers = recipientCount(group.count, group.walkers ?? 0);
+  const units = formationUnits(inventories.length, trucks, walkers);
+  const inside: number[] = [];
+  for (let node = 0; node < nav.walkable.length; node++)
+    if (nav.regions[node] === region && !occupied.has(node) && insideFormation(formation, cx, cz, nav.x(node), nav.z(node))) inside.push(node);
+  const taken = new Set(occupied);
+  let outside: { node: number }[] | undefined, outsideHead = 0;
+  const byDistance = (x: number, z: number) => inside.filter(node => !taken.has(node))
+    .map(node => ({ node, distance: (nav.x(node) - x) ** 2 + (nav.z(node) - z) ** 2 })).sort((a, b) => a.distance - b.distance);
+  const nearest = (x: number, z: number) => {
+    let best = -1, distance = Infinity;
+    for (const node of inside) {
+      if (taken.has(node)) continue;
+      const d = (nav.x(node) - x) ** 2 + (nav.z(node) - z) ** 2;
+      if (d < distance) { distance = d; best = node; }
+    }
+    if (best < 0) {
+      outside ??= regionNodesByDistance(nav, region, taken, cx, cz);
+      while (outsideHead < outside.length && taken.has(outside[outsideHead].node)) outsideHead++;
+      best = outside[outsideHead]?.node ?? -1;
+    }
+    if (best >= 0) taken.add(best);
+    return best;
+  };
+  /** The free node nearest (x, z) in or out of the area: where a crew stands beside its vehicle's spot. */
+  const nearestAnywhere = (x: number, z: number) => {
+    let best = -1, distance = Infinity;
+    for (let node = 0; node < nav.walkable.length; node++) {
+      if (nav.regions[node] !== region || taken.has(node)) continue;
+      const d = (nav.x(node) - x) ** 2 + (nav.z(node) - z) ** 2;
+      if (d < distance) { distance = d; best = node; }
+    }
+    if (best >= 0) taken.add(best);
+    return best;
+  };
+  /**
+   * Nearest spot to (x, z) where a vehicle of `type` fits clear of everything already placed or kept, inside the area if
+   * it has room, else just outside it. Its clear ground is taken, for this group and (through `occupied`) every later one.
+   */
+  const keepSpot = (x: number, z: number, type: number) => {
+    // A truck also needs room to pull away from its crew (vehicles.ts placeCrew).
+    const clear = VEHICLE_TYPES[type].reach + soldier + (type === TRUCK_TYPE ? 0.9 : 0.2);
+    const fits = (node: number) => {
+      const sx = nav.x(node), sz = nav.z(node);
+      if (spots.some(spot => Math.hypot(spot.x - sx, spot.z - sz) < spot.clear + clear)) return false;
+      // Placement tries the walker at its spot facing -0.29 rad first (vehicles.ts placeCrew), so the fit is checked at that facing.
+      return type !== WALKER_TYPE || sim.collision.checkWalker(-1, sx, sz, -0.29, sx, sz, -0.29, [], true);
+    };
+    const node = byDistance(x, z).slice(0, 400).find(({ node }) => fits(node))?.node
+      ?? regionNodesByDistance(nav, region, taken, x, z).slice(0, 2000).find(({ node }) => fits(node))?.node;
+    if (node === undefined) return;
+    const spot = { x: nav.x(node), z: nav.z(node), clear };
+    spots.push(spot);
+    for (let other = 0; other < nav.walkable.length; other++)
+      if (nav.regions[other] >= 0 && Math.hypot(nav.x(other) - spot.x, nav.z(other) - spot.z) < clear) { taken.add(other); kept.push(other); }
+    return spot;
+  };
+  const spots: { x: number; z: number; clear: number }[] = [], kept: number[] = [];
+  // Units take the points in a shuffled order, so vehicles are spread through the formation instead of at its centre.
+  // Vehicle crews go first, so their clear ground is kept before soldiers fill the area.
+  const points = formationPoints(formation, units.length, cx, cz), order = shuffled(units.length, random(seed));
+  order.sort((a, b) => units[b] - units[a] || 0);
+  const starts: number[] = [];
+  for (let u = 0, first = 0; u < units.length; first += units[u++]) starts.push(first);
+  const nodes = new Array<number>(inventories.length).fill(-1), walkerCrews: number[] = [];
+  for (const u of order) {
+    const first = starts[u], { x, z } = points[u], type = first < trucks ? TRUCK_TYPE : WALKER_TYPE;
+    const spot = units[u] > 1 ? keepSpot(x, z, type) : undefined;
+    if (spot && type === WALKER_TYPE) walkerCrews.push(first);
+    for (let k = 0; k < units[u]; k++) {
+      // A crew stands around its vehicle's spot (both sides for a walker crew), else beside its first member.
+      const a = k * Math.PI * 2 / units[u], d = spot ? spot.clear + soldier : 0;
+      const at = spot ? { x: spot.x + Math.cos(a) * d, z: spot.z + Math.sin(a) * d } : k ? { x: nav.x(nodes[first]), z: nav.z(nodes[first]) } : { x, z };
+      nodes[first + k] = spot ? nearestAnywhere(at.x, at.z) : nearest(at.x, at.z);
+    }
+  }
+  const placed = placeOn(sim, 1, nodes.filter(node => node >= 0).map(node => ({ node })), inventories, occupied,
+    `${group.name} has space for only {n} of ${inventories.length} soldiers. Enlarge its formation or move it.`);
+  for (const node of kept) occupied.add(node);
+  // Only crews standing beside a kept spot get a walker: one without would take a neighbour's spot instead.
+  if (placed.ids.length === inventories.length) placed.walkerCrews = walkerCrews.sort((a, b) => a - b).map(first => [placed.ids[first], placed.ids[first + 1]]);
+  return placed;
 }
 
 /** Soldiers the zones commit to battle: from one up to the whole army. The rest stay in reserve. */
@@ -293,20 +401,25 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}, sett
   // Navigation owns mutable search fields, so the battle builds its own.
   tuning.walkerMinCrewRank = Math.min(settings.ranks.length, tuning.walkerMinCrewRank);
   const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
-  const region = largestRegion(navigation), occupied = new Set<number>(), crews: number[][] = [];
+  const region = largestRegion(navigation), occupied = new Set<number>(), crews: number[][] = [], walkerCrews: (number[][] | undefined)[] = [];
   // The enemy deploys first, so what the player scouts before the battle is exactly what they fight.
   level.groups.forEach((group, index) => {
-    const ids = strict(deploy(sim, 1, group.position, loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9)), group.name, occupied, region));
+    const inventories = loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9));
+    const ids = strict(group.formation ? deployFormation(sim, level, group, inventories, occupied, region, level.seed ^ Math.imul(index + 1, 0x7f4a7c15))
+      : deploy(sim, 1, group.position, inventories, group.name, occupied, region), placed => walkerCrews[index] = placed.walkerCrews);
     for (const id of ids) sim.vehicles.crewRank[sim.byId.get(id)!] = clampRank(settings, group.level ?? 1);
     crews.push(...crewsFor(ids, group.trucks));
   });
   sim.vehicles.deployCrews(crews);
   settleTrucks(sim);
   let enemyOffset = 0;
-  for (const group of level.groups) {
+  level.groups.forEach((group, index) => {
     const ids = Array.from(sim.id.subarray(enemyOffset, enemyOffset + group.count)); enemyOffset += group.count;
-    sim.vehicles.assignWalkers(ids.filter(id => sim.vehicles.canAssignWalker(sim.byId.get(id)!)).slice(0, recipientCount(group.count, group.walkers ?? 0)));
-  }
+    // A formation stood its walker crews beside the ground kept for their walkers.
+    const formed = walkerCrews[index];
+    if (formed) sim.vehicles.assignWalkers(formed.flat());
+    else sim.vehicles.assignWalkers(ids.filter(id => sim.vehicles.canAssignWalker(sim.byId.get(id)!)).slice(0, recipientCount(group.count, group.walkers ?? 0)));
+  });
   settleTrucks(sim);
   return { level, sim, defaults, region, occupied };
 }

@@ -24,6 +24,22 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
     context.beginPath(); context.moveTo(x, z); context.lineTo((a.peekX / level.width + 0.5) * canvas.width, (a.peekZ / level.length + 0.5) * canvas.height); context.stroke();
     context.beginPath(); context.arc(x, z, 1.5, 0, Math.PI * 2); context.fill();
   }
+  // Each enemy formation's area, the selected group's brighter.
+  const selected = markers.find(marker => marker.enemy && marker.selected)?.id;
+  for (const group of level.groups) {
+    const f = group.formation;
+    if (!f) continue;
+    const sx = canvas.width / level.width, sz = canvas.height / level.length;
+    context.save();
+    context.translate(group.position.x / 100 * canvas.width, group.position.z / 100 * canvas.height);
+    context.scale(sx, sz);
+    context.beginPath();
+    if (f.shape === 'circle') context.arc(0, 0, f.radius, 0, Math.PI * 2);
+    else { context.rotate(f.angle * Math.PI / 180); context.rect(-f.width / 2, -f.depth / 2, f.width, f.depth); }
+    context.restore();
+    context.fillStyle = group.id === selected ? '#ff7a5a40' : '#ff7a5a24'; context.fill();
+    context.lineWidth = group.id === selected ? 2.5 : 1.5; context.strokeStyle = group.id === selected ? '#ffd9c8' : '#ffc1a3a0'; context.stroke();
+  }
   if (level.spawnMode === 'free') for (const circle of enemyClearance(level)) {
     context.beginPath();
     context.ellipse(circle.x / 100 * canvas.width, circle.z / 100 * canvas.height,

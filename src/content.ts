@@ -3,6 +3,7 @@ import { archetypeById } from './terrain-archetypes.ts';
 import { biomeById } from './biomes.ts';
 import { type PricedUpgradeId } from './upgrades.ts';
 import { validCoverSettings, type CoverSettings } from './cover.ts';
+import { validFormation, type GroupFormation } from './group-formation.ts';
 
 export const MAX_ARMY = 500;
 // Walker rollout temporarily shares the existing chassis price; independent pricing remains a content decision.
@@ -11,7 +12,11 @@ export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, sh
 export const ENEMY_REWARD = 4;
 export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
 export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number; walkers?: number }
-export interface EnemyGroup { id: string; name: string; count: number; level?: number; position: Position; equipment: ArmyEquipment; trucks: number; walkers?: number }
+export interface EnemyGroup {
+  id: string; name: string; count: number; level?: number; position: Position; equipment: ArmyEquipment; trucks: number; walkers?: number;
+  /** The area the soldiers spread out to fill, centred on `position`; absent = packed around the marker (src/group-formation.ts). */
+  formation?: GroupFormation;
+}
 export const SPAWN_MODES = ['fixed', 'choice', 'free'] as const;
 export type SpawnMode = typeof SPAWN_MODES[number];
 export interface Level {
@@ -90,7 +95,8 @@ const point = (value: unknown) => isRecord(value) && integer(value.x, 3, 97) && 
 const army = (value: unknown) => isRecord(value) && integer(value.count, 1, MAX_ARMY) && integer(value.level, 1, 10)
   && integer(value.credits, 0, 99999) && validArmyEquipment(value.equipment) && validPercentage(value.trucks) && (value.walkers === undefined || validPercentage(value.walkers));
 const group = (value: unknown) => isRecord(value) && id(value.id) && name(value.name) && integer(value.count, 1, MAX_ARMY)
-  && point(value.position) && validArmyEquipment(value.equipment) && validPercentage(value.trucks) && (value.walkers === undefined || validPercentage(value.walkers)) && (value.level === undefined || integer(value.level, 1, 10));
+  && point(value.position) && validArmyEquipment(value.equipment) && validPercentage(value.trucks) && (value.walkers === undefined || validPercentage(value.walkers)) && (value.level === undefined || integer(value.level, 1, 10))
+  && (value.formation === undefined || validFormation(value.formation));
 const unique = (values: unknown[]) => new Set(values).size === values.length;
 const color = (value: unknown) => typeof value === 'string' && /^#[a-f\d]{6}$/i.test(value);
 const preview = (value: unknown) => isRecord(value) && (value.image === undefined || validPreviewImage(value.image))
