@@ -2,7 +2,24 @@
 
 A Three.js campaign game with automated infantry and truck battles. Carry your army across missions and unlock equipment by completing campaigns.
 
-## Run
+## Project and platform overview
+
+Pluto Battle / Plutonian Tactics is a mobile-first, portrait tactics game hosted on **Run (RUN / rundot)**, using `@series-inc/rundot-game-sdk`. Hosted gameplay cannot contact arbitrary external servers. Use documented, supported Run APIs; do not design hosted features around a custom API, external authentication, or a third-party analytics/session-replay service without establishing a supported integration. The [content-authoring plan's runtime constraints](run-content-authoring-plan.md#11-builds-bootstrap-and-rollout) give further context and link the Run runtime documentation.
+
+Before recommending analytics, architecture, tools, or product changes, inspect the current integrations and the applicable Run API documentation. A successful standalone browser experiment does not establish hosted compatibility. If support, limits, or behavior have not been verified, say so rather than inventing an integration.
+
+| Area | Existing integration and context |
+| --- | --- |
+| Analytics | [src/analytics.ts](src/analytics.ts) sends custom events and funnel steps through Run's `analytics.recordCustomEvent` and `analytics.trackFunnelStep`. [analytics.md](analytics.md) describes current checkpoints, aggregate report downloads, and delivery limits. These reports are not individual session playback. [player-observation-plan.md](player-observation-plan.md) distinguishes implemented observation from planned session records and replays. |
+| Settings and platform | [src/rundot-storage.ts](src/rundot-storage.ts) uses SDK `appStorage` in its hosted branch and browser `localStorage` in its standalone branch. [src/platform.ts](src/platform.ts) asks the SDK for mobile/desktop in its embedded branch, with browser device hints as a fallback. Inspect these actual detection paths before extending them; do not assume they cover every Run surface or Playground. |
+| Build and deployment | [vite.config.ts](vite.config.ts) uses relative assets, ES2022, and Run's shared-library plugin. [package.json](package.json) pins the SDK and defines the build/deploy commands. Local edits and local builds do not update the hosted app; deployment is explicit. |
+| Content authoring | [run-content-authoring-plan.md](run-content-authoring-plan.md) describes the proposed hosted editor, Run storage, and local Playground workflow. It is an implementation plan, not proof of completed integration or deployment; verify current code and hosted behavior before relying on it. |
+
+**Local development:** `npm run dev` runs a standalone Vite browser app. Local development servers and Node/CLI tools can provide helpers unavailable to hosted gameplay: for example, development-only file-writing endpoints in `vite.config.ts` and report downloads via [scripts/fetch-journey.mjs](scripts/fetch-journey.mjs). Standalone play does not send Run analytics; dev/browser-test builds expose local events as documented in [analytics.md](analytics.md). These local paths do not remove hosted networking restrictions. Playground compatibility remains something to verify against the current SDK and integration, not infer from standalone behavior.
+
+For engineering context, explicitly read the relevant notes in [CLAUDE.md](CLAUDE.md), including the shared collision API, canonical soldier model/pose, and [3D modeling guide](art/MODELING.md). Codex guidance starts in [AGENTS.md](AGENTS.md), which preserves the mandatory visual-reference workflow; do not rely on automatic loading of `CLAUDE.md`.
+
+## Local development
 
 Requires Node 22.14 or newer.
 
@@ -249,4 +266,4 @@ Validation includes deterministic simulation/audio/tuning/explosion tests and br
 
 `benchmark:explosions` accepts `BATTLE_COUNT` (soldiers per team), `BATTLE_BLASTS` (`none`, `clicks`, `bursts`), `BATTLE_SECONDS`, `BATTLE_WARMUP`, `BATTLE_QUALITY`, `BATTLE_UNCAPPED`, `BATTLE_URL`, and `BATTLE_REPORT`. Defaults are 500 per side, burst mode, a 5-second warmup, and a 30-second capture. Burst mode injects four maximum-strength/radius blasts per tick for three ticks every two seconds. All soldiers retain extra health. Reports include simulation Hz, live counts, shots, blasts, CPU work, frame percentiles, and resource counts. Use five minutes of warmup and ten minutes of capture on the physical acceptance phone.
 
-The existing `../pluto-mobile` game is unchanged. No hosted deployment or backend is needed.
+The existing `../pluto-mobile` game is unchanged. The local development and benchmark workflows above do not require a hosted deployment or custom backend; public gameplay runs on Run as described in the [platform overview](#project-and-platform-overview).

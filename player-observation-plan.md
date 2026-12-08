@@ -9,6 +9,11 @@ design discussion and the separate physics evaluation.
 Find out when people play, whether they reach missions, where they stop, whether they retry, and what happens inside
 each battle. Deliver useful individual session records before requiring reliable gameplay replay.
 
+**Scope:** Measure player behavior only for mobile players playing on their phones. Tracking or reconciling the same
+person across mobile and desktop, or across different devices, is out of scope; do not add sign-in or cross-device
+identity requirements for this measurement system. Developer downloads, desktop replay viewing of mobile recordings,
+and desktop development/testing remain in scope.
+
 ## Current state
 
 | Capability | Status |
@@ -103,8 +108,8 @@ Build this for small session logs first, then reuse it for replay payloads:
 - Use per-player RUN `appStorage` for small versioned records. Bound both item count and byte usage, reserve room for
   game settings, and split payloads or use the Files API when recordings exceed practical per-value limits.
 - Use stable session/attempt keys and monotonic revisions. Persist payloads before advertising them in an index;
-  serialize writes per key so a slow old write cannot replace a newer saved state. Handle player identity changes
-  without writing one player's queued data into another player's bucket.
+  serialize writes per key so a slow old write cannot replace a newer saved state. If the active Run identity changes
+  on the phone, keep queued data in its original player bucket; this does not require reconciling identities across devices.
 - Retain a bounded ring of recent sessions/attempts with a documented retention policy. Keep summaries even when an
   older replay is evicted, and mark missing/evicted/incomplete recordings explicitly.
 - Recover available pending data on the next launch. Track save acknowledgements and retry transient failures without
@@ -120,8 +125,9 @@ Build this for small session logs first, then reuse it for replay payloads:
   timestamps in a separate manifest. Export a readable session/attempt CSV with UTC and Central display dates/times.
 
 Completion: fetch multiple dated sessions, including a title-only open, retries and an interrupted session; repeat the
-fetch without duplicates; verify bounded retention, failed writes, missing payloads and identity changes. Confirm the
-target hosted surfaces can save/discover records; surface unsupported or unidentified sessions as coverage gaps.
+fetch without duplicates; verify bounded retention, failed writes, missing payloads and isolation when the active Run
+identity changes on the phone. Confirm the target hosted mobile surfaces can save/discover records; surface unsupported
+or unidentified sessions as coverage gaps.
 
 ## Phase 4: Production battle recording
 
