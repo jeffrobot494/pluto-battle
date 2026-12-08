@@ -73,33 +73,33 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
       <aside class="editor-stack" aria-label="Level settings">
         <section class="editor-panel editor-section">
           <h3>Battlefield cover</h3>
+          <div class="editor-fields">
           ${number('Generated cover density (%)', 'cover-density', Math.round((level.cover?.density ?? 1) * 100), 0, 200)}
           ${select('Cover style', 'cover-style', [['human', 'Human'], ['sectoid', 'Sectoid']], coverTool.style)}
           ${select('Cover piece', 'cover-kind', COVER_KINDS.map((kind, i) => [kind, COVER_NAMES[coverTool.style][i]]), coverTool.kind)}
           ${select('Authored cover', 'cover-active', [['0', 'New piece'], ...(level.cover?.placements ?? []).map(p => [String(p.id), `C${p.id} · ${COVER_NAMES[p.style][ALL_COVER_KINDS.indexOf(p.kind)]}`] as [string, string])], String(coverTool.id))}
-          <div class="editor-row">${button('place-cover', placing === 'cover' ? 'Cancel placement' : 'Add cover on map')}${button('move-cover', 'Move selected', coverTool.id ? '' : 'disabled')}</div>
-          <div class="editor-row">${button('rotate-cover', 'Rotate 45°')}${button('delete-cover', 'Delete selected', coverTool.id ? '' : 'disabled')}</div>
+          </div>
+          <div class="editor-row">${button('place-cover', placing === 'cover' ? 'Cancel placement' : 'Add cover on map')}${button('move-cover', 'Move selected', coverTool.id ? '' : 'disabled')}${button('rotate-cover', 'Rotate 45°')}${button('delete-cover', 'Delete selected', coverTool.id ? '' : 'disabled')}</div>
           <p class="editor-muted">Rotation: ${Math.round(coverTool.angle * 180 / Math.PI)}°. Props snap to the ground. Low cover has a gold outline; full-height cover has a white outline. Dots and lines show protected positions and edge peeks. Placement checks support, spacing and routes. Authored cover takes priority over generated cover.</p>
         </section>
         <section class="editor-panel editor-section">
-          ${nameField('Level name', 'level-name', level.name)}
+          <div class="editor-fields">${nameField('Level name', 'level-name', level.name)}
+          ${number('Victory payout (credits)', 'victory-payout', level.victoryPayout ?? 0, 0, MAX_VICTORY_PAYOUT)}</div>
           <label class="editor-field">Description<textarea data-field="level-description" rows="2" maxlength="${MAX_LEVEL_DESCRIPTION}"
             placeholder="Shown on mission select, at most three short lines.">${html(level.description ?? '')}</textarea></label>
-          ${number('Victory payout (credits)', 'victory-payout', level.victoryPayout ?? 0, 0, MAX_VICTORY_PAYOUT)}
-          <p class="editor-muted">Credits the player earns each time they win this level.</p>
-          ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
-          ${free ? `<p class="editor-muted">Before battle the player draws spawn zones outside the red circles around enemy groups. Bigger zones take more soldiers.</p>
-            ${number('Exclusion margin (u)', 'spawn-margin', spawnMargin(level), 0, MAX_SPAWN_MARGIN)}
-            <p class="editor-muted">Clear ground beyond each enemy formation (default ${DEFAULT_SPAWN_MARGIN}).</p>` : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
+          <p class="editor-muted">The victory payout is credited each time the player wins this level.</p>
+          <div class="editor-fields">${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}
+          ${free ? number('Exclusion margin (u)', 'spawn-margin', spawnMargin(level), 0, MAX_SPAWN_MARGIN) : ''}</div>
+          ${free ? `<p class="editor-muted">Before battle the player draws spawn zones outside the red circles around enemy groups. Bigger zones take more soldiers. The exclusion margin is clear ground beyond each enemy formation (default ${DEFAULT_SPAWN_MARGIN}).</p>` : `${fixed ? '' : `<div class="editor-row">${select('Spawn zone', 'active-zone', level.zones.map((_, i) => [String(i), `Zone ${i+1}`]), String(zone))}
             ${button('new-zone', '+ Zone', level.zones.length < 8 ? '' : 'disabled')}
             ${button('delete-zone', 'Remove', level.zones.length > 1 ? '' : 'disabled')}</div>`}
           ${positionFields(point, 'spawn')}${button('place-spawn', placing === 'spawn' ? 'Cancel placement' : 'Place spawn on map')}`}
         </section>
         <section class="editor-panel editor-section">
           <div class="editor-row spread"><h3>Enemy groups</h3><div class="editor-row">${group ? button('duplicate-group', 'Duplicate') : ''}${button('new-group', '+ Group')}</div></div>
-          ${select('Enemy AI', 'enemy-profile', profileOptions(settings), profileById(settings, level.enemyProfile).id)}
-          ${group ? `${select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id)}
-            <div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}${number('Crew rank', 'group-level', group.level ?? 1, 1, rankCap(settings))}${number('Soldiers in walkers (%)', 'group-walkers', group.walkers ?? 0, 0, 100)}</div>
+          <div class="editor-fields">${select('Enemy AI', 'enemy-profile', profileOptions(settings), profileById(settings, level.enemyProfile).id)}
+          ${group ? select('Selected group', 'active-group', level.groups.map((item, i) => [item.id, `G${i+1} · ${item.name}`]), group.id) : ''}</div>
+          ${group ? `<div class="editor-fields">${nameField('Group name', 'group-name', group.name)}${number('Soldiers', 'group-count', group.count, 1, MAX_ARMY)}${number('Crew rank', 'group-level', group.level ?? 1, 1, rankCap(settings))}${number('Soldiers in walkers (%)', 'group-walkers', group.walkers ?? 0, 0, 100)}</div>
             ${positionFields(group.position, 'group')}
             <div class="editor-row">${button('place-group', placing === 'group' ? 'Cancel placement' : 'Place group on map')}${button('delete-group', 'Remove', 'class="danger"')}</div>
             <details ${detail('group-equipment')}><summary>Equipment percentages</summary>${equipmentFields(group.equipment, group.trucks, 'group')}</details>` :
