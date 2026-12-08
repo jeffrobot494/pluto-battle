@@ -22,18 +22,19 @@ try {
     const versions = [r.bodies, r.guns, r.visors].map(m => m.instanceColor.version);
     r.update(s, 1, s.time);
     const unchanged = { colorWrites, groundReads, versions, after: [r.bodies, r.guns, r.visors].map(m => m.instanceColor.version) };
-    // An upgrade changes gun color even though its soldier stays in the same slot.
-    s.weapon[0] = 2; r.update(s, 1, s.time);
-    const sniper = Array.from(r.guns.instanceColor.array.slice(0, 3));
+    // An upgrade changes gun color even though its soldier stays in the same slot. Snipers draw dedicated sniper
+    // parts instead of the tinted gun box (8e5c5f4), so the rocket launcher's red gun tint is the recolour to check.
+    s.weapon[0] = 4; r.update(s, 1, s.time);
+    const rocket = Array.from(r.guns.instanceColor.array.slice(0, 3));
     // Once a corpse retires, display compaction shifts the opposing faction into a formerly friendly index.
     s.damage(s.id[0], 10000); r.update(s, 1, s.time + 3);
     const index = 499, body = Array.from(r.bodies.instanceColor.array.slice(index * 3, index * 3 + 3));
     const visor = Array.from(r.visors.instanceColor.array.slice(index * 3, index * 3 + 3));
-    return { unchanged, sniper, compactedBody: body, compactedVisor: visor, visibleBodies: r.bodies.count };
+    return { unchanged, rocket, compactedBody: body, compactedVisor: visor, visibleBodies: r.bodies.count };
   });
   assert.equal(reuse.unchanged.colorWrites, 0); assert.ok(reuse.unchanged.groundReads < 10);
   assert.deepEqual(reuse.unchanged.after, reuse.unchanged.versions);
-  assert.ok(reuse.sniper[0] > reuse.sniper[2] * 4);
+  assert.ok(reuse.rocket[0] > reuse.rocket[2] * 4);
   assert.equal(reuse.visibleBodies, 999);
   assert.ok(reuse.compactedBody[0] > reuse.compactedBody[1]);
   assert.ok(reuse.compactedVisor[0] > reuse.compactedVisor[1] * 4);

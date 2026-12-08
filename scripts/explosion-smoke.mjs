@@ -6,7 +6,8 @@ import { chromium } from 'playwright';
 const candidate = `${process.env.USERPROFILE}/AppData/Local/ms-playwright/chromium-1169/chrome-win/chrome.exe`;
 const browser = await chromium.launch({ executablePath: process.env.BATTLE_CHROMIUM ?? (existsSync(candidate) ? candidate : undefined), args: ['--use-angle=d3d11', '--force_high_performance_gpu'] });
 const errors = [];
-const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1';
+// Flat fixture: sandbox terrain (and its props/geometry count) is rerolled on every restart.
+const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1&flat=1';
 async function fixture(page) {
   await page.evaluate(() => {
     const g = window.__battle; g.restart(1); g.setPaused(true); g.sim.weaponsEnabled = false; g.sim.tuning.speed = 0;
@@ -18,7 +19,8 @@ async function fixture(page) {
     g.step(1); g.setPaused(false);
   });
   return page.evaluate(() => {
-    const p = window.__battle.renderer.project(0, 0, 0);
+    // Sandbox terrain is random per load, so aim at the ground under soldier 0, not at y = 0.
+    const g = window.__battle, p = g.renderer.project(0, g.sim.terrain.heightAt(0, 0), 0);
     return { x: (p.x + 1) * innerWidth / 2, y: (1 - p.y) * innerHeight / 2 };
   });
 }
@@ -35,7 +37,7 @@ try {
   await page.click('#explosion-toggle'); await page.mouse.move(point.x, point.y);
   assert.equal(await page.evaluate(() => window.__battle.renderer.blastPreview.visible), true);
   await page.mouse.click(point.x, point.y);
-  await page.waitForFunction(() => window.__battle.sim.totalExplosions === 1 && window.__battle.sim.y[0] > 0.03);
+  await page.waitForFunction(() => window.__battle.sim.totalExplosions === 1 && window.__battle.sim.y[0] - window.__battle.sim.terrain.heightAt(window.__battle.sim.x[0], window.__battle.sim.z[0]) > 0.03);
   const visual = await page.evaluate(() => {
     const g = window.__battle; g.setPaused(true); g.step(5);
     const m = g.renderer.dummy.matrix;
@@ -43,9 +45,10 @@ try {
     g.renderer.visors.getMatrixAt(0, m); const visorY = m.elements[13];
     g.renderer.shadows.getMatrixAt(0, m); const shadowY = m.elements[13];
     const surface = g.sim.terrain.heightAt(g.sim.x[0], g.sim.z[0]);
-    return { y: g.sim.y[0], surface, gunY, visorY, shadowY, hp: g.sim.hp[0], spheres: g.renderer.blastSpheres.count };
+    return { y: g.sim.y[0], surface, gunY, visorY, shadowY, hp: g.sim.hp[0], expectedHp: g.sim.maxHealth(0) - g.sim.tuning.explosionDamage, spheres: g.renderer.blastSpheres.count };
   });
-  assert.equal(visual.hp, 65); assert.ok(visual.y > 0.1); assert.equal(visual.spheres, 1);
+  // Soldiers carry their roster rank/specialty, so full health is not always 100 (53ef08e).
+  assert.ok(Math.abs(visual.hp - visual.expectedHp) < 1e-9, `hp ${visual.hp} expected ${visual.expectedHp}`); assert.ok(visual.y - visual.surface > 0.1); assert.equal(visual.spheres, 1);
   assert.ok(Math.abs(visual.gunY - visual.y - 0.69) < 1e-5); assert.ok(Math.abs(visual.visorY - visual.y - 0.88) < 1e-5); assert.ok(Math.abs(visual.shadowY - visual.surface - 0.025) < 1e-5);
   await page.screenshot({ path: 'artifacts/explosion-desktop.png' });
   await page.mouse.click(point.x, point.y); await page.evaluate(() => window.__battle.step(1));

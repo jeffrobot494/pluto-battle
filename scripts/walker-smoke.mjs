@@ -19,7 +19,8 @@ try {
       for (const team of [0, 1]) {
         const sign = team ? -1 : 1; let added = 0;
         for (let n = 0; n < count; n++) {
-          const x = (n % 12 - 5.5) * 3.2, z = sign * (4 + Math.floor(n / 12) * 3.2), ids = [];
+          // Rows 4.4 apart: at 3.2 the 48-per-team case packs walkers too tightly to place them all (some crews never find room).
+          const x = (n % 12 - 5.5) * 3.2, z = sign * (4 + Math.floor(n / 12) * 4.4), ids = [];
           for (const side of [-1, 1]) { const id = s.spawn(team, x + side * .6, z); if (!id) throw Error('Walker crew placement failed'); ids.push(id); f.crewRank[s.byId.get(id)] = 10; added++; }
           f.deployCrews([ids], undefined, 1);
         }
@@ -28,7 +29,7 @@ try {
           for (let k = 0; k < 3; k++) { const id = s.spawn(team, 21 + (k - 1) * .7, sign * (4 + n * 3.2)); if (!id) throw Error('Truck crew placement failed'); ids.push(id); added++; }
           f.deployCrews([ids]);
         }
-        for (let n = 0; added < 500; n++, added++) if (!s.spawn(team, (n % 40 - 19.5) * .65, sign * (20 + Math.floor(n / 40) * .7))) throw Error('Infantry placement failed');
+        for (let n = 0; added < 500; n++, added++) if (!s.spawn(team, (n % 40 - 19.5) * .65, sign * (24 + Math.floor(n / 40) * .7))) throw Error('Infantry placement failed');
       }
       for (let n = 0; n < 12; n++) f.place(true);
       f.prepareWalkers();
