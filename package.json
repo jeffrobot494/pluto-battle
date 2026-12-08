@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "editor": "vite --config vite.editor.config.ts",
-    "build": "tsc --noEmit && vite build && node scripts/check-release-build.mjs",
+    "build": "npm run level-maps && tsc --noEmit && vite build && node scripts/check-release-build.mjs",
     "build:browser-fixture": "vite build --mode browser-test --outDir artifacts/browser-build",
     "deploy": "npm run build && rundot deploy",
     "preview": "vite preview --host 0.0.0.0",
+    "level-maps": "node --experimental-strip-types --no-warnings scripts/level-maps.ts",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "test:walkers": "node --experimental-strip-types --no-warnings --test tests/walkers.test.ts",
     "benchmark:walkers": "node --experimental-strip-types --no-warnings scripts/walker-benchmark.mjs",

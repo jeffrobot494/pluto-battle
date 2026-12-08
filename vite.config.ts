@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { rundotGameLibrariesPlugin } from '@series-inc/rundot-game-sdk/vite';
+import { levelMaps } from './scripts/level-maps-plugin.ts';
 
 /** Where the dev server saves files the game exports (replays, AI flags, traces, benchmark reports). Gitignored. */
 const SAVE_DIR = path.resolve(import.meta.dirname, 'artifacts/replays');
@@ -103,7 +104,7 @@ export default defineConfig(({ mode }) => ({
   // RUN hosts games under a versioned subpath, so asset URLs must be relative.
   base: './',
   // The RUN host provides three as a shared library; this externalizes it from the bundle.
-  plugins: mode === 'browser-test' ? [stripDevTools(), saveFiles(), saveTuningDefaults()] : [stripDevTools(), rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults()],
+  plugins: mode === 'browser-test' ? [stripDevTools(), saveFiles(), saveTuningDefaults()] : [stripDevTools(), rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults(), levelMaps()],
   resolve: {
     alias: {
       // three doesn't expose ./package.json in its exports map; the libraries plugin reads it to detect the version.

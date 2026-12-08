@@ -1,63 +1,23 @@
 import type { Level, Position } from '../src/content.ts';
-import { enemyClearance, levelTerrain } from '../src/mission.ts';
+import { levelMapPixels } from '../src/level-map.ts';
+import { enemyClearance } from '../src/mission.ts';
 
 export interface Marker { position: Position; label: string; action?: string; id?: string; enemy?: boolean; selected?: boolean }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], place?: (point: Position) => void) {
-  const { terrain, navigation } = levelTerrain(level);
   const map = document.createElement('div');
   map.className = 'terrain-map';
   map.classList.toggle('placing', Boolean(place));
   const canvas = document.createElement('canvas');
   canvas.width = 480; canvas.height = 360;
+  // Ground, rocks and cover: the same picture the game's mission select shows (scripts/level-maps.ts), plus the grid.
+  const { data, terrain } = levelMapPixels(level, canvas.width, canvas.height, { scale: 2, grid: true });
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `${terrain.name} battlefield, viewed from above`);
   const context = canvas.getContext('2d')!;
-  const image = context.createImageData(canvas.width, canvas.height);
-  const low = [34, 27, 59], high = terrain.archetype === 'ice' ? [169, 193, 213] : [197, 137, 155];
-  const heightRange = Math.max(1, terrain.maxHeight - terrain.minHeight);
-  for (let row = 0; row < canvas.height; row++) for (let col = 0; col < canvas.width; col++) {
-    const x = (col / canvas.width * 2 - 1) * terrain.halfWidth;
-    const z = (row / canvas.height * 2 - 1) * terrain.halfDepth;
-    const height = terrain.heightAt(x, z);
-    const slope = clamp((height - terrain.heightAt(x - terrain.dx * .5, z - terrain.dz * .5)) * 20, -35, 29);
-    const cell = Math.min(terrain.rows - 1, Math.floor(row * terrain.rows / canvas.height)) * terrain.columns
-      + Math.min(terrain.columns - 1, Math.floor(col * terrain.columns / canvas.width));
-    const tone = (height - terrain.minHeight) / heightRange;
-    const contour = Math.abs((height * 1.4) % 1) < .055 ? 12 : 0;
-    const shade = slope + contour - (navigation.walkable[cell] ? 0 : 14)
-      + ((row % 60 === 0 || col % 80 === 0) ? 11 : 0);
-    const pixel = (row * canvas.width + col) * 4;
-    for (let c = 0; c < 3; c++) image.data[pixel+c] = low[c] + (high[c]-low[c]) * tone + shade;
-    image.data[pixel+3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  context.fillStyle = '#322637b5';
-  for (const rock of terrain.rocks) {
-    context.beginPath();
-    context.ellipse((rock.x / terrain.halfWidth + 1) * canvas.width / 2, (rock.z / terrain.halfDepth + 1) * canvas.height / 2,
-      rock.radius * canvas.width / level.width, rock.radius * canvas.height / level.length, 0, 0, Math.PI * 2);
-    context.fill();
-  }
-  // Free deployment: shade the no-deploy ground around each enemy group.
-  for (const o of terrain.cover.objects) {
-    const c = Math.cos(o.angle), s = Math.sin(o.angle);
-    const low = Math.max(...o.pieces.map(p => p.y + p.height)) < 1.12;
-    context.fillStyle = o.style === 'sectoid' ? '#bd5e59' : '#889d63';
-    context.strokeStyle = low ? '#ffd36f' : '#fff0db'; context.lineWidth = 1.5;
-    for (const p of o.pieces) if (p.solid) {
-      const pc = Math.cos(o.angle + p.angle), ps = Math.sin(o.angle + p.angle);
-      const x = o.x + p.x * c + p.z * s, z = o.z - p.x * s + p.z * c;
-      context.beginPath();
-      for (let corner = 0; corner < 4; corner++) {
-        const a = (corner === 0 || corner === 3 ? -1 : 1) * p.width / 2, b = (corner < 2 ? -1 : 1) * p.depth / 2;
-        const xx = ((x + a * pc + b * ps) / level.width + 0.5) * canvas.width, zz = ((z - a * ps + b * pc) / level.length + 0.5) * canvas.height;
-        if (!corner) context.moveTo(xx, zz); else context.lineTo(xx, zz);
-      }
-      context.closePath(); context.fill(); context.stroke();
-    }
-  }
+  context.putImageData(new ImageData(data, canvas.width, canvas.height), 0, 0);
+  // Editor only: cover anchors with their peek lines, and (free deployment) the no-deploy ground around each enemy group.
   context.strokeStyle = '#9fe8d3a0'; context.fillStyle = '#9fe8d3'; context.lineWidth = 1;
   for (const a of terrain.cover.anchors) {
     const x = (a.x / level.width + 0.5) * canvas.width, z = (a.z / level.length + 0.5) * canvas.height;

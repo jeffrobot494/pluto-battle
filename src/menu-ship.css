@@ -65,6 +65,9 @@
 .ship-campaign .ship-start-mission { margin: 0 !important; }
 .ship-start-mission { min-height: 56px !important; font-size: 16px !important; }
 /* Mission select: Simulate and Live side by side, each a big button with a one-line consequence under its name. */
+/* The chosen mission's battlefield from above (scripts/level-maps.ts), between its facts and the launch buttons. */
+.mission-map { display: block; justify-self: center; max-width: 100%; height: 150px; object-fit: contain; border-radius: 6px;
+  border: 1px solid var(--holo-dim); background: #020602; }
 .ship-launch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ship-launch .ship-start-mission { margin: 0 !important; min-height: 72px !important; font-size: 20px !important; font-weight: 800; letter-spacing: .08em;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-transform: uppercase; }

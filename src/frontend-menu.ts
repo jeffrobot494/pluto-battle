@@ -8,6 +8,7 @@ import { DEFAULT_TUNING } from './tuning.ts';
 import { UPGRADES } from './upgrades.ts';
 import { DEFAULT_PLANET, CAMPAIGN_PRICES, MAX_DIFFICULTY, enemyCount, type Campaign } from './content.ts';
 import { CREDIT_PACKS } from './credit-shop.ts';
+import { levelMapImage } from './level-map-images.ts';
 
 /** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name. */
 const rewardBadge = (id: string) => {
@@ -28,7 +29,7 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
       const status = won.has(index) ? 'Completed' : 'Ready';
       const site = level.site ?? sitePositions[index] ?? { x: 23 + index * 23 % 55, z: 26 + index * 17 % 50 };
       return { id: level.id, index, label: level.name, status, color: index === run.index ? '#b1fff2' : color, x: site.x, y: site.z,
-        details: facts([['Level', `${index + 1} / ${run.levelIds.length}`], ['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]]) };
+        details: facts([['Level', `${index + 1} / ${run.levelIds.length}`], ['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]]) + levelMapImage(level) };
     }) };
   }
   // Easiest first; unrated campaigns go last. Ties keep the editor's library order (sort is stable).

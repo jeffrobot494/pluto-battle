@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { levelMaps } from './scripts/level-maps-plugin.ts';
 
 /** Shipped content files the editor reads and saves, by endpoint. */
 const CONTENT_FILES: Record<string, string> = {
@@ -94,7 +95,7 @@ function contentLibrary(): Plugin {
 export default defineConfig({
   root: path.resolve(import.meta.dirname, 'editor'),
   publicDir: path.resolve(import.meta.dirname, 'public'),
-  plugins: [contentLibrary(), campaignPreviews()],
+  plugins: [contentLibrary(), campaignPreviews(), levelMaps()],
   esbuild: { target: 'es2022' },
   optimizeDeps: { esbuildOptions: { target: 'es2022' } },
   // The editor entry point uses top-level await, like the game entry point.
