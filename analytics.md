@@ -54,6 +54,11 @@ new funnel, and `mission_entry_v1` only for historical data. Reports aggregate 3
 playback or automatically split first-attempt win percentages. Warehouse delivery can be delayed and top-event exports
 can truncate events. Run groups by host session, which may span reloads, while our journey ID is one page open.
 
+**Viewer:** with `npm run dev` running, open `/player-observation.html`. It shows the starter funnel (Aggregate, all
+hosted players, from the latest `funnel.csv`), stored sessions and per-mission win % (from the latest `sessions:fetch`,
+session-proof players only). Its Refresh button runs `analytics:fetch` and `sessions:fetch`, so it needs `rundot` signed
+in. The page's data logic is `scripts/player-observation.ts`.
+
 Standalone play sends nothing to Run. Dev/browser-test builds retain `window.__journeyEvents` for local verification.
 The editor's battle playtests and replay viewer do not install these campaign callbacks. SDK failures do not block play.
 Ordinary hosted builds emit the revised aggregate funnel; **individual records still require the existing opt-in build**

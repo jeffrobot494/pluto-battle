@@ -1,0 +1,283 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+/**
+ * The player observation page's data (player-observation.html, dev only). It reads what the existing download commands
+ * saved: the Run funnel export (`npm run analytics:fetch`, artifacts/analytics/<time>/funnel.csv) for the aggregate
+ * table, and stored session records (`npm run sessions:fetch`, artifacts/player-sessions/proof) for sessions and
+ * mission results. Refresh runs both commands. Nothing here talks to Run itself.
+ */
+
+export const FUNNEL = 'starter_campaign_v2';
+export const FUNNEL_LABELS = [
+  'Game loaded', 'Title screen shown', 'Start clicked', 'Main menu reached', 'Campaign clicked', 'Epsilon IV selected',
+  'Mission selected', 'Deployment screen shown', 'First soldiers successfully placed', 'Deploy button clicked',
+  'Battle actually started', 'Campaign results screen shown',
+];
+
+type Context = Record<string, string | number | boolean>;
+export interface StoredEvent { name: string; atUtc: string; elapsedSeconds: number; screen: string; outcome?: string; context?: Context }
+export interface StoredSession {
+  sessionId: string; playerId: string; isAnonymous?: boolean; startedAtUtc: string; updatedAtUtc: string;
+  events: StoredEvent[]; droppedEvents: number;
+}
+/** The names the page shows for campaigns and missions, from content/library.json. */
+export interface Names { campaigns: Map<string, string>; levels: Map<string, string> }
+
+export interface FunnelRow { step: number; label: string; players: number; percent: number | null }
+export interface SessionRow {
+  id: string; player: string; playerId: string; startedAtUtc: string; lastEventSeconds: number;
+  started: number; won: number; lastAction: { label: string; seconds: number } | null;
+  exit: { label: string; detail: string; seconds?: number } | null;
+  events: { seconds: number; label: string }[]; droppedEvents: number;
+}
+export interface MissionRow { mission: string; detail: string; mode: string; wins: number; losses: number; noResult: number; winPercent: number | null }
+
+export function parseCsv(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.some(value => value !== '')) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some(value => value !== '')) rows.push(row);
+  const [header = [], ...body] = rows;
+  return body.map(values => Object.fromEntries(header.map((key, i) => [key, values[i] ?? ''])));
+}
+
+/**
+ * Unique players per starter funnel step; null when the export has no rows for this funnel. The export splits each
+ * step by platform and game version; those rows are added up, so a player seen on two of them counts twice.
+ */
+export function buildFunnel(csv: string): FunnelRow[] | null {
+  const rows = parseCsv(csv).filter(row => row.funnel_name === FUNNEL);
+  if (!rows.length) return null;
+  const players = (step: number) => rows.filter(row => Number(row.step_number) === step)
+    .reduce((sum, row) => sum + (Number(row.unique_players) || 0), 0);
+  const opened = players(1);
+  return FUNNEL_LABELS.map((label, i) => {
+    const count = players(i + 1);
+    return { step: i + 1, label, players: count, percent: opened ? Math.round(count / opened * 100) : null };
+  });
+}
+
+const modeName = (mode: unknown) => mode === 'live' ? 'Live' : mode === 'simulate' ? 'Simulated' : 'Not recorded';
+const won = (event: StoredEvent) => event.outcome === 'plutonians';
+
+/** Schema-1 records (older builds) carry no campaign, mission or mode. */
+function missionName(context: Context | undefined, names: Names) {
+  if (context?.campaign_id === undefined) return { mission: 'Mission not recorded', detail: 'Older build: no campaign or mission saved' };
+  const campaign = names.campaigns.get(String(context?.campaign_id)) ?? 'Unknown campaign';
+  const index = context?.mission_index;
+  return { mission: `${campaign} · mission ${index ?? '?'}`, detail: names.levels.get(String(context?.mission_id)) ?? '' };
+}
+
+function eventLabel(event: StoredEvent, names: Names): string {
+  const c = event.context ?? {};
+  const mission = () => c.campaign_id === undefined ? '' : ` — ${missionName(c, names).mission} · ${modeName(c.mode)}`;
+  switch (event.name) {
+    case 'game_loaded': return 'Game loaded';
+    case 'start_screen_viewed': return 'Title viewed';
+    case 'start_clicked': return 'Start clicked';
+    case 'main_menu_viewed': return 'Main menu reached';
+    case 'campaign_clicked': return 'Opened Campaign';
+    case 'campaign_screen_viewed': return 'Campaign screen viewed';
+    case 'planet_selected': return `Selected ${names.campaigns.get(String(c.campaign_id)) ?? 'a planet'}`;
+    case 'mission_selected': return `Mission selected${mission()}`;
+    case 'deployment_viewed': return 'Deployment viewed';
+    case 'soldiers_placed': return typeof c.soldier_count === 'number' ? `Placed ${c.soldier_count} soldiers` : 'Soldiers placed';
+    case 'deploy_clicked': return 'Deploy clicked';
+    case 'mission_started': return `Mission started${mission()}`;
+    case 'live_mission_started': return 'Live battle started';
+    case 'mission_finished': return `${won(event) ? 'Mission won' : event.outcome === 'draw' ? 'Mission drawn' : 'Mission lost'}${mission()}`;
+    case 'mission_retreat': return `Retreated${mission()}`;
+    case 'campaign_results_viewed': return 'Campaign results shown';
+    case 'navigation_error': return `Navigation error${c.stage ? ` (${c.stage})` : ''}`;
+    case 'session_end': return `${exitLabel(c.trigger)} on ${event.screen.replace(/_/g, ' ') || 'unknown screen'}`;
+    default: return event.name.replace(/_/g, ' ');
+  }
+}
+function exitLabel(trigger: unknown) {
+  return trigger === 'hidden' ? 'Backgrounded' : trigger === 'pagehide' ? 'Page closed' : trigger === 'quit' ? 'Quit' : 'Exit recorded';
+}
+/** The short form of the last thing the player did, for the sessions table. */
+function actionLabel(event: StoredEvent): string {
+  switch (event.name) {
+    case 'mission_finished': return won(event) ? 'Mission won' : event.outcome === 'draw' ? 'Mission drawn' : 'Mission lost';
+    case 'mission_retreat': return 'Retreated';
+    case 'mission_started': case 'live_mission_started': return 'Mission started';
+    default: return eventLabel(event, { campaigns: new Map(), levels: new Map() }).split(' — ')[0];
+  }
+}
+
+/** Newest session first. Players are lettered by their first session, so the same player keeps one name. */
+export function buildSessions(sessions: StoredSession[], names: Names): SessionRow[] {
+  const byStart = [...sessions].sort((a, b) => a.startedAtUtc.localeCompare(b.startedAtUtc));
+  const letters = new Map<string, string>();
+  for (const s of byStart) if (!letters.has(s.playerId)) letters.set(s.playerId, letter(letters.size));
+  return byStart.reverse().map(s => {
+    const events = [...s.events].sort((a, b) => a.elapsedSeconds - b.elapsedSeconds);
+    const last = events.at(-1);
+    const action = [...events].reverse().find(e => e.name !== 'session_end' && e.name !== 'navigation_error');
+    const end = [...events].reverse().find(e => e.name === 'session_end');
+    return {
+      id: s.sessionId, playerId: s.playerId, startedAtUtc: s.startedAtUtc,
+      player: `${s.isAnonymous === false ? 'Player' : 'Guest'} ${letters.get(s.playerId)}`,
+      lastEventSeconds: last?.elapsedSeconds ?? 0,
+      started: events.filter(e => e.name === 'mission_started').length,
+      won: events.filter(e => e.name === 'mission_finished' && won(e)).length,
+      lastAction: action ? { label: actionLabel(action), seconds: action.elapsedSeconds } : null,
+      exit: end ? { label: exitLabel(end.context?.trigger), seconds: end.elapsedSeconds,
+        detail: end.context?.trigger === 'hidden' ? 'may return' : '' } : null,
+      events: events.map(e => ({ seconds: e.elapsedSeconds, label: eventLabel(e, names) })),
+      droppedEvents: s.droppedEvents,
+    };
+  });
+}
+function letter(i: number): string { return (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26); }
+
+/**
+ * Battles per mission and mode. Each mission_started is one attempt; its result is the mission_finished or
+ * mission_retreat with the same attempt_id (older records without one: the latest open attempt of that mission).
+ * A retreat is a loss. Attempts with no recorded result are counted apart and left out of win %.
+ */
+export function buildMissions(sessions: StoredSession[], names: Names): MissionRow[] {
+  const rows = new Map<string, MissionRow & { order: string }>();
+  for (const s of sessions) {
+    const open: { key: string; attemptId: unknown; missionId: unknown; mode: unknown; result?: 'win' | 'loss' }[] = [];
+    for (const e of [...s.events].sort((a, b) => a.elapsedSeconds - b.elapsedSeconds)) {
+      const c = e.context ?? {};
+      if (e.name === 'mission_started') {
+        const key = `${c.campaign_id}|${c.mission_id}|${c.mode}`;
+        if (!rows.has(key)) {
+          const { mission, detail } = missionName(c, names);
+          rows.set(key, { mission, detail, mode: modeName(c.mode), wins: 0, losses: 0, noResult: 0, winPercent: null,
+            order: `${mission}|${c.mode === 'live' ? 0 : 1}` });
+        }
+        open.push({ key, attemptId: c.attempt_id, missionId: c.mission_id, mode: c.mode });
+      } else if (e.name === 'mission_finished' || e.name === 'mission_retreat') {
+        const attempt = c.attempt_id !== undefined ? open.find(a => a.attemptId === c.attempt_id && !a.result)
+          : open.findLast(a => !a.result && a.missionId === c.mission_id && a.mode === c.mode);
+        if (attempt) attempt.result = e.name === 'mission_finished' && won(e) ? 'win' : 'loss';
+      }
+    }
+    for (const a of open) {
+      const row = rows.get(a.key)!;
+      if (a.result === 'win') row.wins++; else if (a.result === 'loss') row.losses++; else row.noResult++;
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.order.localeCompare(b.order, undefined, { numeric: true }))
+    .map(({ order: _, ...row }) => ({ ...row, winPercent: row.wins + row.losses ? Math.round(row.wins / (row.wins + row.losses) * 100) : null }));
+}
+
+export function readNames(root: string): Names {
+  const library = JSON.parse(readFileSync(resolve(root, 'content/library.json'), 'utf8')) as
+    { levels: { id: string; name: string }[]; campaigns: { id: string; name: string; planet?: string }[] };
+  return {
+    campaigns: new Map(library.campaigns.map(c => [c.id, c.planet || c.name])),
+    levels: new Map(library.levels.map(l => [l.id, l.name])),
+  };
+}
+
+export interface Observation {
+  funnel: { rows: FunnelRow[] | null; downloadedAtUtc: string | null };
+  sessions: { rows: SessionRow[]; players: number; downloadedAtUtc: string | null; possiblyTruncated: boolean; failures: number };
+  missions: MissionRow[];
+}
+
+/** The latest downloads, read fresh on each request. */
+export function loadObservation(root: string): Observation {
+  const names = readNames(root);
+  const analytics = resolve(root, 'artifacts/analytics');
+  const latest = existsSync(analytics) ? readdirSync(analytics).filter(d => existsSync(resolve(analytics, d, 'funnel.csv'))).sort().at(-1) : undefined;
+  const funnel = latest
+    ? { rows: buildFunnel(readFileSync(resolve(analytics, latest, 'funnel.csv'), 'utf8')),
+      downloadedAtUtc: latest.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z') }
+    : { rows: null, downloadedAtUtc: null };
+
+  const proof = resolve(root, 'artifacts/player-sessions/proof');
+  const manifestPath = resolve(proof, 'manifest.json');
+  const sessions: StoredSession[] = [];
+  let manifest: { fetchedAtUtc?: string; possiblyTruncated?: boolean; failures?: unknown[]; players?: { sessions?: string[] }[] } = {};
+  if (existsSync(manifestPath)) {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    for (const file of (manifest.players ?? []).flatMap(p => p.sessions ?? [])) {
+      if (!/^[\w-]+\.json$/.test(file)) continue;
+      try {
+        const s = JSON.parse(readFileSync(resolve(proof, file), 'utf8')) as StoredSession;
+        if (typeof s.sessionId === 'string' && typeof s.playerId === 'string' && Array.isArray(s.events)) sessions.push(s);
+      } catch { /* A file that cannot be read is left out; the rest still show. */ }
+    }
+  }
+  return {
+    funnel,
+    sessions: { rows: buildSessions(sessions, names), players: new Set(sessions.map(s => s.playerId)).size,
+      downloadedAtUtc: manifest.fetchedAtUtc ?? null, possiblyTruncated: !!manifest.possiblyTruncated,
+      failures: manifest.failures?.length ?? 0 },
+    missions: buildMissions(sessions, names),
+  };
+}
+
+function runScript(root: string, args: string[]): Promise<string | null> {
+  return new Promise(done => {
+    const child = spawn(process.execPath, args, { cwd: root });
+    let output = '';
+    child.stdout.on('data', chunk => { output += chunk; });
+    child.stderr.on('data', chunk => { output += chunk; });
+    child.on('error', error => done(error.message));
+    child.on('close', code => done(code === 0 ? null : output.trim().split('\n').at(-1) || `exited with ${code}`));
+  });
+}
+
+/** Runs both download commands; a failure in one does not stop the other. Returns their error messages. */
+export async function refreshObservation(root: string): Promise<string[]> {
+  const errors: string[] = [];
+  const funnel = await runScript(root, ['scripts/fetch-journey.mjs']);
+  if (funnel) errors.push(`Funnel download: ${funnel}`);
+  const sessions = await runScript(root, ['--experimental-strip-types', '--no-warnings', 'scripts/fetch-sessions.mjs']);
+  if (sessions) errors.push(`Session download: ${sessions}`);
+  return errors;
+}
+
+/**
+ * Dev-only Vite plugin. GET /api/player-observation returns the latest downloads; POST /api/player-observation/refresh
+ * downloads again first. One refresh runs at a time; a second request waits for it.
+ */
+export function playerObservation(root: string) {
+  let refreshing: Promise<string[]> | undefined;
+  return {
+    name: 'pluto-player-observation',
+    apply: 'serve' as const,
+    configureServer(server: { middlewares: { use(path: string, handler: (req: IncomingMessage, res: ServerResponse) => void): void } }) {
+      server.middlewares.use('/api/player-observation', async (request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        try {
+          let errors: string[] = [];
+          if (request.url?.startsWith('/refresh')) {
+            if (request.method !== 'POST') { response.statusCode = 405; response.end('{"error":"POST to refresh"}'); return; }
+            refreshing ??= refreshObservation(root).finally(() => { refreshing = undefined; });
+            errors = await refreshing;
+          }
+          response.end(JSON.stringify({ ...loadObservation(root), errors }));
+        } catch (error) {
+          response.statusCode = 500;
+          response.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+        }
+      });
+    },
+  };
+}

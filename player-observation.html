@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player observation</title>
+<!-- Dev-only page (npm run dev, then /player-observation.html). Data: scripts/player-observation.ts. -->
+<style>
+  :root { color-scheme: light dark; --po-bg: light-dark(#ffffff, #191b1e); --po-text: light-dark(#20242a, #edf0f3); --po-muted: light-dark(#626974, #aab2bd); --po-line: light-dark(#e4e7ec, #353a42); --po-soft: light-dark(#f5f6f8, #24282e); --po-error: light-dark(#b3261e, #f2b8b5); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--po-bg); color: var(--po-text); font: 14px/1.5 system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  h1 { font-size: 20px; font-weight: 650; margin: 0 0 3px; letter-spacing: -.4px; }
+  p { margin: 0; color: var(--po-muted); font-size: 12px; }
+  button { font: inherit; color: var(--po-text); background: var(--po-bg); border: 1px solid var(--po-line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--po-text); outline-offset: 3px; }
+  button:disabled { cursor: progress; opacity: .7; }
+  .po-refresh { background: var(--po-text); color: var(--po-bg); border-color: var(--po-text); }
+  .po-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .po-tabs button[aria-pressed="true"] { color: var(--po-bg); background: var(--po-text); }
+  [hidden] { display: none !important; }
+  .po-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+  th { color: var(--po-muted); font-size: 12px; font-weight: 500; padding: 10px; border-bottom: 1px solid var(--po-line); }
+  td { padding: 14px 10px; border-bottom: 1px solid var(--po-line); vertical-align: middle; }
+  .po-number { text-align: right; font-variant-numeric: tabular-nums; }
+  .po-sub { display: block; font-size: 12px; font-weight: 400; color: var(--po-muted); margin-top: 3px; }
+  .po-open { background: transparent; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+  tr[data-session] { cursor: pointer; }
+  tr.po-selected > td, .po-detail td { background: var(--po-soft); }
+  .po-detail td { white-space: normal; padding: 16px 20px; }
+  .po-detail p { margin-top: 8px; }
+  .po-events { margin: 10px 0 0; padding: 0; list-style: none; }
+  .po-events li { display: flex; gap: 18px; padding: 5px 0; }
+  time { color: var(--po-muted); width: 42px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  section > p { margin-bottom: 8px; }
+  .po-empty { padding: 28px 10px; color: var(--po-muted); }
+  footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; color: var(--po-muted); font-size: 12px; margin-top: 14px; }
+  .po-errors { color: var(--po-error); font-size: 12px; margin: 0 0 14px; padding-left: 18px; }
+  code { font-size: 12px; }
+  @media (max-width: 520px) { main { padding: 16px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Player observation</h1><p id="po-source">Loading…</p></div>
+    <button class="po-refresh" type="button">Refresh</button>
+  </header>
+  <ul class="po-errors" id="po-errors" hidden></ul>
+  <nav class="po-tabs" aria-label="Observation views">
+    <button type="button" data-view="aggregate" aria-pressed="true" aria-controls="po-aggregate">Aggregate</button>
+    <button type="button" data-view="sessions" aria-pressed="false" aria-controls="po-sessions">Individual sessions</button>
+    <button type="button" data-view="missions" aria-pressed="false" aria-controls="po-missions">Mission results</button>
+  </nav>
+
+  <section id="po-aggregate" aria-label="Aggregate player checkpoints">
+    <p id="po-aggregate-note"></p>
+    <div class="po-scroll">
+      <table aria-label="Players reaching each checkpoint">
+        <thead><tr><th>Checkpoint</th><th class="po-number">Players reached</th><th class="po-number">% of players who opened</th></tr></thead>
+        <tbody id="po-funnel"></tbody>
+      </table>
+    </div>
+    <footer><span>Each player counted once per checkpoint · steps 6–12 count Epsilon IV only · step 12 counts live campaign results only</span></footer>
+  </section>
+
+  <section id="po-sessions" aria-label="Individual player sessions" hidden>
+    <div class="po-scroll">
+      <table aria-label="Player sessions">
+        <thead><tr><th>Session opened</th><th>Player</th><th class="po-number">Last event<span class="po-sub">Time since launch</span></th><th class="po-number">Missions<span class="po-sub">Started / won</span></th><th>Last gameplay action</th><th>Exit observed?</th></tr></thead>
+        <tbody id="po-session-rows"></tbody>
+      </table>
+    </div>
+    <footer><span>Last event: time from launch to the last saved observation, not guaranteed total playtime.</span></footer>
+    <footer><span id="po-sessions-note"></span></footer>
+  </section>
+
+  <section id="po-missions" aria-label="Mission win percentages" hidden>
+    <p>Win % = wins ÷ finished battles · retries count as separate attempts · a retreat counts as a loss</p>
+    <div class="po-scroll">
+      <table aria-label="Mission results by mode">
+        <thead><tr><th>Mission</th><th>Mode</th><th class="po-number">Wins</th><th class="po-number">Losses</th><th class="po-number">No result</th><th class="po-number">Win %</th></tr></thead>
+        <tbody id="po-mission-rows"></tbody>
+      </table>
+    </div>
+    <footer><span>No result: battle started without a recorded outcome. These attempts are excluded from win %. From stored sessions only.</span></footer>
+  </section>
+
+  <footer><span id="po-status" role="status" aria-live="polite"></span></footer>
+</main>
+<script type="module">
+  const $ = selector => document.querySelector(selector);
+  const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'long' }).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value ?? 'local time';
+  const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+  const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+  function when(iso) {
+    if (!iso) return 'never';
+    const date = new Date(iso), today = new Date();
+    const days = Math.round((new Date(today.toDateString()) - new Date(date.toDateString())) / 86_400_000);
+    return `${days === 0 ? 'Today' : days === 1 ? 'Yesterday' : day.format(date)}, ${clock.format(date)}`;
+  }
+  /** 157 → "2m 37s" (tables); timeline uses "2:37". */
+  function span(seconds) {
+    const s = Math.floor(seconds), m = Math.floor(s / 60);
+    return m ? `${m}m ${s % 60}s` : `${s}s`;
+  }
+  function stamp(seconds) {
+    const s = Math.floor(seconds);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  let view = new URLSearchParams(location.hash.slice(1)).get('view') ?? 'aggregate', selected = null;
+  function switchView(value) {
+    view = ['aggregate', 'sessions', 'missions'].includes(value) ? value : 'aggregate';
+    for (const name of ['aggregate', 'sessions', 'missions']) $(`#po-${name}`).hidden = view !== name;
+    document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    history.replaceState(null, '', `#view=${view}`);
+  }
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+  function select(index) {
+    selected = index;
+    document.querySelectorAll('[data-session]').forEach(row => {
+      const active = row.dataset.session === selected;
+      row.classList.toggle('po-selected', active);
+      row.querySelector('button').setAttribute('aria-expanded', String(active));
+      $(`#po-detail-${row.dataset.session}`).hidden = !active;
+    });
+  }
+
+  function render(data) {
+    const errors = data.errors ?? [];
+    $('#po-errors').hidden = !errors.length;
+    $('#po-errors').innerHTML = errors.map(e => `<li>${esc(e)}</li>`).join('');
+    $('#po-source').textContent = `Funnel downloaded ${when(data.funnel.downloadedAtUtc)} · sessions downloaded ${when(data.sessions.downloadedAtUtc)} · times in ${zone}`;
+
+    const funnel = data.funnel.rows;
+    const opened = funnel?.[0]?.players ?? 0;
+    $('#po-aggregate-note').textContent = funnel
+      ? `Starter live funnel · last 30 days · ${opened} unique player${opened === 1 ? '' : 's'} opened the game · all hosted players · added up across platforms and game versions`
+      : '';
+    $('#po-funnel').innerHTML = funnel
+      ? funnel.map(r => `<tr><td>${r.step}. ${esc(r.label)}</td><td class="po-number">${r.players}</td><td class="po-number">${r.percent === null ? '—' : r.percent + '%'}</td></tr>`).join('')
+      : `<tr><td colspan="3" class="po-empty">${data.funnel.downloadedAtUtc
+        ? 'The latest funnel download has no <code>starter_campaign_v2</code> rows yet. Builds with this funnel have to be played first.'
+        : 'No funnel downloaded yet. Press Refresh (needs <code>rundot</code> signed in).'}</td></tr>`;
+
+    const sessions = data.sessions.rows;
+    $('#po-session-rows').innerHTML = sessions.length ? sessions.map((s, i) => {
+      const exit = s.exit
+        ? `${esc(s.exit.label)}<span class="po-sub">at ${span(s.exit.seconds)}${s.exit.detail ? ' · ' + esc(s.exit.detail) : ''}</span>`
+        : 'Not recorded<span class="po-sub">End time unknown</span>';
+      const last = s.events.at(-1);
+      const events = s.events.map((e, j) => `<li><time>${stamp(e.seconds)}</time>${esc(e.label)}${j === s.events.length - 1 && !s.exit ? ' — last recorded event' : ''}</li>`).join('');
+      return `<tr data-session="${i}"><td><button class="po-open" type="button" aria-expanded="false" aria-controls="po-detail-${i}">${esc(when(s.startedAtUtc))}</button></td>`
+        + `<td title="${esc(s.playerId)}">${esc(s.player)}</td><td class="po-number">${span(s.lastEventSeconds)}</td>`
+        + `<td class="po-number">${s.started} / ${s.won}</td>`
+        + `<td>${s.lastAction ? `${esc(s.lastAction.label)}<span class="po-sub">at ${span(s.lastAction.seconds)}</span>` : '—'}</td><td>${exit}</td></tr>`
+        + `<tr class="po-detail" id="po-detail-${i}" hidden><td colspan="6"><strong>${esc(s.player)} · events since launch</strong><ul class="po-events">${events}</ul>`
+        + (s.droppedEvents ? `<p>${s.droppedEvents} earlier event${s.droppedEvents === 1 ? '' : 's'} not kept (a session stores its first event and the latest 63).</p>` : '')
+        + (s.exit || !last ? '' : '<p>No exit event recorded. Total time in the game is unknown.</p>') + '</td></tr>';
+    }).join('') : `<tr><td colspan="6" class="po-empty">${data.sessions.downloadedAtUtc
+      ? 'The latest session download has no stored sessions.'
+      : 'No sessions downloaded yet. Sessions are stored only by builds made with <code>npm run build:session-proof</code>; press Refresh to download them.'}</td></tr>`;
+    document.querySelectorAll('[data-session]').forEach(row => row.addEventListener('click', () => select(selected === row.dataset.session ? null : row.dataset.session)));
+    select(selected !== null && Number(selected) < sessions.length ? selected : null);
+    const notes = [`${sessions.length} session${sessions.length === 1 ? '' : 's'} from ${data.sessions.players} player${data.sessions.players === 1 ? '' : 's'}`,
+      'each player keeps their latest 3 sessions', 'select a start time for events'];
+    if (data.sessions.possiblyTruncated) notes.push('player list hit the download limit; not every player is shown');
+    if (data.sessions.failures) notes.push(`${data.sessions.failures} player record${data.sessions.failures === 1 ? '' : 's'} could not be read`);
+    $('#po-sessions-note').textContent = notes.join(' · ');
+
+    $('#po-mission-rows').innerHTML = data.missions.length ? data.missions.map(m =>
+      `<tr><td>${esc(m.mission)}${m.detail ? `<span class="po-sub">${esc(m.detail)}</span>` : ''}</td><td>${esc(m.mode)}</td>`
+      + `<td class="po-number">${m.wins}</td><td class="po-number">${m.losses}</td><td class="po-number">${m.noResult}</td>`
+      + `<td class="po-number">${m.winPercent === null ? '—' : m.winPercent + '%'}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="po-empty">No battles in the stored sessions yet.</td></tr>';
+  }
+
+  const refresh = $('.po-refresh'), status = $('#po-status');
+  async function load(download) {
+    refresh.disabled = true;
+    refresh.textContent = download ? 'Refreshing…' : 'Loading…';
+    status.textContent = download ? 'Downloading from Run…' : '';
+    try {
+      const response = await fetch(download ? '/api/player-observation/refresh' : '/api/player-observation', { method: download ? 'POST' : 'GET' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? response.statusText);
+      render(data);
+      status.textContent = download
+        ? (data.errors.length ? 'Refreshed with errors; showing the latest data that downloaded' : `Refreshed ${when(new Date().toISOString())}`)
+        : 'Showing the latest downloads';
+    } catch (error) {
+      status.textContent = `Could not load: ${error.message}. This page needs the dev server (npm run dev).`;
+    } finally {
+      refresh.disabled = false;
+      refresh.textContent = 'Refresh';
+    }
+  }
+  refresh.addEventListener('click', () => load(true));
+  switchView(view);
+  load(false);
+</script>
+</body>
+</html>
