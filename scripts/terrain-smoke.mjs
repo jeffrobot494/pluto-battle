@@ -28,9 +28,13 @@ try {
   const seeds = new Set();
   for(let i=0;i<20;i++) {
     const snapshot=await page.evaluate(() => { const g=window.__battle; g.restart(); g.setPaused(true); g.renderer.update(g.sim,1,0); return {seed:g.terrainSeed,g:g.renderer.webgl.info.memory.geometries,t:g.renderer.webgl.info.memory.textures}; });
-    seeds.add(snapshot.seed); assert.equal(snapshot.g,resources.g); assert.equal(snapshot.t,resources.t);
+    // Cover batches one geometry per kit material present (4230626), so the geometry count varies by seed; textures do not.
+    seeds.add(snapshot.seed); assert.equal(snapshot.t,resources.t);
   }
   assert.equal(seeds.size,20); reports.resetResources=resources;
+  // No leak: back on the first seed, the renderer holds exactly what it held before the 20 restarts.
+  const back = await page.evaluate(() => { const g=window.__battle; g.restart(undefined,undefined,189423); g.setPaused(true); g.renderer.update(g.sim,1,0); return {seed:g.terrainSeed,g:g.renderer.webgl.info.memory.geometries,t:g.renderer.webgl.info.memory.textures}; });
+  assert.deepEqual(back,{seed:189423,...resources});
   await page.evaluate(() => { const g=window.__battle; g.restart(500,74319,74319); g.setPaused(true); g.sim.hp.fill(1e8,0,g.sim.used); g.step(600); });
   assert.deepEqual(await page.evaluate(() => Array.from(window.__battle.sim.alive)),[500,500]);
   await page.screenshot({ path:'artifacts/terrain-1000.png' });

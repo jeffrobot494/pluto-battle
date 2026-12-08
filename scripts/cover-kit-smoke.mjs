@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { createServer } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
 
+// The game runs on the shared dev server (BATTLE_URL, default 5193). The level editor is its own Vite app
+// (vite.editor.config.ts, `npm run editor`); without EDITOR_URL this script serves it on 5194 itself.
+const editorServer = process.env.EDITOR_URL ? null
+  : await createServer({ configFile: 'vite.editor.config.ts', server: { host: '127.0.0.1', port: 5194, strictPort: true } });
+await editorServer?.listen();
 const browser = await launchBattleBrowser();
 const errors = [];
 try {
@@ -100,4 +106,4 @@ try {
   assert.deepEqual(errors, []);
   const report = { passed: true, generated, batches, destruction, editor: { placement: true, movement: true, rotation: true, density: true, save: true, deletion: true }, errors };
   await writeFile('artifacts/cover-kit-browser.json', JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
-} finally { await browser.close(); }
+} finally { await browser.close(); await editorServer?.close(); }
