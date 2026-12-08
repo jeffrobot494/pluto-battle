@@ -27,9 +27,9 @@ try {
   await page.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 60000 });
   await page.waitForTimeout(1500);
   await tap('Start');
-  await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(700);
-  await tap('Campaigns'); await page.waitForTimeout(600);
+  await tap('Attack'); await page.waitForTimeout(600);
   const chosen = page.locator('[data-campaign]:not([disabled])').first();
   const id = await chosen.getAttribute('data-campaign');
   const level = library.levels.find(item => item.id === library.campaigns.find(item => item.id === id).levels[0]);

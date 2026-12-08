@@ -25,7 +25,7 @@ try {
   await shot('01-title');
   await tap('Start');
   for (const [i, ms] of [400, 500, 400, 300, 500].entries()) { await page.waitForTimeout(ms); await shot(`02-dive-${i}`); }
-  await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(600);
   await shot('03-main-menu');
 
@@ -37,16 +37,16 @@ try {
   assert.equal(await page.locator('.ship-error:not([hidden])').count(), 0, 'reset profile reported an error');
   await tap('Back'); await page.getByRole('button', { name: 'Armory' }).waitFor();
   await tap('Armory'); await page.waitForTimeout(500); await shot('05-armory');
-  await tap('Back'); await page.getByRole('button', { name: 'Campaigns' }).waitFor();
+  await tap('Back'); await page.getByRole('button', { name: 'Attack' }).waitFor();
 
   await tap('Squad Management');
   await page.waitForTimeout(300); await shot('06-squads-green');
   await page.waitForTimeout(3000); await shot('07-squads');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(800); await shot('08-back-from-squads');
 
-  await tap('Campaigns'); await page.waitForTimeout(500); await shot('09-campaigns');
+  await tap('Attack'); await page.waitForTimeout(500); await shot('09-campaigns');
   await page.locator('[data-campaign]:not([disabled])').first().click();
   await page.locator('[data-mission]:not([disabled])').first().waitFor();
   await page.locator('[data-mission]:not([disabled])').first().click();

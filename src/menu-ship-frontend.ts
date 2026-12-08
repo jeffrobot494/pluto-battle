@@ -228,7 +228,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       const delay = Math.max(0, menuShownAt - performance.now());
       if (delay > 0) { setTimeout(() => render(), delay + 10); html = ''; }
       else html = `${bar('Command & Control', state)}<nav class="ship-main-menu" aria-label="Main menu">
-        <button type="button" class="holo" data-go="campaign">Campaigns</button>
+        <button type="button" class="holo" data-go="campaign">Attack</button>
         <button type="button" class="holo" data-go="armory">Armory</button>
         <button type="button" class="holo" data-go="squads">Squad Management</button>
         <button type="button" class="holo" data-go="settings">Settings</button></nav>`;

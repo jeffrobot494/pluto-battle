@@ -23,7 +23,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?frontend=ship`);
   await page.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 60000 });
   await tap('Start');
-  await page.getByRole('button', { name: 'Campaigns' }).waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(700); await shot('01-main-menu');
   // Only the one-mission starter campaign opens on a new profile; winning it (dev console) unlocks the rest.
   await page.keyboard.press('Backquote');
@@ -31,7 +31,7 @@ try {
   await page.locator('.pdc input').press('Enter');
   await page.locator('.pdc-log').filter({ hasText: /Completed: Epsilon IV/ }).waitFor();
   await page.keyboard.press('Escape');
-  await tap('Campaigns'); await page.waitForTimeout(600); await shot('02-campaigns');
+  await tap('Attack'); await page.waitForTimeout(600); await shot('02-campaigns');
   // A campaign with more than one mission, so winning its first mission is not the campaign victory.
   const candidates = page.locator('.ship-campaign').filter({ hasText: process.argv[3] ?? '' }).locator('[data-campaign]:not([disabled])');
   const ids = await candidates.evaluateAll(buttons => buttons.map(button => button.dataset.campaign));
@@ -99,7 +99,7 @@ try {
   assert.ok(await page.locator('[data-campaign]').count() > 0, 'Back from the mission list reaches the planet list.');
   await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
   await page.waitForTimeout(800); await shot('11-after-third-back');
-  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the planet list reaches the C&C menu.');
+  assert.equal(await page.getByRole('button', { name: 'Attack' }).isVisible(), true, 'Back from the planet list reaches the C&C menu.');
 } finally {
   await browser.close();
   await server.close();
