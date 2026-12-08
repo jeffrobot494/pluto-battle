@@ -1,6 +1,6 @@
 import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
-import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
+import { NEW_PLAYER_CREDITS, newDeployPlan } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement } from '../src/cover.ts';
@@ -17,7 +17,7 @@ import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH, validStatGrowth } fr
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice } from '../src/armory.ts';
 import { openingArmy, type MissionArmy, type MissionResult } from '../src/mission.ts';
 import { detectPlatform } from '../src/platform.ts';
-import type { PlaytestDeployPlan } from './playtest-deploy.ts';
+import type { DeployPlan } from '../src/mission-deploy.ts';
 import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
 import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
@@ -28,7 +28,7 @@ type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
 interface Playtest {
   title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy;
   /** Deployment choices for the current level, kept across retries. */
-  plan: PlaytestDeployPlan;
+  plan: DeployPlan;
 }
 /** Campaign preview images are cropped to 16:9 and scaled to at most this width before upload, to keep the game download small. */
 const PREVIEW_WIDTH = 960;
@@ -530,7 +530,7 @@ export async function mountEditors(root: HTMLElement) {
 
   function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean) {
     if (!levels.length || levels.some(missionIssue)) return;
-    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), plan: { zones: [], zone: 0 } };
+    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), plan: newDeployPlan() };
     placing = ''; pendingDelete = false; void showBrief();
   }
   function back() { run = undefined; showEditor(); }
@@ -556,14 +556,13 @@ export async function mountEditors(root: HTMLElement) {
     const test = run!, level = test.levels[test.index];
     try {
       // Read the tuning defaults every time, so values saved from the sandbox apply without reloading the editor.
-      const [{ mountMissionBattle }, { PlaytestDeployPhase }, tuning, platform] = await Promise.all([
-        import('../src/mission-battle.ts'), import('./playtest-deploy.ts'), loadTuningDefaults().then(parseTuningDefaults), detectPlatform(),
+      const [{ mountMissionBattle }, tuning, platform] = await Promise.all([
+        import('../src/mission-battle.ts'), loadTuningDefaults().then(parseTuningDefaults), detectPlatform(),
       ]);
       if (run !== test) return;
       const controlStyle = settings.touchControlStyles[platform];
       // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, settings, controlStyle, tuning,
-        createDeployment: (host, renderer, mission, start) => new PlaytestDeployPhase(host, renderer, mission, test.army, test.plan, settings, controlStyle, start),
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, settings, controlStyle, tuning, plan: test.plan,
         leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
       if (run !== test) return;
@@ -596,9 +595,9 @@ export async function mountEditors(root: HTMLElement) {
       if (action === 'back') back();
       if (action === 'save-replay' && replay) void downloadJson(JSON.stringify(replay), missionReplayName(replay)).then(where => { const note = root.querySelector('[data-replay-status]'); if (note) note.textContent = `Replay saved to ${where}`; });
       if (action === 'watch-replay' && replay) watchReplay(replay, () => showResult(result, replay));
-      if (action === 'next') { test.index++; test.army = result.army; test.plan = { zones: [], zone: 0 }; void showBrief(); }
-      // A retry keeps the chosen spawn zone but clears drawn zones.
-      if (action === 'retry') { test.plan = { zones: [], zone: test.plan.zone }; void showBrief(); }
+      if (action === 'next') { test.index++; test.army = result.army; test.plan = newDeployPlan(); void showBrief(); }
+      // A retry keeps the placements, as the game does.
+      if (action === 'retry') void showBrief();
     };
     if (!overlay) { playtestScreen(content, act); return; }
     // The overlay lives inside the battle screen, so its listener goes when the screen closes.

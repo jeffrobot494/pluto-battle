@@ -10,7 +10,7 @@ import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { justTapAbilityRadius } from './just-tap.ts';
-import { deployArmy, prepareMission, type ArmyPreview, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn, type PreparedMission } from './mission.ts';
+import { deployArmy, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
 import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
@@ -31,21 +31,6 @@ const RESULTS_DELAY = 1500;
 const VICTORY_RESULTS_DELAY = 2000;
 const PLAY_ICON ='<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m6 3 11 7-11 7z"/></svg>';
 
-interface DeploymentPhase {
-  readonly preview: ArmyPreview;
-  setControlStyle?(style: TouchControlStyle): void;
-  tap?(point: GroundPoint | null): boolean;
-  holdStart(point: GroundPoint): void;
-  holdEnd(commit: boolean): void;
-  scaleStart(point: GroundPoint): number | undefined;
-  scaleRadius(radius: number): number;
-  scaleCommit(): boolean;
-  frame(now: number): void;
-  fail(message: string): void;
-  flush?(): Promise<boolean>;
-  dispose(): void;
-}
-
 export interface BattleOptions {
   level: Level; army: MissionArmy;
   squads?: readonly SquadRecord[];
@@ -54,7 +39,6 @@ export interface BattleOptions {
   /** Deployment choices for the deploy phase; edited in place, so passing the same plan to a retry keeps the zones. */
   plan?: DeployPlan;
   savePlan?: (plan: DeployPlan) => Promise<void>;
-  createDeployment?: (host: HTMLElement, renderer: BattleRenderer, mission: PreparedMission, start: (spawn: PlayerSpawn) => void) => DeploymentPhase;
   rules?: AttemptRules;
   /** Global Game Settings: soldier AI by rank and the rank cap. */
   settings: GameSettings;
@@ -155,7 +139,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (upgrade) inspect(0);
     updateTiles();
   }, id => unlocked.has(id), true);
-  let deploy: DeploymentPhase | undefined;
+  let deploy: DeployPhase | undefined;
   const goLayer = document.createElement('div');
   goLayer.className = 'squad-go-layer';
   find('#viewport').append(goLayer);
@@ -199,9 +183,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
   }
   if (prepared) {
-    deploy = options.createDeployment
-      ? options.createDeployment(app, renderer, prepared, start)
-      : new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan, options.squads);
+    deploy = new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan, options.squads);
   }
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
@@ -231,8 +213,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   if (deploy) {
     renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true;
-    if (options.createDeployment) find('[data-back]').hidden = false;
-    else { app.classList.add('scene-only-deploy'); find('.mission-hud').hidden = true; }
+    app.classList.add('scene-only-deploy'); find('.mission-hud').hidden = true;
   }
   const tiles = UPGRADES.map(upgrade => {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
@@ -252,7 +233,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
 
   function inspect(id: number, vehicleId = 0) {
-    if (deploy && !options.createDeployment) { id = 0; vehicleId = 0; }
+    if (deploy) { id = 0; vehicleId = 0; }
     renderer.selectedId = id; renderer.selectedVehicleId = vehicleId;
     card.show(id, vehicleId); card.update(sim); card.position(sim, renderer);
   }
@@ -278,10 +259,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function tapAim(point: GroundPoint | null) {
     if (point) applyAim(point, 'just-tap');
   }
-  /** The game's own deployment places groups by tap only; editor playtests (createDeployment) also draw zones by hold or scale. */
-  const tapOnlyDeploy = () => !!deploy && !options.createDeployment;
   function canScale() {
-    return tapToScale && (deploy ? !tapOnlyDeploy() && level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
+    return tapToScale && (deploy ? false : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
   }
   function finishScale(commit: boolean) {
     if (!scale || (commit && deploy && !deploy.scaleCommit())) return;
@@ -317,7 +296,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !paused && !dialog.open && !tapOnlyDeploy() && !justTap && !canScale(),
+    canHold: () => !paused && !dialog.open && !deploy && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
