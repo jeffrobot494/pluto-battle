@@ -278,8 +278,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function tapAim(point: GroundPoint | null) {
     if (point) applyAim(point, 'just-tap');
   }
+  /** The game's own deployment places groups by tap only; editor playtests (createDeployment) also draw zones by hold or scale. */
+  const tapOnlyDeploy = () => !!deploy && !options.createDeployment;
   function canScale() {
-    return tapToScale && (deploy ? !deploy.tap && level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
+    return tapToScale && (deploy ? !tapOnlyDeploy() && level.spawnMode === 'free' : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
   }
   function finishScale(commit: boolean) {
     if (!scale || (commit && deploy && !deploy.scaleCommit())) return;
@@ -315,7 +317,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !paused && !dialog.open && !deploy?.tap && !justTap && !canScale(),
+    canHold: () => !paused && !dialog.open && !tapOnlyDeploy() && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
