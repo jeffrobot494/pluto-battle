@@ -1126,7 +1126,7 @@ function frame() {
   for (const s of current.sections) {
     const mine = s === roomView.section;
     updateRoof(s, mine ? windowOf(rp, WINDOWS.roof) : 0);
-    s.roomModel?.update(mine ? windowOf(rp, WINDOWS.lights) : 0);
+    s.roomModel?.update(mine ? windowOf(rp, WINDOWS.lights) : 0, camera, dt);
     // Exterior plan-view edges use an unclipped shared material. Hide those with the replaced shell.
     for (const mesh of s.shellMeshes ?? []) for (const child of mesh.children) {
       if (child.isLineSegments) child.visible = !mine || windowOf(rp, WINDOWS.roof) === 0;

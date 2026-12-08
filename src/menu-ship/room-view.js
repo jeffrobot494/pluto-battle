@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createTicker, TICKER_RING } from './room-ticker.js';
 import { createButtonPanels } from './room-buttons.js';
 import { createRoomCrew } from './room-crew.js';
+import { createMapLife } from './map-life.js';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
@@ -144,6 +145,8 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
     if (m.emissive?.getHex()) glows.push({ material: m, intensity: m.emissiveIntensity });
     m.needsUpdate = true;
   });
+  // The map's sun faces the camera and scowls; it and the planets bob (after the holo materials are in place).
+  const mapLife = createMapLife(group);
   // The ticker ring on the floor round the projector base.
   const projector = group.getObjectByName('projector');
   const box = new THREE.Box3();
@@ -180,12 +183,15 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
       }
       return Math.max(MAP_CAMERA.minRadius, limit);
     },
-    update(lightP) {
+    get mapLife() { return mapLife; },
+    // camera and dt drive the map's sun and planets; without a camera the sun keeps its authored gaze.
+    update(lightP, camera = null, dt = 0) {
       group.visible = lightP > 0;
       holoUniforms.uHoloT.value = (performance.now() / 1000) % 4000;
       holoUniforms.uHoloMotion.value = reduceMotion?.matches ? 0 : 1;
       ticker.update(lightP);
       if (lightP > 0) crew.update(!reduceMotion?.matches);
+      if (lightP > 0) mapLife.update(camera, dt, !reduceMotion?.matches);
       buttons.update(lightP);
       fill.intensity = 180 * lightP;
       roomKey.intensity = 1.6 * lightP;
