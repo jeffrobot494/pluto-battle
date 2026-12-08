@@ -1085,7 +1085,9 @@ function frame() {
   }
 
   // Gentle hover in orbit; held still in the top view.
-  const still = 1 - windowOf(dp, [0, 0.25]); // the dive holds the ship still
+  // The dive and the room hold the ship still. Both count: the C&C dive ends (dp drops 1 -> 0 in one frame) with the room
+  // already open, and keying on the dive alone snapped the hover and roll back on at arrival, a visible hop.
+  const still = 1 - windowOf(Math.max(dp, rp), [0, 0.25]);
   shipRoot.position.y = Math.sin(t * 0.6) * current.hover * (1 - k) * still;
   shipRoot.rotation.z = Math.sin(t * 0.4) * 0.015 * (1 - k) * still;
   // Arm sway; the arms settle to their rest pose as the camera goes overhead (k = top-view blend).
