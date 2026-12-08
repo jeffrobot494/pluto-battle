@@ -73,11 +73,9 @@ test('shared stock round-trips while invalid counts and item names are rejected'
   for (const equipmentStock of [{ sniper: -1 }, { jumpjets: 1.5 }, { invalid: 1 }, null])
     assert.throws(() => decodeCampaign(JSON.stringify({ ...save, equipmentStock })), /equipment stock/);
 });
-test('paid duplicates are included in campaign spending; size-only copies do not add spending', () => {
-  const save = fixture();
-  save.run = { id: 'run', campaignId: 'test', revision: 'test', levelIds: ['one'], index: 0,
-    plan: { zone: 0, zones: [] }, accepted: [], armorySpent: 7 };
-  assert.equal(duplicateSquad(save, 'a', 'b').run!.armorySpent, 107);
+test('paid duplicates cost credits; size-only copies are free', () => {
+  const save = fixture(), credits = save.army.credits;
+  assert.equal(duplicateSquad(save, 'a', 'b').army.credits, credits - 100);
   save.army.credits = 0;
-  assert.equal(duplicateSquad(save, 'a', 'b').run!.armorySpent, 7);
+  assert.equal(duplicateSquad(save, 'a', 'b').army.credits, 0);
 });

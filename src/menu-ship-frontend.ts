@@ -1,7 +1,8 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
-import { armoryMenu, campaignMenu, confirmAbandon, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
+import { armoryMenu, campaignMenu, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
+import { routeKey } from './frontend-navigation.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
@@ -24,7 +25,7 @@ const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms
 export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
   element.className = 'ship-menu';
-  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-dim" aria-hidden="true"></div><div class="ship-menu-ui"></div><dialog aria-label="Abandon campaign"></dialog>`;
+  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-dim" aria-hidden="true"></div><div class="ship-menu-ui"></div><dialog aria-label="Confirm"></dialog>`;
   host.replaceChildren(element);
   const view = element.querySelector<HTMLElement>('.ship-menu-scene')!;
   const ui = element.querySelector<HTMLElement>('.ship-menu-ui')!;
@@ -36,7 +37,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   const session = () => host.nextElementSibling as HTMLElement | null;
   const events = new AbortController();
   let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined;
-  let lastScreen = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
+  let lastScreen = '', lastRoute = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
   /** Hints wait until the cover and the menu fade have finished moving. */
   let coverUntil = 0, fadeUntil = 0, hintScreen: HintScreen | undefined;
@@ -112,8 +113,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (controller.state.save.army.soldiers.length !== before) flash(ui.querySelector('[data-soldier-count]'));
   }
   async function startMission(mode: MissionMode) {
+    const menu = campaignMenu(controller, controller.state);
+    if (menu.kind !== 'missions' || missionId === undefined) return;
     await setCover('dark', true, 350);
-    await controller.openMission(mode, missionId === undefined ? undefined : Number(missionId));
+    await controller.openMission(mode, { campaignId: menu.campaignId, levelId: missionId });
     if (controller.state.screen !== 'mission') void setCover('dark', false, 300);
   }
 
@@ -125,16 +128,15 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (data.start !== undefined) start();
     else if (data.back !== undefined) void back();
     else if (data.go === 'campaign' || data.go === 'armory') { fadeNext = true; void controller.navigate(data.go); }
-    else if (data.continue !== undefined) { fadeNext = true; void controller.navigate('campaign'); }
+    else if (data.continue !== undefined) { fadeNext = true; void controller.continueCampaign(); }
     else if (data.go === 'squads') void squads();
     else if (data.go === 'settings') { settings = true; fadeNext = true; render(); }
     else if (data.go === 'simulator') void controller.navigate('simulator');
     else if (data.resetHints !== undefined) hints.reset();
     else if (controller.state.busy) return;
-    else if (data.campaign) void controller.selectCampaign(data.campaign);
+    else if (data.campaign) { fadeNext = true; void controller.open({ id: 'planet', planetId: data.campaign }); }
     else if (data.mission) { missionId = data.mission; render(); }
     else if (data.launch === 'simulate' || data.launch === 'live') void startMission(data.launch);
-    else if (data.abandon !== undefined) confirmAbandon(dialog, controller);
     else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => hints.reset());
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
@@ -163,22 +165,21 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
 
   function campaignBody(state: FrontendState) {
     const menu = campaignMenu(controller, state);
-    if (!state.save.run) {
-      // Every planet is a card with its own preview (image, difficulty, description, reward) and Begin campaign button.
+    if (menu.kind === 'planets') {
+      // Every planet is a card with its own preview (image, difficulty, description, reward); it opens the planet's missions.
       return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
         `<article class="ship-campaign campaign-block"><header><h2>${safe(entry.label)}</h2><span>${safe(entry.status)}</span></header>${entry.details}
-          <button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}" ${entry.status === 'Available' ? '' : 'disabled'}>${entry.status === 'Available' ? 'Begin campaign' : safe(entry.status)}</button></article>`).join('')
+          <button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}">View missions</button></article>`).join('')
         || '<p>No published campaigns are available.</p>'}</div></section>`;
     }
     // Missions can be played in any order: every unwon mission can be chosen.
-    const chosen = menu.entries.find(entry => String(entry.index) === missionId && entry.status === 'Ready');
+    const chosen = menu.entries.find(entry => entry.id === missionId && entry.status === 'Ready');
     return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
-      `<button type="button" class="holo" data-mission="${entry.index}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
+      `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
         <div class="ship-launch"><button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>No consequences</small></button>
-          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Results are permanent</small></button></div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}
-      <button type="button" class="holo danger" data-abandon>Abandon campaign</button></section>`;
+          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Results are permanent</small></button></div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}</section>`;
   }
 
   function render(state = lastState) {
@@ -195,14 +196,13 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         covering++; cover.style.setProperty('--cover-ms', '0ms'); cover.dataset.kind = kind; cover.toggleAttribute('data-on', true);
         void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
       }
-      if (state.screen !== 'campaign') missionId = undefined;
-      // Back from a simulation: the mission it simulated is still chosen.
-      const route = state.navigation.current.route;
-      if (state.screen === 'campaign' && route.id === 'mission-details') {
-        const entry = campaignMenu(controller, state).entries.find(item => item.id === route.missionId && item.status === 'Ready');
-        if (entry) missionId = String(entry.index);
-      }
       fadeNext = true; lastScreen = state.screen;
+    }
+    const route = state.navigation.current.route;
+    if (routeKey(route) !== lastRoute) {
+      // A new planet (or leaving the Campaign screen) clears the chosen mission; Back from a simulation keeps it chosen.
+      lastRoute = routeKey(route);
+      missionId = route.id === 'mission-details' ? route.missionId : undefined;
     }
     scene?.setActive(inMenu);
     if (!inMenu) { ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }

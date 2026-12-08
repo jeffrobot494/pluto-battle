@@ -1,4 +1,4 @@
-import { currentMission, decodeCampaign, type CampaignContent, type CampaignSave } from './campaign.ts';
+import { decodeCampaign, type CampaignContent, type CampaignSave } from './campaign.ts';
 
 export interface CampaignStorage {
   read(): Promise<string | null>;
@@ -54,9 +54,7 @@ export class CampaignStore {
   get save(): CampaignSave { return this.state; }
 
   private parse(raw: string | null) {
-    const save = decodeCampaign(raw, this.content.settings);
-    if (save.run) currentMission(save, this.content);
-    return save;
+    return decodeCampaign(raw, this.content.settings);
   }
 
   private adopt(raw: string | null) {

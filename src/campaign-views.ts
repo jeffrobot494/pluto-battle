@@ -65,14 +65,14 @@ export function reportView(result: MissionResult, heading: string, finale: boole
 }
 
 export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number, returnLabel = 'Return to Ship') {
-  const { campaign, accepted, armorySpent, promoted, creditReward } = victory;
+  const { campaign, accepted, promoted, creditReward } = victory;
   const earned = accepted.reduce((total, level) => total + level.earned, 0), casualties = accepted.reduce((total, level) => total + level.casualties, 0);
-  const spent = accepted.reduce((total, level) => total + level.spent, armorySpent);
+  const spent = accepted.reduce((total, level) => total + level.spent, 0);
   return `<section class="campaign-page victory-page"><header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
     ${campaign.rewards?.length ? `<section class="campaign-block campaign-award"><h2>Equipment unlocked</h2><strong>${campaign.rewards.map(upgradeName).join(', ')}</strong><p class="campaign-muted">Available to buy in future battles.</p></section>` : ''}
     ${creditReward ? `<section class="campaign-block campaign-award"><h2>Credits awarded</h2><strong>+${credits(creditReward)}</strong><p class="campaign-muted">Added to your balance for conquering this planet.</p></section>` : ''}
     ${facts([['Levels won', accepted.length], ['Survivors', living], ['Casualties', casualties]])}
     <section class="campaign-block"><h2>Army carried forward</h2>${ledger([
-      ['Soldiers promoted', promoted], ['Campaign earnings', credits(earned)], ...(creditReward ? [['Completion reward', `+${credits(creditReward)}`] as [string, string]] : []), ['Campaign spending', credits(spent)], ['Credits carried forward', credits(balance)],
+      ['Soldiers promoted', promoted], ['Campaign earnings', credits(earned)], ...(creditReward ? [['Completion reward', `+${credits(creditReward)}`] as [string, string]] : []), ['Battle spending', credits(spent)], ['Credits carried forward', credits(balance)],
     ])}</section><button class="primary" data-return>${safe(returnLabel)}</button></section>`;
 }

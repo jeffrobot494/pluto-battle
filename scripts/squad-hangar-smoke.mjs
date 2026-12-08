@@ -26,11 +26,10 @@ if (new URLSearchParams(location.search).has('equipment-fixture')) {
 }
 if (new URLSearchParams(location.search).has('empty-fixture')) await store.commit(save => ({ ...save, army: { ...save.army, soldiers: [] } }));
 if (new URLSearchParams(location.search).has('roster-fixture')) {
-  const { beginCampaign, changeSquads, recruitSoldiers } = await import('./campaign.ts');
+  const { changeSquads, recruitSoldiers } = await import('./campaign.ts');
   await store.commit(save => {
     let next = { ...save, army: { ...save.army, credits: 10000 } };
     while (next.army.soldiers.length < 240) next = recruitSoldiers(next, 10, content.settings);
-    next = beginCampaign(next, content, content.library.campaigns[0], 'hangar-test');
     next = { ...next, army: { ...next.army, credits: 100 } };
     next = { ...next, army: { ...next.army, soldiers: next.army.soldiers.map((s, i) => ({ ...s, level: 1 + i % 5,
       inventory: i >= 64 && i < 100 ? s.inventory | (1 << 2) | (1 << 6) : s.inventory })) } };

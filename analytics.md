@@ -12,9 +12,9 @@ The `mission_entry_v1` funnel records each step once per page open. Custom event
 | --- | --- | --- |
 | 1 | `game_loaded` | The app analytics module executed, before settings and title rendering. |
 | 2 | `start_screen_viewed` | The title and navigation buttons were mounted. |
-| 3 | `campaign_clicked` | The player left the title for the campaign (Campaign, or Continue with a campaign in progress). |
+| 3 | `campaign_clicked` | The player left the title for the campaign. |
 | 4 | `campaign_screen_viewed` | The planet selection screen was mounted, or `resumed: true`: a saved campaign's mission list was. |
-| 5 | `planet_selected` | The player selected an available planet to start its campaign, or `resumed: true`: continued a saved one. |
+| 5 | `planet_selected` | The player opened a planet's mission list (`campaign_id`). Missions can be picked from any planet; there is no campaign to start. |
 | 6 | `mission_selected` | The player opened a mission's deployment, simulated or live (`mode`). |
 | 7 | `deployment_viewed` | The mission/deployment screen mounted successfully. |
 | 8 | `mission_started` | Deployment succeeded and combat began, simulated or live (`mode`). |

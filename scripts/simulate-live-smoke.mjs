@@ -78,7 +78,7 @@ try {
   await page.locator('[data-report-action="missions"]').click();
   await page.locator('[data-launch="live"]').waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
-  assert.equal(await page.locator('[data-mission][aria-pressed="true"]').getAttribute('data-mission'), '0', 'the simulated mission is still chosen');
+  assert.equal(await page.locator('[data-mission][aria-pressed="true"]').getAttribute('data-mission'), level.id, 'the simulated mission is still chosen');
   assert.equal(await page.locator('[data-mission]:not([disabled])').count() > 0, true);
   await shot('05-back-to-missions');
 

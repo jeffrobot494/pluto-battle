@@ -1,4 +1,5 @@
-import { ARMORY, armoryPrice, campaignLevels, campaignStatus, currentMission, recruitPrice, wonLevels } from './campaign.ts';
+import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
+import { campaignStatus, missionStatus, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
 import { campaignPreview, credits, facts, safe, upgradeName } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
@@ -26,23 +27,40 @@ const missionOverview = (level: { id: string; name: string; description?: string
 export interface FrontendView { render(state: FrontendState): void; dispose(): void }
 const sitePositions = [{ x: 32, z: 48 }, { x: 63, z: 33 }, { x: 46, z: 72 }, { x: 72, z: 62 }];
 
+/** One planet or mission site: its label, status, map position and details markup. */
+interface MenuEntry<Status> { id: string; index: number; label: string; status: Status; color: string; x: number; y: number; details: string }
+/**
+ * What the Campaign screen shows, chosen by the route: every planet, or one planet's missions. Renderers draw this and
+ * never read campaign progress from the save themselves.
+ */
+export type CampaignMenu =
+  | { kind: 'planets'; title: string; planet: undefined; entries: MenuEntry<CampaignStatus>[] }
+  | { kind: 'missions'; campaignId: string; title: string; planet: string; entries: MenuEntry<MissionStatus>[] };
+
+/** The planet the current route is inside, if it is one the player can open. */
+export function routePlanet(controller: FrontendPresenter, { navigation }: FrontendState) {
+  const route = navigation.current.route;
+  return 'planetId' in route ? controller.campaigns.find(campaign => campaign.id === route.planetId) : undefined;
+}
+
 /** Read-only menu data shared by the button and 3D presentations. */
-export function campaignMenu(controller: FrontendPresenter, { save }: FrontendState) {
-  if (save.run) {
-    const { run, campaign } = currentMission(save, controller.content);
-    const color = (campaign.appearance ?? DEFAULT_PLANET).ground, won = wonLevels(run);
+export function campaignMenu(controller: FrontendPresenter, state: FrontendState): CampaignMenu {
+  const { save } = state, campaign = routePlanet(controller, state);
+  if (campaign) {
+    const color = (campaign.appearance ?? DEFAULT_PLANET).ground;
     // Missions can be played in any order: every unwon mission is Ready.
-    return { title: campaign.planet ?? campaign.name, planet: color, entries: campaignLevels(controller.content, campaign).map((level, index) => {
-      const status = won.has(index) ? 'Completed' : 'Ready';
-      const site = level.site ?? sitePositions[index] ?? { x: 23 + index * 23 % 55, z: 26 + index * 17 % 50 };
-      return { id: level.id, index, label: level.name, status, color: index === run.index ? '#b1fff2' : color, x: site.x, y: site.z,
-        details: missionOverview(level, facts([['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]])) };
-    }) };
+    return { kind: 'missions', campaignId: campaign.id, title: campaign.planet ?? campaign.name, planet: color,
+      entries: campaignLevels(controller.content, campaign).map((level, index) => {
+        const site = level.site ?? sitePositions[index] ?? { x: 23 + index * 23 % 55, z: 26 + index * 17 % 50 };
+        return { id: level.id, index, label: level.name, status: missionStatus(save, { campaignId: campaign.id, levelId: level.id }),
+          color, x: site.x, y: site.z,
+          details: missionOverview(level, facts([['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]])) };
+      }) };
   }
   // Easiest first; unrated campaigns go last. Ties keep the editor's library order (sort is stable).
   const rank = (campaign: Campaign) => campaign.preview?.difficulty ?? MAX_DIFFICULTY + 1;
   const campaigns = [...controller.campaigns].sort((a, b) => rank(a) - rank(b));
-  return { title: 'Choose a planet', planet: undefined, entries: campaigns.map((campaign, index) => ({
+  return { kind: 'planets', title: 'Choose a planet', planet: undefined, entries: campaigns.map((campaign, index) => ({
     id: campaign.id, index, label: campaign.planet ?? campaign.name, status: campaignStatus(save, campaign), color: (campaign.appearance ?? DEFAULT_PLANET).ground,
     x: campaigns.length === 1 ? 50 : 19 + index % 4 * (62 / (Math.min(4, campaigns.length) - 1)),
     y: 35 + Math.floor(index / 4) * 26 + (index % 2 ? 0 : 15),
@@ -75,16 +93,7 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     return `<article class="campaign-block armory-offer"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
       ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${credits(price)}</button>`}</article>`;
-  }).join('')}</div>${save.run?.accepted.length ? '' : '<p class="campaign-muted">Abilities can be bought between missions.</p>'}`;
-}
-export function confirmAbandon(dialog: HTMLDialogElement, controller: FrontendPresenter) {
-  const { campaign } = currentMission(controller.state.save, controller.content);
-  dialog.setAttribute('aria-label', 'Abandon campaign');
-  dialog.innerHTML = `<h2>Abandon ${safe(campaign.planet ?? campaign.name)}?</h2><p>This ends the current run. You can start again from the first mission.</p>
-    <button type="button" data-keep autofocus>Keep campaign</button><button type="button" class="danger" data-confirm>Abandon campaign</button>`;
-  dialog.querySelector<HTMLButtonElement>('[data-keep]')!.onclick = () => dialog.close();
-  dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick = () => { dialog.close(); void controller.abandon(); };
-  dialog.showModal();
+  }).join('')}</div>`;
 }
 
 /** Settings → Reset profile confirmation; it warns that purchased credits are lost too. */

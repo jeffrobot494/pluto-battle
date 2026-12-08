@@ -86,7 +86,10 @@ try {
   assert.ok(await page.locator('[data-mission]').count() > 0, 'Back from the post-mission armory reaches the mission list.');
   await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
   await page.waitForTimeout(800); await shot('10-after-second-back');
-  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the mission list reaches the C&C menu.');
+  assert.ok(await page.locator('[data-campaign]').count() > 0, 'Back from the mission list reaches the planet list.');
+  await tap('‹ Back').catch(() => page.getByRole('button', { name: 'Back' }).click());
+  await page.waitForTimeout(800); await shot('11-after-third-back');
+  assert.equal(await page.getByRole('button', { name: 'Campaigns' }).isVisible(), true, 'Back from the planet list reaches the C&C menu.');
 } finally {
   await browser.close();
   await server.close();

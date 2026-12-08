@@ -6,7 +6,8 @@
  * replaces with `if (false)` and drops, and `npm run build` fails if the marker below shows up in dist
  * (scripts/check-release-build.mjs).
  */
-import { campaignStatus, decodeCampaign, resetProfile, type CampaignContent, type CampaignSave } from '../campaign.ts';
+import { campaignStatus } from '../campaign-progress.ts';
+import { decodeCampaign, resetProfile, type CampaignContent, type CampaignSave } from '../campaign.ts';
 import { rankCap } from '../game-settings.ts';
 import { hints } from '../hints.ts';
 import type { BattleSimulation } from '../simulation.ts';
@@ -88,7 +89,7 @@ export function mountDevConsole(host: DevConsoleHost) {
       return [summary(),
         `unlocked: ${[...save.equipment, ...save.abilities].join(', ') || 'nothing'}`,
         `stock: ${Object.entries(save.equipmentStock ?? {}).map(([id, n]) => `${id} ${n}`).join(', ') || 'none'}`,
-        `completed: ${save.completed.join(', ') || 'none'} · active run: ${save.run?.campaignId ?? 'none'}`,
+        `completed: ${save.completed.join(', ') || 'none'}`,
         `screen: ${host.screen()} · persist: ${persisting() ? 'on' : 'off'}`].join('\n');
     } },
     all: { usage: 'all', help: `Unlock everything: ${DEV_CREDITS.toLocaleString()} credits, every item/vehicle/ability, ${DEV_STOCK} of each item in stock, top rank. Campaigns stay playable.`,

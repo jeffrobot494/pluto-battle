@@ -50,8 +50,7 @@ export function assignSquadEquipment(save: CampaignSave, command: EquipmentComma
   return { ...save, equipmentStock: { ...save.equipmentStock,
     [command.item]: preview.stock + (giving ? -preview.fromStock : recipients.size) },
     army: { ...save.army, credits: save.army.credits - cost, soldiers: save.army.soldiers.map(s =>
-      recipients.has(s.id) ? { ...s, inventory: giving ? s.inventory | bit : s.inventory & ~bit } : s) },
-    run: save.run && { ...save.run, armorySpent: save.run.armorySpent + cost } };
+      recipients.has(s.id) ? { ...s, inventory: giving ? s.inventory | bit : s.inventory & ~bit } : s) } };
 }
 
 export function validEquipmentStock(stock: unknown): stock is EquipmentStock {
@@ -122,6 +121,5 @@ export function duplicateSquad(save: CampaignSave, id: string, newId: string): C
     }
     army = { ...withVehicles(army, vehicles), soldiers, credits: army.credits };
   }
-  return { ...save, nextTruck, squads, equipmentStock: stock, army,
-    run: save.run && { ...save.run, armorySpent: save.run.armorySpent + preview.cost } };
+  return { ...save, nextTruck, squads, equipmentStock: stock, army };
 }

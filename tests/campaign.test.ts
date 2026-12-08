@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { acceptDefeat, acceptMission, armoryPrice, beginCampaign, chooseMission, currentMission, abandonCampaign, campaignStatus, decodeCampaign, initialCampaign,
-  battleUnlocks, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
+import { acceptDefeat, acceptMission, armoryPrice, decodeCampaign, initialCampaign, missionToPlay,
+  battleUnlocks, publicationIssue, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS, type CampaignSave } from '../src/campaign.ts';
+import { campaignStatus, isFinale, missionStatus, playableMission, type MissionRef } from '../src/campaign-progress.ts';
 import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
@@ -22,6 +23,11 @@ const content = {
   settings: defaultGameSettings(),
 };
 const [primary, secondary] = content.library.campaigns;
+const mission = (campaign: typeof primary, index: number): MissionRef => ({ campaignId: campaign.id, levelId: campaign.levels[index] });
+const [first, second] = [mission(primary, 0), mission(primary, 1)], other = mission(secondary, 0);
+const win = (save: CampaignSave, ref: MissionRef, credits = 50, fixture = content) => acceptMission(save, fixture, ref,
+  { outcome: 'plutonians', defeated: 1, spent: 0, army: { ...structuredClone(save.army), credits: save.army.credits + credits } });
+const levelOf = (ref: MissionRef) => playableMission(initialCampaign(), content.library, ref).level;
 
 test('each published campaign in the game library is valid', () => {
   const shipped = {
@@ -34,42 +40,36 @@ test('each published campaign in the game library is valid', () => {
   }
 });
 
-test('Armory unlocks use configured prices for affordability, deductions, and campaign spending', () => {
+test('the Armory sells abilities at configured prices at any time, with no mission won', () => {
   const prices = { plasma: 101, smoke: 35, teleport: 0 };
-  let save = beginCampaign(initialCampaign(), content, primary, 'armory-run');
-  assert.equal(armoryPrice(save, 'teleport', prices), null, 'free unlocks still require a mission intermission');
-  assert.throws(() => unlockAbility(save, 'teleport', prices), /cannot be purchased/);
-  save = acceptMission(save, content, 'armory-run', 0, {
-    outcome: 'plutonians', army: structuredClone(save.army), defeated: 0, spent: 0,
-  }).next;
+  let save = initialCampaign();
   assert.equal(armoryPrice(save, 'smoke'), 100, 'older settings retain default prices');
   assert.equal(armoryPrice(save, 'plasma', prices), null);
   assert.throws(() => unlockAbility(save, 'plasma', prices), /cannot be purchased/);
   save = unlockAbility(save, 'smoke', prices);
   assert.equal(save.army.credits, 65);
-  assert.equal(save.run!.armorySpent, 35);
   assert.equal(armoryPrice(save, 'smoke', prices), null, 'owned abilities cannot be bought again');
   assert.throws(() => unlockAbility(save, 'smoke', prices), /cannot be purchased/);
   assert.equal(armoryPrice(save, 'teleport', prices), 0);
   save = unlockAbility(save, 'teleport', prices);
   assert.equal(save.army.credits, 65);
-  assert.equal(save.run!.armorySpent, 35);
   assert.deepEqual(save.abilities, ['smoke', 'teleport']);
 });
 
-test('retry keeps the checkpoint, acceptance reconciles writes, and completed campaigns stay locked after reload', async () => {
+test('deployments persist, acceptance reconciles writes, and completed campaigns stay locked after reload', async () => {
   const memory = memoryCampaignStorage();
   const store = await CampaignStore.open(memory, content);
-  await store.commit(save => beginCampaign(save, content, primary, 'first-run'));
   const duplicate = await CampaignStore.open(memory, content);
-  const first = currentMission(store.save, content);
   const placement = { zone: 0, zones: [], counts: [40, 10] };
-  await store.commit(save => setPlacement(save, first.run.id, first.run.index, placement));
-  assert.deepEqual((await CampaignStore.open(memory, content)).save.run?.plan, placement);
+  await store.commit(save => setPlacement(save, first, placement));
+  const reopened = (await CampaignStore.open(memory, content)).save;
+  assert.deepEqual(missionToPlay(reopened, content, first).plan, placement);
+  assert.deepEqual(missionToPlay(reopened, content, second).plan, { zone: 0, zones: [] }, 'another mission starts a new plan');
   const mockResult = { outcome: 'plutonians' as const, army: { ...structuredClone(store.save.army), credits: 230 }, defeated: 16, spent: 54 };
-  const accept = (save: typeof store.save) => acceptMission(save, content, 'first-run', 0, mockResult).next;
+  const accept = (save: CampaignSave) => acceptMission(save, content, first, mockResult).next;
   assert.equal(store.save.army.credits, 100);
   await store.commit(accept);
+  assert.equal(store.save.deployment, null, 'a won mission forgets its plan');
   await assert.rejects(duplicate.commit(accept), /changed elsewhere/);
   await assert.rejects(store.commit(accept), /cannot be accepted/);
   await store.commit(save => unlockAbility(save, 'smoke'));
@@ -79,93 +79,143 @@ test('retry keeps the checkpoint, acceptance reconciles writes, and completed ca
     await memory.swap(expected, raw);
     throw new Error('Lost acknowledgement');
   } }, content);
-  await ambiguous.commit(save => acceptMission(save, content, 'first-run', 1, { ...mockResult, army: { ...save.army, credits: 240 } }).next);
+  await ambiguous.commit(save => acceptMission(save, content, second, { ...mockResult, army: { ...save.army, credits: 240 } }).next);
   const completed = await CampaignStore.open(memory, content);
-  assert.equal(completed.save.run, null);
   assert.ok(completed.save.completed.includes(primary.id));
+  assert.equal(campaignStatus(completed.save, primary), 'Completed');
   assert.equal(completed.save.victories?.[primary.id].levels.length, 2);
   assert.deepEqual(completed.save.equipment, ['sniper', 'rocket']);
   assert.deepEqual(completed.save.abilities, ['smoke']);
   assert.deepEqual(completed.save.army.soldiers.map(soldier => soldier.id), store.save.army.soldiers.map(soldier => soldier.id));
   assert.ok(completed.save.army.soldiers.every(soldier => soldier.level === Math.min(2, content.settings.ranks.length)));
-  await assert.rejects(completed.commit(save => beginCampaign(save, content, primary, 'replay-completed')), /unavailable/);
-  await completed.commit(save => beginCampaign(save, content, secondary, 'second-run'));
-  assert.equal(completed.save.army.soldiers.length, secondary.army.count);
-  assert.equal(completed.save.army.credits, 240);
-  assert.equal(completed.save.army.soldiers[primary.army.count].id, primary.army.count + 1);
+  for (const ref of [first, second]) assert.throws(() => missionToPlay(completed.save, content, ref), /unavailable/);
+  assert.equal(missionToPlay(completed.save, content, other).level.id, secondary.levels[0]);
   const unlocks = battleUnlocks(completed.save);
   assert.ok(completed.save.equipment.every(reward => unlocks.has(reward)));
 });
 
-function legacyCreditFixture() {
-  const library = sampleLibrary(), [campaign] = library.campaigns;
-  campaign.published = true;
-  campaign.army.credits = 75;
-  return { fixture: { library, settings: defaultGameSettings() }, campaign };
-}
-
-test('new saves get 100 credits once despite competing first starts and repeated abandonment', async () => {
-  const { fixture, campaign } = legacyCreditFixture();
+test('new saves get 100 credits once despite competing first writes', async () => {
   const memory = memoryCampaignStorage();
-  const [first, second] = await Promise.all([CampaignStore.open(memory, fixture), CampaignStore.open(memory, fixture)]);
-  assert.equal(first.save.army.credits, 100);
-  assert.equal(second.save.army.credits, 100);
-  const starts = await Promise.allSettled([
-    first.commit(save => beginCampaign(save, fixture, campaign, 'first-run')),
-    second.commit(save => beginCampaign(save, fixture, campaign, 'second-run')),
+  const [a, b] = await Promise.all([CampaignStore.open(memory, content), CampaignStore.open(memory, content)]);
+  assert.equal(a.save.army.credits, 100);
+  assert.equal(b.save.army.credits, 100);
+  const writes = await Promise.allSettled([
+    a.commit(save => setPlacement(save, first, { zone: 0, zones: [] })),
+    b.commit(save => setPlacement(save, other, { zone: 0, zones: [] })),
   ]);
-  assert.equal(starts.filter(result => result.status === 'fulfilled').length, 1);
-  assert.equal(starts.filter(result => result.status === 'rejected').length, 1);
-
-  const reopened = await CampaignStore.open(memory, fixture);
-  assert.equal(currentMission(reopened.save, fixture).level.id, campaign.levels[0]);
-  for (const id of ['third-run', 'fourth-run']) {
-    assert.equal(reopened.save.army.credits, 100);
-    await reopened.commit(abandonCampaign);
-    assert.equal(reopened.save.army.credits, 100);
-    await reopened.commit(save => beginCampaign(save, fixture, campaign, id));
-  }
-  assert.equal((await CampaignStore.open(memory, fixture)).save.army.credits, 100);
+  assert.equal(writes.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal((await CampaignStore.open(memory, content)).save.army.credits, 100);
 });
 
-test('a returning player with no credits can restart from mission one without another gift', async () => {
-  const { fixture, campaign } = legacyCreditFixture();
+test('saves from before free mission choice are reset, keeping only an open credit claim', async () => {
+  const played = { ...initialCampaign(), version: 1, revision: 7, operation: 'old', completed: [primary.id], abandoned: [],
+    army: { ...initialCampaign().army, credits: 9000 }, abilities: ['smoke'], creditClaim: { referenceId: 'order-1', amount: 50 },
+    run: { id: 'old-run', campaignId: secondary.id, revision: 'stale', levelIds: secondary.levels, index: 0, plan: { zone: 0, zones: [] }, accepted: [], armorySpent: 0 } };
   const memory = memoryCampaignStorage();
-  const store = await CampaignStore.open(memory, fixture);
-  await store.commit(save => beginCampaign(save, fixture, campaign, 'first-run'));
-  await store.commit(save => acceptMission(save, fixture, 'first-run', 0, {
-    outcome: 'plutonians', army: { ...save.army, credits: 0 }, defeated: 1, spent: 104,
-  }).next);
-  await store.commit(save => setPlacement(save, 'first-run', 1, { zone: 0, zones: [], counts: [20, 10] }));
+  assert.ok((await memory.swap(null, JSON.stringify(played))).swapped);
+  const store = await CampaignStore.open(memory, content);
+  assert.deepEqual(store.save, { ...initialCampaign(), revision: 7, creditClaim: { referenceId: 'order-1', amount: 50 } });
+  await store.commit(save => setPlacement(save, first, { zone: 0, zones: [] }));
+  const saved = JSON.parse((await memory.read())!);
+  assert.equal(saved.version, 2);
+  assert.equal(saved.revision, 8);
+  assert.equal('run' in saved, false);
+  assert.throws(() => decodeCampaign(JSON.stringify({ ...saved, version: 3 })), /unsupported version/);
+});
 
-  const resumed = await CampaignStore.open(memory, fixture);
-  assert.equal(currentMission(resumed.save, fixture).level.id, campaign.levels[1]);
-  assert.equal(resumed.save.army.credits, 0);
-  const carried = structuredClone(resumed.save.army);
-  await resumed.commit(abandonCampaign);
-  assert.equal(resumed.save.run, null);
-  assert.deepEqual(resumed.save.army, carried);
-  assert.equal(campaignStatus(resumed.save, campaign), 'Available');
+test('a live defeat keeps what came back, leaves the mission unwon and drops the fallen from its deployment', () => {
+  const save = initialCampaign();
+  const [a, b, c] = save.army.soldiers.map(soldier => soldier.id);
+  save.deployment = { mission: first, plan: { zone: 0, zones: [{ x: 1, z: 1, radius: 2, count: 2, soldierIds: [a, b] }, { x: 3, z: 3, radius: 2, count: 1, soldierIds: [c] },
+    { x: 5, z: 5, radius: 2, count: 4 }] } };
+  const army = { ...structuredClone(save.army), soldiers: save.army.soldiers.filter(soldier => soldier.id !== b && soldier.id !== c), credits: 42 };
+  const next = acceptDefeat(save, content, first, { outcome: 'sectoids', army, defeated: 3, spent: 88 });
+  assert.equal(next.army.credits, 42);
+  assert.equal(next.army.soldiers.length, save.army.soldiers.length - 2);
+  assert.equal(missionStatus(next, first), 'Ready');
+  assert.deepEqual(next.progress, {});
+  assert.deepEqual(next.deployment!.plan.zones, [{ x: 1, z: 1, radius: 2, count: 1, soldierIds: [a] }, { x: 5, z: 5, radius: 2, count: 4 }]);
+  assert.throws(() => acceptDefeat(save, content, first, { outcome: 'plutonians', army, defeated: 3, spent: 0 }), /cannot be accepted/);
+});
 
-  const legacy = { ...resumed.save, abandoned: [campaign.id] };
-  assert.ok((await memory.swap(await memory.read(), JSON.stringify(legacy))).swapped);
-  const loaded = await CampaignStore.open(memory, fixture);
-  assert.equal(campaignStatus(loaded.save, campaign), 'Available');
-  await loaded.commit(save => beginCampaign(save, fixture, campaign, 'second-run'));
-  const { level, run } = currentMission(loaded.save, fixture);
-  assert.equal(level.id, campaign.levels[0]);
-  assert.equal(run.id, 'second-run');
-  assert.deepEqual(run.accepted, []);
-  assert.deepEqual(run.plan, { zone: 0, zones: [] });
-  assert.deepEqual(loaded.save.army, carried);
-  assert.deepEqual(JSON.parse((await memory.read())!).abandoned, []);
+test('recruits cost credits and get fresh ids', () => {
+  const save = initialCampaign();
+  assert.equal(recruitPrice(save, 10, content.settings), 10 * RECRUIT_PRICE);
+  for (const count of [0, -1, 1.5, 11]) assert.equal(recruitPrice(save, count, content.settings), null, String(count));
+  const bought = recruitSoldiers(save, 3, content.settings);
+  assert.equal(bought.army.credits, save.army.credits - 3 * RECRUIT_PRICE);
+  assert.deepEqual(bought.army.soldiers.slice(-3).map(soldier => soldier.id), [101, 102, 103]);
+  assert.equal(bought.nextSoldier, 104);
+  const cheap = { ...content.settings, recruitPrice: 0 };
+  assert.equal(recruitPrice(save, MAX_ARMY - save.army.soldiers.length, cheap), 0);
+  assert.equal(recruitPrice(save, MAX_ARMY - save.army.soldiers.length + 1, cheap), null);
+  assert.equal(parseGameSettings(JSON.stringify({ ...defaultGameSettings(), recruitPrice: 4 })).recruitPrice, 4);
+  assert.throws(() => parseGameSettings(JSON.stringify({ ...defaultGameSettings(), recruitPrice: -1 })), /recruit price/);
+});
+
+test('missions from different campaigns can be mixed in any order; each campaign completes on its own last mission', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  await store.commit(save => recruitSoldiers(save, 5, content.settings));
+  assert.equal(campaignStatus(store.save, primary), 'Available');
+  assert.equal(isFinale(store.save, primary, second.levelId), false);
+  await store.commit(save => win(save, second).next);
+  assert.equal(campaignStatus(store.save, primary), 'In progress');
+  assert.equal(missionStatus(store.save, second), 'Completed');
+  assert.throws(() => missionToPlay(store.save, content, second), /unavailable/, 'a won mission cannot be played again');
+  // A mission from another campaign, between the two of the first.
+  const elsewhere = win(store.save, other);
+  assert.ok(elsewhere.victory, 'a one-mission campaign is won by its only mission');
+  await store.commit(() => elsewhere.next);
+  await store.commit(save => unlockAbility(save, 'smoke'));
+  assert.equal(isFinale(store.save, primary, first.levelId), true);
+  const last = win(store.save, first);
+  assert.equal(last.victory!.campaign.id, primary.id);
+  assert.deepEqual(last.victory!.accepted.map(level => level.id), [second.levelId, first.levelId]);
+  await store.commit(() => last.next);
+  assert.deepEqual(store.save.completed, [secondary.id, primary.id]);
+  assert.deepEqual(store.save.abilities, ['smoke']);
+  assert.ok(store.save.equipment.includes('sniper'));
+  assert.ok(store.save.army.soldiers.some(soldier => soldier.id > NEW_PLAYER_SOLDIERS));
+  assert.deepEqual(decodeCampaign(JSON.stringify(store.save)), store.save, 'progress survives a reload');
+  const bad = { ...store.save, progress: { [primary.id]: { won: [{ id: 3 }] } } };
+  assert.throws(() => decodeCampaign(JSON.stringify(bad)), /could not be read/);
+});
+
+test('winning a campaign pays its credit reward once, on its last unwon mission', () => {
+  const rewarded = { ...primary, creditReward: 250 };
+  const fixture = { ...content, library: { ...content.library, campaigns: [rewarded, secondary] } };
+  const opening = win(initialCampaign(), first, 50, fixture);
+  assert.equal(opening.victory, undefined);
+  const before = opening.next.army.credits;
+  const last = win(opening.next, second, 50, fixture);
+  assert.equal(last.next.army.credits, before + 50 + 250);
+  assert.equal(last.victory!.creditReward, 250);
+  assert.ok(parseLibrary(JSON.stringify({ ...fixture.library })).campaigns[0].creditReward === 250);
+  assert.throws(() => parseLibrary(JSON.stringify({ ...fixture.library, campaigns: [{ ...rewarded, creditReward: -1 }] })), /could not be read/);
+});
+
+test('reset profile returns a played save to a new player, keeping only an open credit claim', async () => {
+  const memory = memoryCampaignStorage();
+  const store = await CampaignStore.open(memory, content);
+  await store.commit(save => win(save, first).next);
+  await store.commit(save => ({ ...save, completed: [primary.id], abilities: ['smoke'], army: { ...save.army, credits: 9000 },
+    creditClaim: { referenceId: 'order-1', amount: 5000 } }));
+  const revision = store.save.revision;
+  await store.commit(save => resetProfile(save, content.settings));
+  const fresh = initialCampaign(content.settings), reopened = (await CampaignStore.open(memory, content)).save;
+  assert.equal(reopened.revision, revision + 1);
+  assert.deepEqual([reopened.completed, reopened.abilities, reopened.equipment, reopened.progress], [[], [], [], {}]);
+  assert.equal(reopened.army.credits, fresh.army.credits);
+  assert.equal(reopened.army.soldiers.length, NEW_PLAYER_SOLDIERS);
+  assert.deepEqual(reopened.army.soldiers, fresh.army.soldiers);
+  assert.deepEqual(reopened.creditClaim, { referenceId: 'order-1', amount: 5000 });
+  assert.equal(resetProfile(fresh).creditClaim, undefined);
 });
 
 test('version 2 playback rebuilds deployment, refunded casts, casualties and the final ledger', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, primary, 'run'));
   // The ledger below is sized for the campaign's own troop count, not the whole starting army.
-  const { level } = currentMission(store.save, content);
+  const level = levelOf(first);
   const army = { ...store.save.army, soldiers: store.save.army.soldiers.slice(0, primary.army.count) };
   const spawn = { counts: [46, 10], zones: [] }, settings = defaultGameSettings();
   const tuning = { reinforceDelay: 100 };
@@ -200,8 +250,7 @@ test('version 2 playback rebuilds deployment, refunded casts, casualties and the
 
 test('mutual wipe yields a finale win and preserves the troops held in reserve', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, primary, 'run'));
-  const { level } = currentMission(store.save, content), { army } = store.save;
+  const level = levelOf(first), { army } = store.save;
   for (const finale of [false, true]) {
     const battle = deployArmy(prepareMission(level), army, { counts: [1, 0], zones: [] });
     const attempt = new MissionAttempt(battle, army, { finale, payout: 100, nextTruck: 1, unlocks: [] });
@@ -219,8 +268,7 @@ test('mutual wipe yields a finale win and preserves the troops held in reserve',
 
 test('a retreat loses every soldier on the field and keeps the reserve, the credits left and kill rewards', async () => {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, primary, 'run'));
-  const { level } = currentMission(store.save, content), { army } = store.save;
+  const level = levelOf(first), { army } = store.save;
   const battle = deployArmy(prepareMission(level), army, { counts: [5, 0], zones: [] });
   const attempt = new MissionAttempt(battle, army, { finale: false, payout: 100, nextTruck: 1, unlocks: [] });
   const { sim } = battle, [fallen] = battle.soldiers.keys();
@@ -239,143 +287,4 @@ test('a retreat loses every soldier on the field and keeps the reserve, the cred
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Left behind').length, 4);
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Fallen').length, 1);
   assert.strictEqual(attempt.retreat(), result);
-});
-
-test('a live defeat keeps what came back, leaves the mission unwon and drops the fallen from its deployment', async () => {
-  const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, primary, 'run'));
-  const save = structuredClone(store.save), run = save.run!;
-  const [a, b, c] = save.army.soldiers.map(soldier => soldier.id);
-  run.plan = { zone: 0, zones: [{ x: 1, z: 1, radius: 2, count: 2, soldierIds: [a, b] }, { x: 3, z: 3, radius: 2, count: 1, soldierIds: [c] },
-    { x: 5, z: 5, radius: 2, count: 4 }] };
-  const army = { ...structuredClone(save.army), soldiers: save.army.soldiers.filter(soldier => soldier.id !== b && soldier.id !== c), credits: 42 };
-  const next = acceptDefeat(save, content, run.id, run.index, { outcome: 'sectoids', army, defeated: 3, spent: 88 });
-  assert.equal(next.army.credits, 42);
-  assert.equal(next.army.soldiers.length, save.army.soldiers.length - 2);
-  assert.equal(next.run!.index, run.index);
-  assert.deepEqual(next.run!.accepted, []);
-  assert.deepEqual(next.run!.plan.zones, [{ x: 1, z: 1, radius: 2, count: 1, soldierIds: [a] }, { x: 5, z: 5, radius: 2, count: 4 }]);
-  assert.throws(() => acceptDefeat(save, content, run.id, run.index, { outcome: 'plutonians', army, defeated: 3, spent: 0 }), /cannot be accepted/);
-});
-
-test('starting a campaign never adds soldiers, and an empty army cannot start one', () => {
-  const big = { ...structuredClone(primary), army: { ...primary.army, count: 300 } };
-  const fixture = { ...content, library: { ...content.library, campaigns: [big, secondary] } };
-  const save = recruitSoldiers(initialCampaign(), 1, content.settings);
-  const started = beginCampaign(save, fixture, big, 'run');
-  assert.deepEqual(started.army, save.army);
-  assert.equal(started.nextSoldier, save.nextSoldier);
-  const empty = { ...initialCampaign(), army: { ...initialCampaign().army, soldiers: [] } };
-  assert.throws(() => beginCampaign(empty, content, primary, 'run'), /Recruit soldiers/);
-});
-
-test('recruits cost credits, get fresh ids, and count toward a running campaign', () => {
-  const save = initialCampaign();
-  assert.equal(recruitPrice(save, 10, content.settings), 10 * RECRUIT_PRICE);
-  for (const count of [0, -1, 1.5, 11]) assert.equal(recruitPrice(save, count, content.settings), null, String(count));
-  const bought = recruitSoldiers(save, 3, content.settings);
-  assert.equal(bought.army.credits, save.army.credits - 3 * RECRUIT_PRICE);
-  assert.deepEqual(bought.army.soldiers.slice(-3).map(soldier => soldier.id), [101, 102, 103]);
-  assert.equal(bought.nextSoldier, 104);
-  assert.equal(bought.run, null);
-  const running = beginCampaign(save, content, primary, 'run');
-  assert.equal(recruitSoldiers(running, 2, content.settings).run!.armorySpent, 2 * RECRUIT_PRICE);
-  const cheap = { ...content.settings, recruitPrice: 0 };
-  assert.equal(recruitPrice(save, MAX_ARMY - save.army.soldiers.length, cheap), 0);
-  assert.equal(recruitPrice(save, MAX_ARMY - save.army.soldiers.length + 1, cheap), null);
-  assert.equal(parseGameSettings(JSON.stringify({ ...defaultGameSettings(), recruitPrice: 4 })).recruitPrice, 4);
-  assert.throws(() => parseGameSettings(JSON.stringify({ ...defaultGameSettings(), recruitPrice: -1 })), /recruit price/);
-});
-
-test('survivors, recruits, equipment, abilities and credits carry into the next campaign', async () => {
-  const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => recruitSoldiers(save, 5, content.settings));
-  await store.commit(save => beginCampaign(save, content, primary, 'first'));
-  for (let index = 0; index < primary.levels.length; index++) {
-    await store.commit(save => acceptMission(save, content, 'first', index, { outcome: 'plutonians', defeated: 1, spent: 0,
-      army: { ...save.army, soldiers: save.army.soldiers.slice(1), credits: save.army.credits + 200 } }).next);
-    if (index === 0) await store.commit(save => unlockAbility(save, 'smoke'));
-  }
-  assert.equal(store.save.run, null);
-  const carried = structuredClone(store.save);
-  assert.equal(carried.army.soldiers.length, 103);
-  await store.commit(save => beginCampaign(save, content, secondary, 'second'));
-  assert.deepEqual(store.save.army, carried.army);
-  assert.deepEqual(store.save.equipment, carried.equipment);
-  assert.deepEqual(store.save.abilities, ['smoke']);
-  assert.ok(carried.equipment.includes('sniper'));
-  assert.ok(carried.army.soldiers.some(soldier => soldier.id > NEW_PLAYER_SOLDIERS));
-});
-
-test('missions can be played in any order; the last one won is the finale', async () => {
-  const store = await CampaignStore.open(memoryCampaignStorage(), content);
-  await store.commit(save => beginCampaign(save, content, primary, 'any'));
-  const win = (index: number) => store.commit(save => acceptMission(save, content, 'any', index, { outcome: 'plutonians', defeated: 1, spent: 0,
-    army: { ...save.army, credits: save.army.credits + 50 } }).next);
-  // Choosing the second level first resets its deployment plan and points the run at it.
-  await store.commit(save => chooseMission(save, 'any', 1));
-  assert.equal(store.save.run!.index, 1);
-  assert.equal(currentMission(store.save, content).level.id, primary.levels[1]);
-  assert.equal(currentMission(store.save, content).finale, false);
-  assert.throws(() => acceptMission(store.save, content, 'any', 0, { outcome: 'plutonians', defeated: 0, spent: 0, army: store.save.army }), /cannot be accepted/);
-  await win(1);
-  // The run moves to the one mission left, which is now the finale; a won mission cannot be chosen again.
-  assert.deepEqual([...wonLevels(store.save.run!)], [1]);
-  assert.equal(store.save.run!.index, 0);
-  assert.equal(currentMission(store.save, content).finale, true);
-  assert.throws(() => chooseMission(store.save, 'any', 1), /unavailable/);
-  assert.throws(() => chooseMission(store.save, 'any', 2), /unavailable/);
-  assert.notEqual(armoryPrice(store.save, 'smoke'), null, 'The Armory opens after any first win.');
-  // An out-of-order run survives a reload.
-  assert.deepEqual(decodeCampaign(JSON.stringify(store.save)).run, store.save.run);
-  const bad = structuredClone(store.save); bad.run!.index = 1;
-  assert.throws(() => decodeCampaign(JSON.stringify(bad)), /could not be read/);
-  await win(0);
-  assert.equal(store.save.run, null);
-  assert.deepEqual(store.save.completed, [primary.id]);
-  assert.deepEqual(store.save.victories![primary.id].levels.map(level => level.index), [1, 0]);
-});
-
-test('winning a campaign pays its credit reward once, on the finale', () => {
-  const rewarded = { ...primary, creditReward: 250 };
-  const fixture = { ...content, library: { ...content.library, campaigns: [rewarded, secondary] } };
-  const win = (save: ReturnType<typeof initialCampaign>, index: number) => acceptMission(save, fixture, 'reward', index,
-    { outcome: 'plutonians', defeated: 1, spent: 0, army: { ...save.army, credits: save.army.credits + 50 } });
-  const first = win(beginCampaign(initialCampaign(), fixture, rewarded, 'reward'), 0);
-  assert.equal(first.victory, undefined);
-  const before = first.next.army.credits;
-  const last = win(first.next, 1);
-  assert.equal(last.next.army.credits, before + 50 + 250);
-  assert.equal(last.victory!.creditReward, 250);
-  assert.ok(parseLibrary(JSON.stringify({ ...fixture.library })).campaigns[0].creditReward === 250);
-  assert.throws(() => parseLibrary(JSON.stringify({ ...fixture.library, campaigns: [{ ...rewarded, creditReward: -1 }] })), /could not be read/);
-});
-
-test('runs saved before any-order play still read: their won levels are the first ones', () => {
-  const save = acceptMission(beginCampaign(initialCampaign(), content, primary, 'old'), content, 'old', 0,
-    { outcome: 'plutonians', defeated: 1, spent: 0, army: initialCampaign().army }).next;
-  for (const level of save.run!.accepted) delete level.index;
-  const decoded = decodeCampaign(JSON.stringify({ ...save, revision: 1 }));
-  assert.deepEqual([...wonLevels(decoded.run!)], [0]);
-  assert.equal(decoded.run!.index, 1);
-});
-
-test('reset profile returns a played save to a new player, keeping only an open credit claim', async () => {
-  const { fixture, campaign } = legacyCreditFixture();
-  const memory = memoryCampaignStorage();
-  const store = await CampaignStore.open(memory, fixture);
-  await store.commit(save => beginCampaign(save, fixture, campaign, 'played-run'));
-  await store.commit(save => ({ ...save, completed: [campaign.id], abilities: ['smoke'], army: { ...save.army, credits: 9000 },
-    creditClaim: { referenceId: 'order-1', amount: 5000 } }));
-  const revision = store.save.revision;
-  await store.commit(save => resetProfile(save, fixture.settings));
-  const fresh = initialCampaign(fixture.settings), reopened = (await CampaignStore.open(memory, fixture)).save;
-  assert.equal(reopened.revision, revision + 1);
-  assert.equal(reopened.run, null);
-  assert.deepEqual([reopened.completed, reopened.abilities, reopened.equipment], [[], [], []]);
-  assert.equal(reopened.army.credits, fresh.army.credits);
-  assert.equal(reopened.army.soldiers.length, NEW_PLAYER_SOLDIERS);
-  assert.deepEqual(reopened.army.soldiers, fresh.army.soldiers);
-  assert.deepEqual(reopened.creditClaim, { referenceId: 'order-1', amount: 5000 });
-  assert.equal(resetProfile(fresh).creditClaim, undefined);
 });
