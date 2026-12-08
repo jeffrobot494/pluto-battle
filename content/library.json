@@ -3,7 +3,7 @@
   "levels": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
-      "name": "Zenobia 3-way",
+      "name": "Zoro Canyon Crossing",
       "terrain": "canyon",
       "biome": "canyon",
       "seed": 2823943730,
@@ -95,7 +95,7 @@
     },
     {
       "id": "3108361068-487241329-1908014164-1547061481",
-      "name": "Zenovia 2",
+      "name": "Zenobia Landing",
       "terrain": "canyon",
       "biome": "canyon",
       "seed": 74319,
@@ -155,7 +155,7 @@
     },
     {
       "id": "2737476619-4249550674-1239685841-1308190872",
-      "name": "Zenovia 3",
+      "name": "The Cliffs of Zenobia",
       "terrain": "fortress",
       "biome": "blasted",
       "seed": 1970439572,
@@ -247,7 +247,7 @@
     },
     {
       "id": "3310739367-537510091-1427952054-1613781390",
-      "name": "Zenobia 4-Way",
+      "name": "Zenobia's Last Stand",
       "terrain": "canyon",
       "biome": "canyon",
       "seed": 74319,
@@ -1032,6 +1032,53 @@
         "rock": "#6a514b",
         "sky": "#392b3b"
       }
+    },
+    {
+      "id": "1403785823-667967081-513658031-2602943539",
+      "name": "Epsilon IV",
+      "terrain": "terraces",
+      "biome": "canyon",
+      "seed": 74319,
+      "width": 56,
+      "length": 68,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "1641855600-933309688-34752390-2430025067",
+          "name": "Enemy group 1",
+          "count": 25,
+          "position": {
+            "x": 51,
+            "z": 52
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "upgrades": [],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "spawnMargin": 2
     }
   ],
   "campaigns": [
@@ -1042,8 +1089,7 @@
         "3108361068-487241329-1908014164-1547061481",
         "2737476619-4249550674-1239685841-1308190872",
         "424218804-2315258865-837262644-2494022593",
-        "3310739367-537510091-1427952054-1613781390",
-        "1024374036-1624170414-229889577-87202256"
+        "3310739367-537510091-1427952054-1613781390"
       ],
       "army": {
         "count": 100,
@@ -1060,12 +1106,17 @@
       "planet": "Zenovia IV",
       "published": true,
       "rewards": [
-        "sniper"
+        "rocket"
       ],
       "appearance": {
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
+      },
+      "preview": {
+        "description": "The Zenobians are a peace-loving people ill-prepared for Plutonian onslaught. Use this campaign to familiarize yourself with command.",
+        "difficulty": 2,
+        "image": "campaign-previews/4123333119-474400363-3153281688-1255250403-b3664e6be6.webp"
       }
     },
     {
@@ -1073,7 +1124,7 @@
       "name": "Sectoid Prime",
       "published": true,
       "rewards": [
-        "rocket"
+        "walker"
       ],
       "levels": [
         "3418417033-4214368300-4049490687-2155801458",
@@ -1091,7 +1142,40 @@
           "rocket": 0
         },
         "trucks": 0
+      },
+      "preview": {
+        "difficulty": 3,
+        "description": "The Sectoids are a Kardashev scale two civilization with modern weapons and ample numbers. Use careful squad management and tactics to secure victory.",
+        "image": "campaign-previews/702732531-430726628-122970823-810878989-39be8ca2da.webp"
       }
+    },
+    {
+      "id": "3771915158-661579380-3118479143-1294242304",
+      "name": "Epsilon IV",
+      "published": true,
+      "levels": [
+        "1403785823-667967081-513658031-2602943539"
+      ],
+      "army": {
+        "count": 100,
+        "level": 1,
+        "credits": 0,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "preview": {
+        "description": "A colonized mining outpost that will put up no serious resistance. Familiarize yourself with deployment and the battle simulator.",
+        "difficulty": 1,
+        "image": "campaign-previews/3771915158-661579380-3118479143-1294242304-fb5e97e92f.webp"
+      },
+      "rewards": [
+        "sniper"
+      ]
     }
   ]
 }
