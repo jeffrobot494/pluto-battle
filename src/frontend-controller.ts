@@ -500,6 +500,15 @@ export class FrontendController {
       this.menu('campaign', this.defaultRoute('campaign') as MenuRoute, 'reset');
     });
   }
+  /**
+   * Dev console only (src/dev/dev-console.ts, never loaded in release builds): commits `update` to the save through
+   * the normal store and redraws. Throws instead of setting the menu error so the console can print it.
+   */
+  async devApply(update: (save: CampaignSave) => CampaignSave) {
+    if (this.busy || this.disposed) throw new Error('The game is busy; try again.');
+    this.busy = true; this.error = undefined; this.publish();
+    try { await this.store.commit(update); } finally { this.busy = false; this.publish(); }
+  }
   /** Settings → Reset profile: wipes all progress, unlocks and bought credits back to a new player's save. */
   resetProfile() {
     return this.work(async () => {

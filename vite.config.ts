@@ -81,11 +81,29 @@ function saveTuningDefaults(): Plugin {
   };
 }
 
+const DEV_TOOLS = path.resolve(import.meta.dirname, 'src/dev');
+
+/**
+ * Builds only: developer tools (src/dev: the dev console and its save helpers) are replaced with empty modules, so
+ * nothing from them reaches a bundle or the RUN SDK's checks. The game only imports them behind import.meta.env.DEV,
+ * which is false in builds; scripts/check-release-build.mjs double-checks dist after `npm run build`.
+ */
+function stripDevTools(): Plugin {
+  return {
+    name: 'pluto-strip-dev-tools',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      return path.resolve(id.split('?')[0]).startsWith(DEV_TOOLS + path.sep) ? 'export {};' : null;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   // RUN hosts games under a versioned subpath, so asset URLs must be relative.
   base: './',
   // The RUN host provides three as a shared library; this externalizes it from the bundle.
-  plugins: mode === 'browser-test' ? [saveFiles(), saveTuningDefaults()] : [rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults()],
+  plugins: mode === 'browser-test' ? [stripDevTools(), saveFiles(), saveTuningDefaults()] : [stripDevTools(), rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults()],
   resolve: {
     alias: {
       // three doesn't expose ./package.json in its exports map; the libraries plugin reads it to detect the version.

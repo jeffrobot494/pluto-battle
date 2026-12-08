@@ -1,3 +1,4 @@
+import type { CampaignContent } from './campaign.ts';
 import { CampaignStore, isHostedRundotGame, memoryCampaignStorage, rundotCampaignStorage } from './campaign-storage.ts';
 import { reportView, victoryView } from './campaign-views.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
@@ -18,6 +19,14 @@ import './ship.css';
 /** Screens whose UI sits in the desktop phone column. Missions, the simulator and their result overlays do not. */
 const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'squads'];
 
+/** Dev server only: the in-memory dev save, mirrored to localStorage when the dev console's `persist` is on. */
+async function openDevStore(content: CampaignContent) {
+  if (!import.meta.env.DEV) return undefined;
+  const { devCampaignStorage, discardPersistedSave } = await import('./dev/dev-save.ts');
+  try { return await CampaignStore.open(devCampaignStorage(), content); }
+  catch (reason) { console.warn('Persisted dev save could not be read; starting fresh', reason); discardPersistedSave(); return undefined; }
+}
+
 /** Browser integration only: attaches the same controller to either presentation. */
 export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'buttons' | '3d' = 'ship') {
   const hosted = isHostedRundotGame();
@@ -29,7 +38,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   // and the shop stays closed, so no purchased credits are ever put into a save that won't be kept.
   const persistent = hosted ? await rundotCampaignStorage().then(storage => CampaignStore.open(storage, content))
     .catch(reason => { console.warn('RUN campaign save unavailable; this session will not be saved', reason); return undefined; }) : undefined;
-  const store = persistent ?? await CampaignStore.open(memoryCampaignStorage(), content);
+  const store = persistent ?? await openDevStore(content) ?? await CampaignStore.open(memoryCampaignStorage(), content);
   const menu = document.createElement('div'), session = document.createElement('div');
   session.hidden = true; root.replaceChildren(menu, session);
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
@@ -111,6 +120,12 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     }
   });
   controller.start();
+  // Dev server only: Vite replaces import.meta.env.DEV with false in release builds and drops this import entirely.
+  let disposeDevConsole: (() => void) | undefined;
+  if (import.meta.env.DEV) void import('./dev/dev-console.ts').then(({ mountDevConsole }) => {
+    if (disposed) return;
+    disposeDevConsole = mountDevConsole({ content, save: () => store.save, screen: () => controller.state.screen, apply: update => controller.devApply(update) });
+  });
   const events = new AbortController();
   document.addEventListener('keydown', event => {
     if (event.code !== 'Escape' || event.repeat || event.defaultPrevented) return;
@@ -120,7 +135,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   }, { capture: true, signal: events.signal });
   function dispose() {
     if (disposed) return;
-    disposed = true; events.abort(); unsubscribe(); document.documentElement.removeAttribute('data-ui-frame'); controller.dispose(); view.dispose(); disposeHints();
+    disposed = true; events.abort(); unsubscribe(); document.documentElement.removeAttribute('data-ui-frame'); controller.dispose(); view.dispose(); disposeHints(); disposeDevConsole?.();
   }
   window.addEventListener('pagehide', event => { if (!event.persisted) dispose(); }, { signal: events.signal });
   if (import.meta.hot) import.meta.hot.dispose(dispose);

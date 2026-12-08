@@ -50,6 +50,25 @@ The default frontend is a simple button menu. Open **Campaign**, choose a planet
 
 Frontend navigation now uses typed route context and a shared caller stack. Escape dismisses the current modal first, returns from menus/scenes to their caller, and delegates to the existing battle menu during a mission. Battle Results still require their explicit retry/accept action. See the [phase 1 navigation contract and checks](pluto-battle-ui-phase-1.md) for screen integration details.
 
+## Dev console
+
+On the dev server (`npm run dev`), press **`** (backtick) or tap the small **>_** button in the bottom-left corner to open a command console. Type `help` for the full list; the common ones also have buttons, for phones.
+
+```text
+all                    1,000,000 credits, every item/vehicle/ability unlocked, 500 of each item in stock, top rank
+credits 5000 | +5k     set or add credits (k and m suffixes work)
+unlock | stock [n]     unlock everything / fill squad item stock
+recruit [n] | rank n   free soldiers (default: up to the cap) / set every soldier's rank (or "rank max")
+campaigns              list planets and their status
+complete <name|all>    mark campaigns won (grants rewards); reopen <name|all> makes them playable again
+win | lose             in a battle: destroy every enemy / every Plutonian
+persist on|off         keep the dev save across reloads (this browser)
+snap save|load <name>  named save snapshots: set up a state once, jump back to it any time
+reset | hints reset    new player's save / show tutorial hints again
+```
+
+Save edits work from the home, campaign and Armory menus (battles and the squad hangar hold their own copy of the army). The console is dev-server only: `src/dev` is replaced with empty modules in every build (`vite.config.ts`, `stripDevTools`), and `npm run build` (so also `npm run deploy`) fails if any of it reaches `dist` (`scripts/check-release-build.mjs`). Add commands in `src/dev/dev-console.ts`, with save edits as pure functions in `src/dev/cheats.ts` (tested in `tests/dev-cheats.test.ts`).
+
 ## Level editor
 
 The level editor is a separate development app and is never part of the game build:

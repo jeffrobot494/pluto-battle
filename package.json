@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "editor": "vite --config vite.editor.config.ts",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/check-release-build.mjs",
     "build:browser-fixture": "vite build --mode browser-test --outDir artifacts/browser-build",
     "deploy": "npm run build && rundot deploy",
     "preview": "vite preview --host 0.0.0.0",
