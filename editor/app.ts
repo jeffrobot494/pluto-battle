@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
@@ -345,6 +345,12 @@ export async function mountEditors(root: HTMLElement) {
         if (coverTool.id && !editCover(current, (current.cover?.placements ?? []).map(p => p.id === coverTool.id ? { ...p, kind: coverTool.kind, style: coverTool.style } : p))) return;
       }
       placing = ''; renderEditor(`[data-field="${key}"]`); return;
+    }
+    if (current && key === 'level-description') {
+      const text = field.value.replace(/\s+/g, ' ').trim().slice(0, MAX_LEVEL_DESCRIPTION);
+      field.value = text;
+      if (text) current.description = text; else delete current.description;
+      changed(); updateSave(); setStatus(''); return;
     }
     if (field instanceof HTMLSelectElement) {
       placing = ''; pendingDelete = false;

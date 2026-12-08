@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, MAX_LEVEL_DESCRIPTION, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -83,6 +83,8 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
         </section>
         <section class="editor-panel editor-section">
           ${nameField('Level name', 'level-name', level.name)}
+          <label class="editor-field">Description<textarea data-field="level-description" rows="2" maxlength="${MAX_LEVEL_DESCRIPTION}"
+            placeholder="Shown on mission select, at most two short lines.">${html(level.description ?? '')}</textarea></label>
           ${number('Victory payout (credits)', 'victory-payout', level.victoryPayout ?? 0, 0, MAX_VICTORY_PAYOUT)}
           <p class="editor-muted">Credits the player earns each time they win this level.</p>
           ${select('Player spawn', 'spawn-mode', [['fixed','Fixed point'], ['choice','Player chooses a zone'], ['free','Player draws zones']], level.spawnMode)}

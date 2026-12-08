@@ -16,9 +16,10 @@ const rewardBadge = (id: string) => {
   return `<strong style="--upgrade:${upgrade?.color ?? 'currentColor'}">${upgrade ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${upgrade.icon}</svg>` : ''}${safe(upgradeName(id))}</strong>`;
 };
 
-/** A mission's facts; with a saved map, the map on the left and the facts stacked beside it. */
-const missionOverview = (level: { id: string; name: string }, details: string) => {
+/** A mission's description (plain, no label) above its facts; with a saved map, the map on the left and these stacked beside it. */
+const missionOverview = (level: { id: string; name: string; description?: string }, facts: string) => {
   const map = levelMapImage(level);
+  const details = `<div class="mission-brief">${level.description ? `<p class="mission-description">${safe(level.description)}</p>` : ''}${facts}</div>`;
   return map ? `<div class="mission-overview">${map}${details}</div>` : details;
 };
 
@@ -35,7 +36,7 @@ export function campaignMenu(controller: FrontendPresenter, { save }: FrontendSt
       const status = won.has(index) ? 'Completed' : 'Ready';
       const site = level.site ?? sitePositions[index] ?? { x: 23 + index * 23 % 55, z: 26 + index * 17 % 50 };
       return { id: level.id, index, label: level.name, status, color: index === run.index ? '#b1fff2' : color, x: site.x, y: site.z,
-        details: missionOverview(level, facts([['Level', `${index + 1} / ${run.levelIds.length}`], ['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]])) };
+        details: missionOverview(level, facts([['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]])) };
     }) };
   }
   // Easiest first; unrated campaigns go last. Ties keep the editor's library order (sort is stable).

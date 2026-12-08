@@ -25,6 +25,8 @@ export interface Level {
   spawnMargin?: number;
   /** Credits paid to the player each time they win this level (absent: none). Set in the level editor. */
   victoryPayout?: number;
+  /** Shown plain on the mission select screen (at most two short lines). Set in the level editor; absent: none. */
+  description?: string;
   site?: Position;
   appearance?: PlanetAppearance;
   /** Biome id from biomes.ts (palette, biome props, enemy look, sky). The editor always sets one; absent (older data)
@@ -33,7 +35,7 @@ export interface Level {
   /** Absent: seeded mixed cover, with no authored placements. Coordinates are world units. */
   cover?: CoverSettings;
 }
-export const DEFAULT_SPAWN_MARGIN = 8, MAX_SPAWN_MARGIN = 40, MAX_VICTORY_PAYOUT = 99999;
+export const DEFAULT_SPAWN_MARGIN = 8, MAX_SPAWN_MARGIN = 40, MAX_VICTORY_PAYOUT = 99999, MAX_LEVEL_DESCRIPTION = 120;
 export const spawnMargin = (level: Level) => level.spawnMargin ?? DEFAULT_SPAWN_MARGIN;
 export interface PlanetAppearance { ground: string; rock: string; sky: string }
 export const DEFAULT_PLANET: PlanetAppearance = { ground: '#639d92', rock: '#324f61', sky: '#171c35' };
@@ -105,6 +107,7 @@ function level(value: unknown): value is Level {
     && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile))
     && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN))
     && (value.victoryPayout === undefined || integer(value.victoryPayout, 0, MAX_VICTORY_PAYOUT))
+    && (value.description === undefined || typeof value.description === 'string' && value.description.length <= MAX_LEVEL_DESCRIPTION)
     && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance))
     && (value.cover === undefined || validCoverSettings(value.cover))
     && (value.biome === undefined || typeof value.biome === 'string' && !!biomeById(value.biome));
