@@ -398,6 +398,7 @@ export async function mountEditors(root: HTMLElement) {
   function updateLevelNumber(level: Level, item: EnemyGroup | undefined, key: string, value: number) {
     if (key === 'width' || key === 'length' || key === 'seed') level[key] = value;
     if (key === 'spawn-margin') { if (value === DEFAULT_SPAWN_MARGIN) delete level.spawnMargin; else level.spawnMargin = value; }
+    if (key === 'victory-payout') { if (value) level.victoryPayout = value; else delete level.victoryPayout; }
     if (key === 'spawn-x' || key === 'spawn-z') spawn(level)[key === 'spawn-x' ? 'x' : 'z'] = value;
     if (!item) return;
     if (key === 'group-x' || key === 'group-z') item.position[key === 'group-x' ? 'x' : 'z'] = value;
