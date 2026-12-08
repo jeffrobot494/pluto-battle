@@ -93,7 +93,7 @@ export class DeployPhase {
       }
     });
     this.show();
-    hints.screenShown('Deploy');
+    hints.screenShown('Deploy', {}, level.id);
   }
 
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.panel.querySelector<T>(selector)!; }

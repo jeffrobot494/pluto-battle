@@ -24,6 +24,9 @@ interface HintBase {
   screen: HintScreen;
   /** Without a condition the hint shows on the first visit to its screen. */
   condition?: HintFlag;
+  /** Level id (content/library.json): the hint shows only while that mission is open. Needs a screen that reports
+   * its level (Deploy does). */
+  level?: string;
   /** One or two short lines; a newline splits them. */
   text: string;
   /** When the hint counts as seen everywhere: on dismissal (default; quitting mid-hint shows it again next time), or as
@@ -46,6 +49,9 @@ export interface CenteredHint extends HintBase {
 export type Hint = AnchoredHint | CenteredHint;
 
 export const HINTS: readonly Hint[] = [
+  // Mission hints first, so they show before the general ones on the same screen.
+  { id: 'cliffs_of_zenobia_rockets', screen: 'Deploy', level: '2737476619-4249550674-1239685841-1308190872', placement: 'centered',
+    text: 'Those two soldiers in the south have Rocket Launchers.\nWatch out.', dismissOn: 'tapAnywhere' },
   { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed', seenOn: 'show' },
   { id: 'campaign_after_first_win', screen: 'Campaign', condition: 'firstCampaignBeaten', placement: 'anchored',
     target: '.ship-menu-ui .ship-bar [data-back]', arrowSide: 'up',
@@ -78,6 +84,7 @@ export class HintManager {
   private overlay?: HintOverlay;
   private screen?: HintScreen;
   private flags: HintFlags = {};
+  private level?: string;
   private visible?: Hint;
   private timer?: ReturnType<typeof setTimeout>;
   private blockers = new Set<() => boolean>();
@@ -101,10 +108,11 @@ export class HintManager {
     return () => { this.blockers.delete(blocked); };
   }
 
-  /** Each screen calls this once it has opened. Shows the first ready, unseen hint for it. */
-  screenShown(screen: HintScreen, flags: HintFlags = {}) {
-    if (this.screen !== screen) this.hideVisible();
-    this.screen = screen; this.flags = flags;
+  /** Each screen calls this once it has opened, with the open mission's level id if it has one. Shows the first
+   * ready, unseen hint for it. */
+  screenShown(screen: HintScreen, flags: HintFlags = {}, level?: string) {
+    if (this.screen !== screen || this.level !== level) this.hideVisible();
+    this.screen = screen; this.flags = flags; this.level = level;
     this.tryShow();
   }
   /** The screen closed: hide its hint without marking it seen. */
@@ -131,7 +139,8 @@ export class HintManager {
   get current() { return this.visible; }
 
   private ready(hint: Hint, seen: Set<string>) {
-    return hint.screen === this.screen && !seen.has(hint.id) && (!hint.condition || this.flags[hint.condition] === true);
+    return hint.screen === this.screen && !seen.has(hint.id) && (!hint.condition || this.flags[hint.condition] === true)
+      && (!hint.level || hint.level === this.level);
   }
   private tryShow() {
     if (this.timer !== undefined) { this.cancel(this.timer); this.timer = undefined; }

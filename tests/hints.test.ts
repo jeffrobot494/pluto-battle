@@ -26,6 +26,23 @@ test('the deploy hint shows on the first deploy screen of any mission, stays up 
   assert.equal(manager.current, undefined);
 });
 
+test('a mission hint shows on that mission\'s deploy screen only, before the general deploy hint', () => {
+  const { manager, tap } = setup();
+  const cliffs = HINTS.find(h => h.id === 'cliffs_of_zenobia_rockets')!.level!;
+  writeSetting(HINTS_SEEN_KEY, JSON.stringify(['deploy_first_visit']));
+  manager.screenShown('Deploy', {}, 'some-other-level');
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('Deploy');
+  writeSetting(HINTS_SEEN_KEY, '[]');
+  manager.screenShown('Deploy', {}, cliffs);
+  assert.equal(manager.current?.id, 'cliffs_of_zenobia_rockets');
+  tap();
+  assert.equal(manager.current?.id, 'deploy_first_visit');
+  manager.notify('soldier_deployed');
+  manager.screenHidden('Deploy'); manager.screenShown('Deploy', {}, cliffs);
+  assert.equal(manager.current, undefined, 'seen once dismissed');
+});
+
 test('leaving a mission mid-hint still counts the deploy hint as seen: no other mission shows it', () => {
   const { manager } = setup();
   manager.screenShown('Deploy'); manager.screenHidden('Deploy');
