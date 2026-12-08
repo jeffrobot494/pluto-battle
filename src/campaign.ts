@@ -67,7 +67,6 @@ export function campaignLevels(content: CampaignContent, campaign: Campaign) {
 export function publicationIssue(content: CampaignContent, campaign: Campaign) {
   if (!campaign.levels.length) return 'Add at least one level before publishing.';
   const levels = campaignLevels(content, campaign);
-  if (!campaign.rewards?.length) return 'Choose at least one equipment reward before publishing.';
   for (const level of levels) {
     if (!level) return 'This campaign references a missing mission.';
     if (level.enemyProfile && !content.settings.profiles.some(profile => profile.id === level.enemyProfile)) return `${level.name} references a missing enemy AI profile.`;

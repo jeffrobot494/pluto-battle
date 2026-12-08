@@ -128,7 +128,6 @@ function previewFields(campaign: Campaign, uploading: boolean) {
 /** What still stops a campaign from appearing in the game, or '' when it is ready (the full check is publicationIssue). */
 function readinessIssue(campaign: Campaign, ordered: (Level | undefined)[]) {
   if (!ordered.length) return 'Add at least one level.';
-  if (!campaign.rewards?.length) return 'Choose at least one equipment reward.';
   const missing = ordered.findIndex(level => !level);
   if (missing >= 0) return `Level ${missing + 1} is missing from the library.`;
   for (const level of ordered as Level[]) { const issue = missionIssue(level); if (issue) return `${level.name}: ${issue}`; }
@@ -146,7 +145,7 @@ function availabilityFields(library: Library, campaign: Campaign, ordered: (Leve
     <fieldset><legend>Completion rewards</legend>
       <p class="editor-muted">Credits added to the player's balance when they win this campaign.</p>
       ${number('Credit reward', 'campaign-credit-reward', campaign.creditReward ?? 0, 0, MAX_CREDIT_REWARD)}
-      <p class="editor-muted">Equipment players unlock by winning this campaign. Choose at least one.</p>
+      <p class="editor-muted">Equipment players unlock by winning this campaign (optional).</p>
       ${rewards.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="campaign-reward-${upgrade.id}" ${campaign.rewards?.includes(upgrade.id as never) ? 'checked' : ''}>${html(upgrade.name)}</label>`).join('')}
     </fieldset>
     <p class="${issue && shown ? 'editor-error' : 'editor-muted'}" role="status">${issue ? `Not ready for players: ${html(issue)}` : shown ? 'Ready for players.' : 'Ready. Tick Available in game to show it to players.'}</p>
