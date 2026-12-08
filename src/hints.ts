@@ -25,6 +25,9 @@ interface HintBase {
   condition?: HintFlag;
   /** One or two short lines; a newline splits them. */
   text: string;
+  /** When the hint counts as seen everywhere: on dismissal (default; quitting mid-hint shows it again next time), or as
+   * soon as it appears (it still stays up until dismissed on this visit). */
+  seenOn?: 'dismiss' | 'show';
 }
 export interface AnchoredHint extends HintBase {
   placement: 'anchored';
@@ -42,7 +45,7 @@ export interface CenteredHint extends HintBase {
 export type Hint = AnchoredHint | CenteredHint;
 
 export const HINTS: readonly Hint[] = [
-  { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed' },
+  { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed', seenOn: 'show' },
   { id: 'campaign_after_first_win', screen: 'Campaign', condition: 'firstCampaignBeaten', placement: 'anchored',
     target: '.ship-menu-ui .ship-bar [data-back]', arrowSide: 'up',
     text: 'Create squads for more control over your troops.', dismissOn: 'tapTarget' },
@@ -134,6 +137,7 @@ export class HintManager {
     const hint = this.list.find(hint => this.ready(hint, seen) && (hint.placement === 'centered' || overlay.targetVisible(hint.target)));
     if (!hint) return;
     this.visible = hint;
+    if (hint.seenOn === 'show') this.markSeen(hint);
     overlay.show(hint, () => { if (this.visible === hint) this.dismiss(hint); });
   }
   private hideVisible() {
@@ -141,10 +145,13 @@ export class HintManager {
     if (!this.visible) return;
     this.visible = undefined; this.overlay?.hide();
   }
-  /** Seen on dismissal, never on appearance: quitting mid-hint shows it again next time. */
-  private dismiss(hint: Hint) {
+  private markSeen(hint: Hint) {
     const seen = this.seen(); seen.add(hint.id);
     writeSetting(HINTS_SEEN_KEY, JSON.stringify([...seen]));
+  }
+  /** Seen on dismissal; a hint with seenOn 'show' was already marked when it appeared. */
+  private dismiss(hint: Hint) {
+    this.markSeen(hint);
     this.hideVisible();
     this.tryShow(); // the next hint for this screen, if one is ready
   }

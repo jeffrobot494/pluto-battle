@@ -15,23 +15,32 @@ function setup(list: readonly Hint[] = HINTS, targets = new Set<string>(HINTS.fl
   return { manager, tap: () => dismiss?.(), timers, targets };
 }
 
-test('the deploy hint shows on the first visit and is seen once a soldier is placed', () => {
+test('the deploy hint shows on the first deploy screen of any mission, stays up until a soldier is placed, and is seen everywhere once shown', () => {
   const { manager } = setup();
   manager.screenShown('Deploy');
   assert.equal(manager.current?.id, 'deploy_first_visit');
+  assert.deepEqual([...manager.seen()], ['deploy_first_visit'], 'seen as soon as it appears');
   manager.notify('soldier_deployed');
   assert.equal(manager.current, undefined);
   manager.screenHidden('Deploy'); manager.screenShown('Deploy');
   assert.equal(manager.current, undefined);
 });
 
-test('closing the screen mid-hint hides it without marking it seen', () => {
+test('leaving a mission mid-hint still counts the deploy hint as seen: no other mission shows it', () => {
   const { manager } = setup();
   manager.screenShown('Deploy'); manager.screenHidden('Deploy');
   assert.equal(manager.current, undefined);
-  assert.deepEqual([...manager.seen()], []);
   manager.screenShown('Deploy');
-  assert.equal(manager.current?.id, 'deploy_first_visit');
+  assert.equal(manager.current, undefined);
+});
+
+test('closing the screen mid-hint hides a dismiss-seen hint without marking it seen', () => {
+  const list: Hint[] = [{ id: 'a', screen: 'MainMenu', placement: 'centered', text: 'A', dismissOn: 'tapAnywhere' }];
+  const { manager } = setup(list);
+  manager.screenShown('MainMenu'); manager.screenHidden('MainMenu');
+  assert.deepEqual([...manager.seen()], []);
+  manager.screenShown('MainMenu');
+  assert.equal(manager.current?.id, 'a');
 });
 
 test('the squads hint needs the first campaign beaten and a visible Back, and is dismissed by tapping it', () => {
