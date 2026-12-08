@@ -34,7 +34,7 @@ try {
   await page.waitForTimeout(600); await shot('03-missions');
   await page.locator('[data-mission]:not([disabled])').first().click();
   await page.waitForTimeout(300); await shot('04-mission-chosen');
-  await tap('Start mission');
+  await page.locator('[data-launch="live"]').click();
   await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
   await page.waitForTimeout(2500);
   const remaining = () => page.locator('[data-remaining]').textContent().then(Number);

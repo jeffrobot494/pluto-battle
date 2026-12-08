@@ -23,7 +23,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
     if (destination) void controller.navigate(destination.id);
     else if (button.hasAttribute('data-home')) void controller.navigate('home');
     else if (button.dataset.campaign) void controller.selectCampaign(button.dataset.campaign);
-    else if (button.hasAttribute('data-mission')) void controller.openMission(Number(button.dataset.index));
+    else if (button.hasAttribute('data-mission')) void controller.openMission(button.dataset.mode === 'live' ? 'live' : 'simulate', Number(button.dataset.index));
     else if (button.hasAttribute('data-abandon')) confirmAbandon(element.querySelector('dialog')!, controller);
     else if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
     else if (button.dataset.buyCredits) void controller.buyCredits(button.dataset.buyCredits);
@@ -48,9 +48,12 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
       if (state.screen === 'campaign') {
         const menu = campaignMenu(controller, state);
         title = menu.title;
+        const open = (status: string) => ['Available', 'Ready'].includes(status) ? '' : 'disabled';
+        // A mission has a Simulate and a Live button. Live keeps the plain "<mission>, Ready" name the older smoke scripts select.
         body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
-          <button type="button" ${state.save.run ? `data-mission="${safe(entry.id)}" data-index="${entry.index}"` : `data-campaign="${safe(entry.id)}"`}
-            aria-label="${safe(entry.label)}, ${entry.status}" ${['Available', 'Ready'].includes(entry.status) ? '' : 'disabled'}>${safe(entry.label)} · ${entry.status}</button>
+          ${state.save.run ? ['simulate', 'live'].map(mode => `<button type="button" data-mission="${safe(entry.id)}" data-index="${entry.index}" data-mode="${mode}"
+            aria-label="${safe(entry.label)}, ${entry.status}${mode === 'live' ? '' : ', Simulate'}" ${open(entry.status)}>${safe(entry.label)} · ${mode === 'live' ? 'Live' : 'Simulate'}</button>`).join('')
+            : `<button type="button" data-campaign="${safe(entry.id)}" aria-label="${safe(entry.label)}, ${entry.status}" ${open(entry.status)}>${safe(entry.label)} · ${entry.status}</button>`}
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>
           ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}`;
       } else if (state.screen === 'armory') { title = 'Armory'; body = armoryMenu(controller, state); }

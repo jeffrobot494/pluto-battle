@@ -67,6 +67,10 @@ export interface BattleOptions {
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
   leaveLabel?: string;
+  /** Campaign missions: shown on the deploy screen. A live battle that has started is left by retreating. */
+  mode?: 'simulate' | 'live';
+  /** Live battles: the player left a started battle. Every soldier and vehicle still on the field is lost. */
+  retreat?: (result: MissionResult) => void;
   /**
    * Called once the winners have celebrated for a moment. `overlay` is an empty panel over the still-running
    * 3D scene, for the results; `replay` is the finished battle's recording, in dev builds only.
@@ -119,6 +123,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     <button type="button" class="mission-pause" data-pause aria-label="Pause battle" title="Pause battle" aria-pressed="false">${PAUSE_ICON}</button>
     <dialog class="mission-dialog" aria-label="Battle menu" data-menu></dialog>
     <div class="mission-result" data-result hidden></div>
+    ${options.mode ? `<p class="mission-mode" data-mission-mode="${options.mode}">${options.mode === 'live' ? 'Live' : 'Simulated'}</p>` : ''}
     ${dev ? `<aside id="diagnostics" hidden aria-label="Developer tools">
       <div class="panel-heading"><span>FIELD DIAGNOSTICS</span><button type="button" data-dev-close aria-label="Close diagnostics">×</button></div>
       <dl id="metrics"></dl>
@@ -453,6 +458,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     dialog.querySelector('[data-resume]')!.textContent = deploy || result ? 'Resume' : 'Resume battle';
     const leave = dialog.querySelector('[data-leave]');
     if (leave) leave.textContent = options.leaveLabel ?? 'Return to ship';
+    if (leave && retreating()) {
+      const field = sim.alive[0], warning = document.createElement('p');
+      warning.className = 'mission-retreat-warning';
+      warning.textContent = `This is a live battle. Retreating loses all ${field} soldier${field === 1 ? '' : 's'} on the field.`;
+      leave.before(warning); leave.textContent = 'Retreat'; leave.classList.add('danger');
+    }
     if (!dialog.open) dialog.showModal();
     else dialog.querySelector<HTMLButtonElement>('[data-resume]')!.focus();
   }
@@ -468,7 +479,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const select = event.target;
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-control-style') && isTouchControlStyle(select.value)) changeControlStyle(select.value);
   }, eventOptions);
+  /** Leaving now would be a retreat: a live battle that has started and is not yet decided. */
+  const retreating = () => options.mode === 'live' && !!options.retreat && !deploy && !player && !result && !!attempt && sim.result === 'running';
   function leave() {
+    if (retreating()) { options.retreat!(attempt!.retreat()); return; }
+    // A decided live battle cannot be walked away from during its celebration: its results open now instead.
+    if (options.mode === 'live' && result && !player) { dialog.close(); if (!shown) showResults(); return; }
     // Finish the deployment queue before its owner invalidates the checkpoint callbacks.
     void (async () => { if (!deploy?.flush || await deploy.flush()) { if (!disposed) options.leave(); } })();
   }

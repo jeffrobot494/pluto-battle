@@ -6,7 +6,8 @@
 import { readSetting, writeSetting } from './settings-store.ts';
 
 /** Screens that report to the hint manager. */
-export type HintScreen = 'MainMenu' | 'Campaign' | 'Deploy';
+/** MissionSelect: a campaign's mission list with a mission chosen, so its Simulate and Live buttons are showing. */
+export type HintScreen = 'MainMenu' | 'Campaign' | 'MissionSelect' | 'Deploy';
 /** Extra conditions a screen supplies when it opens. */
 export type HintFlag = 'firstCampaignBeaten' | 'fewTroops';
 /** The player has "few troops" (the fewTroops flag) below this many soldiers. New players start with 100. */
@@ -49,6 +50,12 @@ export const HINTS: readonly Hint[] = [
   { id: 'campaign_after_first_win', screen: 'Campaign', condition: 'firstCampaignBeaten', placement: 'anchored',
     target: '.ship-menu-ui .ship-bar [data-back]', arrowSide: 'up',
     text: 'Create squads for more control over your troops.', dismissOn: 'tapTarget' },
+  { id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
+    target: '.ship-menu-ui [data-launch="simulate"]', arrowSide: 'down',
+    text: 'Simulate this battle with no consequences', dismissOn: 'tapAnywhere' },
+  { id: 'mission_select_live', screen: 'MissionSelect', placement: 'anchored',
+    target: '.ship-menu-ui [data-launch="live"]', arrowSide: 'down',
+    text: 'Fight this battle live, with consequences', dismissOn: 'tapAnywhere' },
   { id: 'main_menu_few_troops', screen: 'MainMenu', condition: 'fewTroops', placement: 'anchored',
     target: '.ship-menu-ui .ship-main-menu [data-go="settings"]', arrowSide: 'down',
     text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },

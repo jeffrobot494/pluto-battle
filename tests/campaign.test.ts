@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { acceptMission, armoryPrice, beginCampaign, chooseMission, currentMission, abandonCampaign, campaignStatus, decodeCampaign, initialCampaign,
+import { acceptDefeat, acceptMission, armoryPrice, beginCampaign, chooseMission, currentMission, abandonCampaign, campaignStatus, decodeCampaign, initialCampaign,
   battleUnlocks, publicationIssue, wonLevels, recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, NEW_PLAYER_SOLDIERS } from '../src/campaign.ts';
 import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
@@ -215,6 +215,47 @@ test('mutual wipe yields a finale win and preserves the troops held in reserve',
     assert.equal(result.report!.field, 0);
     assert.equal(result.report!.reserve, army.soldiers.length - 1);
   }
+});
+
+test('a retreat loses every soldier on the field and keeps the reserve, the credits left and kill rewards', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  await store.commit(save => beginCampaign(save, content, primary, 'run'));
+  const { level } = currentMission(store.save, content), { army } = store.save;
+  const battle = deployArmy(prepareMission(level), army, { counts: [5, 0], zones: [] });
+  const attempt = new MissionAttempt(battle, army, { finale: false, payout: 100, nextTruck: 1, unlocks: [] });
+  const { sim } = battle, [fallen] = battle.soldiers.keys();
+  sim.damage(fallen, 10000);
+  sim.step(); attempt.settle();
+  assert.equal(sim.result, 'running');
+  const result = attempt.retreat();
+  assert.equal(result.outcome, 'sectoids');
+  assert.equal(result.army.soldiers.length, army.soldiers.length - 5, 'all five deployed soldiers are gone');
+  const deployed = new Set([...battle.soldiers.values()].map(soldier => soldier.id));
+  assert.ok(result.army.soldiers.every(soldier => !deployed.has(soldier.id)));
+  assert.equal(result.army.credits, army.credits + result.report!.enemyCredits - result.spent);
+  assert.equal(result.report!.field, 0);
+  assert.equal(result.report!.casualties, 5);
+  assert.equal(result.report!.payout, 0);
+  assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Left behind').length, 4);
+  assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Fallen').length, 1);
+  assert.strictEqual(attempt.retreat(), result);
+});
+
+test('a live defeat keeps what came back, leaves the mission unwon and drops the fallen from its deployment', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  await store.commit(save => beginCampaign(save, content, primary, 'run'));
+  const save = structuredClone(store.save), run = save.run!;
+  const [a, b, c] = save.army.soldiers.map(soldier => soldier.id);
+  run.plan = { zone: 0, zones: [{ x: 1, z: 1, radius: 2, count: 2, soldierIds: [a, b] }, { x: 3, z: 3, radius: 2, count: 1, soldierIds: [c] },
+    { x: 5, z: 5, radius: 2, count: 4 }] };
+  const army = { ...structuredClone(save.army), soldiers: save.army.soldiers.filter(soldier => soldier.id !== b && soldier.id !== c), credits: 42 };
+  const next = acceptDefeat(save, content, run.id, run.index, { outcome: 'sectoids', army, defeated: 3, spent: 88 });
+  assert.equal(next.army.credits, 42);
+  assert.equal(next.army.soldiers.length, save.army.soldiers.length - 2);
+  assert.equal(next.run!.index, run.index);
+  assert.deepEqual(next.run!.accepted, []);
+  assert.deepEqual(next.run!.plan.zones, [{ x: 1, z: 1, radius: 2, count: 1, soldierIds: [a] }, { x: 5, z: 5, radius: 2, count: 4 }]);
+  assert.throws(() => acceptDefeat(save, content, run.id, run.index, { outcome: 'plutonians', army, defeated: 3, spent: 0 }), /cannot be accepted/);
 });
 
 test('starting a campaign never adds soldiers, and an empty army cannot start one', () => {

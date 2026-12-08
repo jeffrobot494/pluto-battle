@@ -30,10 +30,12 @@ export function campaignPreview(campaign: Campaign) {
 }
 const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledger">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 
-export function reportView(result: MissionResult, heading: string, finale: boolean) {
-  const won = result.outcome === 'plutonians', report = result.report!;
+/** Simulated results offer Retry and Back to missions; live results only Continue, because they are already final. */
+export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
+  const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
   return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">
-    <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1></div></header>
+    <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
+      <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent' : 'Simulated · nothing from this battle is kept'}</p></div></header>
     <details class="report-section">
       <summary>Credits <span>${credits(report.closing)} remaining</span></summary>
       <div class="report-details">${ledger([
@@ -57,8 +59,9 @@ export function reportView(result: MissionResult, heading: string, finale: boole
       </div>
     </details>
     <p class="campaign-error" data-report-error role="alert" hidden></p>
-    <div class="campaign-actions"><button data-report-action="retry"${won ? '' : ' class="primary"'}>Retry level</button>
-      ${won ? `<button class="primary" data-report-action="continue">${finale ? 'Accept victory' : 'Continue'}</button>` : ''}</div></section>`;
+    <div class="campaign-actions">${live
+      ? `<button class="primary" data-report-action="continue">${won && finale ? 'Accept victory' : 'Continue'}</button>`
+      : `<button data-report-action="retry">Retry</button><button class="primary" data-report-action="missions">Back to missions</button>`}</div></section>`;
 }
 
 export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number, returnLabel = 'Return to Ship') {

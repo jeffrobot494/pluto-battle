@@ -247,6 +247,31 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, runI
   return { next, victory: finale ? { campaign, accepted, armorySpent: run.armorySpent, promoted, creditReward } : undefined };
 }
 
+/**
+ * A lost Live mission (or a retreat from one): the army is what came back, so the fallen, lost vehicles and spent credits
+ * stay gone and kill rewards are kept. The mission stays unwon; its deployment keeps only soldiers who are still alive.
+ */
+export function acceptDefeat(save: CampaignSave, content: CampaignContent, runId: string, index: number, result: MissionResult): CampaignSave {
+  const { run } = currentMission(save, content);
+  if (run.id !== runId || run.index !== index || result.outcome === 'plutonians') throw new Error('This result cannot be accepted.');
+  const next = structuredClone(save);
+  next.army = structuredClone(result.army);
+  next.squads = reconcileSquads(save.squads, next.army.soldiers);
+  next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
+  next.run = { ...run, plan: survivingPlan(run.plan, next.army.soldiers) };
+  return next;
+}
+/** `plan` without soldiers who are no longer in the army; a group left empty is removed. */
+function survivingPlan(plan: DeployPlan, soldiers: readonly { id: number }[]): DeployPlan {
+  const living = new Set(soldiers.map(soldier => soldier.id)), next = structuredClone(plan);
+  next.zones = next.zones.flatMap(zone => {
+    if (!zone.soldierIds) return [zone];
+    const soldierIds = zone.soldierIds.filter(id => living.has(id));
+    return soldierIds.length ? [{ ...zone, soldierIds, count: soldierIds.length }] : [];
+  });
+  return next;
+}
+
 export function decodeCampaign(raw: string | null, settings?: GameSettings): CampaignSave {
   if (raw === null) return initialCampaign(settings);
   const value = JSON.parse(raw) as CampaignSave | null;

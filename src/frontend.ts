@@ -95,12 +95,13 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     frameUi();
     view.render(state);
     if (state.screen === 'results' && state.report && results) {
-      results.innerHTML = reportView(state.report.result, state.report.heading, state.report.finale);
+      results.innerHTML = reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode);
       const error = results.querySelector<HTMLElement>('[data-report-error]')!;
       error.textContent = state.error ?? ''; error.hidden = !state.error;
       for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
         button.disabled = state.busy;
-        button.onclick = () => { void (button.dataset.reportAction === 'retry' ? controller.retryMission() : controller.acceptResult()); };
+        const action = button.dataset.reportAction;
+        button.onclick = () => { void (action === 'retry' ? controller.retryMission() : action === 'missions' ? controller.returnToMissions() : controller.acceptResult()); };
       }
     } else if (state.screen === 'victory' && state.victory) {
       // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.

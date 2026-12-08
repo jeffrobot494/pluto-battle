@@ -1,6 +1,6 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
-import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
+import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmAbandon, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
@@ -111,9 +111,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     flash(ui.querySelector(`[data-recruit="${count}"]`));
     if (controller.state.save.army.soldiers.length !== before) flash(ui.querySelector('[data-soldier-count]'));
   }
-  async function startMission() {
+  async function startMission(mode: MissionMode) {
     await setCover('dark', true, 350);
-    await controller.openMission(missionId === undefined ? undefined : Number(missionId));
+    await controller.openMission(mode, missionId === undefined ? undefined : Number(missionId));
     if (controller.state.screen !== 'mission') void setCover('dark', false, 300);
   }
 
@@ -133,7 +133,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (controller.state.busy) return;
     else if (data.campaign) void controller.selectCampaign(data.campaign);
     else if (data.mission) { missionId = data.mission; render(); }
-    else if (data.launch !== undefined) void startMission();
+    else if (data.launch === 'simulate' || data.launch === 'live') void startMission(data.launch);
     else if (data.abandon !== undefined) confirmAbandon(dialog, controller);
     else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => hints.reset());
     else if (data.recruit) void recruit(Number(data.recruit));
@@ -176,7 +176,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       `<button type="button" class="holo" data-mission="${entry.index}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
-        <button type="button" class="holo ship-start-mission" data-launch>Start mission</button></div>` : '<p class="campaign-muted">Choose a mission.</p>'}
+        <div class="ship-launch"><button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>No consequences</small></button>
+          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Results are permanent</small></button></div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}
       <button type="button" class="holo danger" data-abandon>Abandon campaign</button></section>`;
   }
 
@@ -195,6 +196,12 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
       }
       if (state.screen !== 'campaign') missionId = undefined;
+      // Back from a simulation: the mission it simulated is still chosen.
+      const route = state.navigation.current.route;
+      if (state.screen === 'campaign' && route.id === 'mission-details') {
+        const entry = campaignMenu(controller, state).entries.find(item => item.id === route.missionId && item.status === 'Ready');
+        if (entry) missionId = String(entry.index);
+      }
       fadeNext = true; lastScreen = state.screen;
     }
     scene?.setActive(inMenu);
@@ -235,7 +242,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (panel && !fadeNext) panel.scrollTop = scroll;
     }
     ui.setAttribute('aria-busy', String(state.busy));
-    showHints(!html || phase !== 'room' ? undefined : state.screen === 'home' ? (settings ? undefined : 'MainMenu') : state.screen === 'campaign' ? 'Campaign' : undefined, state);
+    const missionChosen = !!ui.querySelector('[data-launch]');
+    showHints(!html || phase !== 'room' ? undefined : state.screen === 'home' ? (settings ? undefined : 'MainMenu')
+      : state.screen === 'campaign' ? (missionChosen ? 'MissionSelect' : 'Campaign') : undefined, state);
     if (state.busy) for (const button of ui.querySelectorAll<HTMLButtonElement>('button:not([data-back])')) button.disabled = true;
   }
 

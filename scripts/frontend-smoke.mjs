@@ -95,9 +95,12 @@ try {
   await page.locator('[data-deploy]:enabled').waitFor();
   await page.locator('[data-back]').tap();
   await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).tap();
-  await button(`${levels[0].name}, Ready`).tap();
+  await button(`${levels[0].name}, Ready, Simulate`).tap();
   await win();
-  await button('Retry level').tap();
+  await button('Retry').tap();
+  await win();
+  await button('Back to missions').tap();
+  await button(`${levels[0].name}, Ready`).tap();
   await win();
   await button('Continue').tap();
   await heading('Activated abilities').waitFor();

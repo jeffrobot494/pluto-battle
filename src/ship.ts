@@ -9,7 +9,7 @@ import './ship.css';
 /** The retained 3D presentation. Campaign and session actions belong to the controller. */
 export function mountShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   let ship: HTMLElement | undefined, scene: ShipScene | undefined, stopStart: (() => void) | undefined;
-  let previousKey = '', focused = 0, tapped = -1, disposed = false;
+  let previousKey = '', focused = 0, disposed = false;
   const events = new AbortController();
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => ship!.querySelector<T>(selector)!;
 
@@ -17,23 +17,22 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
     const menu = campaignMenu(controller, state), entry = menu.entries[focused];
     find('[data-panel]').innerHTML = entry ? `<section class="campaign-block"><div class="campaign-between"><h2>${safe(entry.label)}</h2><span class="campaign-status">${entry.status}</span></div>
       ${entry.details}<p class="campaign-hint" aria-live="polite">${state.save.run
-        ? entry.status === 'Ready' ? tapped === focused ? 'Select this site again to open deployment.' : 'Select a ready site to prepare for battle.' : 'This mission has been accepted.'
-        : entry.status === 'Available' ? 'Select a planet to begin its campaign.' : 'This campaign is closed.'}</p></section>
+        ? entry.status === 'Ready' ? 'Simulate it with no consequences, or fight it live.' : 'This mission has been accepted.'
+        : entry.status === 'Available' ? 'Select a planet to begin its campaign.' : 'This campaign is closed.'}</p>
+      ${state.save.run && entry.status === 'Ready' ? `<div class="campaign-actions"><button type="button" data-launch="simulate" data-index="${entry.index}">Simulate</button>
+        <button type="button" class="primary" data-launch="live" data-index="${entry.index}">Live</button></div>` : ''}</section>
       ${state.save.run ? '<button type="button" class="danger" data-abandon>Abandon campaign</button>' : ''}` : '<p>No published campaigns are available.</p>';
   }
   function select(index: number) {
     const state = controller.state;
     if (state.busy || state.screen !== 'campaign') return;
-    const repeated = tapped === index;
-    focused = tapped = index;
+    focused = index;
     scene!.focus(index, !state.save.run); details(state);
     const entry = campaignMenu(controller, state).entries[index];
     if (!entry) return;
     controller.remember({ selectedId: entry.id });
     // Focusing a site is a presentation choice, independent of application actions.
-    if (state.save.run) {
-      if (repeated && entry.status === 'Ready') void controller.openMission(entry.index);
-    } else if (entry.status === 'Available') void controller.selectCampaign(entry.id);
+    if (!state.save.run && entry.status === 'Available') void controller.selectCampaign(entry.id);
   }
   function openShip() {
     stopStart?.(); stopStart = undefined;
@@ -58,6 +57,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
       if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
       if (button.dataset.buyCredits) void controller.buyCredits(button.dataset.buyCredits);
       if (button.hasAttribute('data-abandon')) confirmAbandon(find('dialog'), controller);
+      if (button.dataset.launch === 'simulate' || button.dataset.launch === 'live') void controller.openMission(button.dataset.launch, Number(button.dataset.index));
     }, { signal: events.signal });
   }
   return {
@@ -80,7 +80,7 @@ export function mountShip(host: HTMLElement, controller: FrontendPresenter): Fro
       if (changed) {
         const selected = campaignMenu(controller, state).entries.findIndex(item => item.id === state.navigation.current.view.selectedId);
         focused = selected >= 0 ? selected : state.save.run?.index ?? 0;
-        tapped = -1; previousKey = key;
+        previousKey = key;
       }
       ship!.dataset.stationView = state.screen;
       ship!.setAttribute('aria-busy', String(state.busy));
