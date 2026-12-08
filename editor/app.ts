@@ -1,4 +1,4 @@
-import { ENEMY_REWARD, MAX_DIFFICULTY, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_DIFFICULTY, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
@@ -21,7 +21,7 @@ import type { PlaytestDeployPlan } from './playtest-deploy.ts';
 import { missionReplayName, type MissionReplay } from '../src/mission-replay.ts';
 import { downloadJson } from '../src/save-file.ts';
 import { SceneManager } from './scenes.ts';
-import { type UpgradeId } from '../src/upgrades.ts';
+import { type PricedUpgradeId, type UpgradeId } from '../src/upgrades.ts';
 import './editor.css';
 
 type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
@@ -314,6 +314,16 @@ export async function mountEditors(root: HTMLElement) {
     if (editor === 'game-settings') { settingsChange(field, key); return; }
     const current = level(), item = group(), planet = campaign();
     if (planet && key.startsWith('preview-')) { previewChange(planet, field, key); return; }
+    if (editor === 'campaign-editor' && planet && (key === 'campaign-available' || key.startsWith('campaign-reward-')) && field instanceof HTMLInputElement) {
+      if (key === 'campaign-available') planet.published = field.checked;
+      else {
+        const id = key.slice('campaign-reward-'.length) as PricedUpgradeId;
+        if (!Object.hasOwn(CAMPAIGN_PRICES, id)) return;
+        const rewards = (planet.rewards ?? []).filter(item => item !== id);
+        planet.rewards = field.checked ? [...rewards, id] : rewards;
+      }
+      changed(); renderEditor(`[data-field="${key}"]`); return;
+    }
     if (current && key.startsWith('cover-')) {
       if (key === 'cover-active') {
         coverTool.id = Number(field.value);

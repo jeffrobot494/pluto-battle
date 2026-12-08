@@ -125,6 +125,32 @@ function previewFields(campaign: Campaign, uploading: boolean) {
     ${select('Difficulty', 'preview-difficulty', [['', 'Not rated'], ...DIFFICULTY_NAMES.map((name, i) => [String(i + 1), `${i + 1} · ${name}`] as [string, string])], difficulty ? String(difficulty) : '')}
   </section>`;
 }
+/** What still stops a campaign from appearing in the game, or '' when it is ready (the full check is publicationIssue). */
+function readinessIssue(campaign: Campaign, ordered: (Level | undefined)[]) {
+  if (!ordered.length) return 'Add at least one level.';
+  if (!campaign.rewards?.length) return 'Choose at least one equipment reward.';
+  const missing = ordered.findIndex(level => !level);
+  if (missing >= 0) return `Level ${missing + 1} is missing from the library.`;
+  for (const level of ordered as Level[]) { const issue = missionIssue(level); if (issue) return `${level.name}: ${issue}`; }
+  return '';
+}
+
+/** Campaign.published ("Available in game") and Campaign.rewards (equipment unlocked by winning the campaign). */
+function availabilityFields(library: Library, campaign: Campaign, ordered: (Level | undefined)[]) {
+  const shown = campaign.published !== false, issue = readinessIssue(campaign, ordered);
+  const rewards = UPGRADES.filter(upgrade => Object.hasOwn(CAMPAIGN_PRICES, upgrade.id));
+  return `<section class="editor-panel editor-section">
+    <h3>Game availability</h3>
+    <label class="editor-upgrade"><input type="checkbox" data-field="campaign-available" ${shown ? 'checked' : ''}>Available in game</label>
+    <p class="editor-muted">${shown ? 'This campaign appears in campaign selection in the game.' : 'This campaign is hidden from players. Tick Available in game when it is ready.'}</p>
+    <fieldset><legend>Completion rewards</legend>
+      <p class="editor-muted">Equipment players unlock by winning this campaign. Choose at least one.</p>
+      ${rewards.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="campaign-reward-${upgrade.id}" ${campaign.rewards?.includes(upgrade.id as never) ? 'checked' : ''}>${html(upgrade.name)}</label>`).join('')}
+    </fieldset>
+    <p class="${issue && shown ? 'editor-error' : 'editor-muted'}" role="status">${issue ? `Not ready for players: ${html(issue)}` : shown ? 'Ready for players.' : 'Ready. Tick Available in game to show it to players.'}</p>
+  </section>`;
+}
+
 export function campaignEditor(library: Library, settings: GameSettings, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean, uploading = false) {
   if (!campaign) return `<div class="editor-heading"><h2>Saved campaigns</h2>${button('new-campaign', '+ New campaign', 'class="primary"')}</div>`;
   const ordered = campaign.levels.map(id => library.levels.find(level => level.id === id)!);
@@ -137,6 +163,7 @@ export function campaignEditor(library: Library, settings: GameSettings, campaig
     </div><div class="editor-grid campaign-grid">
       <div class="editor-stack">
         <section class="editor-panel editor-section">${nameField('Planet name', 'campaign-name', campaign.name)}</section>
+        ${availabilityFields(library, campaign, ordered)}
         ${previewFields(campaign, uploading)}
         ${preview ? `<section class="editor-panel"><div class="editor-section"><div class="editor-row spread">
           <h3>${html(preview.name)}</h3>${button('edit-preview', 'Edit level')}</div>
