@@ -1,3 +1,8 @@
+/* One top safe-area inset for every screen. Inside the Run app, use the inset the Run SDK reports
+   (its bar already covers the phone's status bar); elsewhere fall back to the browser's own inset.
+   Don't max() the two: the webview's env() value counts the status bar a second time under Run's bar. */
+:root { --app-safe-top: var(--rundot-safe-area-top, env(safe-area-inset-top, 0px)); }
+
 :root { font-family: "Segoe UI", Arial, sans-serif; color: #eee9e4; background: #211c26; font-synthesis: none; --muted: #a69b9d; --line: #ffffff24; --green: #c1fa86; --red: #ff8573; }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
@@ -11,7 +16,7 @@ button { -webkit-tap-highlight-color: transparent; }
 #viewport { position: absolute; inset: 0; touch-action: none; }
 #viewport canvas { display: block; width: 100%; height: 100%; }
 .vignette { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #19151c9e, transparent 32%, transparent 60%, #19151cbd), radial-gradient(ellipse at center, transparent 37%, #241b2b45); }
-.top-bar { position: absolute; top: max(25px, env(safe-area-inset-top)); left: 34px; right: 34px; display: flex; align-items: center; justify-content: space-between; }
+.top-bar { position: absolute; top: max(25px, var(--app-safe-top)); left: 34px; right: 34px; display: flex; align-items: center; justify-content: space-between; }
 .brand { display: flex; align-items: center; gap: 15px; }
 .planet-mark { width: 29px; height: 29px; border: 2px solid #e7e0de; border-radius: 50%; position: relative; }
 .planet-mark:after { content: ''; position: absolute; width: 38px; height: 10px; border: 1px solid #e7e0de; border-radius: 50%; top: 6px; left: -7px; transform: rotate(-35deg); background: #4d354540; }
@@ -232,7 +237,7 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
 .roster-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .roster-actions button { border: 1px solid #ffffff2a; border-radius: 3px; padding: 5px 11px; background: #ffffff08; color: #eee4f2; font-size: 10px; }
 .roster-actions button.confirming { border-color: var(--red); color: var(--red); }
-.soldier-list { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: #1b1621f7; backdrop-filter: blur(8px); padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); }
+.soldier-list { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: #1b1621f7; backdrop-filter: blur(8px); padding: max(12px, var(--app-safe-top)) 16px max(12px, env(safe-area-inset-bottom)); }
 .soldier-list[hidden] { display: none; }
 .soldier-list header { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid #ffffff24; font: 10px Consolas, monospace; letter-spacing: 0.08em; color: var(--green); }
 .soldier-list header small { flex: 1; color: #9d8aa9; font-size: 9px; }

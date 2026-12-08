@@ -12,7 +12,7 @@
   background: radial-gradient(ellipse at 50% 45%, #05080300 35%, #0305025c 100%); }
 .ship-menu-dim[data-on] { opacity: 1; }
 .ship-menu-ui { position: absolute; inset: 0 var(--frame-side, 0px); pointer-events: none; /* the desktop phone column: src/ui-frame.css */
-  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  padding: calc(var(--app-safe-top) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
   display: flex; flex-direction: column; gap: 12px; }
 .ship-menu-ui > * { pointer-events: auto; }
 .ship-menu-ui[data-fade] { animation: holo-in .45s ease-out both; }

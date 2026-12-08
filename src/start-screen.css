@@ -28,7 +28,7 @@
 }
 .start-brand {
   position: absolute;
-  top: calc(18px + max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)));
+  top: calc(18px + var(--app-safe-top));
   left: var(--start-side);
   right: var(--start-side);
   display: grid;
@@ -101,7 +101,7 @@
 }
 @media (orientation: landscape) {
   .start-view { --start-poster: url("./assets/start-poster-landscape.webp"); }
-  .start-brand { top: calc(12px + max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px))); }
+  .start-brand { top: calc(12px + var(--app-safe-top)); }
   .start-insignia { width: clamp(17px, 4.9vh, 42px); margin-bottom: 5px; }
   .start-brand h1 { font-size: clamp(1.65rem, 8.2vh, 4.9rem); }
   .start-brand strong { display: inline; margin-left: .15em; }

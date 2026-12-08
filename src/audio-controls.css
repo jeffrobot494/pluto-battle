@@ -6,7 +6,7 @@
 .game-audio-floating {
   position: fixed;
   z-index: 50;
-  top: calc(max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px)) + 12px);
+  top: calc(var(--app-safe-top) + 12px);
   /* The top right corner of the desktop phone column on menu screens (src/ui-frame.css), else of the window. */
   right: calc(var(--frame-side, 0px) + max(env(safe-area-inset-right), var(--rundot-safe-area-right, 0px)) + 12px);
 }

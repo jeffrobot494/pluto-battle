@@ -1,7 +1,7 @@
 .squad-hangar { position: fixed; inset: 0; display: flex; flex-direction: column; background: #05020a; color: var(--holo-ink); overflow: hidden; font-family: system-ui, sans-serif; }
 .hangar-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .hangar-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.hangar-corner { position: absolute; top: calc(10px + max(env(safe-area-inset-top), var(--rundot-safe-area-top, 0px))); z-index: 2; min-width: 56px; height: 56px; padding: 8px; border: 1px solid var(--holo-soft); border-radius: 8px; background: var(--holo-tint); color: var(--holo-ink); box-shadow: var(--holo-glow); text-shadow: var(--holo-text-glow); font: 700 14px system-ui; touch-action: manipulation; }
+.hangar-corner { position: absolute; top: calc(10px + var(--app-safe-top)); z-index: 2; min-width: 56px; height: 56px; padding: 8px; border: 1px solid var(--holo-soft); border-radius: 8px; background: var(--holo-tint); color: var(--holo-ink); box-shadow: var(--holo-glow); text-shadow: var(--holo-text-glow); font: 700 14px system-ui; touch-action: manipulation; }
 .hangar-back { left: calc(var(--frame-side, 0px) + max(10px, env(safe-area-inset-left))); }
 .hangar-new { top: auto; bottom: calc(var(--hangar-band, 0px) + 10px); right: calc(var(--frame-side, 0px) + max(10px, env(safe-area-inset-right))); color: var(--holo); border-color: var(--holo); }
 .hangar-new svg { display: block; width: 36px; height: 36px; fill: currentColor; }
