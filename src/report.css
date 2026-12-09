@@ -19,16 +19,12 @@
 .campaign-page th:first-child { text-align: left; }
 .campaign-actions { display: flex; gap: 8px; }
 .campaign-actions button { flex: 1; }
-.mission-result:has(> .report-page) { background: transparent; }
 .mission-battle:has(> .mission-result > :is(.report-page, .victory-page)) .mission-hud [data-back] { visibility: hidden; }
-/* Campaign victory over the final level: a hologram panel on a light vignette, so the battlefield stays visible. */
-.mission-result:has(> .victory-page) { background: radial-gradient(ellipse at 50% 45%, #03060200 30%, #0306027a 100%); }
-.mission-result > .victory-page { min-height: 0; margin: 0; padding: 16px; border: 1px solid var(--edge); border-radius: 10px;
+/* Mission results and campaign victory over the battlefield: a hologram panel on a light vignette, so the battlefield stays visible. */
+.mission-result:has(> :is(.report-page, .victory-page)) { background: radial-gradient(ellipse at 50% 45%, #03060200 30%, #0306027a 100%); }
+.mission-result > :is(.report-page, .victory-page) { min-height: 0; margin: 0; padding: 16px; border: 1px solid var(--edge); border-radius: 10px;
   background: var(--holo-tint-strong); box-shadow: var(--holo-glow); }
-.mission-result > .victory-page .campaign-heading { padding-right: 0; }
-.mission-result > .report-page { background: transparent; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
-.report-page :is(.campaign-heading p, .campaign-muted, .campaign-facts dt) { color: var(--ink); }
-.report-page button { text-shadow: none; }
+.mission-result > :is(.report-page, .victory-page) .campaign-heading { padding-right: 0; }
 .report-page .campaign-heading p.report-mode { margin-top: 4px; font-weight: 700; letter-spacing: .04em; }
 .report-page .campaign-heading p.report-mode[data-report-mode="live"] { color: #ff9a6a; }
 .report-section { border: 1px solid var(--edge); border-radius: 9px; }

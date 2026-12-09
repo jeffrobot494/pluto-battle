@@ -113,6 +113,10 @@ export class BattleRenderer {
   /** First-person replay view: while set, the camera rides this soldier and their body is not drawn. */
   private pov: PovCamera | null = null;
   private orbitView: { position: THREE.Vector3; target: THREE.Vector3; fov: number; zoom: number } | null = null;
+  /** Set by keepCamera() until the next update: a world rebuild then leaves the camera where it is instead of reframing the map. */
+  private keepView = false;
+  /** The simulation passed to the next update() is the same map rebuilt (deployment → battle), so keep the player's camera. */
+  keepCamera() { this.keepView = true; }
   /** Simulation id of the soldier the first-person view rides; 0 when the normal camera is on. */
   get povId() { return this.pov?.id ?? 0; }
   /** Enters (or with null, leaves) the first-person view; leaving puts the battlefield camera back where it was. */
@@ -633,9 +637,11 @@ export class BattleRenderer {
     }
     if (this.terrain !== sim.terrain) {
       this.world.traverse(object => { const mesh = object as THREE.InstancedMesh; if (mesh.isInstancedMesh) mesh.dispose(); mesh.geometry?.dispose(); if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose(); });
-      this.world.clear(); this.worldHalfWidth = sim.grid.halfWidth; this.worldHalfDepth = sim.grid.halfDepth; this.terrain = sim.terrain; this.buildWorld(); this.resetCamera();
+      this.world.clear(); this.worldHalfWidth = sim.grid.halfWidth; this.worldHalfDepth = sim.grid.halfDepth; this.terrain = sim.terrain; this.buildWorld();
+      if (!this.keepView) this.resetCamera();
       this.setRings(this.rings);
     }
+    this.keepView = false;
     if (this.bodyRadius !== sim.tuning.radius) {
       this.bodies.geometry.dispose(); this.bodyRadius = sim.tuning.radius;
       this.bodies.geometry = makeSoldierBody(this.bodyRadius);

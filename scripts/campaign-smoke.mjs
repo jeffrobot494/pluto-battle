@@ -231,11 +231,14 @@ try {
   const startingBalance = report.getByText('Starting balance', { exact: true });
   const equipment = report.getByRole('heading', { name: 'Equipment', exact: true });
   assert.equal(await button('Menu').count(), 0);
+  // Like the campaign victory: a light vignette over the battlefield and one hologram panel; nothing inside it is filled.
   const assertTransparent = async () => {
-    const layers = await overlay.evaluate(node => {
-      return [node, ...node.querySelectorAll('.report-page, .report-section, .report-details')].map(layer => getComputedStyle(layer).backgroundColor);
-    });
-    assert.ok(layers.every(color => color === 'rgba(0, 0, 0, 0)'), `Results backgrounds should be transparent: ${layers.join(', ')}`);
+    const [vignette, panel, ...layers] = await overlay.evaluate(node => [
+      getComputedStyle(node).backgroundImage, getComputedStyle(node.querySelector('.report-page')).backgroundColor,
+      ...[...node.querySelectorAll('.report-section, .report-details')].map(layer => getComputedStyle(layer).backgroundColor)]);
+    assert.match(vignette, /radial-gradient/, 'The results overlay is a vignette.');
+    assert.notEqual(panel, 'rgba(0, 0, 0, 0)', 'The report is a hologram panel.');
+    assert.ok(layers.every(color => color === 'rgba(0, 0, 0, 0)'), `Report sections should be transparent: ${layers.join(', ')}`);
   };
   await assertTransparent();
   assert.equal(await startingBalance.isVisible(), false);
@@ -276,6 +279,9 @@ try {
   await win(true, finale.spawn);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
+  // Each unlocked item shows its equipment icon, as on the campaign selection card.
+  assert.equal(await page.locator('.campaign-award .campaign-reward strong svg').count(), primary.rewards.length);
+  await page.screenshot({ path: 'artifacts/campaign-victory.png' });
   await button('Return to Ship').tap();
   await heading('Choose a planet').waitFor();
   assert.equal(await menu.planetStatus(primary.id).textContent(), 'Completed');

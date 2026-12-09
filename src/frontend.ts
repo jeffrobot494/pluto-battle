@@ -115,7 +115,10 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
         button.disabled = state.busy;
         const action = button.dataset.reportAction;
-        button.onclick = () => { void (action === 'retry' ? controller.retryMission() : action === 'missions' ? controller.returnToMissions() : controller.acceptResult()); };
+        button.onclick = () => {
+          void (action === 'retry' ? controller.retryMission() : action === 'live' ? controller.playLive()
+            : action === 'missions' ? controller.returnToMissions() : controller.acceptResult());
+        };
       }
     } else if (state.screen === 'victory' && state.victory) {
       // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.

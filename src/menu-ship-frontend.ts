@@ -187,8 +187,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
-        <div class="ship-launch"><button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>No consequences</small></button>
-          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Results are permanent</small></button></div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}</section>`;
+        <div class="ship-launch"><button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>Retry freely</small></button>
+          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Deaths are final</small></button></div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}</section>`;
   }
 
   function render(state = lastState) {

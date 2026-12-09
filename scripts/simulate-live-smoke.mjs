@@ -1,5 +1,6 @@
 // Ship menu Simulate vs Live: the two mission-select hints, a simulated win that keeps nothing and returns to the same mission,
-// then a live battle left by retreating, which loses every soldier on the field and goes to the Armory.
+// a second simulation whose results open the live battle directly (Fight live), deployed as simulated and keeping the
+// deployment camera, then that live battle left by retreating, which loses every soldier on the field and goes to the Armory.
 // Screenshots go to the folder given as the first argument (default: test-results/simulate-live).
 // Run from the repo root: node scripts/simulate-live-smoke.mjs [outDir]
 import assert from 'node:assert/strict';
@@ -38,11 +39,11 @@ try {
   await page.locator('[data-mission][aria-pressed="true"]').waitFor();
   // Hint 1 points at Simulate; tapping through shows hint 2 at Live.
   await page.waitForFunction(() => document.querySelector('.hint-overlay:not([hidden]) .hint-bubble')?.textContent?.includes('Simulate'), null, { timeout: 10000 });
-  assert.equal(await hint(), 'Simulate this battle with no consequences');
+  assert.equal(await hint(), 'Simulate this battle with no consequences.\nRetry it as often as you like.');
   await shot('01-hint-simulate');
   await page.mouse.click(195, 60); // an empty spot on the title bar
   await page.waitForTimeout(400);
-  assert.equal(await hint(), 'Fight this battle live, with consequences');
+  assert.equal(await hint(), 'Fight this battle for real.\nTroops lost in a live battle stay dead.');
   await shot('02-hint-live');
   await page.mouse.click(195, 60);
   await page.waitForTimeout(300);
@@ -74,6 +75,7 @@ try {
   await page.evaluate(() => { const { sim } = window.__mission; for (let i = 0; i < 4000 && sim.result === 'running'; i++) sim.step(); });
   await page.locator('[data-report-action="missions"]').waitFor({ timeout: 15000 });
   assert.equal(await page.locator('[data-report-action="retry"]').count(), 1);
+  assert.equal(await page.locator('[data-report-action="live"]').count(), 1);
   assert.equal(await page.locator('[data-report-action="continue"]').count(), 0);
   await shot('04-simulated-results');
   await page.locator('[data-report-action="missions"]').click();
@@ -83,23 +85,44 @@ try {
   assert.equal(await page.locator('[data-mission]:not([disabled])').count() > 0, true);
   await shot('05-back-to-missions');
 
-  // Live: deploy, start, open the battle menu, retreat.
-  await page.locator('[data-launch="live"]').click();
-  await deploy();
+  // Simulate again (the deployment was saved), then Fight live from its results.
+  await page.locator('[data-launch="simulate"]').click();
+  await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
+  await page.waitForTimeout(1000);
+  const simulated = await soldiers();
+  assert.ok(simulated > 0, 'the simulated deployment is kept');
+  await page.locator('[data-deploy]:enabled').tap({ timeout: 30000 });
+  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  await page.evaluate(() => { const { sim } = window.__mission; for (let i = 0; i < 4000 && sim.result === 'running'; i++) sim.step(); });
+  await page.locator('[data-report-action="live"]').click({ timeout: 15000 });
+
+  // Live: deployed as simulated; the camera moved during deployment stays put when the battle starts. Then retreat.
+  await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
   assert.equal(await page.locator('[data-mission-mode]').textContent(), 'Live');
   const deployed = await soldiers();
+  assert.equal(deployed, simulated, 'Fight live keeps the simulated deployment');
+  const view = () => page.evaluate(() => { const { camera, controls } = window.__mission.renderer; return [...camera.position.toArray(), ...controls.target.toArray()].map(v => Math.round(v * 10) / 10); });
+  await page.evaluate(() => {
+    const { camera, controls } = window.__mission.renderer;
+    camera.position.x += 6; camera.position.z -= 4; controls.target.x += 6; controls.target.z -= 4; controls.update();
+  });
+  await page.waitForTimeout(600);
+  const before = await view();
   await page.locator('[data-deploy]:enabled').tap({ timeout: 30000 });
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.waitForTimeout(800);
+  assert.deepEqual(await view(), before, 'the camera keeps its deployment view when the battle starts');
+  await shot('06-live-battle-started');
   await page.keyboard.press('Escape');
   await page.locator('.mission-retreat-warning').waitFor();
   const warning = await page.locator('.mission-retreat-warning').textContent();
   assert.match(warning, /Retreating loses all \d+ soldiers? on the field/);
-  await shot('06-retreat-menu');
+  await shot('07-retreat-menu');
   await page.getByRole('dialog').getByRole('button', { name: 'Retreat', exact: true }).click();
   await page.getByRole('heading', { name: 'Armory' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
-  await shot('07-armory-after-retreat');
+  await shot('08-armory-after-retreat');
   const count = Number(await page.locator('[data-soldier-count]').textContent());
   console.log(`Deployed ${deployed}; the Armory now lists ${count} soldiers.`);
   assert.ok(count <= 100 - deployed, 'every soldier on the field was lost');

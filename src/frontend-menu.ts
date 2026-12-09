@@ -1,21 +1,14 @@
 import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
 import { campaignStatus, missionStatus, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
-import { campaignPreview, credits, facts, safe, upgradeName } from './campaign-views.ts';
+import { campaignPreview, credits, facts, rewardBadge, safe, upgradeName } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
 import { ownedVehicles } from './owned-vehicles.ts';
 import { walkerRankEligible } from './walker-crew.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
-import { UPGRADES } from './upgrades.ts';
 import { DEFAULT_PLANET, CAMPAIGN_PRICES, MAX_DIFFICULTY, enemyCount, type Campaign } from './content.ts';
 import { CREDIT_PACKS } from './credit-shop.ts';
 import { levelMapImage } from './level-map-images.ts';
-
-/** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name. */
-const rewardBadge = (id: string) => {
-  const upgrade = UPGRADES.find(item => item.id === id);
-  return `<strong style="--upgrade:${upgrade?.color ?? 'currentColor'}">${upgrade ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${upgrade.icon}</svg>` : ''}${safe(upgradeName(id))}</strong>`;
-};
 
 /** A mission's description (plain, no label) above its facts; with a saved map, the map on the left and these stacked beside it. */
 const missionOverview = (level: { id: string; name: string; description?: string }, facts: string) => {
