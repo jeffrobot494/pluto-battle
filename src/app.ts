@@ -19,7 +19,7 @@ const mounted = (import.meta.env.DEV || import.meta.env.MODE === 'browser-test')
     // The ship menu is the default. Automated browsers keep the button menu that the older smoke scripts drive,
     // unless they ask for ?frontend=ship (scripts/menu-ship-smoke.mjs).
     const frontend = query.get('frontend') ?? (navigator.webdriver ? 'buttons' : 'ship');
-    return mountFrontend(root, frontend === '3d' || frontend === 'buttons' ? frontend : 'ship');
+    return mountFrontend(root, frontend === 'buttons' ? frontend : 'ship');
   });
 
 // Start once the screen is up when the browser/host allows it; gesture listeners retry if blocked.

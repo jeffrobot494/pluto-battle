@@ -106,13 +106,8 @@ try {
     assert.match(await page.locator('.hangar-current').innerText(), /Breach.*16/);
     let reopenName = 'Breach';
     await button('Back').click();
-    // Retained 3D title has four physical controls as well as four hit targets.
     if (viewport.width === 412) {
       reopenName = 'Vanguard';
-      await page.goto(origin + '/?frontend=3d&roster-fixture');
-      await page.locator('.start-screen[data-live]').waitFor();
-      await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
-      await button('Back').click(); await page.locator('.start-screen[data-live]').waitFor();
       await page.goto(origin + '/?roster-fixture');
       await page.route('**/squad-hangar-*.glb', route => route.fulfill({ status: 404 }));
       await button('Squads').click();

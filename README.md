@@ -63,7 +63,7 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 The default frontend is a simple button menu. Open **Campaign**, choose a planet, and click the ready mission to open deployment. **Main menu**, **Campaign**, **Armory**, and **Simulator** provide navigation without a 3D scene. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards. Campaign progress lasts for the current session and resets when the game reloads.
 
-**Simulator** opens a paused sandbox using your campaign unlocks. **Back to menu** returns to the previous menu. The retained 3D frontend is available at **http://localhost:5181/?frontend=3d**; it uses the same controller and keeps the mission site's focus-then-select interaction. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
+**Simulator** opens a paused sandbox using your campaign unlocks. **Back to menu** returns to the previous menu. The plain button menu is available at **http://localhost:5181/?frontend=buttons**. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
 
 Frontend navigation now uses typed route context and a shared caller stack. Escape dismisses the current modal first, returns from menus/scenes to their caller, and delegates to the existing battle menu during a mission. Battle Results still require their explicit retry/accept action. See the [phase 1 navigation contract and checks](pluto-battle-ui-phase-1.md) for screen integration details.
 
@@ -198,7 +198,7 @@ Explosions use the full 3D distance from their center to each soldier capsule's 
 
 - `src/frontend-controller.ts`: DOM-independent navigation, campaign transactions, deployment checkpoints, retries, result acceptance and session ownership. Tests inject session mounts; the controller never imports a scene or writes HTML. `FRONTEND_DESTINATIONS` lists the menu destinations.
 - `src/frontend.ts`: browser integration, lazy battle/simulator mounts, cleanup, audio contexts and shared result/victory presentation.
-- `src/placeholder-frontend.ts`, `src/placeholder-frontend.css`: the default button frontend. `src/ship.ts` and `src/start-screen.ts` provide the optional 3D presentation. Both consume controller state and call the same actions. `src/frontend-menu.ts` supplies shared read-only campaign and Armory menu data.
+- `src/menu-ship-frontend.ts`, `src/menu-ship.css`, `src/menu-ship/`: the ship menu players see (the default). `src/placeholder-frontend.ts`, `src/placeholder-frontend.css`: the plain button menu (`?frontend=buttons`, and the default under automated browsers). Both consume controller state and call the same actions. `src/frontend-menu.ts` supplies shared read-only campaign and Armory menu data.
 
 To add a screen, add its navigation/state and action in the controller, render it in the frontend adapter, and connect any session mount in `frontend.ts`. To replace the frontend, implement the `FrontendView` interface (`render`/`dispose`) and choose it in `mountFrontend`. Keep transactions in the controller and gameplay rules in the existing campaign/mission/simulation modules; scene objects and buttons should only invoke actions.
 

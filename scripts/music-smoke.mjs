@@ -64,7 +64,7 @@ async function makePage(options = {}, missingMenu = false, selectedBrowser = bro
   });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(origin + prefix + '?frontend=3d');
+  await page.goto(origin + prefix + '?frontend=ship');
   await page.waitForFunction(() => !!window.__music);
   return { context, page };
 }
@@ -75,7 +75,31 @@ const playing = (page, track) => page.waitForFunction(track => {
   return state.track === track && state.state === 'playing' && state.activeTracks.length === 1;
 }, track);
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const start = (page, name) => page.getByRole('navigation', { name: 'Start screen' }).getByRole('button', { name, exact: true });
+/** Title → Start flies into C&C; title music keeps playing on the main menu (both are the 'home' screen). */
+async function enterShip(page) {
+  await button(page, 'Start').click();
+  await button(page, 'Attack').waitFor({ timeout: 30000 });
+}
+/** Back out of menu screens (and the Settings panel) until the C&C main menu shows. */
+async function mainMenu(page) {
+  for (let i = 0; i < 20 && !(await button(page, 'Attack').isVisible()); i++) {
+    const back = page.locator('.ship-menu-ui [data-back]');
+    if (await back.isVisible()) await back.click();
+    await page.waitForTimeout(250);
+  }
+  await button(page, 'Attack').waitFor({ timeout: 15000 });
+}
+/** Settings → Combat simulator, from the main menu. */
+async function openSimulator(page) {
+  await button(page, 'Settings').click(); await button(page, 'Combat simulator').click();
+  await button(page, 'Start simulation').waitFor({ timeout: 30000 });
+}
+/** Main menu → Attack → the fixture's planet, whose first playable mission is chosen on arrival. */
+async function openPlanet(page, campaign) {
+  await button(page, 'Attack').click(); await playing(page, 'ui');
+  await page.locator(`[data-campaign="${campaign.id}"]`).click();
+  await page.locator('[data-launch="live"]').waitFor();
+}
 const controls = page => page.locator('.game-audio-floating');
 const setVolume = (locator, value) => locator.evaluate((input, value) => {
   input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -92,6 +116,8 @@ async function assertClearOf(page, selector) {
 /** Clicks inside the level's fixed starting position until the deploy screen offers Deploy. */
 async function placeTroops(page, level) {
   await page.waitForFunction(() => window.__mission?.deploying);
+  // The ship menu's launch cover takes pointer input until the battle has drawn.
+  await page.waitForFunction(() => !document.querySelector('.ship-cover[data-on]'));
   const deploy = page.locator('[data-deploy]:enabled');
   for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
     if (await deploy.count()) break;
@@ -155,21 +181,24 @@ try {
   report.titleRms = await signal(page);
   assert.ok(report.titleRms > 0.0001, 'the supplied title track reaches the output');
   await setVolume(controls(page).getByRole('slider'), 37);
-  await button(page, 'Mute audio').click();
+  await controls(page).getByRole('button', { name: 'Mute audio', exact: true }).click();
   const paused = await snapshot(page);
   await page.waitForTimeout(180);
   assert.equal((await snapshot(page)).position, paused.position);
-  await button(page, 'Unmute audio').click(); await playing(page, 'title');
+  await controls(page).getByRole('button', { name: 'Unmute audio', exact: true }).click(); await playing(page, 'title');
   await page.screenshot({ path: 'artifacts/music-title-desktop.png' });
   await controls(page).locator('summary').click();
-  await start(page, 'Campaign').click(); await playing(page, 'ui');
+  await enterShip(page);
+  assert.equal((await snapshot(page)).track, 'title', 'the C&C main menu keeps the title music');
+  await button(page, 'Armory').click(); await playing(page, 'ui');
   report.menuRms = await signal(page);
   assert.ok(report.menuRms > 0.0001, 'the supplied menu track reaches the output');
   await rememberVoice(page);
-  await button(page, 'Armory').click(); await button(page, 'Campaign').click();
-  assert.equal(await sameVoice(page), true, 'ship station changes keep the same source');
+  await button(page, 'Continue').click(); await page.locator('[data-campaign]').first().waitFor();
+  assert.equal(await sameVoice(page), true, 'menu screen changes (Armory → Attack) keep the same source');
   const uiPosition = (await snapshot(page)).position;
-  await button(page, 'Simulator').click(); await button(page, 'Start simulation').waitFor();
+  await mainMenu(page); await playing(page, 'title');
+  await openSimulator(page);
   await playing(page, 'mission');
   report.missionRms = await signal(page);
   assert.ok(report.missionRms > 0.0001, 'the supplied mission track reaches the output');
@@ -178,13 +207,13 @@ try {
   await page.evaluate(() => window.__battle.setPaused(true));
   assert.equal(await sameVoice(page), true, 'simulation pause keeps mission music');
   const missionPosition = (await snapshot(page)).position;
-  await button(page, 'Back to Ship').click(); await playing(page, 'ui');
-  assert.ok((await snapshot(page)).position >= uiPosition, `menu music resumes its previous position: ${JSON.stringify({ before: uiPosition, after: await snapshot(page) })}`);
+  await button(page, 'Back to menu').click(); await playing(page, 'title');
+  await mainMenu(page);
   const [campaign] = fixture.campaigns;
-  await button(page, `${campaign.name}, Available`).click();
-  await button(page, `${fixture.levels[0].name}, Ready`).waitFor();
-  // A simulated attempt can be retried; the live attempts below advance the campaign.
-  await button(page, `${fixture.levels[0].name}, Ready`).click(); await button(page, 'Simulate').click();
+  await openPlanet(page, campaign);
+  assert.ok((await snapshot(page)).position >= uiPosition, `menu music resumes its previous position: ${JSON.stringify({ before: uiPosition, after: await snapshot(page) })}`);
+  // A simulated attempt can be retried; the live attempts below advance the campaign. The first mission is chosen.
+  await page.locator('[data-launch="simulate"]').click();
   await placeTroops(page, fixture.levels[0]); await playing(page, 'mission');
   assert.ok((await snapshot(page)).position >= missionPosition, 'mission music resumes during deployment');
   await rememberVoice(page);
@@ -217,13 +246,15 @@ try {
   assert.equal((await snapshot(page)).ducked, false, 'retry cancels the previous fanfare');
   await page.locator('[data-deploy]').click(); await win();
   await button(page, 'Back to missions').click(); await playing(page, 'ui');
-  await button(page, 'Live').click(); await placeTroops(page, fixture.levels[0]); await playing(page, 'mission');
+  await page.locator('[data-launch="live"]').click(); await placeTroops(page, fixture.levels[0]); await playing(page, 'mission');
   await page.locator('[data-deploy]').click(); await win();
   await button(page, 'Continue').click(); await playing(page, 'ui');
-  // Campaign opens the planet list; the planet opens its missions.
-  await button(page, 'Campaign').click(); await button(page, `${campaign.name}, In progress`).click();
+  // Live Continue lands in the Armory; its Continue reopens the planet with the next playable mission (the finale) chosen.
+  await button(page, 'Continue').click(); await page.locator('[data-launch="live"]').waitFor();
+  await playing(page, 'ui');
   const finale = fixture.levels[1];
-  await button(page, `${finale.name}, Ready`).click(); await button(page, 'Live').click();
+  assert.equal(await page.locator(`[data-mission="${finale.id}"]`).getAttribute('aria-pressed'), 'true', 'the finale is chosen');
+  await page.locator('[data-launch="live"]').click();
   await placeTroops(page, finale); await page.locator('[data-deploy]').click(); await win();
   await button(page, 'Accept victory').click();
   await page.getByRole('heading', { name: 'Campaign victory', exact: true }).waitFor();
@@ -235,7 +266,7 @@ try {
   const hidden = await snapshot(page); await page.waitForTimeout(150);
   assert.equal((await snapshot(page)).position, hidden.position);
   await page.evaluate(() => window.__music.setHidden(false)); await playing(page, 'ui');
-  await controls(page).locator('summary').click(); await button(page, 'Mute audio').click();
+  await controls(page).locator('summary').click(); await controls(page).getByRole('button', { name: 'Mute audio', exact: true }).click();
   await page.reload(); await page.waitForFunction(() => !!window.__music);
   assert.equal((await snapshot(page)).muted, true);
   assert.equal((await snapshot(page)).volume, 43);
@@ -246,8 +277,8 @@ try {
   await setVolume(controls(phone.page).getByRole('slider'), 25);
   await phone.page.screenshot({ path: 'artifacts/music-controls-mobile.png' });
   assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await controls(phone.page).locator('summary').tap(); await start(phone.page, 'Simulator').tap();
-  await button(phone.page, 'Start simulation').waitFor(); await playing(phone.page, 'mission');
+  await controls(phone.page).locator('summary').tap(); await enterShip(phone.page); await openSimulator(phone.page);
+  await playing(phone.page, 'mission');
   await assertClearOf(phone.page, '.army-hud');
   await phone.page.screenshot({ path: 'artifacts/music-mission-mobile.png' });
   await phone.page.evaluate(() => {
@@ -259,17 +290,17 @@ try {
   await phone.page.evaluate(() => window.__battle.restart()); await playing(phone.page, 'mission');
   await phone.page.evaluate(() => window.__battle.audio.setMuted(true));
   await phone.page.reload();
-  await start(phone.page, 'Simulator').tap(); await button(phone.page, 'Start simulation').waitFor();
+  await enterShip(phone.page); await openSimulator(phone.page);
   assert.equal(await phone.page.locator('#sound-mute').getAttribute('aria-pressed'), 'true', 'a newly mounted battle reflects saved mute immediately');
   assert.equal((await snapshot(phone.page)).muted, true);
   await phone.context.close();
 
   const missing = await makePage({ viewport: { width: 390, height: 844 } }, true);
-  await start(missing.page, 'Campaign').click();
+  await enterShip(missing.page); await button(missing.page, 'Attack').click();
   await missing.page.waitForFunction(() => window.__music.state === 'unavailable');
   await missing.page.waitForTimeout(450);
   assert.deepEqual((await snapshot(missing.page)).activeTracks, []);
-  await button(missing.page, 'Armory').click();
+  await mainMenu(missing.page); await button(missing.page, 'Armory').click();
   await missing.page.getByRole('heading', { name: 'Recruitment', exact: true }).waitFor();
   await missing.context.close();
 

@@ -36,8 +36,26 @@ async function context(options, fixturePrefix = prefix) {
   return ctx;
 }
 
-const startControl = (page, name) => page.getByRole('navigation', { name: 'Start screen' }).getByRole('button', { name, exact: true });
-const legacyUrl = value => { const url = new URL(value); url.searchParams.set('frontend', '3d'); return url.href; };
+// The ship menu (src/menu-ship-frontend.ts) is what players see; automated browsers opt in with ?frontend=ship.
+const shipUrl = value => { const url = new URL(value); url.searchParams.set('frontend', 'ship'); return url.href; };
+/** Ship menu helpers for a page or an iframe's frame locator. */
+const shipMenu = game => {
+  const button = (name, exact = true) => game.getByRole('button', { name, exact });
+  const heading = name => game.getByRole('heading', { name, exact: true });
+  const planet = id => game.locator(`[data-campaign="${id}"]`);
+  const planetStatus = id => game.locator('.ship-campaign').filter({ has: planet(id) }).locator('header > span');
+  const chosenMission = id => game.locator(`[data-mission="${id}"][aria-pressed="true"]`);
+  return {
+    button, heading, planet, planetStatus, chosenMission,
+    balance: () => game.locator('.ship-money').textContent(),
+    /** The title's Start flies into C&C, where the main menu shows. */
+    async enter() { await button('Start').click(); await button('Attack').waitFor({ timeout: 30000 }); },
+    /** The menu bar's Back (Settings, Armory, planets and missions all have one). */
+    back: () => game.locator('.ship-menu-ui [data-back]').click(),
+    /** C&C → Settings → Combat simulator. */
+    async simulator() { await button('Settings').click(); await button('Combat simulator').click(); await button('Start simulation').waitFor(); },
+  };
+};
 
 try {
   if (!process.env.BATTLE_HOST_ONLY) {
@@ -50,17 +68,24 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const button = (name, exact = true) => page.getByRole('button', { name, exact });
-  const heading = name => page.getByRole('heading', { name, exact: true });
-  const armoryBalance = () => page.locator('.campaign-money').textContent();
-  const ready = name => page.getByRole('button', { name: `${name}, Ready`, exact: true });
-  // Choose a mission site, then fight it live (the 3D ship shows Simulate and Live for the chosen site).
+  const menu = shipMenu(page);
+  const { button, heading } = menu;
   // A placed group's remove X is a 44 px touch target just above the spot, so Chromium's touch adjustment snaps a
   // second finger tap there onto the X. Repeat placements at one point are clicked instead, which hit the ground.
   const tapAgain = point => page.mouse.click(point.x, point.y);
-  const confirm = async control => { await control.tap(); await button('Live').tap(); };
+  // The ship menu's dark cover hides a battle until it has drawn; it takes taps while it is up.
+  const uncovered = () => page.waitForFunction(() => !document.querySelector('.ship-cover[data-on]'));
+  /** Choose a mission on the open planet, then fight it live. */
+  const launchLive = async level => {
+    await page.locator(`[data-mission="${level.id}"]`).click();
+    await menu.chosenMission(level.id).waitFor();
+    await page.locator('[data-launch="live"]').click();
+    await page.waitForFunction(() => window.__mission?.deploying);
+    await uncovered();
+  };
   const win = async (aim = false, spawn = first.zones[0]) => {
     await page.waitForFunction(() => window.__mission?.deploying);
+    await uncovered();
     for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
       if (await page.evaluate(() => window.__mission.sim.alive[0]) >= 32) break;
       const point = await fieldPoint({ x: spawn.x + dx, z: spawn.z + dz });
@@ -82,7 +107,7 @@ try {
       await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
       await button('Pause battle').tap();
       assert.equal(await page.getByRole('dialog').isVisible(), false, 'pausing leaves the battlefield open');
-      await page.locator('[data-back]').tap();
+      await page.locator('#battle-app [data-back]').tap();
       await page.getByRole('dialog').getByRole('button', { name: 'Resume battle', exact: true }).tap();
     }
     const result = await page.evaluate(() => {
@@ -93,28 +118,39 @@ try {
     assert.equal(result, 'plutonians');
     await heading('Victory').waitFor();
   };
+  /** Back out of the simulator to the Settings screen it was opened from, then to C&C. */
+  const leaveSimulator = async () => {
+    await button('Back to menu').tap();
+    await heading('Settings').waitFor();
+    await menu.back();
+    await button('Attack').waitFor();
+  };
 
-  await page.goto(legacyUrl(process.env.BATTLE_URL ?? origin + prefix));
-  await heading('Plutonian Tactics').waitFor();
-  await startControl(page, 'Campaign').tap();
-  await heading('Choose a planet').waitFor();
-  assert.equal(await page.locator('.start-screen').count(), 0);
-  const canvas = await page.locator('.ship-scene canvas').elementHandle();
+  await page.goto(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
+  await button('Start').waitFor({ timeout: 60000 });
+  await menu.enter();
   await button('Armory').tap();
   await heading('Armory').waitFor();
-  assert.equal(await armoryBalance(), '100 cr');
+  assert.equal(await menu.balance(), '100 cr');
   // The Armory has no campaign gate, and nothing bought persists across a reload: 100 cr buys Smokescreen.
   assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true);
-  await button('Campaign').tap();
-  assert.equal(await canvas.evaluate(node => node === document.querySelector('.ship-scene canvas')), true);
-  const planet = button(`${primary.name}, Available`);
-  await planet.tap();
+  await menu.back();
+  await button('Attack').tap();
+  await heading('Choose a planet').waitFor();
+  // The stale version 1 save is replaced by a fresh campaign: every planet starts Available.
+  assert.equal(await menu.planetStatus(primary.id).textContent(), 'Available');
+  assert.equal(await menu.planetStatus(secondary.id).textContent(), 'Available');
+  await menu.planet(primary.id).tap();
   await heading(primary.name).waitFor();
+  // Back from a planet's missions reaches the planet list, then C&C.
+  await menu.back();
+  await heading('Choose a planet').waitFor();
+  await menu.back();
   await button('Armory').tap();
   assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true, 'Opening a planet does not gate the Armory.');
-  // Simulator restores the station and cannot apply locked loadouts, commands or hotkeys.
-  await button('Simulator').tap();
-  await button('Start simulation').waitFor();
+  await menu.back();
+  // Simulator restores the menu and cannot apply locked loadouts, commands or hotkeys.
+  await menu.simulator();
   assert.equal(await page.evaluate(() => window.__battle.sim.tick), 0);
   await page.getByRole('button', { name: 'Battle tuning' }).tap();
   await page.locator('#tuning-panel').waitFor();
@@ -124,16 +160,19 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__battle.sim.equipment.map(side => side.sniper)), [0, 0]);
   await button('Start simulation').tap();
   await page.waitForFunction(() => window.__battle.sim.tick > 1);
-  await button('Back to Ship').tap();
+  await leaveSimulator();
+  await button('Armory').tap();
   await heading('Armory').waitFor();
-  assert.equal(await armoryBalance(), '100 cr');
-  // Campaign opens the planet list; the planet opens its missions.
-  await button('Campaign').tap();
-  await planet.tap();
-  await ready(first.name).tap();
-  await page.getByText('Simulate it with no consequences, or fight it live.').waitFor();
-  await button('Live').tap();
+  assert.equal(await menu.balance(), '100 cr');
+  await menu.back();
+  // Attack opens the planet list; the planet opens its missions with the first playable one already chosen.
+  await button('Attack').tap();
+  await menu.planet(primary.id).tap();
+  await menu.chosenMission(first.id).waitFor();
+  assert.equal(await page.locator('[data-launch="simulate"]').isVisible(), true);
+  await page.locator('[data-launch="live"]').tap();
   await page.waitForFunction(() => window.__mission?.deploying);
+  await uncovered();
   const battlefield = page.locator('#viewport');
   const fieldPoint = position => page.evaluate(position => {
     const { sim, renderer } = window.__mission;
@@ -177,14 +216,13 @@ try {
   await page.locator('[data-deploy]:enabled').waitFor();
   // Escape retains the desktop exit path without displaying a menu button on the scene.
   await page.keyboard.press('Escape');
-  await page.getByRole('dialog').getByRole('button', { name: 'Return to ship' }).tap();
-  await confirm(ready(first.name));
+  await page.getByRole('dialog').getByRole('button', { name: 'Return to menu' }).tap();
+  await launchLive(first);
   await page.locator('[data-deploy]:enabled').waitFor();
   assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10, 'Resuming keeps committed soldiers.');
   await button('Clear All').tap();
   await assertSceneOnly();
   await page.locator('.deploy-panel').waitFor({ state: 'hidden' });
-  const deployLabel = 'Deploy';
   await win();
   const overlay = page.locator('.mission-result');
   const report = overlay.locator('.report-page');
@@ -227,16 +265,22 @@ try {
   await heading('Armory').waitFor();
   await button(/Unlock Smokescreen/, false).tap();
   await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
-  await button('Campaign').tap();
-  await button(`${primary.name}, In progress`).tap();
-  await confirm(ready(finale.name));
+  // Back from the post-mission Armory reaches that planet's missions, with the unwon finale chosen; Back again lists the planets.
+  await menu.back();
+  await menu.chosenMission(finale.id).waitFor();
+  await menu.back();
+  await heading('Choose a planet').waitFor();
+  assert.equal(await menu.planetStatus(primary.id).textContent(), 'In progress');
+  await menu.planet(primary.id).tap();
+  await launchLive(finale);
   await win(true, finale.spawn);
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
   await button('Return to Ship').tap();
-  await button(`${primary.name}, Completed`).waitFor();
-  await button('Simulator').tap();
-  await button('Start simulation').waitFor();
+  await heading('Choose a planet').waitFor();
+  assert.equal(await menu.planetStatus(primary.id).textContent(), 'Completed');
+  await menu.back();
+  await menu.simulator();
   assert.equal(await page.locator('[data-upgrade="sniper"]').isEnabled(), true);
   assert.equal(await page.locator('[data-upgrade="rocket"]').isEnabled(), true);
   assert.equal(await page.locator('[data-upgrade="smoke"]').isEnabled(), true);
@@ -247,68 +291,66 @@ try {
     setEquipment(equipment); restartMap();
     return window.__battle.sim.equipment.map(army => [army.sniper, army.shotgun]);
   }), [[60, 0], [60, 0]]);
-  await button('Back to Ship').tap();
+  await leaveSimulator();
   await button('Armory').tap();
-  const balance = await armoryBalance();
-  await button('Campaign').tap();
+  await heading('Armory').waitFor();
+  const balance = await menu.balance();
+  await menu.back();
+  await button('Attack').tap();
   // Missions are picked freely from any campaign: another planet opens with nothing to start or abandon.
-  const secondPlanet = button(`${secondary.name}, Available`);
-  await secondPlanet.tap();
-  const openingSite = fixture.levels.find(level => level.id === secondary.levels[0]);
-  await ready(openingSite.name).waitFor();
+  assert.equal(await menu.planetStatus(secondary.id).textContent(), 'Available');
+  await menu.planet(secondary.id).tap();
+  await menu.chosenMission(secondary.levels[0]).waitFor();
+  await menu.back();
+  await menu.back();
   await button('Armory').tap();
-  assert.equal(await armoryBalance(), balance);
+  await heading('Armory').waitFor();
+  assert.equal(await menu.balance(), balance);
   assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
   await page.reload();
-  await startControl(page, 'Armory').tap();
+  await button('Start').waitFor({ timeout: 60000 });
+  await menu.enter();
+  await button('Armory').tap();
   await heading('Armory').waitFor();
-  assert.equal(await armoryBalance(), '100 cr');
+  assert.equal(await menu.balance(), '100 cr');
   // The Armory has no campaign gate, and nothing bought persists across a reload: 100 cr buys Smokescreen.
   assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true);
-  await button('Campaign').tap();
-  await planet.waitFor();
-  await secondPlanet.waitFor();
+  await menu.back();
+  await button('Attack').tap();
+  assert.equal(await menu.planetStatus(primary.id).textContent(), 'Available');
+  assert.equal(await menu.planetStatus(secondary.id).textContent(), 'Available');
   assert.deepEqual(errors, []);
   await ctx.close();
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }]) {
     const ctx = await context({ viewport });
     const page = await ctx.newPage();
-    await page.goto(legacyUrl(process.env.BATTLE_URL ?? origin + prefix));
-    const title = page.locator('.start-screen[data-live]');
-    await title.waitFor();
-    const controls = await title.locator('button').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+    const { button, heading, planet } = shipMenu(page);
+    const inside = (box, message) => assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + .5 && box.y >= 0 && box.y + box.height <= viewport.height + .5,
+      `${message} at ${viewport.width}×${viewport.height}`);
+    await page.goto(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
+    const start = button('Start');
+    await start.waitFor({ timeout: 60000 });
+    inside(await start.boundingBox(), 'Start is on screen');
+    await start.focus(); await page.keyboard.press('Enter');
+    await button('Attack').waitFor({ timeout: 30000 });
+    const controls = await page.locator('.ship-main-menu button').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
+    assert.equal(controls.length, 4);
     for (const [i, box] of controls.entries()) {
-      assert.ok(box.width >= 48 && box.height >= 48);
-      assert.ok(box.left >= 0 && box.right <= viewport.width && box.top >= 0 && box.bottom <= viewport.height);
-      if (i) assert.ok(controls[i - 1].right <= box.left, 'Start buttons should not overlap.');
+      assert.ok(box.width >= 48 && box.height >= 48, 'Main menu buttons are large touch targets.');
+      inside(box, 'Main menu buttons are on screen');
+      if (i) assert.ok(controls[i - 1].bottom <= box.top, 'Main menu buttons should not overlap.');
     }
-    await startControl(page, 'Armory').focus();
-    await page.keyboard.press('Enter');
-    await page.getByRole('heading', { name: 'Armory', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Campaign', exact: true }).click();
-    const planet = page.getByRole('button', { name: `${primary.name}, Available` });
-    await planet.focus(); await page.keyboard.press('Enter');
-    await page.getByRole('heading', { name: primary.name, exact: true }).waitFor();
-    const navigation = await page.getByRole('navigation', { name: 'Ship stations' }).boundingBox();
-    assert.ok(navigation.y + navigation.height <= viewport.height);
-    await ctx.close();
-  }
-  {
-    const ctx = await context({ viewport: { width: 360, height: 640 } });
-    await ctx.addInitScript(() => {
-      const getContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-        return type.startsWith('webgl') ? null : getContext.call(this, type, ...args);
-      };
-    });
-    const page = await ctx.newPage();
-    const fallback = page.waitForEvent('console', { predicate: message => message.text().includes('Start scene could not render') });
-    await page.goto(legacyUrl(process.env.BATTLE_URL ?? origin + prefix));
-    await fallback;
-    assert.equal(await page.locator('.start-screen[data-live]').count(), 0);
-    await startControl(page, 'Campaign').click();
-    await page.getByRole('heading', { name: 'Choose a planet' }).waitFor();
+    await button('Armory').focus(); await page.keyboard.press('Enter');
+    await heading('Armory').waitFor();
+    inside(await page.locator('.ship-continue').boundingBox(), 'The Armory Continue button stays on screen');
+    await page.locator('.ship-menu-ui [data-back]').focus(); await page.keyboard.press('Enter');
+    await button('Attack').focus(); await page.keyboard.press('Enter');
+    await heading('Choose a planet').waitFor();
+    await planet(primary.id).focus(); await page.keyboard.press('Enter');
+    await heading(primary.name).waitFor();
+    inside(await page.locator('.ship-menu-ui [data-back]').boundingBox(), 'Back is on screen');
+    inside(await page.locator('.ship-menu .ship-panel').boundingBox(), 'The mission panel fits the screen');
     await ctx.close();
   }
   }
@@ -368,10 +410,10 @@ try {
         </script>
         <body style="margin: 0">
           <header style="height: ${toolbarHeight}px">RUN toolbar</header>
-          <iframe src="${gameUrl}?${mount}&frontend=3d" style="display: block; border: 0; width: 100%; height: calc(100dvh - ${toolbarHeight}px)"></iframe>
+          <iframe src="${gameUrl}?${mount}&frontend=ship" style="display: block; border: 0; width: 100%; height: calc(100dvh - ${toolbarHeight}px)"></iframe>
         </body>` }));
     }
-    await page.goto(host === 'web' ? hostUrl : legacyUrl(gameUrl));
+    await page.goto(host === 'web' ? hostUrl : shipUrl(gameUrl));
     let landscapeTop = '72px';
     if (host === 'native') {
       const cdp = await ctx.newCDPSession(page);
@@ -384,35 +426,43 @@ try {
       }
     }
     const game = host === 'web' ? page.frameLocator('iframe') : page;
-    const heading = game.getByRole('heading', { name: 'Choose a planet', exact: true });
-    await game.locator('.start-screen[data-live]').waitFor();
-    await startControl(game, 'Campaign').focus(); await page.keyboard.press('Enter');
-    await heading.waitFor();
-    const ship = game.locator('.ship-app');
-    assert.ok((await heading.boundingBox()).y - toolbarHeight < 35, `The ship heading should start just below the ${host} toolbar.`);
-    assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingTop), '0px');
-    assert.equal(await ship.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
-    const planet = game.getByRole('button', { name: `${primary.name}, Available`, exact: true });
-    await planet.press('Enter');
+    const menu = shipMenu(game);
+    const heading = menu.heading('Choose a planet');
     const campaign = game.getByRole('heading', { name: primary.name, exact: true, level: 1 });
-    await campaign.waitFor();
-    assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
+    const openPlanet = async () => {
+      await menu.button('Start').waitFor({ timeout: 60000 });
+      await menu.button('Start').press('Enter');
+      await menu.button('Attack').waitFor({ timeout: 30000 });
+      await menu.button('Attack').press('Enter');
+      await heading.waitFor();
+      await menu.planet(primary.id).press('Enter');
+      await campaign.waitFor();
+    };
+    const ui = game.locator('.ship-menu-ui');
+    const padding = (locator, side) => locator.evaluate((node, side) => getComputedStyle(node)[side], side);
+    await openPlanet();
+    // The ship menu clears the top inset RUN reports (72 px) once, not that plus the webview's own inset (80 px in native).
+    assert.equal(await padding(ui, 'paddingTop'), '88px');
+    assert.equal(await padding(ui, 'paddingBottom'), '20px');
+    assert.equal(await ui.evaluate(() => window.browserLocksAccessed), undefined);
     await page.reload();
-    await game.locator('.start-screen[data-live]').waitFor();
-    await startControl(game, 'Campaign').focus(); await page.keyboard.press('Enter');
-    await planet.press('Enter');
-    await campaign.waitFor();
-    assert.equal(await ship.evaluate(() => window.browserLocksAccessed), undefined);
+    await openPlanet();
+    assert.equal(await ui.evaluate(() => window.browserLocksAccessed), undefined);
 
     const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
-    await game.getByRole('button', { name: 'Simulator', exact: true }).press('Enter');
-    await game.getByRole('button', { name: 'Start simulation', exact: true }).waitFor();
+    await menu.back(); await heading.waitFor();
+    await menu.back(); await menu.button('Settings').waitFor();
+    await menu.button('Settings').press('Enter');
+    await menu.button('Combat simulator').press('Enter');
+    await menu.button('Start simulation').waitFor();
     assert.equal(await paddingTop('.simulator-shell'), '0px');
-    await game.getByRole('button', { name: 'Back to Ship', exact: true }).press('Enter');
-
-    const site = game.getByRole('button', { name: `${first.name}, Ready`, exact: true });
-    await site.press('Enter');
-    await game.getByRole('button', { name: 'Live', exact: true }).press('Enter');
+    await menu.button('Back to menu').press('Enter');
+    await menu.heading('Settings').waitFor();
+    await menu.back();
+    await menu.button('Attack').press('Enter');
+    await menu.planet(primary.id).press('Enter');
+    await menu.chosenMission(first.id).waitFor();
+    await game.locator('[data-launch="live"]').press('Enter');
     const mission = game.locator('.mission-battle');
     await mission.waitFor();
     assert.equal(await paddingTop('.mission-battle'), '0px');

@@ -28,7 +28,7 @@ async function openDevStore(content: CampaignContent) {
 }
 
 /** Browser integration only: attaches the same controller to either presentation. */
-export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'buttons' | '3d' = 'ship') {
+export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'buttons' = 'ship') {
   const hosted = isHostedRundotGame();
   root.toggleAttribute('data-rundot-hosted', hosted);
   if (hosted) await import('@series-inc/rundot-game-sdk/api').catch(reason => console.warn('RUN host layout unavailable', reason));
@@ -65,7 +65,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       const key = CONTROL_STYLE_KEYS[platform], preference = readSetting(key);
       disposeSession = mountMissionBattle(session, { ...options,
         controlStyle: isTouchControlStyle(preference) ? preference : GAME_SETTINGS.touchControlStyles[platform],
-        leaveLabel: presentation === '3d' ? 'Return to ship' : 'Return to menu',
+        leaveLabel: 'Return to menu',
         onControlStyleChange: style => writeSetting(key, style),
         finish(result, _replay, overlay) { results = overlay; options.finish(result); },
       });
@@ -76,7 +76,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       const current = generation;
       const { mountSandbox } = await import('./main.ts');
       if (disposed || current !== generation) return;
-      disposeSession = await mountSandbox(session, { unlocks, back, backLabel: presentation === '3d' ? 'Back to Ship' : 'Back to menu' });
+      disposeSession = await mountSandbox(session, { unlocks, back, backLabel: 'Back to menu' });
       if (disposed || current !== generation) { disposeSession?.(); disposeSession = undefined; }
     },
     async squads(army, back, management, context) {
@@ -96,7 +96,6 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   const disposeHints = mountHintOverlay();
   let view: FrontendView;
   if (presentation === 'ship') { const { mountMenuShip } = await import('./menu-ship-frontend.ts'); view = mountMenuShip(menu, controller); }
-  else if (presentation === '3d') { const { mountShip } = await import('./ship.ts'); view = mountShip(menu, controller); }
   else { const { mountPlaceholder } = await import('./placeholder-frontend.ts'); view = mountPlaceholder(menu, controller); }
   const unsubscribe = controller.subscribe(state => {
     const inMenu = ['home', 'campaign', 'armory'].includes(state.screen);

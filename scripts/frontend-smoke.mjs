@@ -36,9 +36,8 @@ async function context(viewport, touch = false) {
 try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }, { width: 1280, height: 800 }]) {
     const ctx = await context(viewport);
-    const page = await ctx.newPage(), errors = [], requests = [];
+    const page = await ctx.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('request', request => requests.push(request.url()));
     const button = name => page.getByRole('button', { name, exact: true });
     await page.goto(origin + prefix);
     await page.getByRole('heading', { name: 'Plutonian Tactics', exact: true }).waitFor();
@@ -59,7 +58,6 @@ try {
     await button(`${campaign.name}, Available`).click();
     await button(`${levels[0].name}, Ready`).waitFor();
     assert.equal(await page.locator('canvas').count(), 0, 'Menus need no WebGL canvas.');
-    assert.ok(!requests.some(url => /start-scene|lower-bridge|start-(sky|planet|map|poster)/.test(url)), 'Menus do not load 3D title assets.');
     await page.screenshot({ path: `artifacts/frontend-${viewport.width}x${viewport.height}.png` });
     await button('Main menu').click();
     await button('Campaign').click();
@@ -144,5 +142,5 @@ try {
   assert.equal(await page.locator('.campaign-money').textContent(), '100 cr', 'Reload preserves the existing session-only campaign policy.');
   assert.deepEqual(errors, []);
   await ctx.close();
-  console.log('Button frontend passed: keyboard, responsive menus, no 3D menu assets, simulator return, mission retry, acceptance, purchases and campaign victory.');
+  console.log('Button frontend passed: keyboard, responsive menus, simulator return, mission retry, acceptance, purchases and campaign victory.');
 } finally { await browser.close(); }
