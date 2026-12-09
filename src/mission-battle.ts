@@ -2,6 +2,7 @@ import './holo-theme.css';
 import './mission.css';
 import { abilityCost } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
+import { CreditDisplay } from './credit-display.ts';
 import { music } from './music.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
@@ -132,6 +133,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   let hold: { point: GroundPoint; at: number } | undefined;
   let scale: { point: GroundPoint; radius: number; limit: number; count?: number; resized: boolean; wheelUntil: number } | undefined;
 
+  /** The player's credits beside the troop count; see CreditDisplay for the spending-feedback hooks. */
+  const credits = new CreditDisplay();
   const dialog = find<HTMLDialogElement>('[data-menu]');
   find('[data-back]').textContent = 'Menu';
   const card = new SoldierCard(find('#viewport'), () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
@@ -196,6 +199,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     deploy?.dispose(); deploy = undefined;
     renderer.idle = false; app.classList.remove('deploying', 'scene-only-deploy');
     find('.mission-hud').hidden = false;
+    credits.mount(find('.mission-counts'));
     inspect(0);
     audio.reset(sim);
     showRanks();
@@ -219,6 +223,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   if (deploy) {
     renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true;
     app.classList.add('scene-only-deploy'); find('.mission-hud').hidden = true;
+    credits.mount(find('.deploy-remaining'));
   }
   const tiles = UPGRADES.map(upgrade => {
     const button = find<HTMLButtonElement>(`[data-upgrade="${upgrade.id}"]`);
@@ -396,6 +401,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   function updateHud() {
     find('[data-allies]').textContent = `Plutonians ${deploy ? deploy.preview.records.size : sim.alive[0]}`;
+    credits.set(attempt && !deploy ? attempt.available : army.credits);
     card.update(sim);
     updateTiles();
     updatePanel();
@@ -616,12 +622,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   if (deploy) updateHud(); else begin();
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
-  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, audio, renderer };
+  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, audio, renderer };
   return Object.assign(() => {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
     input.dispose(); audio.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
-  }, { back: requestBack });
+  }, { back: requestBack, credits });
 }
