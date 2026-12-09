@@ -32,7 +32,7 @@
   text-shadow: var(--holo-text-glow);
 }
 .mission-battle button:hover:enabled, .placeholder-app button:hover:enabled, .campaign-page button:hover:enabled { border-color: var(--accent); }
-.mission-battle button:active:enabled:not(.deploy-remove, .squad-go, .scale-zone-confirm), .campaign-page button:active:enabled { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
+.mission-battle button:active:enabled:not(.deploy-remove, .deploy-order, .squad-go, .scale-zone-confirm), .campaign-page button:active:enabled { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
 .mission-battle button.primary, .placeholder-app button.primary, .campaign-page button.primary {
   background: var(--holo-fill-active);
   border-color: var(--accent);
@@ -180,7 +180,15 @@
 .deploy-label { position: absolute; left: 0; top: 0; border: 1px solid currentColor; border-radius: 6px; padding: 3px 6px; color: var(--accent); background: var(--holo-tint-strong); font: 700 .72rem system-ui, sans-serif; white-space: nowrap; }
 .deploy-label.enemy { color: var(--threat); }
 .deploy-remove-pins { position: absolute; left: 0; top: 0; display: flex; z-index: 1; }
-.deploy-buying .deploy-remove-pins { display: none; }
+.deploy-buying :is(.deploy-remove-pins, .deploy-order) { display: none; }
+/* Command abilities queued on the deploy screen (deploy-orders.ts): the ability's icon on its zone; tap to cancel. */
+.deploy-orders { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.mission-battle button.deploy-order { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--upgrade); pointer-events: auto; touch-action: manipulation; }
+.deploy-order svg { width: 30px; height: 30px; padding: 5px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 50%; background: var(--holo-tint-strong); }
+.deploy-order span { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid #ff756a; background: #2d1718; color: #ff756a; font: 750 13px/1 system-ui, sans-serif; }
+.deploy-order[hidden] { display: none; }
 .mission-battle button.deploy-remove { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; pointer-events: auto; background: transparent; border: 0; border-radius: 50%; color: #ff756a; }
 .deploy-remove span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; background: #2d1718; font: 750 18px/1 system-ui, sans-serif; }
 .deploy-remove:hover:enabled span { background: #542523; }

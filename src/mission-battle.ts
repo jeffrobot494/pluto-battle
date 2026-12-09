@@ -203,7 +203,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       { placed: count => options.onSoldiersPlaced?.(count), deployClicked: () => options.onDeployClicked?.() });
   }
   /** Deploy-screen purchases, handed to the battle when it starts (see DeployOrders). */
-  const orders = deploy && !player ? new DeployOrders(deploy.preview, army, unlocked) : undefined;
+  const orders = deploy && !player ? new DeployOrders(deploy.preview, army, unlocked, find('#viewport'), settings.justTapAbilities) : undefined;
+  if (orders) orders.onCancel = refund => { deploy?.setMarkers(orders.rings()); updateHud(); floats.below(refund, credits.amount); };
   /** Who prices and takes purchases now: the deploy screen's orders, then the battle's attempt. */
   const buyer = () => deploy ? orders : attempt;
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
@@ -233,7 +234,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     try { ({ sim, soldiers, attempt, recorder, squadOrders } = launch(spawn)); }
     catch (reason) { options.onStartFailed?.(); deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
     // Deploy-screen purchases become the battle's first inputs, before its first tick.
-    orders?.launch(sim, soldiers);
+    orders?.launch(sim, soldiers, attempt);
     begin();
   }
   /** Battle purchases: a floating "−N" over each soldier equipped (the attempt charges them through the same hook). */
@@ -289,7 +290,13 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function applyAim(point: GroundPoint, size: number | 'just-tap') {
     const upgrade = menu.selected;
     if (!upgrade || paused || dialog.open) return;
-    if (deploy) { if (orders) showSpends(orders.issue(upgrade, point, size)); }
+    if (deploy) {
+      if (!orders) return;
+      showSpends(orders.issue(upgrade, point, size));
+      deploy.setMarkers(orders.rings());
+      // One order per ability: once queued, its tile reads "Queued" until the marker is tapped.
+      if (upgrade.kind === 'ability' && orders.status(upgrade) === 'Queued') menu.select(null);
+    }
     else if (attempt) attempt.issue(upgrade, point, size);
     updateHud();
   }
@@ -603,6 +610,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       renderer.update(sim, 1, sim.time);
       drawAim(now);
       floats.frame(project);
+      orders?.frame(project);
       card.position(sim, renderer);
       if (now - lastHud >= 160) { updateHud(); lastHud = now; }
       frame = requestAnimationFrame(animate);
@@ -661,11 +669,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   if (deploy) updateHud(); else begin();
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
-  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, audio, renderer };
+  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, get recorder() { return recorder; }, audio, renderer };
   return Object.assign(() => {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
-    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
+    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose(); orders?.dispose();
     input.dispose(); audio.dispose(); floats.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
   }, { back: requestBack, credits });

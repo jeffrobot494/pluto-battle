@@ -1,5 +1,6 @@
 // Deploy-screen purchases: equipment bought for placed soldiers (floating cost, credit flash, refund when they are
-// cleared or the screen is left) and carried into the battle as tick-0 commands.
+// cleared or the screen is left) and command abilities queued for mission start (marker cancels), all carried into the
+// battle as tick-0 commands.
 // Screenshots go to the folder given as the first argument (default: test-results/deploy-purchases).
 // Run from the repo root: node scripts/deploy-purchases-smoke.mjs [outDir]
 import assert from 'node:assert/strict';
@@ -109,17 +110,42 @@ try {
   assert.equal(await page.locator('.credit-float[data-tone="gain"]').count(), 1, 'The refund floats under the total.');
   await shot('03-cleared-refund');
 
+  // Command abilities: queue one for mission start, cancel it from its marker.
+  const field = { x: 195, y: 330 };
+  const order = page.locator('.deploy-order');
+  const full = await shown();
+  await page.locator('[data-upgrade="plasma"]').click();
+  await page.touchscreen.tap(field.x, field.y);
+  await page.waitForTimeout(150);
+  assert.equal(await order.count(), 1, 'A queued command shows its marker.');
+  const plasmaCost = full - await shown();
+  assert.ok(plasmaCost > 0, 'Queuing a command takes its price off the total.');
+  assert.equal(await page.locator('[data-upgrade="plasma"] small').textContent(), 'Queued');
+  assert.equal(await page.locator('[data-upgrade="plasma"]').getAttribute('aria-pressed'), 'false', 'Queuing disarms the ability.');
+  await page.waitForTimeout(400); await shot('04-queued-plasma');
+  await order.click();
+  await page.waitForTimeout(150);
+  assert.equal(await order.count(), 0, 'Tapping the marker cancels the order.');
+  assert.equal(await shown(), full, 'Cancelling returns the credits.');
+  assert.notEqual(await page.locator('[data-upgrade="plasma"] small').textContent(), 'Queued');
+  await page.waitForTimeout(1300);
+
   // Buy again, then leave: nothing is spent.
   await place();
   await page.locator('[data-upgrade="jumpjets"]').click();
   const jets = await soldierPoint(JUMPJETS);
   await page.touchscreen.tap(jets.x, jets.y);
   await page.waitForTimeout(150);
+  await page.locator('[data-upgrade="smoke"]').click();
+  await page.touchscreen.tap(field.x, field.y);
+  await page.waitForTimeout(150);
+  assert.equal(await order.count(), 1);
   assert.ok(await shown() < start);
   await page.locator('[data-deploy-back]').click();
   await page.locator('[data-mission]').first().waitFor();
   await openDeploy();
-  assert.equal(await shown(), start, 'Leaving the deploy screen returns every purchase.');
+  assert.equal(await shown(), start, 'Leaving the deploy screen returns every purchase and order.');
+  assert.equal(await order.count(), 0);
 
   // Buy and start: the battle charges the same soldiers at tick 0.
   await place();
@@ -130,16 +156,32 @@ try {
   const buyers = await equipped(JUMPJETS), before2 = await shown();
   assert.ok(buyers.length > 0);
   await page.locator('[data-upgrade="jumpjets"]').click();
+  await page.locator('[data-upgrade="plasma"]').click();
+  await page.touchscreen.tap(field.x, field.y);
+  await page.locator('[data-upgrade="smoke"]').click();
+  await page.touchscreen.tap(field.x + 60, field.y + 40);
+  await page.waitForTimeout(150);
+  assert.equal(await order.count(), 2);
+  await page.waitForTimeout(300); await shot('05-deploy-orders');
+  const before3 = await shown();
   await page.locator('[data-deploy]:enabled').click();
   await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
   await page.waitForTimeout(300);
   const battle = await page.evaluate(() => {
-    const { sim, records, credits } = window.__mission;
-    return { tick: sim.tick, shown: credits.value, equipped: [...records.keys()].filter(id => sim.inventory[sim.byId.get(id)] & 64).map(id => records.get(id).id) };
+    const { sim, records, credits, recorder } = window.__mission, a = sim.abilities, zones = [];
+    for (let n = 0; n < a.capacity; n++) if (a.state[n]) zones.push({ kind: a.kind[n], startAt: a.startAt[n], resolveAt: a.resolveAt[n] });
+    const commands = recorder?.events.filter(e => e.kind === 'command').map(e => ({ at: e.at, type: e.command.type, ...(e.command.ability ? { ability: e.command.ability } : {}) }));
+    return { tick: sim.tick, shown: credits.value, zones, commands, plasmaDelay: sim.tuning.plasmaDelay, smokeDelay: sim.tuning.smokeDelay,
+      equipped: [...records.keys()].filter(id => sim.inventory[sim.byId.get(id)] & 64).map(id => records.get(id).id) };
   });
+  console.log('Battle start:', JSON.stringify({ zones: battle.zones, commands: battle.commands }));
   for (const id of buyers) assert.ok(battle.equipped.includes(id), `Soldier ${id} starts the battle with the jumpjets bought for them.`);
-  assert.ok(battle.shown <= before2, 'The battle starts with the purchases charged.');
-  await shot('04-battle');
+  assert.ok(battle.shown <= before3, 'The battle starts with the purchases charged.');
+  assert.deepEqual(battle.zones.map(z => [z.kind, z.startAt]), [[0, 0], [1, 0]], 'Queued plasma and smoke are cast at 0:00.');
+  assert.deepEqual(battle.zones.map(z => z.resolveAt), [battle.plasmaDelay, battle.smokeDelay], 'Their delays run from mission start.');
+  if (battle.commands) assert.deepEqual(battle.commands, [{ at: 0, type: 'upgrade' }, { at: 0, type: 'ability', ability: 'plasma' }, { at: 0, type: 'ability', ability: 'smoke' }],
+    'The replay records the deploy orders as tick-0 commands.');
+  await shot('06-battle');
 } finally {
   await browser.close();
   await server.close();
