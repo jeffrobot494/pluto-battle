@@ -38,7 +38,7 @@ export class DeployPhase {
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
     private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
     private onPlan?: (plan: DeployPlan) => Promise<void>, private squads: readonly SquadRecord[] = [],
-    private observe?: { placed(count: number): void; deployClicked(): void }) {
+    private observe?: { placed(count: number): void; deployClicked(): void; cleared?(): void }) {
     const { level } = mission;
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
@@ -92,6 +92,7 @@ export class DeployPhase {
         this.renderer.setZone(null);
         this.plan.zones.length = 0;
         this.plan.counts!.fill(0);
+        this.observe?.cleared?.();
         void this.changed();
         return;
       }

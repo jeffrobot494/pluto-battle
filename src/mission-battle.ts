@@ -200,7 +200,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   if (prepared) {
     deploy = new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan, options.squads,
-      { placed: count => options.onSoldiersPlaced?.(count), deployClicked: () => options.onDeployClicked?.() });
+      { placed: count => options.onSoldiersPlaced?.(count), deployClicked: () => options.onDeployClicked?.(), cleared: () => orders?.cancelAll() });
   }
   /** Deploy-screen purchases, handed to the battle when it starts (see DeployOrders). */
   const orders = deploy && !player ? new DeployOrders(deploy.preview, army, unlocked, find('#viewport'), settings.justTapAbilities) : undefined;

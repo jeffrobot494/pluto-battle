@@ -141,6 +141,19 @@ try {
   await page.waitForTimeout(150);
   assert.equal(await order.count(), 1);
   assert.ok(await shown() < start);
+  // Clear All cancels queued orders too, with the troops' equipment (queuing already disarmed the ability).
+  assert.equal(await page.locator('[aria-pressed="true"].upgrade-button').count(), 0);
+  await page.locator('[data-clear-all]').click();
+  await page.waitForTimeout(300);
+  assert.equal(await order.count(), 0, 'Clear All cancels every queued order.');
+  assert.equal(await shown(), start, 'Clear All returns the credits held for the orders.');
+  await page.waitForTimeout(300); await shot('04b-clear-all-orders');
+  await place();
+  await page.locator('[data-upgrade="smoke"]').click();
+  await page.touchscreen.tap(field.x, field.y);
+  await page.waitForTimeout(150);
+  assert.equal(await order.count(), 1);
+  assert.ok(await shown() < start);
   await page.locator('[data-deploy-back]').click();
   await page.locator('[data-mission]').first().waitFor();
   await openDeploy();

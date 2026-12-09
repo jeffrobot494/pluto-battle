@@ -181,6 +181,8 @@
 .deploy-label.enemy { color: var(--threat); }
 .deploy-remove-pins { position: absolute; left: 0; top: 0; display: flex; z-index: 1; }
 .deploy-buying :is(.deploy-remove-pins, .deploy-order) { display: none; }
+/* The deploy screen's "Tap to place troops" hint would mislead while a purchase or ability is armed. */
+body:has(.mission-battle.deploying.deploy-buying) .hint-overlay { visibility: hidden; }
 /* Command abilities queued on the deploy screen (deploy-orders.ts): the ability's icon on its zone; tap to cancel. */
 .deploy-orders { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .mission-battle button.deploy-order { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;

@@ -31,7 +31,7 @@ export interface Spend { cost: number; at: GroundPoint }
  * - one queued order per ability (the battle's cooldown would refuse a second cast at the start anyway); its tile reads
  *   "Queued" until the order is cancelled;
  * - the order's price (by zone size, as in battle) leaves the shown total at once; tapping its marker cancels it and
- *   returns the credits; clearing troops leaves orders alone;
+ *   returns the credits; Clear All cancels every order the same way;
  * - on Deploy, after the equipment, each order is issued to the battle in the order it was queued, through the same
  *   MissionAttempt.issue as a battle tap, before the first tick: it is charged, recorded and validated exactly like a
  *   cast at 0:00, and its delay and cooldown run from mission start. An order the battle refuses (say, a drop pod with
@@ -122,6 +122,8 @@ export class DeployOrders {
     order.marker.remove();
     this.onCancel?.(order.cost);
   }
+  /** Clear All: cancels every queued order, returning their credits. */
+  cancelAll() { for (const order of [...this.queued]) this.cancel(order); }
   /** Ground rings for the queued orders, in their abilities' colours. */
   rings(): GroundRing[] {
     return this.queued.map(({ point, radius, upgrade }) => ({ x: point.x, z: point.z, radius, color: upgrade.color, fill: .45 }));
