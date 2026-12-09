@@ -1,4 +1,4 @@
-import type { BiomeCoverKind } from './cover.ts';
+import type { BiomeCoverKind, CoverKind } from './cover.ts';
 import { archetypeById, type TerrainPalette } from './terrain-archetypes.ts';
 import type { EnemyShape } from './soldier-model.ts';
 
@@ -34,6 +34,11 @@ export interface Biome {
   sky?: { top: string; horizon: string; fog: string };
   /** Smoking craters' timer; absent = CRATER_SMOKE. */
   craterSmoke?: CraterSmoke;
+  /** Which shared cover kinds (cover.ts COVER_KINDS) the biome scatters with its own; absent = all of them. */
+  sharedCover?: readonly CoverKind[];
+  /** Render-only dressing outside the battlefield: 'meadow' = trees, bushes, a pond and domes (meadow-scenery.ts).
+   * Absent: the terrain's own (Zenovia's sandy basin on canyon and fortress maps). */
+  scenery?: 'meadow';
 }
 /**
  * Smoking craters puff the Smoke Screen ability's smoke over themselves: `lasts` seconds out of every `every`, the
@@ -56,6 +61,25 @@ const jungle: Biome = {
   sky: { top: '#16302a', horizon: '#86ad96', fog: '#7aa38c' },
 };
 
+/** Zenobia IV, the peaceful world of the campaign preview: lime rolling grass, lavender rocks and a lilac sky, with
+ * white dome houses, greenhouses, a watch post and broad-crowned trees. */
+const countryside: Biome = {
+  id: 'countryside', name: 'Green countryside',
+  palette: {
+    low: '#347510', high: '#74b512', cliff: '#8f7ab8', ramp: '#e0c088', rocks: ['#a88bcf', '#9478bd', '#bba0e0', '#8a70b0'],
+    sky: '#b8aae6', hemiSky: '#f2f0dc', hemiGround: '#3a6414', sun: '#fff4dc', sunIntensity: 2.8, skirt: '#5a9c18', backdrop: '#6eae1c', strata: 0.12,
+  },
+  cover: ['dome-house', 'dome-house', 'dome-hut', 'dome-hut', 'dome-hut', 'meadow-tree', 'meadow-tree', 'meadow-tree', 'greenhouse', 'watch-post', 'meadow-rocks', 'meadow-rocks'],
+  maxPerKind: { 'dome-house': 4, 'dome-hut': 5, greenhouse: 2, 'watch-post': 1 },
+  // Only the shared kinds a peaceful village would have: crates and a few hasty barricades.
+  sharedCover: ['cargo', 'barricade'],
+  scenery: 'meadow',
+  // Zenobians are cream like their domes, with a violet visor: bright on the grass and far from the player's black.
+  enemy: { body: '#eee4cc', visor: '#a24dff' },
+  // A soft lilac sky over a pale, hazy horizon.
+  sky: { top: '#7f6fd6', horizon: '#ddd3f6', fog: '#cfc4ee' },
+};
+
 /** The three original biomes keep their terrain archetypes' palettes. */
 export const BIOMES: readonly Biome[] = [
   { id: 'blasted', name: 'Purple blasted land', paletteFrom: 'craters', cover: ['smoking-crater', 'smoking-crater', 'smoking-crater', 'fungal-spires', 'dead-creature', 'dead-creature'], maxPerKind: { 'smoking-crater': 4, 'dead-creature': 3 }, craterSmoke: CRATER_SMOKE,
@@ -74,6 +98,7 @@ export const BIOMES: readonly Biome[] = [
     // Cold steel-blue sky over a white, misty horizon.
     sky: { top: '#3f5b8c', horizon: '#c9d6e8', fog: '#b4c3d9' } },
   jungle,
+  countryside,
 ];
 export const biomeById = (id: string | undefined) => BIOMES.find(b => b.id === id);
 

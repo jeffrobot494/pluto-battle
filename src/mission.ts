@@ -88,7 +88,7 @@ export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   if (key !== terrainCache?.key) {
     const clear = startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) }));
     const biome = levelBiome(level);
-    const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind);
+    const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind, biome.sharedCover);
     const { terrain } = value, appearance = level.appearance;
     terrain.biome = biome.id;
     const palette = levelPalette(level);

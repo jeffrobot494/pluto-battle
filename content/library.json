@@ -98,7 +98,7 @@
       "id": "3108361068-487241329-1908014164-1547061481",
       "name": "Zenobia Landing",
       "terrain": "canyon",
-      "biome": "canyon",
+      "biome": "countryside",
       "seed": 74319,
       "width": 56,
       "length": 68,
@@ -148,11 +148,6 @@
         "z": 41
       },
       "victoryPayout": 120,
-      "appearance": {
-        "ground": "#b98d68",
-        "rock": "#6a514b",
-        "sky": "#392b3b"
-      },
       "description": "A quiet farming town on the outskirts of a great city."
     },
     {

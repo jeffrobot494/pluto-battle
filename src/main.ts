@@ -200,7 +200,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   // `?biome=<id>` dresses sandbox battles in a biome (biomes.ts): palette, props and enemy look. Replays stay bare.
   const forcedBiome = biomeById(parameters.get('biome') ?? undefined);
   function sandboxTerrain(values: typeof tuning, mapSeed: number) {
-    const value = prepareTerrain(values, mapSeed, forcedArchetype, undefined, [], forcedBiome?.cover ?? [], forcedBiome?.maxPerKind);
+    const value = prepareTerrain(values, mapSeed, forcedArchetype, undefined, [], forcedBiome?.cover ?? [], forcedBiome?.maxPerKind, forcedBiome?.sharedCover);
     if (forcedBiome) { value.terrain.biome = forcedBiome.id; if (forcedBiome.palette) value.terrain.palette = forcedBiome.palette; }
     return value;
   }

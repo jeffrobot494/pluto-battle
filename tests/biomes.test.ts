@@ -86,3 +86,18 @@ test('every shipped level names a biome; one matching its landform keeps the lan
     if (level.biome === ARCHETYPE_BIOME[level.terrain]) assert.equal(levelTerrain({ ...level, appearance: undefined }).terrain.palette, archetypeById(level.terrain)!.palette, level.name);
   }
 });
+
+test('Zenobia Landing is green countryside: its palette, a dome village with trees, only crates and barricades shared', () => {
+  const level = LIBRARY.levels.find(l => l.name === 'Zenobia Landing')!, biome = biomeById('countryside')!;
+  assert.equal(level.biome, 'countryside');
+  assert.equal(level.appearance, undefined, 'hand-set colours would hide the biome palette');
+  const { terrain } = levelTerrain(level);
+  assert.equal(terrain.palette, biome.palette);
+  for (const kind of ['dome-house', 'dome-hut', 'meadow-tree'] as const) {
+    const props = terrain.cover.objects.filter(o => o.kind === kind);
+    assert.ok(props.length > 0, `${kind} placed`);
+    assert.ok(props.some(o => terrain.cover.anchors.some(a => a.object === o.id)), `${kind} gives cover`);
+  }
+  const allowed = new Set<string>([...biome.cover, ...biome.sharedCover!]);
+  assert.ok(terrain.cover.objects.every(o => allowed.has(o.kind)), 'no wrecks, walls or spires in the village');
+});
