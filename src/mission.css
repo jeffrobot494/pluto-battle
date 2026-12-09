@@ -63,6 +63,28 @@
   color: var(--money); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mission-credits strong { color: inherit; }
 .mission-credits .ui-icon { width: 1.15em; height: 1.15em; flex: none; }
+.mission-credits[data-flash] { animation: credit-flash .55s ease-out; }
+@keyframes credit-flash {
+  0% { color: #fff; text-shadow: 0 0 10px var(--money), 0 0 3px #fff; scale: 1.16; }
+  100% { text-shadow: none; scale: 1; }
+}
+/* Floating credit changes (CreditFloats): "−30" over each soldier equipped, "+30" under the total for a refund. */
+.credit-floats { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.credit-float { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); color: var(--money); white-space: nowrap;
+  font: 800 .85rem system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 6px #000; animation: credit-float 1.1s ease-out both; }
+.credit-float[data-tone=gain] { color: var(--accent); }
+.credit-float.fixed { transform: translate(-50%, 0); }
+@keyframes credit-float {
+  0% { translate: 0 6px; opacity: 0; }
+  15% { translate: 0 0; opacity: 1; }
+  100% { translate: 0 -36px; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mission-credits[data-flash] { animation-name: credit-flash-still; }
+  @keyframes credit-flash-still { 0% { color: #fff; } }
+  .credit-float { animation-name: credit-float-still; }
+  @keyframes credit-float-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
 .mission-credits-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mission-battle .upgrade-controls { display: contents; }
 .mission-upgrades { display: contents; }
@@ -71,6 +93,11 @@
 .mission-equipment-panel { position: absolute; left: calc(var(--safe-left) + 64px); right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 8px); z-index: 2;
   display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
 .mission-equipment { display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; pointer-events: auto; }
+/* Deploy screen: the same rails sit bottom-left, above Clear All / Deploy and clear of the squads panel on the right. */
+.deploying .mission-equipment-panel { left: calc(var(--safe-left) + 10px); right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 66px); align-items: flex-start; }
+.deploying:has(.deploy-squads:not([hidden])) .mission-equipment-panel { right: calc(var(--safe-right) + 20px + clamp(90px, 26vw, 144px)); }
+.deploying :is(.mission-equipment, .mission-abilities) { flex-direction: row; flex-wrap: wrap-reverse; }
+.deploying .mission-equipment .upgrade-button:is([data-upgrade=truck], [data-upgrade=walker]) { display: none; } /* vehicles are bought in battle */
 .mission-battle .upgrade-button[hidden] { display: none; }
 .mission-equipment:not(:has(.upgrade-button:not([hidden]))), .mission-abilities:not(:has(.upgrade-button:not([hidden]))) { display: none; }
 .mission-battle .mission-pause { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 9px; pointer-events: auto; }
@@ -153,6 +180,7 @@
 .deploy-label { position: absolute; left: 0; top: 0; border: 1px solid currentColor; border-radius: 6px; padding: 3px 6px; color: var(--accent); background: var(--holo-tint-strong); font: 700 .72rem system-ui, sans-serif; white-space: nowrap; }
 .deploy-label.enemy { color: var(--threat); }
 .deploy-remove-pins { position: absolute; left: 0; top: 0; display: flex; z-index: 1; }
+.deploy-buying .deploy-remove-pins { display: none; }
 .mission-battle button.deploy-remove { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; pointer-events: auto; background: transparent; border: 0; border-radius: 50%; color: #ff756a; }
 .deploy-remove span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; background: #2d1718; font: 750 18px/1 system-ui, sans-serif; }
 .deploy-remove:hover:enabled span { background: #542523; }

@@ -49,3 +49,56 @@ export class CreditDisplay {
   /** Moves the display to the end of `parent` (the deploy pill, then the battle counts). */
   mount(parent: Element) { if (this.element.parentElement !== parent) parent.append(this.element); }
 }
+
+type ScreenPoint = { x: number; y: number };
+/**
+ * Floating credit text ("-30", "+30") that rises and fades over the battlefield: above a soldier (a world point,
+ * re-projected every frame so it follows the camera) or beside an element such as the credit total.
+ */
+export class CreditFloats {
+  private readonly layer: HTMLElement;
+  private readonly items = new Set<{ element: HTMLElement; point: { x: number; y: number; z: number } }>();
+
+  constructor(host: HTMLElement) {
+    this.layer = document.createElement('div');
+    this.layer.className = 'credit-floats';
+    this.layer.setAttribute('aria-hidden', 'true');
+    host.append(this.layer);
+  }
+
+  private add(amount: number, place: (element: HTMLElement) => void) {
+    const element = document.createElement('span');
+    element.className = 'credit-float';
+    element.dataset.tone = amount < 0 ? 'spend' : 'gain';
+    element.textContent = `${amount < 0 ? '−' : '+'}${Math.abs(amount).toLocaleString()}`;
+    place(element);
+    this.layer.append(element);
+    element.addEventListener('animationend', () => element.remove(), { once: true });
+    // Without animations (reduced motion, hidden tab) the text still goes away.
+    setTimeout(() => element.remove(), 2500);
+    return element;
+  }
+  /** A change shown above a world point; `project` places it each frame (see `frame`). */
+  atWorld(amount: number, point: { x: number; y: number; z: number }, project: (x: number, y: number, z: number) => ScreenPoint | null, delay = 0) {
+    const item = { element: this.add(amount, element => { element.style.animationDelay = `${delay}ms`; }), point };
+    this.items.add(item);
+    item.element.addEventListener('animationend', () => this.items.delete(item), { once: true });
+    setTimeout(() => this.items.delete(item), 2500);
+    this.place(item, project);
+  }
+  /** A change shown just below `anchor` (screen-fixed). */
+  below(amount: number, anchor: Element) {
+    const box = anchor.getBoundingClientRect(), origin = this.layer.getBoundingClientRect();
+    this.add(amount, element => { element.classList.add('fixed'); element.style.left = `${box.left + box.width / 2 - origin.left}px`; element.style.top = `${box.bottom - origin.top + 18}px`; });
+  }
+  /** Keeps world-anchored text over its point as the camera moves. */
+  frame(project: (x: number, y: number, z: number) => ScreenPoint | null) {
+    for (const item of this.items) this.place(item, project);
+  }
+  private place(item: { element: HTMLElement; point: { x: number; y: number; z: number } }, project: (x: number, y: number, z: number) => ScreenPoint | null) {
+    const screen = project(item.point.x, item.point.y + 2.2, item.point.z);
+    item.element.hidden = !screen;
+    if (screen) { item.element.style.left = `${screen.x}px`; item.element.style.top = `${screen.y}px`; }
+  }
+  dispose() { this.layer.remove(); this.items.clear(); }
+}

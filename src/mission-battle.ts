@@ -2,7 +2,9 @@ import './holo-theme.css';
 import './mission.css';
 import { abilityCost } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
-import { CreditDisplay } from './credit-display.ts';
+import { CreditDisplay, CreditFloats } from './credit-display.ts';
+import { CAMPAIGN_PRICES } from './content.ts';
+import { DeployOrders, type Spend } from './deploy-orders.ts';
 import { music } from './music.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { BattleInput, type GroundPoint } from './battle-input.ts';
@@ -131,14 +133,23 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   let frame = 0, lastFrame = 0, accumulator = 0, lastHud = -Infinity, fps = 0;
   let paused = false, disposed = false, showResultsAt = 0, result: MissionResult | undefined, shown = false;
   let hold: { point: GroundPoint; at: number } | undefined;
-  let scale: { point: GroundPoint; radius: number; limit: number; count?: number; resized: boolean; wheelUntil: number } | undefined;
+  /** `troops`: a deploy zone for soldiers, not a purchase. */
+  let scale: { point: GroundPoint; radius: number; limit: number; count?: number; resized: boolean; wheelUntil: number; troops: boolean } | undefined;
 
   /** The player's credits beside the troop count; see CreditDisplay for the spending-feedback hooks. */
   const credits = new CreditDisplay();
+  const floats = new CreditFloats(find('#viewport'));
+  const project = (x: number, y: number, z: number) => renderer.worldScreen(x, y, z);
+  // Every change flashes the total; spending also chimes (kill rewards stay quiet: they come too often).
+  credits.onChange = (next, previous) => { credits.flash(); if (next < previous) audio.cue('purchase'); };
+  /** Floating "−N" over each soldier a purchase equipped, cascading so a packed group's costs stay readable. */
+  const showSpends = (spends: readonly Spend[]) => spends.forEach(({ cost, at }, n) => floats.atWorld(-cost, at, project, Math.min(n, 8) * 70));
   const dialog = find<HTMLDialogElement>('[data-menu]');
   find('[data-back]').textContent = 'Menu';
   const card = new SoldierCard(find('#viewport'), () => inspect(0), id => deploy ? deploy.preview.records.get(id) : soldiers.get(id));
   const menu = new UpgradeMenu(app, upgrade => {
+    // While a purchase is armed on the deploy screen, taps buy: the placement pins step aside so they cannot be hit by mistake.
+    app.classList.toggle('deploy-buying', !!upgrade);
     input?.cancel();
     finishScale(false);
     if (upgrade) inspect(0);
@@ -191,6 +202,10 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     deploy = new DeployPhase(app, renderer, prepared, army, options.plan ?? { zones: [], zone: 0 }, settings, options.controlStyle, start, options.savePlan, options.squads,
       { placed: count => options.onSoldiersPlaced?.(count), deployClicked: () => options.onDeployClicked?.() });
   }
+  /** Deploy-screen purchases, handed to the battle when it starts (see DeployOrders). */
+  const orders = deploy && !player ? new DeployOrders(deploy.preview, army, unlocked) : undefined;
+  /** Who prices and takes purchases now: the deploy screen's orders, then the battle's attempt. */
+  const buyer = () => deploy ? orders : attempt;
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
   function begin() {
@@ -204,6 +219,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     audio.reset(sim);
     showRanks();
     menu.element.hidden = !!player;
+    watchUpgrades();
     // Replays keep the playback toggle even though equipment purchases are hidden.
     if (player) app.append(pause);
     pause.hidden = pause.disabled = false;
@@ -216,10 +232,21 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (disposed || !deploy) return;
     try { ({ sim, soldiers, attempt, recorder, squadOrders } = launch(spawn)); }
     catch (reason) { options.onStartFailed?.(); deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
+    // Deploy-screen purchases become the battle's first inputs, before its first tick.
+    orders?.launch(sim, soldiers);
     begin();
   }
+  /** Battle purchases: a floating "−N" over each soldier equipped (the attempt charges them through the same hook). */
+  function watchUpgrades() {
+    const charged = sim.upgraded;
+    sim.upgraded = (id, weapon) => {
+      charged?.(id, weapon);
+      const item = UPGRADES.find(item => (item.kind === 'weapon' || item.kind === 'gear') && item.weapon === weapon), slot = sim.byId.get(id);
+      if ((item?.kind === 'weapon' || item?.kind === 'gear') && soldiers.has(id) && slot !== undefined) showSpends([{ cost: CAMPAIGN_PRICES[item.id], at: { x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] } }]);
+    };
+  }
   if (deploy) {
-    renderer.idle = true; app.classList.add('deploying'); menu.element.hidden = pause.hidden = true;
+    renderer.idle = true; app.classList.add('deploying'); pause.hidden = true; menu.element.hidden = !orders;
     app.classList.add('scene-only-deploy'); find('.mission-hud').hidden = true;
     credits.mount(find('.deploy-remaining'));
   }
@@ -230,11 +257,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     return { upgrade, button, fixedRadius, fixedQuote: `${abilityCost(sim.tuning, upgrade.ability, fixedRadius)} cr` };
   });
   function updateTiles() {
-    if (!attempt || player) return;
+    const shop = buyer();
+    if (!shop || player) return;
     for (const { upgrade, button, fixedQuote, fixedRadius } of tiles) {
-      const status = attempt.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
+      const status = shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
       button.disabled = paused || (!!status && !chosen);
-      const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${attempt.quote(upgrade, 0)} cr`);
+      const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
       if (small.textContent !== label) small.textContent = label;
     }
@@ -260,24 +288,27 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function clearAim() { finishScale(false); clearHold(); }
   function applyAim(point: GroundPoint, size: number | 'just-tap') {
     const upgrade = menu.selected;
-    if (!upgrade || !attempt || paused || dialog.open) return;
-    attempt.issue(upgrade, point, size);
+    if (!upgrade || paused || dialog.open) return;
+    if (deploy) { if (orders) showSpends(orders.issue(upgrade, point, size)); }
+    else if (attempt) attempt.issue(upgrade, point, size);
     updateHud();
   }
   function tapAim(point: GroundPoint | null) {
     if (point) applyAim(point, 'just-tap');
   }
+  /** A purchase is armed and can be aimed now: on the deploy screen, or in a running battle. */
+  const buying = () => !!menu.selected && !player && !paused && !dialog.open && (deploy ? !!orders : sim.result === 'running');
   function canScale() {
-    return tapToScale && (deploy ? false : !player && !paused && !dialog.open && sim.result === 'running' && !!menu.selected);
+    return tapToScale && buying();
   }
   function finishScale(commit: boolean) {
-    if (!scale || (commit && deploy && !deploy.scaleCommit())) return;
-    const { point, radius } = scale;
+    if (!scale || (commit && scale.troops && !deploy?.scaleCommit())) return;
+    const { point, radius, troops } = scale;
     scale = undefined;
     scaleCue?.hide();
     cancelZone.hidden = true;
-    if (deploy) {
-      if (!commit) deploy.holdEnd(false);
+    if (troops) {
+      if (!commit) deploy?.holdEnd(false);
     } else {
       aim.hidden = true;
       renderer.setZone(null);
@@ -293,18 +324,18 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       const nearCenter = screen && Math.hypot(x - bounds.left - screen.x, y - bounds.top - screen.y) <= 12;
       if (nearCenter || scaleCue?.hitsButton(x, y) || (point && Math.hypot(point.x - center.x, point.z - center.z) <= radius)) finishScale(true);
     } else if (point) {
-      const limit = deploy ? deploy.scaleStart(point) : maxRadius;
+      const troops = !!deploy && !menu.selected, limit = troops ? deploy!.scaleStart(point) : maxRadius;
       if (limit === undefined) return;
       clearHold();
       const radius = Math.min(.8, limit);
-      scale = { point, radius, limit, count: deploy?.scaleRadius(radius), resized: false, wheelUntil: 0 };
+      scale = { point, radius, limit, count: troops ? deploy!.scaleRadius(radius) : undefined, resized: false, wheelUntil: 0, troops };
       cancelZone.hidden = false;
       inspect(0);
     }
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !paused && !dialog.open && !deploy && !justTap && !canScale(),
+    canHold: () => !paused && !dialog.open && (!deploy || buying()) && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
@@ -312,7 +343,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         if (factor !== 1) scale.resized = true;
         if (!input.pinchingScale) scale.wheelUntil = performance.now() + 160;
         scale.radius = Math.min(scale.limit, Math.max(.2, scale.radius * factor));
-        scale.count = deploy?.scaleRadius(scale.radius);
+        if (scale.troops) scale.count = deploy?.scaleRadius(scale.radius);
       },
     } : undefined,
     tap(x, y) {
@@ -321,17 +352,18 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       const scaling = canScale();
       if (deploy?.tap || scaling) {
         const point = renderer.pickGround(x, y, sim);
-        if (!scale && deploy?.tap?.(point)) { inspect(0); return; }
+        // With a purchase armed, taps on the deploy screen buy instead of placing soldiers.
+        if (!scale && !menu.selected && deploy?.tap?.(point)) { inspect(0); return; }
         if (scaling) { tapScale(x, y, point); return; }
       }
       // Tap to Hold: a quick click or tap still casts an ability at the Just Tap size; holding draws a custom size.
-      if ((justTap || menu.selected?.kind === 'ability') && !deploy && !player && sim.result === 'running' && menu.selected) {
+      if ((justTap || menu.selected?.kind === 'ability') && buying()) {
         tapAim(renderer.pickGround(x, y, sim));
         return;
       }
-      const upgrade = player || deploy ? null : menu.selected;
+      const upgrade = player ? null : menu.selected;
       if (upgrade) {
-        if (sim.result === 'running' && (upgrade.kind === 'weapon' || upgrade.kind === 'gear')) {
+        if (buying() && (upgrade.kind === 'weapon' || upgrade.kind === 'gear')) {
           const slot = renderer.pickSoldier(x, y, sim);
           if (slot >= 0 && sim.team[slot] === 0) applyAim({ x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] }, 2.2);
         }
@@ -344,11 +376,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       inspect(sim.id[slot]);
     },
     holdStart(point) {
-      if (deploy) deploy.holdStart(point);
-      else if (sim.result === 'running' && !player && !paused && !dialog.open && menu.selected) hold = { point, at: performance.now() };
+      if (buying()) hold = { point, at: performance.now() };
+      else if (deploy) deploy.holdStart(point);
     },
     holdEnd(commit) {
-      if (deploy) { deploy.holdEnd(commit); return; }
+      if (deploy && !hold) { deploy.holdEnd(commit); return; }
       if (commit && hold) applyAim(hold.point, radius(performance.now()));
       clearHold();
     },
@@ -399,7 +431,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   function updateHud() {
     find('[data-allies]').textContent = `Plutonians ${deploy ? deploy.preview.records.size : sim.alive[0]}`;
-    credits.set(attempt && !deploy ? attempt.available : army.credits);
+    credits.set(buyer()?.available ?? army.credits);
     card.update(sim);
     updateTiles();
     updatePanel();
@@ -531,8 +563,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (event.code === 'Escape') { event.preventDefault(); requestBack(); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
-    else if (deploy) return;
-    else if (event.code === 'Space' && event.target === find('#viewport') && menu.selected && !paused) {
+    else if (event.code === 'Space' && event.target === find('#viewport') && buying()) {
       event.preventDefault();
       if (scale) return;
       const bounds = renderer.webgl.domElement.getBoundingClientRect();
@@ -566,8 +597,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (dt > 0) fps = fps ? fps * .95 + .05 / dt : 1 / dt;
     if (deploy) {
       deploy.frame(now);
+      // Placement changes rebuild the preview soldiers: keep their purchases on them, refunding any no longer placed.
+      const refunded = orders?.reconcile();
+      if (refunded) { updateHud(); floats.below(refunded, credits.amount); }
       renderer.update(sim, 1, sim.time);
-      drawScaleCue(now);
+      drawAim(now);
+      floats.frame(project);
       card.position(sim, renderer);
       if (now - lastHud >= 160) { updateHud(); lastHud = now; }
       frame = requestAnimationFrame(animate);
@@ -593,14 +628,24 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     audio.update(sim, !paused);
     renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);
     drawGoOrders();
-    const aiming = scale ?? (hold && now >= hold.at ? { point: hold.point, radius: radius(now) } : undefined);
-    if (aiming && attempt && menu.selected) {
+    drawAim(now);
+    floats.frame(project);
+    card.position(sim, renderer);
+    if (now - lastHud >= 160) { updateHud(); lastHud = now; }
+    if (result && !player && !shown && now > showResultsAt) showResults();
+    frame = requestAnimationFrame(animate);
+  }
+  /** The purchase zone being aimed (held or scaled), with its price. */
+  function drawAim(now: number) {
+    if (scale?.troops) { drawScaleCue(now); return; }
+    const aiming = scale ?? (hold && now >= hold.at ? { point: hold.point, radius: radius(now) } : undefined), shop = buyer();
+    if (aiming && shop && menu.selected) {
       const { radius: size, point } = aiming, upgrade = menu.selected;
       renderer.setZone(point, size, upgrade.color);
-      const price = attempt.quote(upgrade, size);
-      const label = `${size.toFixed(1)} u · ${price} cr${upgrade.kind === 'ability' ? '' : ' each'}${price > attempt.available ? ' · Need credits' : ''}`;
+      const price = shop.quote(upgrade, size);
+      const label = `${size.toFixed(1)} u · ${price} cr${upgrade.kind === 'ability' ? '' : ' each'}${price > shop.available ? ' · Need credits' : ''}`;
       if (scale) {
-        drawScaleCue(now, upgrade.id === 'reinforce' ? attempt.dropSize(size) : undefined, label);
+        drawScaleCue(now, upgrade.id === 'reinforce' ? shop.dropSize(size) : undefined, label);
       } else {
         const projected = renderer.worldScreen(point.x, point.y, point.z);
         aim.hidden = !projected;
@@ -612,20 +657,16 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         }
       }
     }
-    card.position(sim, renderer);
-    if (now - lastHud >= 160) { updateHud(); lastHud = now; }
-    if (result && !player && !shown && now > showResultsAt) showResults();
-    frame = requestAnimationFrame(animate);
   }
   if (deploy) updateHud(); else begin();
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
-  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, audio, renderer };
+  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, audio, renderer };
   return Object.assign(() => {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose();
-    input.dispose(); audio.dispose(); renderer.dispose();
+    input.dispose(); audio.dispose(); floats.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
   }, { back: requestBack, credits });
 }
