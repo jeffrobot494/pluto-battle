@@ -19,6 +19,7 @@ import {
   ENEMY_VISOR_DEPTH, makeEnemyBody, makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierClawGeometry, type EnemyShape, soldierClawMaterial, soldierGunColor, soldierTeamColors,
   soldierGunGeometry, soldierGunMaterial, soldierJumpjetGeometry, soldierJumpjetMaterial, soldierRankMaterial,
   soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
+  soldierExpression, soldierExpressionAttribute,
 } from './soldier-model.ts';
 import { WalkerInstances } from './walker-model.ts';
 import { BIOMES, biomeById } from './biomes.ts';
@@ -159,6 +160,8 @@ export class BattleRenderer {
   private readonly bodyColorsCache: InstanceColorCache;
   private readonly gunColorsCache: InstanceColorCache;
   private readonly visorColorsCache: InstanceColorCache;
+  /** Per-visor face (SOLDIER_EXPRESSION id): calm, wincing after a hit, or dead. */
+  private readonly visorExpressions = soldierExpressionAttribute(CONFIG.capacity);
   private axis = new THREE.Vector3(1, 0, 0);
   private shadowTexture: THREE.CanvasTexture;
   private readonly bedrockDetail: ReturnType<typeof loadBedrockDetail>;
@@ -245,7 +248,8 @@ export class BattleRenderer {
     this.rankSkin.customProgramCacheKey = () => 'pluto-instanced-rank-v1';
     this.guns = this.instances(soldierGunGeometry(), soldierGunMaterial(), CONFIG.capacity);
     this.snipers = new SniperModel(this.scene, CONFIG.capacity);
-    this.visors = this.instances(soldierVisorGeometry(), soldierVisorMaterial(), CONFIG.capacity);
+    const visorGeometry = soldierVisorGeometry(); visorGeometry.setAttribute('aExpression', this.visorExpressions);
+    this.visors = this.instances(visorGeometry, soldierVisorMaterial(), CONFIG.capacity);
     this.claws = this.instances(soldierClawGeometry(), this.clawMaterial, CONFIG.capacity);
     this.claws.name = 'Biome enemy claws';
     this.bodyColorsCache = new InstanceColorCache(this.bodies, CONFIG.capacity);
@@ -761,6 +765,7 @@ export class BattleRenderer {
       dummy.position.sub(pose.center).multiplyScalar(riderScale).add(pose.center);
       dummy.scale.setScalar(fade * riderScale);
       dummy.updateMatrix(); this.visors.setMatrixAt(count, dummy.matrix); this.visorColorsCache.set(count, this.lookKey + sim.team[i], this.teamColors.visor[sim.team[i]]);
+      this.visorExpressions.array[count] = soldierExpression(dead, visualTime - sim.lastHit[i]);
       if (v < 0) {
         const aboveGround = Math.max(0, groundY - surface);
         dummy.position.set(x, surface + 0.025, z);
@@ -811,6 +816,7 @@ export class BattleRenderer {
     this.snipers.show(sniperCount);
     this.jetpacks.count = packs; this.jetFlames.count = flames;
     for (const mesh of [this.guns, this.visors]) if (mesh.count) this.upload(mesh, false);
+    if (count) { this.visorExpressions.clearUpdateRanges(); this.visorExpressions.addUpdateRange(0, count); this.visorExpressions.needsUpdate = true; }
     this.bodyColorsCache.upload(); this.gunColorsCache.upload(); this.visorColorsCache.upload();
     for (const mesh of [this.shadows, this.jetpacks, this.jetFlames]) if (mesh.count) this.upload(mesh);
     if (!this.corpseRenderer && sim.tuning.keepCorpses && sim.retiredCorpses.length) {
