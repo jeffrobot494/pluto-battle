@@ -5,7 +5,9 @@ import type { Terrain } from './terrain.ts';
 /**
  * Render-only countryside outside the playable rectangle (biomes.ts `scenery: 'meadow'`): rolling green mounds,
  * broad-crowned trees, bushes, lavender rocks, a faceted turquoise pond and a few white domes, after the Zenobia
- * campaign preview. Two batched draws; nothing here touches collision.
+ * campaign preview. Lavender land breaks up the green as it does on the field: grass-topped buttes with lavender
+ * cliffs, lavender rocky hills among the green ones and patches of bare lavender ground. Two batched draws; nothing
+ * here touches collision.
  */
 export function addMeadowScenery(world: THREE.Group, terrain: Terrain, bottom: number, backdrop: THREE.InstancedMesh) {
   const rng = random(terrain.seed ^ 0x3e2d0c1), group = new THREE.Group();
@@ -23,6 +25,9 @@ export function addMeadowScenery(world: THREE.Group, terrain: Terrain, bottom: n
   const mounds = palette('#72b31e', '#84c226', '#64a41a'), rocks = palette('#a88bcf', '#9478bd', '#bba0e0');
   const bark = new THREE.Color('#6f4d31'), cream = new THREE.Color('#ece5d3'), lime = new THREE.Color('#8fd13a'), door = new THREE.Color('#2c2a2b');
   const shade = new THREE.Color('#4f8a25');
+  // The field's cliff lavender (biomes.ts countryside palette) and its lime tops, for the land beyond it.
+  const cliffs = palette('#8f7ab8', '#9a84c4', '#8370ab', '#a48fce'), tops = palette('#74b512', '#6aa912', '#7fbf1a');
+  const bare = palette('#9b88c2', '#8d79b5', '#a593cc');
   const append = (geometry: THREE.BufferGeometry, color: THREE.Color, jitter = 0.06) => {
     dummy.updateMatrix(); const attribute = geometry.getAttribute('position');
     for (let i = 0; i < attribute.count; i++) {
@@ -35,21 +40,27 @@ export function addMeadowScenery(world: THREE.Group, terrain: Terrain, bottom: n
   const place = (x: number, y: number, z: number, sx: number, sy: number, sz: number, spin = rng() * Math.PI * 2) => {
     dummy.position.set(x, y, z); dummy.rotation.set(0, spin, 0); dummy.scale.set(sx, sy, sz);
   };
-  const flat = (x: number, z: number, radius: number, color: THREE.Color, lift = 0.02) => {
-    dummy.position.set(x, bottom + lift, z); dummy.rotation.set(-Math.PI / 2, 0, rng() * Math.PI); dummy.scale.set(radius, radius, 1);
+  const flat = (x: number, z: number, radius: number, color: THREE.Color, lift = 0.02, base = bottom, stretch = 1) => {
+    dummy.position.set(x, base + lift, z); dummy.rotation.set(-Math.PI / 2, 0, rng() * Math.PI); dummy.scale.set(radius * stretch, radius, 1);
     append(discGeometry, color, 0.03);
   };
 
-  // The perimeter boulders (backdrop, in the palette's green) are pressed down into low, broad rolling hills.
+  // The perimeter boulders (backdrop) are pressed down into low, broad rolling hills: most stay the palette's green,
+  // about a third become taller lavender rocky knolls. Instance colours multiply the material's, so it goes white.
   const taken: { x: number; z: number; radius: number }[] = [];
+  const hillMaterial = backdrop.material as THREE.MeshStandardMaterial, grass = hillMaterial.color.clone();
+  hillMaterial.color.set('#ffffff');
   for (let i = 0; i < backdrop.count; i++) {
     backdrop.getMatrixAt(i, matrix); matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
-    const size = Math.max(dummy.scale.x, dummy.scale.z);
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0); dummy.scale.set(size * 1.5, size * 0.45, size * 1.2);
+    const size = Math.max(dummy.scale.x, dummy.scale.z), rocky = rng() < 0.35;
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.set(size * 1.5, size * (rocky ? 0.75 : 0.45), size * 1.2);
     dummy.position.y = bottom - size * 0.12; dummy.updateMatrix(); backdrop.setMatrixAt(i, dummy.matrix);
+    backdrop.setColorAt(i, tint.copy(rocky ? cliffs[i % cliffs.length] : grass).multiplyScalar(0.94 + rng() * 0.12));
     taken.push({ x: dummy.position.x, z: dummy.position.z, radius: size * 1.1 });
   }
-  backdrop.instanceMatrix.needsUpdate = true; backdrop.computeBoundingSphere();
+  backdrop.instanceMatrix.needsUpdate = true; if (backdrop.instanceColor) backdrop.instanceColor.needsUpdate = true;
+  backdrop.computeBoundingSphere();
   const clear = (x: number, z: number, radius: number) =>
     (Math.abs(x) > terrain.halfWidth + radius + 1 || Math.abs(z) > terrain.halfDepth + radius + 1)
     && Math.abs(x) < 120 - radius && Math.abs(z) < 120 - radius
@@ -94,23 +105,77 @@ export function addMeadowScenery(world: THREE.Group, terrain: Terrain, bottom: n
     }
   }
 
+  const tree = (x: number, z: number, size: number, base = bottom) => {
+    place(x, base + size * 0.9, z, size * 0.22, size * 1.8, size * 0.22); append(trunkGeometry, bark);
+    const crown = 1 + Math.floor(rng() * 3);
+    place(x, base + size * 2.15, z, size * 1.25, size * 0.78, size * 1.1); append(blobGeometry, leaves[0]);
+    for (let k = 0; k < crown; k++) {
+      const a = rng() * Math.PI * 2;
+      place(x + Math.cos(a) * size * 0.95, base + size * (1.85 + rng() * 0.3), z + Math.sin(a) * size * 0.95, size * 0.85, size * 0.6, size * 0.8);
+      append(blobGeometry, leaves[1 + k % 3]);
+    }
+    flat(x + size * 0.4, z - size * 0.2, size * 1.6, shade, 0.02, base);
+  };
+  // Buttes: grass-topped blocks of land with faceted lavender cliffs in stepped strata, like the field's plateaus.
+  const triangle = (a: number[], b: number[], c: number[], color: THREE.Color, jitter = 0.05) => {
+    positions.push(...a, ...b, ...c); tint.copy(color).multiplyScalar(1 - jitter + rng() * jitter * 2);
+    for (let v = 0; v < 3; v++) tint.toArray(colors, colors.length);
+  };
+  const butte = (x: number, z: number, radius: number, height: number) => {
+    const sides = 9 + Math.floor(rng() * 5), bands = 3, stretch = 0.75 + rng() * 0.5, turn = rng() * Math.PI;
+    const edge = Array.from({ length: sides }, () => 0.78 + rng() * 0.3);
+    // Rings from the foot (sunk below the skirt) to the rim, each band stepped a little inward.
+    const rings = Array.from({ length: bands + 1 }, (_, j) => {
+      const y = j === 0 ? bottom - 0.6 : bottom + height * (j / bands) * (0.9 + (j < bands ? rng() * 0.15 : 0.1));
+      const inset = 1 - j * 0.07;
+      return Array.from({ length: sides }, (_, k) => {
+        const a = k / sides * Math.PI * 2, r = radius * edge[k] * inset * (j && j < bands ? 0.95 + rng() * 0.1 : 1);
+        const u = Math.cos(a) * r * stretch, w = Math.sin(a) * r;
+        return [x + u * Math.cos(turn) - w * Math.sin(turn), y, z + u * Math.sin(turn) + w * Math.cos(turn)];
+      });
+    });
+    for (let j = 0; j < bands; j++) {
+      const band = cliffs[(j + Math.floor(rng() * cliffs.length)) % cliffs.length];
+      for (let k = 0; k < sides; k++) {
+        const l0 = rings[j][k], l1 = rings[j][(k + 1) % sides], u0 = rings[j + 1][k], u1 = rings[j + 1][(k + 1) % sides];
+        triangle(l0, u0, l1, band, 0.08); triangle(l1, u0, u1, band, 0.08);
+      }
+    }
+    const rim = rings[bands], centre = [x, rim[0][1] + radius * 0.06, z], top = tops[Math.floor(rng() * tops.length)];
+    for (let k = 0; k < sides; k++) triangle(centre, rim[(k + 1) % sides], rim[k], top, 0.04);
+    // Fallen lavender rock at the foot, bare ground around it, and a tree or two on top of the larger buttes.
+    for (let r = 0; r < 4; r++) {
+      const a = rng() * Math.PI * 2, d = radius * (0.95 + rng() * 0.25), size = 0.7 + rng() * 1.4;
+      place(x + Math.cos(a) * d, bottom + size * 0.25, z + Math.sin(a) * d, size * 1.3, size * 0.8, size);
+      append(blobGeometry, cliffs[r % cliffs.length]);
+    }
+    flat(x, z, radius * 1.2, bare[Math.floor(rng() * bare.length)], 0.015, bottom, 1.1 + rng() * 0.3);
+    const crown = rim[0][1] + radius * 0.03;
+    for (let t = 0; t < (radius > 8 ? 2 : radius > 6 ? 1 : 0); t++) {
+      const a = rng() * Math.PI * 2, d = radius * rng() * 0.35;
+      tree(x + Math.cos(a) * d, z + Math.sin(a) * d, 1 + rng() * 0.6, crown);
+    }
+  };
+  for (let i = 0; i < 12; i++) {
+    const radius = 5 + rng() * 7, at = site(radius * 1.4, 60); if (!at) continue;
+    butte(at.x, at.z, radius, 5 + rng() * 9);
+  }
+  // Patches of bare lavender ground scattered through the grass.
+  for (let i = 0; i < 18; i++) {
+    const radius = 2.5 + rng() * 5, at = site(radius, 45); if (!at) continue;
+    // Overlapping ovals give each patch a ragged edge rather than a round puddle.
+    for (let k = 0; k < 3; k++) {
+      const r = radius * (k ? 0.45 + rng() * 0.25 : 0.7);
+      flat(at.x + (rng() - 0.5) * radius, at.z + (rng() - 0.5) * radius, r, bare[(i + k) % bare.length], 0.012 + k * 0.002, bottom, 1.3 + rng() * 0.8);
+    }
+  }
+
   // Broad mounds give the flat skirt the preview's rolling hills.
   for (let i = 0; i < 26; i++) {
     const size = 6 + rng() * 9, at = site(size * 0.7, 45); if (!at) continue;
     place(at.x, bottom - size * 0.35, at.z, size * 1.5, size * 0.55, size);
     append(blobGeometry, mounds[i % mounds.length], 0.04);
   }
-  const tree = (x: number, z: number, size: number) => {
-    place(x, bottom + size * 0.9, z, size * 0.22, size * 1.8, size * 0.22); append(trunkGeometry, bark);
-    const crown = 1 + Math.floor(rng() * 3);
-    place(x, bottom + size * 2.15, z, size * 1.25, size * 0.78, size * 1.1); append(blobGeometry, leaves[0]);
-    for (let k = 0; k < crown; k++) {
-      const a = rng() * Math.PI * 2;
-      place(x + Math.cos(a) * size * 0.95, bottom + size * (1.85 + rng() * 0.3), z + Math.sin(a) * size * 0.95, size * 0.85, size * 0.6, size * 0.8);
-      append(blobGeometry, leaves[1 + k % 3]);
-    }
-    flat(x + size * 0.4, z - size * 0.2, size * 1.6, shade);
-  };
   for (let i = 0; i < 60; i++) {
     const size = 1.1 + rng() * 0.9, at = site(size * 2, 38); if (at) tree(at.x, at.z, size);
   }
