@@ -91,7 +91,8 @@
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
-      }
+      },
+      "description": "Destroy the defenders of the planet's long-range receiver."
     },
     {
       "id": "3108361068-487241329-1908014164-1547061481",
@@ -151,7 +152,8 @@
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
-      }
+      },
+      "description": "A quiet farming town on the outskirts of a great city."
     },
     {
       "id": "2737476619-4249550674-1239685841-1308190872",
@@ -243,7 +245,8 @@
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
-      }
+      },
+      "description": "Three Zenobian platoons were backed into a corner and decided to fight."
     },
     {
       "id": "3310739367-537510091-1427952054-1613781390",
@@ -351,7 +354,8 @@
         "ground": "#b98d68",
         "rock": "#6a514b",
         "sky": "#392b3b"
-      }
+      },
+      "description": "Their president and vice president will make their last stand."
     },
     {
       "id": "vesper-crater-field",
@@ -740,7 +744,8 @@
         },
         "trucks": 0
       },
-      "spawnMargin": 1
+      "spawnMargin": 1,
+      "description": "Reconnaissance has identified an isolated division. Destroy it."
     },
     {
       "id": "1899484500-413750389-2068517844-2623500416",
@@ -870,7 +875,8 @@
         },
         "trucks": 0
       },
-      "spawnMargin": 0
+      "spawnMargin": 0,
+      "description": "The expected Sectoid counter attack. Commit your forces wisely."
     },
     {
       "id": "1403389159-2222388689-116399625-4196556107",
@@ -968,7 +974,9 @@
         },
         "trucks": 0
       },
-      "spawnMargin": 0
+      "spawnMargin": 0,
+      "description": "We've located the main body of their military. Destroy it.",
+      "victoryPayout": 300
     },
     {
       "id": "1024374036-1624170414-229889577-87202256",
@@ -1078,13 +1086,95 @@
         },
         "trucks": 0
       },
-      "spawnMargin": 2
+      "spawnMargin": 2,
+      "description": "Try to ignore their screams."
+    },
+    {
+      "id": "1870018698-1351552411-1748386995-532202609",
+      "name": "Ancient Jericho",
+      "terrain": "escarpment",
+      "biome": "jungle",
+      "seed": 74319,
+      "width": 100,
+      "length": 130,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "327260751-3398717148-3444263467-2270568333",
+          "name": "Enemy group 1",
+          "count": 200,
+          "position": {
+            "x": 23,
+            "z": 80
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 4
+          },
+          "trucks": 3,
+          "walkers": 4,
+          "formation": {
+            "shape": "rect",
+            "width": 42,
+            "depth": 42,
+            "angle": 179
+          }
+        },
+        {
+          "id": "1850088490-64778273-36959132-2059852309",
+          "name": "Enemy group 1 copy",
+          "count": 200,
+          "position": {
+            "x": 77,
+            "z": 79
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 4
+          },
+          "trucks": 3,
+          "walkers": 4,
+          "formation": {
+            "shape": "rect",
+            "width": 42,
+            "depth": 42,
+            "angle": 179
+          }
+        }
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "description": "The cradle of civilization will also be its grave.",
+      "cover": {
+        "density": 0.5,
+        "placements": []
+      },
+      "spawnMargin": 20
     }
   ],
   "campaigns": [
     {
       "id": "4123333119-474400363-3153281688-1255250403",
-      "name": "Last Stand At Zenovia IV",
+      "name": "Last Stand At Zenobia IV",
       "levels": [
         "3108361068-487241329-1908014164-1547061481",
         "2737476619-4249550674-1239685841-1308190872",
@@ -1124,7 +1214,7 @@
       "name": "Sectoid Prime",
       "published": true,
       "rewards": [
-        "walker"
+        "truck"
       ],
       "levels": [
         "3418417033-4214368300-4049490687-2155801458",
@@ -1176,6 +1266,35 @@
       "rewards": [
         "sniper"
       ]
+    },
+    {
+      "id": "1091126003-1581441682-141015587-1023341455",
+      "name": "Ancient Terra",
+      "published": true,
+      "levels": [
+        "1870018698-1351552411-1748386995-532202609"
+      ],
+      "army": {
+        "count": 100,
+        "level": 1,
+        "credits": 0,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "creditReward": 2000,
+      "rewards": [
+        "walker"
+      ],
+      "preview": {
+        "difficulty": 4,
+        "image": "campaign-previews/1091126003-1581441682-141015587-1023341455-d27a19199b.webp",
+        "description": "The remnants of the great Terran empire. Wipe it away and begin something new."
+      }
     }
   ]
 }
