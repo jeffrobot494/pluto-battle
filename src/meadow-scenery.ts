@@ -149,7 +149,7 @@ export function addMeadowScenery(world: THREE.Group, terrain: Terrain, bottom: n
       place(x + Math.cos(a) * d, bottom + size * 0.25, z + Math.sin(a) * d, size * 1.3, size * 0.8, size);
       append(blobGeometry, cliffs[r % cliffs.length]);
     }
-    flat(x, z, radius * 1.2, bare[Math.floor(rng() * bare.length)], 0.015, bottom, 1.1 + rng() * 0.3);
+    flat(x, z, radius * 1.2, bare[Math.floor(rng() * bare.length)], 0.1, bottom, 1.1 + rng() * 0.3);
     const crown = rim[0][1] + radius * 0.03;
     for (let t = 0; t < (radius > 8 ? 2 : radius > 6 ? 1 : 0); t++) {
       const a = rng() * Math.PI * 2, d = radius * rng() * 0.35;
@@ -163,10 +163,11 @@ export function addMeadowScenery(world: THREE.Group, terrain: Terrain, bottom: n
   // Patches of bare lavender ground scattered through the grass.
   for (let i = 0; i < 18; i++) {
     const radius = 2.5 + rng() * 5, at = site(radius, 45); if (!at) continue;
-    // Overlapping ovals give each patch a ragged edge rather than a round puddle.
+    // Overlapping ovals give each patch a ragged edge rather than a round puddle. Layers sit well apart (and above the
+    // tree shade): the battle camera's depth buffer can't separate flat discs a few millimetres apart from far away.
     for (let k = 0; k < 3; k++) {
       const r = radius * (k ? 0.45 + rng() * 0.25 : 0.7);
-      flat(at.x + (rng() - 0.5) * radius, at.z + (rng() - 0.5) * radius, r, bare[(i + k) % bare.length], 0.012 + k * 0.002, bottom, 1.3 + rng() * 0.8);
+      flat(at.x + (rng() - 0.5) * radius, at.z + (rng() - 0.5) * radius, r, bare[(i + k) % bare.length], 0.1 + k * 0.08, bottom, 1.3 + rng() * 0.8);
     }
   }
 
