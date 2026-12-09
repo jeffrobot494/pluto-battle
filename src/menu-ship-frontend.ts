@@ -212,6 +212,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       // A new planet (or leaving the Campaign screen) clears the chosen mission; Back from a simulation keeps it chosen.
       lastRoute = routeKey(route);
       missionId = route.id === 'mission-details' ? route.missionId : undefined;
+      // Otherwise open the planet with its first playable mission already chosen, as if its button had been clicked.
+      if (missionId === undefined && state.screen === 'campaign') {
+        const menu = campaignMenu(controller, state);
+        if (menu.kind === 'missions') missionId = menu.entries.find(entry => entry.status === 'Ready')?.id;
+      }
     }
     scene?.setActive(inMenu);
     if (!inMenu) { observedMenu = ''; ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }
