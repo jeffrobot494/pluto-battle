@@ -4,7 +4,7 @@ import type { Position } from './content.ts';
 import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
   type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
-import type { BattleRenderer } from './renderer.ts';
+import type { BattleRenderer, GroundRing } from './renderer.ts';
 import type { SquadRecord } from './squads.ts';
 import { JUST_TAP } from './just-tap.ts';
 import { squadGoButton } from './squad-go-button.ts';
@@ -32,11 +32,13 @@ export class DeployPhase {
   private launching = false;
   private disposed = false;
   private placementObserved = false;
+  /** Extra ground rings drawn with the enemy clearance circles (queued deploy orders). */
+  private markers: readonly GroundRing[] = [];
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
     private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
     private onPlan?: (plan: DeployPlan) => Promise<void>, private squads: readonly SquadRecord[] = [],
-    private observe?: { placed(count: number): void; deployClicked(): void }) {
+    private observe?: { placed(count: number): void; deployClicked(): void; cleared?(): void }) {
     const { level } = mission;
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
@@ -90,6 +92,7 @@ export class DeployPhase {
         this.renderer.setZone(null);
         this.plan.zones.length = 0;
         this.plan.counts!.fill(0);
+        this.observe?.cleared?.();
         void this.changed();
         return;
       }
@@ -115,9 +118,7 @@ export class DeployPhase {
     this.refresh();
   }
   private drawEnemyInfo() {
-    this.renderer.setRings(this.circles.map(circle => ({
-      ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7,
-    })));
+    this.drawRings();
     this.labels.replaceChildren();
     this.pins = this.mission.level.groups.map(group => {
       const element = document.createElement('span');
@@ -172,6 +173,11 @@ export class DeployPhase {
       }
     });
   }
+  private drawRings() {
+    this.renderer.setRings([...this.circles.map(circle => ({ ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7 })), ...this.markers]);
+  }
+  /** Shows `rings` on the ground beside the enemy formations' clearance circles. */
+  setMarkers(rings: readonly GroundRing[]) { this.markers = rings; this.drawRings(); }
   private refresh() {
     const reserve = this.reserve(), count = this.army.soldiers.length - reserve;
     this.header.querySelector('[data-remaining]')!.textContent = String(reserve);

@@ -5,6 +5,7 @@ export const SOUND_EFFECTS = [
   { id: 'plutonianDeath', label: 'Plutonian dying', volume: 70, duration: 0.65, interval: 0.12 },
   { id: 'sectoidDeath', label: 'Sectoid dying', volume: 70, duration: 0.76, interval: 0.12 },
   { id: 'firework', label: 'Fireworks', volume: 55, duration: 0.7, interval: 0.09 },
+  { id: 'purchase', label: 'Purchases', volume: 50, duration: 0.34, interval: 0.07 },
   // The end-of-battle themes share this channel; previewing it plays the victory fanfare.
   { id: 'music', label: 'Music', volume: 60, duration: 4.6, interval: 0 },
 ] as const;
@@ -15,6 +16,7 @@ export type SoundId = typeof SOUND_EFFECTS[number]['id'];
 export function synthesizeEffect(id: SoundId, sampleRate: number): Float32Array {
   if (id === 'music') return synthesizeMusic('victory', sampleRate);
   if (id === 'firework') return normalize(synthesizeFirework(sampleRate), sampleRate);
+  if (id === 'purchase') return normalize(synthesizePurchase(sampleRate), sampleRate);
   const duration = SOUND_EFFECTS.find(effect => effect.id === id)!.duration;
   const samples = new Float32Array(Math.ceil(duration * sampleRate));
   let phase = 0, lowNoise = 0, seed = 74319, peak = 0;
@@ -83,6 +85,22 @@ function synthesizeFirework(sampleRate: number) {
     if (t > 0.08 && seed / 4294967296 < 70 * Math.exp(-t * 3.5) / sampleRate) crackle = 1;
     crackle *= decay;
     samples[i] = noise * Math.exp(-t * 55) * 1.1 + Math.sin(phase) * Math.exp(-t * 14) * 0.8 + low * Math.exp(-t * 9) * 0.6 + noise * crackle * 0.45;
+  }
+  return samples;
+}
+
+/** A purchase: two quick, bright coin chimes (a rising fourth) with a metallic shimmer. */
+function synthesizePurchase(sampleRate: number) {
+  const duration = SOUND_EFFECTS.find(effect => effect.id === 'purchase')!.duration;
+  const samples = new Float32Array(Math.ceil(duration * sampleRate));
+  for (const [start, frequency, gain] of [[0, 1318.5, 0.75], [0.075, 1760, 1]] as const) {
+    const first = Math.floor(start * sampleRate);
+    for (let i = first; i < samples.length; i++) {
+      const t = (i - first) / sampleRate, w = Math.PI * 2 * frequency * t;
+      // Inharmonic partials give the struck-metal ring of a coin.
+      const tone = Math.sin(w) + Math.sin(w * 2.76) * 0.35 * Math.exp(-t * 30) + Math.sin(w * 5.4) * 0.15 * Math.exp(-t * 60);
+      samples[i] += tone * Math.exp(-t * 13) * Math.min(1, t / 0.002) * gain;
+    }
   }
   return samples;
 }

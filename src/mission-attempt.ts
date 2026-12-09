@@ -6,6 +6,7 @@ import { ARMY_ITEMS } from './equipment.ts';
 import { JUST_TAP, justTapAbilityRadius, type JustTapAbilitySettings } from './just-tap.ts';
 import type { deployArmy, MissionArmy, MissionResult, MissionSoldier } from './mission.ts';
 import { specialtyOf } from './progression.ts';
+import type { BattleSimulation } from './simulation.ts';
 import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
 
 export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
@@ -18,6 +19,25 @@ export interface AttemptReport {
   soldiers: SoldierReport[]; gear: Gear[];
 }
 type Receipt = { item: UpgradeId; cost: number; state: 'pending' | 'charged' | 'refunded' };
+
+/** Ids of the (up to) `limit` Plutonians nearest `point` that pass `eligible`, nearest first (ties by id). */
+export function nearestEligible(sim: BattleSimulation, point: GroundPoint, limit: number, eligible: (slot: number) => boolean) {
+  const ids: number[] = [], distances: number[] = [];
+  for (let slot = 0; slot < sim.used; slot++) {
+    if (sim.team[slot] !== 0 || !eligible(slot)) continue;
+    const id = sim.id[slot], distance = (sim.x[slot] - point.x) ** 2 + (sim.y[slot] - point.y) ** 2 + (sim.z[slot] - point.z) ** 2;
+    let index = ids.length;
+    while (index && (distance < distances[index - 1] || distance === distances[index - 1] && id < ids[index - 1])) index--;
+    if (index >= limit) continue;
+    for (let next = Math.min(ids.length, limit - 1); next > index; next--) {
+      ids[next] = ids[next - 1];
+      distances[next] = distances[next - 1];
+    }
+    ids[index] = id;
+    distances[index] = distance;
+  }
+  return ids;
+}
 
 export class MissionAttempt {
   private receipts: Receipt[] = [];
@@ -92,24 +112,6 @@ export class MissionAttempt {
     return Math.min(this.battle.reserve.soldiers.length, reinforcementCount(this.sim.tuning, radius));
   }
 
-  private nearestEligible(point: GroundPoint, limit: number, eligible: (slot: number) => boolean) {
-    const { sim } = this, ids: number[] = [], distances: number[] = [];
-    for (let slot = 0; slot < sim.used; slot++) {
-      if (sim.team[slot] !== 0 || !eligible(slot)) continue;
-      const id = sim.id[slot], distance = (sim.x[slot] - point.x) ** 2 + (sim.y[slot] - point.y) ** 2 + (sim.z[slot] - point.z) ** 2;
-      let index = ids.length;
-      while (index && (distance < distances[index - 1] || distance === distances[index - 1] && id < ids[index - 1])) index--;
-      if (index >= limit) continue;
-      for (let next = Math.min(ids.length, limit - 1); next > index; next--) {
-        ids[next] = ids[next - 1];
-        distances[next] = distances[next - 1];
-      }
-      ids[index] = id;
-      distances[index] = distance;
-    }
-    return ids;
-  }
-
   issue(upgrade: Upgrade, point: GroundPoint, aim: number | 'just-tap') {
     this.settle();
     const { sim } = this;
@@ -124,7 +126,7 @@ export class MissionAttempt {
     if (price > this.available) return;
     if (upgrade.kind === 'weapon' || upgrade.kind === 'gear') {
       const limit = Math.floor(this.available / price);
-      const ids = justTap ? this.nearestEligible(point, Math.min(limit, JUST_TAP.upgradeTargetCount), slot => sim.canUpgrade(slot, upgrade.weapon)) : [];
+      const ids = justTap ? nearestEligible(sim, point, Math.min(limit, JUST_TAP.upgradeTargetCount), slot => sim.canUpgrade(slot, upgrade.weapon)) : [];
       if (!justTap) for (let slot = 0; slot < sim.used && ids.length < limit; slot++) {
         if (sim.team[slot] === 0 && sim.canUpgrade(slot, upgrade.weapon)
           && (sim.x[slot] - point.x) ** 2 + (sim.z[slot] - point.z) ** 2 <= radius ** 2) ids.push(sim.id[slot]);
@@ -135,14 +137,14 @@ export class MissionAttempt {
       return;
     }
     if (upgrade.kind === 'vehicle' && upgrade.id === 'walker') {
-      const ids = justTap ? this.nearestEligible(point, 2, slot => sim.vehicles.canAssignWalker(slot)) : undefined;
+      const ids = justTap ? nearestEligible(sim, point, 2, slot => sim.vehicles.canAssignWalker(slot)) : undefined;
       if (ids && ids.length !== 2) return;
       this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployWalkerCrew', ids } : { type: 'deployWalkers', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.balance / price) });
       sim.flushCommands(); this.settle(); return;
     }
     if (upgrade.kind === 'vehicle') {
-      const ids = justTap ? this.nearestEligible(point, JUST_TAP.upgradeTargetCount, slot => sim.vehicles.canAssignTruck(slot)) : undefined;
+      const ids = justTap ? nearestEligible(sim, point, JUST_TAP.upgradeTargetCount, slot => sim.vehicles.canAssignTruck(slot)) : undefined;
       if (ids && !ids.length) return;
       this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployTruckCrew', ids }
