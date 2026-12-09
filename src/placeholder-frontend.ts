@@ -7,7 +7,7 @@ import './placeholder-frontend.css';
 /** Deliberately plain: adding a destination does not require placing it in a 3D scene. */
 export function mountPlaceholder(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
-  element.className = 'placeholder-app ship-app';
+  element.className = 'placeholder-app';
   host.replaceChildren(element);
   const events = new AbortController();
   let renderedGeneration = -1;

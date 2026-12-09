@@ -1,4 +1,4 @@
-.mission-battle, .ship-app, .campaign-page, .simulator-shell {
+.mission-battle, .placeholder-app, .campaign-page, .simulator-shell {
   /* Hologram palette (src/holo-theme.css). */
   --ink: var(--holo-ink);
   --dim: var(--holo-ink-dim);
@@ -20,7 +20,7 @@
   /* The RUN player places its portrait viewport below the toolbar, so skip both top insets. */
   [data-rundot-hosted] { --layout-top-inset: 0px; }
 }
-.mission-battle button:not(.upgrade-button), .ship-app button, .campaign-page button, .simulator-shell > header button {
+.mission-battle button:not(.upgrade-button), .placeholder-app button, .campaign-page button, .simulator-shell > header button {
   min-height: 42px;
   padding: 7px 12px;
   background: var(--panel);
@@ -31,15 +31,15 @@
   box-shadow: var(--holo-glow);
   text-shadow: var(--holo-text-glow);
 }
-.mission-battle button:hover:enabled, .ship-app button:hover:enabled, .campaign-page button:hover:enabled { border-color: var(--accent); }
+.mission-battle button:hover:enabled, .placeholder-app button:hover:enabled, .campaign-page button:hover:enabled { border-color: var(--accent); }
 .mission-battle button:active:enabled:not(.deploy-remove, .squad-go, .scale-zone-confirm), .campaign-page button:active:enabled { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
-.mission-battle button.primary, .ship-app button.primary, .campaign-page button.primary {
+.mission-battle button.primary, .placeholder-app button.primary, .campaign-page button.primary {
   background: var(--holo-fill-active);
   border-color: var(--accent);
   color: var(--ink);
   box-shadow: var(--holo-glow-strong);
 }
-.mission-battle button:disabled, .ship-app button:disabled, .campaign-page button:disabled { opacity: .54; cursor: default; }
+.mission-battle button:disabled, .placeholder-app button:disabled, .campaign-page button:disabled { opacity: .54; cursor: default; }
 .mission-muted, .campaign-muted { color: var(--dim); font-size: .85rem; }
 #battle-app.mission-battle {
   height: 100dvh;
@@ -159,10 +159,10 @@
 .squad-go svg { width: 21px; height: 21px; }
 .squad-go[aria-pressed="true"] { color: var(--holo-ink); }
 .squad-go[aria-pressed="true"] span { background: var(--holo-fill-active); }
-.mission-dialog, .ship-app dialog { color: var(--ink); background: var(--holo-tint-strong); border: 1px solid var(--edge); border-radius: 12px; padding: 18px; width: min(90%, 360px); box-shadow: 0 0 18px #b8ff1a55; }
-.mission-dialog[open], .ship-app dialog[open] { display: grid; gap: 9px; }
-.mission-dialog::backdrop, .ship-app dialog::backdrop { background: #0009; }
-.mission-dialog h2, .ship-app dialog h2, .ship-app dialog p { margin: 0 0 5px; }
+.mission-dialog, .placeholder-app dialog { color: var(--ink); background: var(--holo-tint-strong); border: 1px solid var(--edge); border-radius: 12px; padding: 18px; width: min(90%, 360px); box-shadow: 0 0 18px #b8ff1a55; }
+.mission-dialog[open], .placeholder-app dialog[open] { display: grid; gap: 9px; }
+.mission-dialog::backdrop, .placeholder-app dialog::backdrop { background: #0009; }
+.mission-dialog h2, .placeholder-app dialog h2, .placeholder-app dialog p { margin: 0 0 5px; }
 .mission-control-style { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mission-control-style select { padding: 8px; }
 .mission-result { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #030602cc; padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 10px) calc(var(--safe-left) + 10px); }

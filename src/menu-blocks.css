@@ -1,0 +1,16 @@
+/* Blocks shared by the ship menu (menu-ship.css) and the button menu (placeholder-frontend.css): headings, campaign and Armory entries. */
+.campaign-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px 10px; }
+.campaign-heading h1 { margin: 0; font: 750 clamp(1.35rem, 5vw, 2rem)/1.13 'Inter', system-ui, sans-serif; letter-spacing: -.035em; }
+.campaign-heading p { margin: 0 0 4px; color: var(--dim); font-size: .8rem; }
+.campaign-block { display: grid; gap: 7px; padding: 10px 12px; margin: 0; border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
+.campaign-block :is(h2,p,dl) { margin: 0; }
+.campaign-block h2 { font-size: 1rem; }
+.campaign-block .campaign-hint { color: var(--accent); font-size: .84rem; }
+.armory-offer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.campaign-status, .campaign-money { justify-self: end; color: var(--money); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.campaign-money { font-size: 1rem; }
+.armory-list { display: grid; gap: 6px; }
+.armory-offer p { margin-top: 3px; }
+.armory-offer button { white-space: nowrap; }
+.armory-batches { display: flex; gap: 6px; }
+.campaign-error { color: var(--threat); margin: 0; }

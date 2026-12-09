@@ -1,7 +1,9 @@
 import './analytics.ts';
 import './style.css';
 import './holo-theme.css';
-import './ship.css';
+import './menu-blocks.css';
+import './report.css';
+import './simulator.css';
 import './rundot-storage.ts';
 import { initializeAudio } from './audio-runtime.ts';
 import { music } from './music.ts';

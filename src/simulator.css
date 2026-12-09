@@ -1,0 +1,25 @@
+/* The Combat simulator opened from the menus (mountSandbox in main.ts): a heading and status row above the battle. */
+.simulator-shell {
+  min-height: 100dvh;
+  height: 100dvh;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.simulator-shell { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.simulator-shell > header button { min-height: 40px; color: var(--ink); }
+.simulator-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 8px; color: var(--dim); font-size: .85rem; }
+.simulator-status .tuning-toggle { position: static; background: var(--panel); border-color: var(--edge); font-size: .84rem; min-height: 36px; }
+.simulator-status .tuning-toggle small { display: none; }
+.simulator-shell #battle-app { height: 100%; min-height: 0; }
+.simulator-shell .army-hud { inset: 12px 12px auto; }
+.simulator-shell .top-bar, .simulator-shell .field-label, .simulator-shell .explosion-toggle, .simulator-shell #diagnostics-toggle,
+.simulator-shell .input-hint, .simulator-shell .battle-note, .simulator-shell .paused-notice, .simulator-shell #watch-replay { display: none; }
+.simulator-shell .bottom-bar { inset: auto 8px 8px; grid-template-columns: minmax(0, 1fr); }
+.simulator-shell .bottom-bar .battle-controls { justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; }
+.simulator-shell .battle-controls #pause { order: 1; min-width: min(90vw, 140px); }
+.simulator-shell .battle-controls #deployment { background: #172730; color: var(--ink); align-self: stretch; border: 1px solid var(--edge); border-radius: 4px; font-size: .82rem; min-width: 0; }
+.simulator-shell .upgrade-menu { z-index: 2; }
+.simulator-shell #tuning-panel { top: 0; max-height: 100%; }
+@media (max-width: 600px) {
+  .simulator-shell .battle-controls #center, .simulator-shell .battle-controls #sound-mute { display: none; }
+  .simulator-shell .upgrade-menu { bottom: 105px; }
+}

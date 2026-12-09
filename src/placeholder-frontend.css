@@ -1,3 +1,5 @@
+.placeholder-app { min-height: 100dvh; height: 100dvh; }
+.placeholder-app button.danger { border-color: #a36a62; color: var(--threat); justify-self: start; }
 .placeholder-app {
   display: block;
   overflow: auto;

@@ -1,0 +1,42 @@
+/* Mission report, campaign victory and the result overlay over the battlefield (views in campaign-views.ts). */
+.victory-page { min-height: 100dvh; }
+.campaign-page { padding: 14px; display: grid; align-content: start; gap: 10px; }
+.campaign-page :is(p,dl) { margin: 0; }
+.campaign-page .campaign-heading { padding: 0 0 4px; }
+.campaign-page.won h1, .victory-page h1, .campaign-award strong { color: var(--accent); }
+.campaign-page.lost h1 { color: var(--threat); }
+.campaign-facts { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 5px; }
+.campaign-facts > div { display: grid; align-content: space-between; gap: 4px; padding: 7px 8px; border: 1px solid var(--edge); border-radius: 7px; }
+.campaign-facts dt { color: var(--dim); font-size: .72rem; }
+.campaign-facts dd { margin: 0; font-size: .94rem; font-weight: 700; }
+.campaign-ledger > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: .88rem; }
+.campaign-ledger > div:last-child { border-top: 1px solid var(--edge); margin-top: 3px; padding-top: 6px; color: var(--money); font-weight: 750; }
+.campaign-ledger dd { margin: 0; text-align: right; white-space: nowrap; }
+.campaign-page summary { cursor: pointer; font-weight: 700; }
+.campaign-page details[open] p { margin-block: 8px; }
+.campaign-page table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+.campaign-page th, .campaign-page td { text-align: right; padding: 5px 3px; border-bottom: 1px solid var(--edge); }
+.campaign-page th:first-child { text-align: left; }
+.campaign-actions { display: flex; gap: 8px; }
+.campaign-actions button { flex: 1; }
+.mission-result:has(> .report-page) { background: transparent; }
+.mission-battle:has(> .mission-result > :is(.report-page, .victory-page)) .mission-hud [data-back] { visibility: hidden; }
+/* Campaign victory over the final level: a hologram panel on a light vignette, so the battlefield stays visible. */
+.mission-result:has(> .victory-page) { background: radial-gradient(ellipse at 50% 45%, #03060200 30%, #0306027a 100%); }
+.mission-result > .victory-page { min-height: 0; margin: 0; padding: 16px; border: 1px solid var(--edge); border-radius: 10px;
+  background: var(--holo-tint-strong); box-shadow: var(--holo-glow); }
+.mission-result > .victory-page .campaign-heading { padding-right: 0; }
+.mission-result > .report-page { background: transparent; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
+.report-page :is(.campaign-heading p, .campaign-muted, .campaign-facts dt) { color: var(--ink); }
+.report-page button { text-shadow: none; }
+.report-page .campaign-heading p.report-mode { margin-top: 4px; font-weight: 700; letter-spacing: .04em; }
+.report-page .campaign-heading p.report-mode[data-report-mode="live"] { color: #ff9a6a; }
+.report-section { border: 1px solid var(--edge); border-radius: 9px; }
+.report-section > summary { padding: 11px 12px; }
+.report-section > summary span { float: right; }
+.report-section:first-of-type > summary span { color: var(--money); }
+.report-details { display: grid; gap: 7px; padding: 10px 12px; border-top: 1px solid var(--edge); }
+.report-details h2 { margin: 0; font-size: 1rem; }
+.report-roster { margin-top: 4px; }
+.victory-page { width: min(100%, 600px); margin: 0 auto; padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
+.campaign-award { border-color: var(--accent); }

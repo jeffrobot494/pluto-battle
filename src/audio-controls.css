@@ -50,7 +50,7 @@
 .game-audio-panel button { min-height: 42px; border: 1px solid #395460; border-radius: 6px; padding: 8px 12px; color: inherit; background: #20333e; cursor: pointer; }
 .game-audio-panel p { margin: 0; color: #a0afb9; font-size: 12px; }
 .game-audio :focus-visible { outline: 2px solid #b5f18d; outline-offset: 2px; }
-.ship-app .campaign-heading, .victory-page .campaign-heading, .simulator-shell > .campaign-heading { padding-right: 72px; }
+.placeholder-app .campaign-heading, .victory-page .campaign-heading, .simulator-shell > .campaign-heading { padding-right: 72px; }
 .game-audio:not(.game-audio-floating) summary::after { content: 'Audio settings'; }
 .game-audio:not(.game-audio-floating) .game-audio-panel { width: 100%; margin-top: 6px; }
 @media (max-height: 480px) {

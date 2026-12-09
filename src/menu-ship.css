@@ -34,7 +34,6 @@
 .ship-bar button.holo { min-height: 44px; padding: 0 14px; font-size: 13px; }
 .ship-main-menu { margin-top: auto; display: grid; gap: 12px; }
 .ship-main-menu button.holo { min-height: 56px; font-size: 16px; }
-/* Scoped under .ship-menu: the older 3D menu's global ship.css also styles .ship-panel and .ship-error (max-height 49dvh). */
 .ship-menu .ship-panel { flex: 1 1 auto; min-height: 0; max-height: none; width: 100%; box-sizing: border-box; overflow: auto; padding: 14px;
   display: flex; flex-direction: column; gap: 12px; justify-self: auto; grid-column: auto; overscroll-behavior: contain; animation: none; }
 .ship-panel > * { flex: none; }

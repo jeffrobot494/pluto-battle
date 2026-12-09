@@ -14,7 +14,9 @@ import { mountHintOverlay } from './hint-overlay.ts';
 import './holo-theme.css';
 import './ui-frame.css';
 import './mission.css';
-import './ship.css';
+import './menu-blocks.css';
+import './report.css';
+import './simulator.css';
 
 /** Screens whose UI sits in the desktop phone column. Missions, the simulator and their result overlays do not. */
 const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'squads'];
