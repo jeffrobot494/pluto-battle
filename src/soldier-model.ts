@@ -25,28 +25,30 @@ export const soldierBodyMaterial = () => new THREE.MeshStandardMaterial({ roughn
 export const soldierRankMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 
 // --- Visor ------------------------------------------------------------------
-// The glowing visor bar doubles as the face: eye shapes are cut out of its glow, so the same soldier reads as
-// focused, hurting or dead. Each instance picks a cell of one shared expression atlas with its `aExpression`
-// attribute (a SOLDIER_EXPRESSION id): one draw call for every visor, and an expression change is one float write.
-// Anything with a visor-style face (civilians later) can reuse the atlas, the material and the attribute.
+// The visor is the soldier's eyes. Calm, it is the plain glowing bar. Any other expression replaces the bar with
+// glowing glyphs in the same colour: > < when hit, X X when dead. Every instance picks its expression with its
+// `aExpression` attribute (a SOLDIER_EXPRESSION id) from one shared glyph atlas, so all visors stay one draw call and
+// an expression change is one float write. Anything with visor eyes (civilians later) can reuse the atlas, material
+// and attribute.
 export const SOLDIER_VISOR_COLORS: readonly THREE.Color[] = TEAM_COLORS.map(color);
-/** Face expressions, by atlas cell. Add new ones at the end and draw them in drawExpression(). */
+/** Visor expressions, by atlas cell. Add new ones at the end and draw them in drawExpression(). */
 export const SOLDIER_EXPRESSION = { calm: 0, pain: 1, dead: 2, scared: 3 } as const;
 export type SoldierExpression = typeof SOLDIER_EXPRESSION[keyof typeof SOLDIER_EXPRESSION];
 /** How long a soldier winces after taking damage, in battle seconds. */
 export const PAIN_EXPRESSION_SECONDS = 0.5;
-/** The expression a soldier shows: dead overrides a wince, which overrides the calm face. */
+/** The expression a soldier shows: dead overrides a wince, which overrides the calm bar. */
 export const soldierExpression = (dead: boolean, sinceHit: number): SoldierExpression =>
   dead ? SOLDIER_EXPRESSION.dead : sinceHit >= 0 && sinceHit < PAIN_EXPRESSION_SECONDS ? SOLDIER_EXPRESSION.pain : SOLDIER_EXPRESSION.calm;
 
-const VISOR_WIDTH = 0.25, VISOR_HEIGHT = 0.055;
-// Atlas cells keep the visor front's aspect, so eyes are not stretched. One spare cell is the plain glow used by the
-// visor's sides, top and bottom; cells beyond that are room for new expressions.
-const EXPRESSION_CELLS = 8, PLAIN_CELL = EXPRESSION_CELLS - 1, CELL_HEIGHT = 32, CELL_WIDTH = Math.round(CELL_HEIGHT * VISOR_WIDTH / VISOR_HEIGHT);
+const VISOR_WIDTH = 0.25, VISOR_HEIGHT = 0.055, VISOR_DEPTH = 0.045;
+// Glyphs need more room than the thin bar to read from the battle camera: the front face grows to this size (and
+// moves forward clear of the head) for every expression but calm.
+const GLYPH_WIDTH = 0.3, GLYPH_HEIGHT = 0.15, GLYPH_FORWARD = 0.02;
+const EXPRESSION_CELLS = 8, CELL_HEIGHT = 64, CELL_WIDTH = Math.round(CELL_HEIGHT * GLYPH_WIDTH / GLYPH_HEIGHT);
 
-/** Visor box. Only the front face shows the expression; the other faces map their UVs off the atlas (u < 0). */
+/** Visor box. Its front face (+z) carries the expression; the other faces map their UVs off the atlas (u < 0). */
 export function soldierVisorGeometry() {
-  const geometry = new THREE.BoxGeometry(VISOR_WIDTH, VISOR_HEIGHT, 0.045);
+  const geometry = new THREE.BoxGeometry(VISOR_WIDTH, VISOR_HEIGHT, VISOR_DEPTH);
   const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
   // BoxGeometry writes faces in +x, -x, +y, -y, +z, -z order, four vertices each; +z (index 4) faces forward.
   for (let v = 0; v < uv.count; v++) if (v >> 2 !== 4) uv.setXY(v, -1, 0.5);
@@ -58,32 +60,26 @@ export function soldierExpressionAttribute(capacity: number, expression: Soldier
   return new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(expression), 1).setUsage(THREE.DynamicDrawUsage);
 }
 
-// Eyes are drawn black (cut out of the glow) on a white cell. Shapes are bold: the visor is a few pixels tall in play.
+// White pixels glow, the rest is cut away. Strokes are thick: the glyphs are a few pixels tall from the battle camera.
 function drawExpression(context: CanvasRenderingContext2D, expression: number) {
-  const w = CELL_WIDTH, h = CELL_HEIGHT, eyes = [w * 0.31, w * 0.69], cy = h * 0.5;
-  context.fillStyle = context.strokeStyle = '#000'; context.lineCap = 'round'; context.lineJoin = 'round';
-  for (const [n, cx] of eyes.entries()) {
-    const side = n ? 1 : -1; // -1 = the soldier's right eye as seen from the front (screen left)
+  const w = CELL_WIDTH, h = CELL_HEIGHT, cy = h / 2, arm = h * 0.32, stroke = h * 0.26;
+  context.fillStyle = context.strokeStyle = '#fff'; context.lineCap = 'round'; context.lineJoin = 'round'; context.lineWidth = stroke;
+  if (expression === SOLDIER_EXPRESSION.calm) { context.fillRect(0, 0, w, h); return; }
+  for (const [n, cx] of [w * 0.27, w * 0.73].entries()) {
+    const nose = n ? -1 : 1; // which way the nose is from this eye
     context.beginPath();
-    if (expression === SOLDIER_EXPRESSION.calm) {
-      // Focused: a lens shape with a flat, slightly angled lid towards the nose.
-      context.ellipse(cx, cy + 1.5, 11, 9, 0, 0, Math.PI * 2); context.fill();
-      context.save(); context.fillStyle = '#fff'; context.beginPath();
-      context.moveTo(cx - 16, cy - 12); context.lineTo(cx + 16, cy - 12);
-      context.lineTo(cx + 16, cy - 4 - side * 3.5); context.lineTo(cx - 16, cy - 4 + side * 3.5); context.closePath(); context.fill();
-      context.restore();
-    } else if (expression === SOLDIER_EXPRESSION.pain) {
+    if (expression === SOLDIER_EXPRESSION.pain) {
       // Squeezed shut: chevrons pointing at the nose, > <.
-      context.lineWidth = 5;
-      context.moveTo(cx + side * 9, cy - 8); context.lineTo(cx - side * 7, cy); context.lineTo(cx + side * 9, cy + 8); context.stroke();
+      context.moveTo(cx - nose * arm * 0.7, cy - arm); context.lineTo(cx + nose * arm * 0.7, cy); context.lineTo(cx - nose * arm * 0.7, cy + arm);
     } else if (expression === SOLDIER_EXPRESSION.dead) {
-      context.lineWidth = 5;
-      context.moveTo(cx - 8, cy - 8); context.lineTo(cx + 8, cy + 8); context.moveTo(cx + 8, cy - 8); context.lineTo(cx - 8, cy + 8); context.stroke();
+      context.moveTo(cx - arm, cy - arm); context.lineTo(cx + arm, cy + arm); context.moveTo(cx + arm, cy - arm); context.lineTo(cx - arm, cy + arm);
     } else if (expression === SOLDIER_EXPRESSION.scared) {
-      // Wide open: a ring with a small pupil.
-      context.lineWidth = 3.5; context.arc(cx, cy, 11, 0, Math.PI * 2); context.stroke();
-      context.beginPath(); context.arc(cx, cy + 1, 4, 0, Math.PI * 2); context.fill();
+      // Wide open: a ring with a pupil.
+      context.lineWidth = stroke * 0.7; context.arc(cx, cy, arm, 0, Math.PI * 2); context.stroke();
+      context.beginPath(); context.arc(cx, cy, arm * 0.35, 0, Math.PI * 2); context.fill();
+      continue;
     }
+    context.stroke();
   }
 }
 
@@ -93,32 +89,31 @@ function soldierExpressionAtlas() {
   if (expressionAtlas) return expressionAtlas;
   const canvas = document.createElement('canvas'); canvas.width = CELL_WIDTH * EXPRESSION_CELLS; canvas.height = CELL_HEIGHT;
   const context = canvas.getContext('2d')!;
-  context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
-  for (let cell = 0; cell < PLAIN_CELL; cell++) {
+  for (let cell = 0; cell <= SOLDIER_EXPRESSION.scared; cell++) {
     context.save(); context.translate(cell * CELL_WIDTH, 0); drawExpression(context, cell); context.restore();
   }
   expressionAtlas = new THREE.CanvasTexture(canvas);
-  expressionAtlas.anisotropy = 4;
+  // No mipmaps: averaged-down strokes would fall under the cut-out threshold and the glyphs would vanish at range.
+  expressionAtlas.generateMipmaps = false; expressionAtlas.minFilter = THREE.LinearFilter;
   return expressionAtlas;
 }
 
-/**
- * Glowing visor whose front shows each instance's expression. Eyes take `eyeColor` (default: a near-black cut-out).
- * Instance colours tint the glow as before.
- */
-export function soldierVisorMaterial(eyeColor: THREE.ColorRepresentation = '#07060a') {
+/** Glowing visor in the instance colour, shaped by each instance's expression. */
+export function soldierVisorMaterial() {
   const material = new THREE.MeshBasicMaterial({ toneMapped: false, map: soldierExpressionAtlas() });
-  const eye = new THREE.Color(eyeColor);
   material.onBeforeCompile = shader => {
-    shader.uniforms.uEyeColor = { value: eye };
-    shader.vertexShader = 'attribute float aExpression;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-      vMapUv = uv.x < 0.0 ? vec2((${PLAIN_CELL}.5) / ${EXPRESSION_CELLS}.0, 0.5) : vec2((uv.x + aExpression) / ${EXPRESSION_CELLS}.0, uv.y);`);
-    // The atlas is a mask: white keeps the tinted glow, black shows the eye colour (not tinted by the team colour).
-    shader.fragmentShader = 'uniform vec3 uEyeColor;\n' + shader.fragmentShader
-      .replace('#include <map_fragment>', '')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(uEyeColor, diffuseColor.rgb, texture2D(map, vMapUv).g);');
+    // Calm keeps the whole box. Otherwise the box's other faces collapse and its front grows into the glyph card.
+    shader.vertexShader = 'attribute float aExpression;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        bool glyph = aExpression > 0.5;
+        if (glyph && uv.x < 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        if (glyph) transformed = vec3(transformed.x * ${GLYPH_WIDTH / VISOR_WIDTH}, transformed.y * ${GLYPH_HEIGHT / VISOR_HEIGHT}, transformed.z + ${GLYPH_FORWARD});`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+        vMapUv = vec2(((uv.x < 0.0 ? 0.5 : uv.x) + aExpression) / ${EXPRESSION_CELLS}.0, uv.y);`);
+    // The atlas is a cut-out mask; the colour stays the plain team glow.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'if (texture2D(map, vMapUv).g < 0.5) discard;');
   };
-  material.customProgramCacheKey = () => 'pluto-visor-expression-v1';
+  material.customProgramCacheKey = () => 'pluto-visor-expression-v2';
   return material;
 }
 
