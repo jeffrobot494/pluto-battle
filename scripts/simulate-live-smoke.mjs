@@ -34,7 +34,8 @@ try {
   const id = await chosen.getAttribute('data-campaign');
   const level = library.levels.find(item => item.id === library.campaigns.find(item => item.id === id).levels[0]);
   await chosen.click();
-  await page.locator('[data-mission]:not([disabled])').first().click();
+  // The planet opens with its first playable mission already chosen, so Simulate and Live show without a tap.
+  await page.locator('[data-mission][aria-pressed="true"]').waitFor();
   // Hint 1 points at Simulate; tapping through shows hint 2 at Live.
   await page.waitForFunction(() => document.querySelector('.hint-overlay:not([hidden]) .hint-bubble')?.textContent?.includes('Simulate'), null, { timeout: 10000 });
   assert.equal(await hint(), 'Simulate this battle with no consequences');
