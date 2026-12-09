@@ -1138,15 +1138,24 @@
           },
           {
             "id": 7006,
-            "kind": "ore-hauler",
+            "kind": "mine-shaft",
             "style": "human",
-            "x": -9.5,
-            "z": -6,
-            "angle": 0.4,
+            "x": -5.5,
+            "z": -3,
+            "angle": 0,
             "version": 1
           },
           {
             "id": 7007,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": -3.43,
+            "z": 6.89,
+            "angle": 1.5,
+            "version": 1
+          },
+          {
+            "id": 7008,
             "kind": "ore-hauler",
             "style": "human",
             "x": 10,
@@ -1155,16 +1164,16 @@
             "version": 1
           },
           {
-            "id": 7008,
+            "id": 7009,
             "kind": "barricade",
             "style": "human",
-            "x": -4.5,
-            "z": -8,
+            "x": -6.5,
+            "z": -10.5,
             "angle": 0,
             "version": 1
           },
           {
-            "id": 7009,
+            "id": 7010,
             "kind": "barricade",
             "style": "human",
             "x": 4.11,
@@ -1173,39 +1182,30 @@
             "version": 1
           },
           {
-            "id": 7010,
+            "id": 7011,
             "kind": "drill-rig",
             "style": "human",
-            "x": 6.5,
-            "z": -2,
+            "x": 7,
+            "z": -1,
             "angle": 0.6,
             "version": 1
           },
           {
-            "id": 7011,
+            "id": 7012,
             "kind": "ore-heap",
             "style": "human",
-            "x": 11.5,
-            "z": -3.5,
+            "x": 11.85,
+            "z": -3.15,
             "angle": 0,
             "version": 1
           },
           {
-            "id": 7012,
+            "id": 7013,
             "kind": "drill-rig",
             "style": "human",
-            "x": -7,
-            "z": 8,
+            "x": -7.57,
+            "z": 9.39,
             "angle": 2.6,
-            "version": 1
-          },
-          {
-            "id": 7013,
-            "kind": "ore-heap",
-            "style": "human",
-            "x": -8.69,
-            "z": 1.54,
-            "angle": 0.5,
             "version": 1
           },
           {
@@ -1221,8 +1221,8 @@
             "id": 7015,
             "kind": "boulder",
             "style": "human",
-            "x": -1.54,
-            "z": 6.19,
+            "x": 0.47,
+            "z": 3.53,
             "angle": 0.2,
             "version": 1
           },

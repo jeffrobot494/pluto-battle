@@ -11,7 +11,7 @@ export const BIOME_COVER_KINDS = [
   'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones',
   'smoking-crater', 'fungal-spires', 'dead-creature',
   // Mining outpost (Epsilon IV): placed by the level's authored cover, not scattered by any biome.
-  'mining-hall', 'prefab-hut', 'drill-rig', 'ore-hauler', 'ore-heap',
+  'mining-hall', 'prefab-hut', 'drill-rig', 'ore-hauler', 'ore-heap', 'mine-shaft',
 ] as const;
 export type BiomeCoverKind = typeof BIOME_COVER_KINDS[number];
 export const BIOME_COVER_NAMES: Record<BiomeCoverKind, string> = {
@@ -19,7 +19,7 @@ export const BIOME_COVER_NAMES: Record<BiomeCoverKind, string> = {
   'radio-outpost': 'Buried radio outpost', 'ice-crystal': 'Ice crystal', 'ice-lattice': 'Ice lattice',
   'crashed-ship': 'Crashed ship', hoodoo: 'Hoodoo', 'mining-rig': 'Mining rig', 'creature-bones': 'Creature bones',
   'smoking-crater': 'Smoking crater', 'fungal-spires': 'Fungal spires', 'dead-creature': 'Dead creature shell',
-  'mining-hall': 'Mining hall', 'prefab-hut': 'Prefab hut', 'drill-rig': 'Drill rig', 'ore-hauler': 'Ore hauler truck', 'ore-heap': 'Ore heap',
+  'mining-hall': 'Mining hall', 'prefab-hut': 'Prefab hut', 'drill-rig': 'Drill rig', 'ore-hauler': 'Ore hauler truck', 'ore-heap': 'Ore heap', 'mine-shaft': 'Mine shaft',
 };
 export const isBiomeCoverKind = (kind: string): kind is BiomeCoverKind => (BIOME_COVER_KINDS as readonly string[]).includes(kind);
 
@@ -223,6 +223,39 @@ export function biomeProp(kind: BiomeCoverKind, state: number, pieces: CoverPiec
       add(-1.05, 0, 0.75, 1.3, 0.5, 1, '#4c4554', 0.5, 1);
       for (const [x, y, z] of [[0.7, 0.45, -0.75], [-0.5, 0.55, -0.45], [0.2, 1.05, 0.2]]) add(x, y, z, 0.22, 0.2, 0.22, '#b8ff1a', 0.5, x, false, 'accent');
       break;
+    case 'mine-shaft': {
+      // The preview's dig: a black shaft (a flat solid disc, so soldiers walk round it but see and shoot across) in
+      // stepped rings of spoil, a headframe with a hanging ore bucket standing in it, rim rocks for cover, and a
+      // tracked drill rig on the +x rim whose boom reaches over the hole and drives its bit down into it.
+      const R = 3.9;
+      // Stepped rings darken toward the black middle, like benches down a pit; from the rim inward the ground is solid.
+      const rings = [[R + 1.1, '#7d4636', false], [R + 0.5, '#5a3029', false], [R, '#3a2220', true], [R - 0.8, '#1f1312', true], [R - 1.6, '#030203', true]] as const;
+      rings.forEach(([r, c, solid], i) => { for (let k = 0; k < 8; k++) add(0, 0, 0, r * 2 * 0.94, 0.06 + i * 0.04, r * 2 * 0.94, c, 1, k * Math.PI / 16, solid, i > 2 ? 'accent' : 'stone'); });
+      for (let k = 0; k < 5; k++) {
+        const a = Math.PI * 0.35 + k * Math.PI * 1.3 / 4, d = R + 1.05;
+        add(Math.cos(a) * d, 0, Math.sin(a) * d, 1.2, 0.75, 0.8, k % 2 ? '#6b3a32' : '#7d4636', 0.55, -a);
+      }
+      // Headframe: four legs, a deck and a sheave wheel, with a cable and an ore bucket over the shaft.
+      for (const [lx, lz] of [[-1.9, -0.9], [-1.9, 0.9], [-0.3, -0.9], [-0.3, 0.9]]) add(lx, 0.14, lz, 0.18, 4.4, 0.18, '#3b3742', 1, 0, false);
+      add(-1.1, 2.4, 0, 1.9, 0.12, 1.95, '#3b3742', 1, 0, false);
+      add(-1.1, 4.5, 0, 2.1, 0.3, 2.1, '#4b4652', 1, 0, false);
+      add(-1.1, 4.8, 0, 0.9, 0.9, 0.2, '#2b2830', 0.7, 0, false);
+      add(-1.1, 5.05, 0.12, 0.3, 0.3, 0.06, '#b8ff1a', 1, 0, false, 'accent');
+      add(-1.1, 1.6, 0, 0.05, 2.9, 0.05, '#1e1b22', 1, 0, false);
+      add(-1.1, 0.9, 0, 0.75, 0.7, 0.75, '#c8962e', 1.15, 0.3, false);
+      // Drill rig on the rim, its boom over the shaft.
+      for (const side of [-1, 1]) add(5.1, 0, side * 0.8, 2.2, 0.55, 0.55, '#1f1c21', 0.9);
+      add(5.1, 0.55, 0, 1.8, 0.9, 1.9, '#4b4652', 0.9);
+      add(5.1, 1.45, 0, 1.3, 0.8, 1.3, '#38343f', 0.85);
+      add(4.8, 2.25, 0, 0.5, 1.5, 0.5, '#4b4652', 1, 0, false);
+      add(4.8, 3.6, 0, 0.75, 0.6, 0.75, '#38343f', 1, 0, false);
+      add(3.05, 3.7, 0, 3.3, 0.42, 0.42, '#4b4652', 1, 0, false);
+      add(1.4, 3.3, 0, 0.75, 0.85, 0.75, '#38343f', 1, 0, false);
+      add(1.4, 1.9, 0, 0.62, 1.4, 0.62, '#4b4652', 1, 0, false);
+      add(1.4, 2.3, 0, 0.7, 0.36, 0.7, '#b8ff1a', 1, 0, false, 'accent');
+      add(1.4, 0.14, 0, 0.2, 1.8, 0.2, '#8a8790', 0.4, 0, false);
+      break;
+    }
   }
   return pieces;
 }
