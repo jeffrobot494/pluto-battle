@@ -234,7 +234,10 @@ export function loadObservation(root: string): Observation {
 
 function runScript(root: string, args: string[]): Promise<string | null> {
   return new Promise(done => {
-    const child = spawn(process.execPath, args, { cwd: root });
+    // windowsHide gives the child its own hidden console. Without it the child shares the dev server's console, and
+    // when that is gone (the terminal or agent that started `npm run dev` has closed) Windows fails the child before it
+    // runs: exit 3221225794, STATUS_DLL_INIT_FAILED.
+    const child = spawn(process.execPath, args, { cwd: root, windowsHide: true });
     let output = '';
     child.stdout.on('data', chunk => { output += chunk; });
     child.stderr.on('data', chunk => { output += chunk; });
