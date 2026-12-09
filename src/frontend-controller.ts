@@ -402,6 +402,14 @@ export class FrontendController {
       await this.launchMission('simulate', this.attempt.mission, this.attempt.plan);
     });
   }
+  /** Simulated results: open the same mission live, deployed as last saved (the placement just simulated). */
+  playLive() {
+    return this.work(async () => {
+      if (this.screen !== 'results' || !this.attempt || this.attempt.mode !== 'simulate') throw new Error('There is no simulation to fight live.');
+      this.check(this.attempt);
+      await this.launchMission('live', this.attempt.mission);
+    });
+  }
   /** Simulated results: back to mission select with the same mission chosen. Nothing from the battle is kept. */
   returnToMissions() {
     return this.work(async () => {
@@ -531,7 +539,7 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'openMission' | 'continueCampaign' | 'retryMission' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'>;
+  | 'openMission' | 'continueCampaign' | 'retryMission' | 'playLive' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
 function freezeSnapshot<T>(value: T): T {

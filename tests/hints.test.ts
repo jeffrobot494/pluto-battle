@@ -96,10 +96,10 @@ test('mission select points at Simulate, then at Live once the first hint is tap
   const { manager, tap } = setup();
   manager.screenShown('MissionSelect');
   assert.equal(manager.current?.id, 'mission_select_simulate');
-  assert.equal(manager.current?.text, 'Simulate this battle with no consequences');
+  assert.equal(manager.current?.text, 'Simulate this battle with no consequences.\nRetry it as often as you like.');
   tap();
   assert.equal(manager.current?.id, 'mission_select_live');
-  assert.equal(manager.current?.text, 'Fight this battle live, with consequences');
+  assert.equal(manager.current?.text, 'Fight this battle for real.\nTroops lost in a live battle stay dead.');
   tap();
   assert.equal(manager.current, undefined);
   manager.screenHidden('MissionSelect'); manager.screenShown('MissionSelect');

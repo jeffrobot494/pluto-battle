@@ -7,6 +7,11 @@ const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;
 export const safe = (value: unknown) => String(value).replace(/[&<>"']/g, char => entities[char]);
 export const credits = (value: number) => `${value.toLocaleString()} cr`;
 export const upgradeName = (id: string) => UPGRADES.find(item => item.id === id)?.name ?? id;
+/** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name (campaign selection and victory). */
+export const rewardBadge = (id: string) => {
+  const upgrade = UPGRADES.find(item => item.id === id);
+  return `<strong style="--upgrade:${upgrade?.color ?? 'currentColor'}">${upgrade ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${upgrade.icon}</svg>` : ''}${safe(upgradeName(id))}</strong>`;
+};
 export const facts = (values: [string, string | number][]) => `<dl class="campaign-facts">${values.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 /** A file under public/ as the running game (or editor) serves it. */
 export const publicUrl = (file: string) => `${(import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './'}${file}`;
@@ -30,12 +35,12 @@ export function campaignPreview(campaign: Campaign) {
 }
 const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledger">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 
-/** Simulated results offer Retry and Back to missions; live results only Continue, because they are already final. */
+/** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
 export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
   const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
   return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">
     <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
-      <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent' : 'Simulated · nothing from this battle is kept'}</p></div></header>
+      <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent: troops lost here stay dead' : 'Simulated · nothing from this battle is kept, so retry as often as you like'}</p></div></header>
     <details class="report-section">
       <summary>Credits <span>${credits(report.closing)} remaining</span></summary>
       <div class="report-details">${ledger([
@@ -61,7 +66,8 @@ export function reportView(result: MissionResult, heading: string, finale: boole
     <p class="campaign-error" data-report-error role="alert" hidden></p>
     <div class="campaign-actions">${live
       ? `<button class="primary" data-report-action="continue">${won && finale ? 'Accept victory' : 'Continue'}</button>`
-      : `<button data-report-action="retry">Retry</button><button class="primary" data-report-action="missions">Back to missions</button>`}</div></section>`;
+      : `<button data-report-action="retry">Retry</button><button data-report-action="missions">Back to missions</button>
+        <button class="primary" data-report-action="live">Fight live</button>`}</div></section>`;
 }
 
 export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number, returnLabel = 'Return to Ship') {
@@ -69,7 +75,7 @@ export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission
   const earned = accepted.reduce((total, level) => total + level.earned, 0), casualties = accepted.reduce((total, level) => total + level.casualties, 0);
   const spent = accepted.reduce((total, level) => total + level.spent, 0);
   return `<section class="campaign-page victory-page"><header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
-    ${campaign.rewards?.length ? `<section class="campaign-block campaign-award"><h2>Equipment unlocked</h2><strong>${campaign.rewards.map(upgradeName).join(', ')}</strong><p class="campaign-muted">Available to buy in future battles.</p></section>` : ''}
+    ${campaign.rewards?.length ? `<section class="campaign-block campaign-award"><h2>Equipment unlocked</h2><p class="campaign-reward">${campaign.rewards.map(rewardBadge).join('')}</p><p class="campaign-muted">Available to buy in future battles.</p></section>` : ''}
     ${creditReward ? `<section class="campaign-block campaign-award"><h2>Credits awarded</h2><strong>+${credits(creditReward)}</strong><p class="campaign-muted">Added to your balance for conquering this planet.</p></section>` : ''}
     ${facts([['Levels won', accepted.length], ['Survivors', living], ['Casualties', casualties]])}
     <section class="campaign-block"><h2>Army carried forward</h2>${ledger([

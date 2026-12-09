@@ -212,6 +212,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (disposed || !deploy) return;
     try { ({ sim, soldiers, attempt, recorder, squadOrders } = launch(spawn)); }
     catch (reason) { options.onStartFailed?.(); deploy.fail(reason instanceof Error ? reason.message : 'The battle could not start.'); return; }
+    // The battle is the deployed map rebuilt: keep the camera where the player left it while deploying.
+    renderer.keepCamera();
     begin();
   }
   if (deploy) {
