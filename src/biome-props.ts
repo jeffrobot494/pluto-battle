@@ -10,6 +10,8 @@ export const BIOME_COVER_KINDS = [
   'radio-outpost', 'ice-crystal', 'ice-lattice',
   'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones',
   'smoking-crater', 'fungal-spires', 'dead-creature',
+  // Mining outpost (Epsilon IV): placed by the level's authored cover, not scattered by any biome.
+  'mining-hall', 'prefab-hut', 'drill-rig', 'ore-hauler', 'ore-heap',
 ] as const;
 export type BiomeCoverKind = typeof BIOME_COVER_KINDS[number];
 export const BIOME_COVER_NAMES: Record<BiomeCoverKind, string> = {
@@ -17,6 +19,7 @@ export const BIOME_COVER_NAMES: Record<BiomeCoverKind, string> = {
   'radio-outpost': 'Buried radio outpost', 'ice-crystal': 'Ice crystal', 'ice-lattice': 'Ice lattice',
   'crashed-ship': 'Crashed ship', hoodoo: 'Hoodoo', 'mining-rig': 'Mining rig', 'creature-bones': 'Creature bones',
   'smoking-crater': 'Smoking crater', 'fungal-spires': 'Fungal spires', 'dead-creature': 'Dead creature shell',
+  'mining-hall': 'Mining hall', 'prefab-hut': 'Prefab hut', 'drill-rig': 'Drill rig', 'ore-hauler': 'Ore hauler truck', 'ore-heap': 'Ore heap',
 };
 export const isBiomeCoverKind = (kind: string): kind is BiomeCoverKind => (BIOME_COVER_KINDS as readonly string[]).includes(kind);
 
@@ -153,6 +156,72 @@ export function biomeProp(kind: BiomeCoverKind, state: number, pieces: CoverPiec
       add(0, 0, 3, 1.3, 0.9, 1, '#3f2f47', 0.5);
       add(0, 0.4, 3.52, 0.5, 0.18, 0.04, '#9dff6a', 1, 0, false, 'accent');
       for (let k = 0; k < 3; k++) for (const side of [-1, 1]) add(side * 2.2, 0, -1.2 + k * 1.2, 1.8, 0.28, 0.22, '#2f2433', 0.6, side * (0.3 - 0.25 * k));
+      break;
+    // Mining outpost: charcoal prefab buildings with lime windows (the Epsilon IV preview art), yellow haul trucks.
+    case 'mining-hall': {
+      // A long hall on a slab under a hipped roof, a roof vent, an antenna mast with a lime band, a lime window strip
+      // and a door on each long side, and a pipe stub out of one end.
+      add(0, 0, 0, 5.8, 0.25, 3.9, '#3a3540', 0.97);
+      add(0, 0.25, 0, 5.2, 2, 3.4, '#4b4652', 0.98);
+      add(0, 2.25, 0, 5.5, 0.8, 3.7, '#38343f', 0.7);
+      add(0.6, 3.05, 0, 1.6, 0.35, 1, '#2b2830', 0.8, 0, false);
+      add(-1.5, 3.05, 0, 0.14, 2.1, 0.14, '#2b2830', 0.8, 0, false);
+      add(-1.5, 4.1, 0, 0.26, 0.4, 0.26, '#b8ff1a', 1, 0, false, 'accent');
+      add(-1.5, 5.15, 0, 0.12, 0.12, 0.12, '#b8ff1a', 1, 0, false, 'accent');
+      for (const side of [-1, 1]) {
+        for (const x of [0.3, 1.15, 2]) add(x, 1.2, side * 1.71, 0.65, 0.42, 0.06, '#b8ff1a', 1, 0, false, 'accent');
+        add(-1.4, 0.25, side * 1.71, 0.95, 1.45, 0.06, '#1e1b22', 1, 0, false);
+      }
+      add(3.05, 0.55, 0.7, 0.9, 0.34, 0.34, '#2b2830', 1, 0, false);
+      add(3.05, 0.55, -0.6, 0.9, 0.34, 0.34, '#2b2830', 1, 0, false);
+      break;
+    }
+    case 'prefab-hut':
+      // A small crew hut: hipped roof, one lime window and a door each side.
+      add(0, 0, 0, 2.5, 0.2, 2.2, '#3a3540', 0.97);
+      add(0, 0.2, 0, 2.2, 1.55, 1.9, '#4b4652', 0.98);
+      add(0, 1.75, 0, 2.4, 0.6, 2.1, '#38343f', 0.66);
+      for (const side of [-1, 1]) {
+        add(0.45, 0.95, side * 0.96, 0.6, 0.38, 0.05, '#b8ff1a', 1, 0, false, 'accent');
+        add(-0.5, 0.2, side * 0.96, 0.7, 1.15, 0.05, '#1e1b22', 1, 0, false);
+      }
+      break;
+    case 'drill-rig':
+      // The preview's mining arm: a tracked base and turret, a mast and boom reaching out, and a drill head with a
+      // lime band driving its bit into the ground. Only the base is solid; the boom and drill stand clear above it.
+      for (const side of [-1, 1]) add(-0.7, 0, side * 0.8, 2.7, 0.55, 0.55, '#1f1c21', 0.9);
+      add(-0.7, 0.55, 0, 2.2, 0.9, 1.8, '#4b4652', 0.9);
+      add(-0.7, 1.45, 0, 1.4, 0.8, 1.3, '#38343f', 0.85);
+      add(-0.35, 2.25, 0, 0.5, 1.35, 0.5, '#4b4652', 1, 0, false);
+      add(-0.35, 3.45, 0, 0.75, 0.6, 0.75, '#38343f', 1, 0, false);
+      add(0.9, 3.55, 0, 2.3, 0.42, 0.42, '#4b4652', 1, 0, false);
+      add(2.2, 3.2, 0, 0.75, 0.8, 0.75, '#38343f', 1, 0, false);
+      add(2.2, 1.85, 0, 0.62, 1.35, 0.62, '#4b4652', 1, 0, false);
+      add(2.2, 2.25, 0, 0.7, 0.36, 0.7, '#b8ff1a', 1, 0, false, 'accent');
+      add(2.2, 0, 0, 0.2, 1.9, 0.2, '#8a8790', 0.4, 0, false);
+      add(2.2, 0, 0, 1.2, 0.25, 1.2, '#7a4a3e', 0.45, 0.4, false);
+      add(-2.15, 0.3, 0.35, 0.8, 0.28, 0.28, '#2b2830', 1, 0, false);
+      break;
+    case 'ore-hauler':
+      // A yellow mining dump truck, nose to +z: four big tyres, the cab on one corner over the engine deck, and a
+      // high bed heaped with ore.
+      for (const sx of [-1, 1]) for (const sz of [-1.25, 1.35]) add(sx * 1.05, 0, sz, 0.55, 1.15, 1.15, '#1f1c21', 0.9);
+      add(0, 0.4, 0, 1.6, 0.55, 3.9, '#2b2830');
+      add(0, 0.95, 1.55, 2.2, 0.65, 0.95, '#c8962e', 0.95);
+      add(-0.6, 1.6, 1.6, 0.85, 0.75, 0.8, '#d6a33a', 0.9);
+      add(-0.6, 1.95, 2.01, 0.7, 0.3, 0.04, '#26303c', 1, 0, false);
+      for (const sx of [-0.75, 0.75]) add(sx, 1.05, 2.04, 0.26, 0.16, 0.04, '#b8ff1a', 1, 0, false, 'accent');
+      add(0, 0.95, -0.6, 2.3, 1.1, 2.9, '#c8962e', 1.06);
+      add(0, 2.05, 1.05, 2.3, 0.1, 0.55, '#b0832a', 1, 0, false);
+      add(0, 2.05, -0.6, 2, 0.5, 2.5, '#5d5566', 0.45, 0.2, false);
+      add(0.3, 2.3, -0.9, 0.22, 0.2, 0.22, '#b8ff1a', 0.5, 0.5, false, 'accent');
+      break;
+    case 'ore-heap':
+      // A heap of grey-violet ore by the dig, glinting lime where the seam shows.
+      add(0, 0, 0, 3, 0.75, 2.3, '#5d5566', 0.5, 0.15);
+      add(0.25, 0.7, 0.1, 1.5, 0.45, 1.1, '#6d6476', 0.45, 0.7);
+      add(-1.05, 0, 0.75, 1.3, 0.5, 1, '#4c4554', 0.5, 1);
+      for (const [x, y, z] of [[0.7, 0.45, -0.75], [-0.5, 0.55, -0.45], [0.2, 1.05, 0.2]]) add(x, y, z, 0.22, 0.2, 0.22, '#b8ff1a', 0.5, x, false, 'accent');
       break;
   }
   return pieces;

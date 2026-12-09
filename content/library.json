@@ -1087,7 +1087,273 @@
         "trucks": 0
       },
       "spawnMargin": 2,
-      "description": "Try to ignore their screams."
+      "description": "Try to ignore their screams.",
+      "cover": {
+        "density": 0,
+        "placements": [
+          {
+            "id": 7001,
+            "kind": "mining-hall",
+            "style": "human",
+            "x": 0,
+            "z": -16.5,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7002,
+            "kind": "prefab-hut",
+            "style": "human",
+            "x": -7.5,
+            "z": -13.5,
+            "angle": 0.3,
+            "version": 1
+          },
+          {
+            "id": 7003,
+            "kind": "prefab-hut",
+            "style": "human",
+            "x": 7,
+            "z": -15,
+            "angle": -0.2,
+            "version": 1
+          },
+          {
+            "id": 7004,
+            "kind": "cargo",
+            "style": "human",
+            "x": -4.5,
+            "z": -21,
+            "angle": 0.1,
+            "version": 1
+          },
+          {
+            "id": 7005,
+            "kind": "cargo",
+            "style": "human",
+            "x": 3.5,
+            "z": -21,
+            "angle": 0.5,
+            "version": 1
+          },
+          {
+            "id": 7006,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": -9.5,
+            "z": -6,
+            "angle": 0.4,
+            "version": 1
+          },
+          {
+            "id": 7007,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": 10,
+            "z": -9.5,
+            "angle": -0.3,
+            "version": 1
+          },
+          {
+            "id": 7008,
+            "kind": "barricade",
+            "style": "human",
+            "x": -4.5,
+            "z": -8,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7009,
+            "kind": "barricade",
+            "style": "human",
+            "x": 4.11,
+            "z": -9.07,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7010,
+            "kind": "drill-rig",
+            "style": "human",
+            "x": 6.5,
+            "z": -2,
+            "angle": 0.6,
+            "version": 1
+          },
+          {
+            "id": 7011,
+            "kind": "ore-heap",
+            "style": "human",
+            "x": 11.5,
+            "z": -3.5,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7012,
+            "kind": "drill-rig",
+            "style": "human",
+            "x": -7,
+            "z": 8,
+            "angle": 2.6,
+            "version": 1
+          },
+          {
+            "id": 7013,
+            "kind": "ore-heap",
+            "style": "human",
+            "x": -8.69,
+            "z": 1.54,
+            "angle": 0.5,
+            "version": 1
+          },
+          {
+            "id": 7014,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": 5,
+            "z": 12,
+            "angle": 1.3,
+            "version": 1
+          },
+          {
+            "id": 7015,
+            "kind": "boulder",
+            "style": "human",
+            "x": -1.54,
+            "z": 6.19,
+            "angle": 0.2,
+            "version": 1
+          },
+          {
+            "id": 7016,
+            "kind": "spire",
+            "style": "human",
+            "x": 8.5,
+            "z": 5,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7017,
+            "kind": "boulder",
+            "style": "human",
+            "x": 1,
+            "z": 17,
+            "angle": 1,
+            "version": 1
+          },
+          {
+            "id": 7018,
+            "kind": "wall",
+            "style": "human",
+            "x": -5.71,
+            "z": 18.71,
+            "angle": 0.3,
+            "version": 1
+          },
+          {
+            "id": 7019,
+            "kind": "cargo",
+            "style": "human",
+            "x": 7.65,
+            "z": 16.23,
+            "angle": 0.2,
+            "version": 1
+          },
+          {
+            "id": 7020,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": -17.31,
+            "z": 6.46,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7021,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": 18,
+            "z": -14,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7022,
+            "kind": "mining-rig",
+            "style": "human",
+            "x": -17.5,
+            "z": -12,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7023,
+            "kind": "mining-rig",
+            "style": "human",
+            "x": 13.15,
+            "z": 20.23,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7024,
+            "kind": "ore-heap",
+            "style": "human",
+            "x": 3,
+            "z": -28,
+            "angle": 0.3,
+            "version": 1
+          },
+          {
+            "id": 7025,
+            "kind": "boulder",
+            "style": "human",
+            "x": -3.65,
+            "z": 27.35,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7026,
+            "kind": "barricade",
+            "style": "human",
+            "x": 6.38,
+            "z": 28.92,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 7027,
+            "kind": "cargo",
+            "style": "human",
+            "x": -15,
+            "z": 20,
+            "angle": 0.4,
+            "version": 1
+          },
+          {
+            "id": 7028,
+            "kind": "boulder",
+            "style": "human",
+            "x": 18.5,
+            "z": 0,
+            "angle": 0.4,
+            "version": 1
+          },
+          {
+            "id": 7029,
+            "kind": "boulder",
+            "style": "human",
+            "x": -18,
+            "z": -5,
+            "angle": 0,
+            "version": 1
+          }
+        ]
+      }
     },
     {
       "id": "1870018698-1351552411-1748386995-532202609",
