@@ -33,8 +33,8 @@ export const DEFAULT_TUNING = {
   truckDecisionInterval: 1, truckCommitment: 0.8, truckDecisionsPerTick: 20,
   truckRamSpeed: 4.5, truckRamDamage: 19, truckRamImpulse: 2.2, truckImpactLoss: 0.18,
   truckBlastRadius: 3.4, truckBlastDamage: 64, truckBlastImpulse: 10,
-  plasmaCost: 0.6, plasmaCooldown: 25, plasmaDelay: 1.5, plasmaDuration: 4, plasmaDamage: 60, plasmaSlow: 0.5,
-  smokeCost: 0.2, smokeCooldown: 20, smokeDelay: 0.6, smokeDuration: 8,
+  plasmaCost: 2.4, plasmaCooldown: 25, plasmaDelay: 4, plasmaDuration: 1.2, plasmaDamage: 150, plasmaImpulse: 14,
+  smokeCost: 0.2, smokeCooldown: 20, smokeDelay: 2, smokeDuration: 8,
   teleportCost: 0.3, teleportCooldown: 30, teleportDelay: 2, teleportDuration: 1,
   reinforceCost: 1.5, reinforceCooldown: 30, reinforceDelay: 2.5, reinforceDuration: 1.5, reinforceDensity: 0.1,
   podDamage: 40, podImpulse: 4,
@@ -167,9 +167,9 @@ export const TUNING: readonly TuningDefinition[] = [
   vehicle('truckBlastRadius', 'Destruction blast radius', 0.5, CONFIG.explosion.maxRadius, 0.1, 'u', 'Radius of the blast when the hull is destroyed.'),
   vehicle('truckBlastDamage', 'Destruction blast damage', 0, 1000, 1, 'HP', 'Damage to each former rider and to nearby soldiers and hulls.'),
   vehicle('truckBlastImpulse', 'Destruction blast impulse', 0, 40, 0.1, 'u/s', 'Peak blast velocity change. Former riders are thrown from their seats.'),
-  ...abilityTiming('plasma', 'Plasma', 'How long the bombardment lasts. Its damage is spread evenly over this time.'),
-  ability('plasmaDamage', 'Plasma damage', 0, 500, 1, 'HP', 'Total damage over the bombardment to every soldier who stays inside, friend or foe.'),
-  ability('plasmaSlow', 'Plasma slow', 0.05, 1, 0.05, '×', 'Movement speed and fire rate of soldiers inside the bombardment. 1 = no slow.'),
+  ...abilityTiming('plasma', 'Plasma', 'How long the blast glows after the bolt lands (visual only).'),
+  ability('plasmaDamage', 'Plasma damage', 0, 500, 1, 'HP', 'Damage once to every soldier (and hull) in the bolt’s 1.5 u blast, friend or foe. The bolt lands up to 1.5 u from the aim point.'),
+  ability('plasmaImpulse', 'Plasma impulse', 0, 40, 0.1, 'u/s', 'Peak velocity change from the bolt’s blast.'),
   ...abilityTiming('smoke', 'Smoke', 'How long the smoke hangs. Blocks shots into, out of, and through the area; blasts still hit soldiers inside.'),
   ...abilityTiming('teleport', 'Teleport', 'How long the beam lingers after it fires (visual only).'),
   ...abilityTiming('reinforce', 'Reinforcement', 'How long the pod smoke lingers after landing (visual only).'),
@@ -276,6 +276,19 @@ export function loadTuning(): TuningValues {
         }
         writeSetting(terrainStepMigration, '1');
       } catch { /* Current session still uses the higher terrain allowance. */ }
+    }
+    // Plasma became one bolt (blast damage, not damage over time) and both abilities got new delays: replace stored
+    // values that match an old factory setting (or the old three-second delay) and keep other custom ones.
+    const plasmaBoltMigration = 'pluto-battle-plasma-bolt';
+    if (!readSetting(plasmaBoltMigration)) {
+      const old: [TuningKey, number[]][] = [['plasmaDelay', [1.5, 3]], ['smokeDelay', [0.6, 3]], ['plasmaDuration', [4]], ['plasmaDamage', [60]], ['plasmaCost', [0.6]]];
+      const changed: Partial<TuningValues> = {};
+      for (const [key, factory] of old) if (factory.includes(saved[key])) changed[key] = DEFAULT_TUNING[key];
+      Object.assign(values, changed);
+      try {
+        if (Object.keys(changed).length) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), ...changed }));
+        writeSetting(plasmaBoltMigration, '1');
+      } catch { /* Current session still uses the new plasma and smoke values. */ }
     }
     return deploymentError(values) ? { ...DEFAULT_TUNING } : values;
   } catch { return { ...DEFAULT_TUNING }; }

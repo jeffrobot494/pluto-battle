@@ -1,4 +1,4 @@
-import { ABILITY, abilityCost, reinforcementCount } from './abilities.ts';
+import { ABILITY, abilityCost, castRadius, reinforcementCount } from './abilities.ts';
 import type { GroundPoint } from './battle-input.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
 import { withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
@@ -114,7 +114,8 @@ export class MissionAttempt {
     this.settle();
     const { sim } = this;
     const justTap = aim === 'just-tap';
-    const radius = justTap ? (upgrade.kind === 'ability' ? justTapAbilityRadius(upgrade.ability, this.justTapAbilities) : 0) : aim;
+    const radius = justTap ? (upgrade.kind === 'ability' ? justTapAbilityRadius(upgrade.ability, this.justTapAbilities) : 0)
+      : upgrade.kind === 'ability' ? castRadius(upgrade.ability, aim) : aim;
     if (sim.result !== 'running' || ((!justTap || upgrade.kind === 'ability') && (!Number.isFinite(radius) || radius <= 0))) return;
     if (justTap && (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)
       || Math.abs(point.x) > sim.grid.halfWidth || Math.abs(point.z) > sim.grid.halfDepth)) return;

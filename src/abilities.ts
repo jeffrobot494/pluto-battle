@@ -15,6 +15,16 @@ export const ZONE_FREE = 0, ZONE_PENDING = 1, ZONE_ACTIVE = 2, ZONE_DONE = 3, ZO
 /** Seconds a finished or failed zone stays visible after it ends. */
 export const ZONE_LINGER = 1.5;
 
+/**
+ * Plasma bombardment is one bolt: the player aims a fixed targeting circle, and after the delay the bolt lands at a
+ * seeded random spot within `scatter` of the aim point and blasts everything within `boltRadius`. Units are world units.
+ */
+export const PLASMA = { targetRadius: 2.5, boltRadius: 1.5, scatter: 1.5 } as const;
+/** Zone radius a cast of `ability` actually uses: plasma's targeting circle is fixed, the others take the painted size. */
+export function castRadius(ability: AbilityId, requested: number) {
+  return ability === 'plasma' ? PLASMA.targetRadius : requested;
+}
+
 /** Tuning keys per ability, in ABILITY order. */
 export const ABILITY_TUNING = ABILITY_IDS.map(id => ({
   cost: `${id}Cost` as TuningKey, cooldown: `${id}Cooldown` as TuningKey,
@@ -47,8 +57,11 @@ export class AbilityZones {
   readonly x = new Float32Array(this.capacity);
   readonly z = new Float32Array(this.capacity);
   readonly radius = new Float32Array(this.capacity);
-  /** Damage per tick for a customized plasma cast. Negative values use live tuning. */
-  readonly plasmaDamagePerTick = new Float64Array(this.capacity).fill(-1);
+  /** Blast damage of a customized plasma cast. Negative values use live tuning. */
+  readonly plasmaDamage = new Float64Array(this.capacity).fill(-1);
+  /** Where a plasma bolt lands: drawn from the seed when the zone is cast, so replays match. */
+  readonly impactX = new Float32Array(this.capacity);
+  readonly impactZ = new Float32Array(this.capacity);
   readonly startAt = new Float64Array(this.capacity);
   readonly resolveAt = new Float64Array(this.capacity);
   readonly endAt = new Float64Array(this.capacity);
@@ -56,7 +69,7 @@ export class AbilityZones {
   readonly readyAt = new Float64Array(2 * ABILITY_IDS.length);
   /** Per soldier slot, rebuilt each tick: 1 = inside smoke (untargetable, cannot fire). */
   readonly smoked: Uint8Array;
-  /** Per soldier slot, rebuilt each tick: movement and fire-rate multiplier (1 = unaffected). */
+  /** Per soldier slot, rebuilt each tick: movement and fire-rate multiplier (1 = unaffected). No ability slows today. */
   readonly slow: Float32Array;
   /** Pod passengers by zone id, until the pod lands; then what landed. */
   readonly drops = new Map<number, readonly DropSoldier[]>();
@@ -112,7 +125,7 @@ export class AbilityZones {
     for (let n = 0; n < this.capacity && slot < 0; n++) if (this.state[n] === ZONE_FREE) slot = n;
     if (slot < 0) return -1;
     this.kind[slot] = kind; this.teams[slot] = teams; this.state[slot] = ZONE_PENDING; this.zoneId[slot] = this.nextZoneId++;
-    this.x[slot] = x; this.z[slot] = z; this.radius[slot] = radius;
+    this.x[slot] = x; this.z[slot] = z; this.radius[slot] = radius; this.impactX[slot] = x; this.impactZ[slot] = z;
     this.startAt[slot] = time; this.resolveAt[slot] = time + delay; this.endAt[slot] = time + delay + duration;
     this.used++;
     return slot;

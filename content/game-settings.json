@@ -60,7 +60,6 @@
     "reinforce": 450
   },
   "justTapAbilities": {
-    "plasmaRadius": 4,
     "smokeRadius": 5,
     "reinforceRadius": 4
   }

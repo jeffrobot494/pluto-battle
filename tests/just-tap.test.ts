@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ABILITY } from '../src/abilities.ts';
+import { ABILITY, PLASMA } from '../src/abilities.ts';
 import { JUMPJET_BIT } from '../src/equipment.ts';
-import { WEAPON_ID } from '../src/config.ts';
+import { CONFIG, WEAPON_ID } from '../src/config.ts';
 import { CAMPAIGN_PRICES, sampleLibrary } from '../src/content.ts';
 import type { JustTapAbilitySettings } from '../src/just-tap.ts';
 import { MissionAttempt } from '../src/mission-attempt.ts';
@@ -143,7 +143,7 @@ test('just-tap abilities keep paid radius and special targeting rules scoped to 
 });
 
 test('configured Just Tap casts carry their own radius and strength through playback', () => {
-  const settings = { plasmaRadius: 2, plasmaDamage: 12, smokeRadius: 3.5, smokeDuration: 12.5, reinforceRadius: 4, reinforceCount: 7, teleportRadius: 1 };
+  const settings = { plasmaDamage: 12, smokeRadius: 3.5, smokeDuration: 12.5, reinforceRadius: 4, reinforceCount: 7, teleportRadius: 1 };
   const setup = (abilities?: JustTapAbilitySettings) => {
     const fixture = battle(500, 30, abilities);
     const { sim, spawn } = fixture;
@@ -161,8 +161,11 @@ test('configured Just Tap casts carry their own radius and strength through play
   attempt.issue(smoke, point(-10, 0), 'just-tap');
   attempt.issue(reinforce, point(-20, 0), 'just-tap');
   attempt.issue(beam, point(-10, -10), 'just-tap');
-  assert.equal(attempt.available, balance - [plasma, smoke, reinforce, beam].reduce((sum, ability, i) => sum + attempt.quote(ability, [2, 3.5, 4, 1][i]), 0));
-  assert.deepEqual([...sim.abilities.radius.slice(0, 4)], [2, 3.5, 4, 1]);
+  assert.equal(attempt.available, balance - [plasma, smoke, reinforce, beam].reduce((sum, ability, i) => sum + attempt.quote(ability, [PLASMA.targetRadius, 3.5, 4, 1][i]), 0));
+  assert.deepEqual([...sim.abilities.radius.slice(0, 4)], [PLASMA.targetRadius, 3.5, 4, 1], 'plasma keeps its fixed targeting circle');
+  // The bolt scatters: the configured 12 HP lands on the ally only if the ally stands inside the blast.
+  const reach = Math.hypot(sim.abilities.impactX[0] - sim.x[ally], sim.abilities.impactZ[0] - sim.z[ally], 0.5 - CONFIG.soldier.height / 2);
+  const expected = reach <= PLASMA.boltRadius ? 12 : 0;
   assert.equal(sim.abilities.endAt[1] - sim.abilities.resolveAt[1], 12.5);
   assert.equal(reserve.soldiers.length, 23);
 
@@ -170,7 +173,7 @@ test('configured Just Tap casts carry their own radius and strength through play
   const player = new ReplayPlayer(recorder.finish(), replay.sim, () => {});
   player.feed();
   for (let i = 0; i < 250; i++) { sim.step(); replay.sim.step(); }
-  assert.ok(Math.abs(openingHealth - sim.hp[ally] - 12) < 0.25);
+  assert.ok(Math.abs(openingHealth - sim.hp[ally] - expected) < 0.25);
   assert.deepEqual(replay.sim.hp, sim.hp);
   assert.deepEqual(replay.sim.abilities.endAt, sim.abilities.endAt);
 

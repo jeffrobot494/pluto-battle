@@ -38,7 +38,7 @@ import { installSideModels } from './ai/game-controllers.ts';
 import { createFlag } from './ai/flag.ts';
 import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
-import { ABILITY, reinforcementCount, type DropSoldier } from './abilities.ts';
+import { ABILITY, castRadius, reinforcementCount, type DropSoldier } from './abilities.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 
 const icons = {
@@ -269,9 +269,14 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   const ZONE_FADE_MS = 320;
   function zoneColor() { return upgradeMenu?.selected?.color ?? NEUTRAL_ZONE_COLOR; }
   function maxZoneRadius() { return Math.hypot(sim.grid.halfWidth, sim.grid.halfDepth) * 2; }
+  /** The held zone's size; plasma keeps its fixed targeting circle. */
+  function heldRadius(now: number) {
+    const held = zoneRadius((now - zone!.start) / 1000, maxZoneRadius(), tuning.zoneSpeed), upgrade = upgradeMenu?.selected;
+    return upgrade?.kind === 'ability' ? castRadius(upgrade.ability, held) : held;
+  }
   function updateZone(now: number) {
     if (!zone) return;
-    if (!zone.released) { zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor(); }
+    if (!zone.released) { zone.radius = heldRadius(now); zone.color = zoneColor(); }
     const fade = zone.released ? 1 - (now - zone.released) / ZONE_FADE_MS : 1;
     if (fade <= 0) { zone = null; renderer.setZone(null); return; }
     // The release flashes slightly wider so the moment of activation reads clearly.
@@ -379,7 +384,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     holdEnd(commit) {
       if (!zone) return;
       const now = performance.now(), upgrade = upgradeMenu.selected;
-      zone.radius = zoneRadius((now - zone.start) / 1000, maxZoneRadius(), tuning.zoneSpeed); zone.color = zoneColor();
+      zone.radius = heldRadius(now); zone.color = zoneColor();
       if (commit && upgrade) {
         if (upgrade.kind === 'ability') castAbility(upgrade, zone.point, zone.radius);
         else if (upgrade.kind === 'vehicle') (upgrade.id === 'walker' ? deployWalkers : deployTrucks)(zone.point, zone.radius);

@@ -14,7 +14,7 @@ import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
-import { ABILITY, ABILITY_TUNING, AbilityZones, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
+import { ABILITY, ABILITY_TUNING, AbilityZones, PLASMA, castRadius, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
 import { CRATER_SMOKE, biomeById, type CraterSmoke } from './biomes.ts';
 import { BASE_STATS, type SoldierStats } from './progression.ts';
@@ -1835,10 +1835,14 @@ export class BattleSimulation {
     if (c.strength !== undefined && (!strengthKey || !validValue(strengthKey, c.strength))) { a.rejectedCasts++; return; }
     const t = ABILITY_TUNING[kind];
     const duration = kind === ABILITY.smoke ? c.strength ?? this.tuning.smokeDuration : this.tuning[t.duration];
-    const slot = a.add(kind, teams, c.x, c.z, c.radius, this.time, this.tuning[t.delay], duration);
+    const slot = a.add(kind, teams, c.x, c.z, castRadius(c.ability, c.radius), this.time, this.tuning[t.delay], duration);
     if (slot < 0) { a.rejectedCasts++; return; }
-    a.plasmaDamagePerTick[slot] = kind === ABILITY.plasma && c.strength !== undefined
-      ? c.strength * CONFIG.step / Math.max(CONFIG.step, duration) : -1;
+    a.plasmaDamage[slot] = kind === ABILITY.plasma && c.strength !== undefined ? c.strength : -1;
+    if (kind === ABILITY.plasma) {
+      // The bolt lands uniformly within the scatter disc. Seeded by zone id, so it is fixed at cast time and replays match.
+      const roll = random(this.tuning.seed ^ Math.imul(a.zoneId[slot], 0x9e3779b9)), d = PLASMA.scatter * Math.sqrt(roll()), angle = roll() * Math.PI * 2;
+      a.impactX[slot] = c.x + Math.cos(angle) * d; a.impactZ[slot] = c.z + Math.sin(angle) * d;
+    }
     for (let team = 0; team < 2; team++) if (teams & (1 << team)) a.readyAt[team * ABILITY_TUNING.length + kind] = this.time + this.tuning[t.cooldown];
     if (kind === ABILITY.reinforce) a.drops.set(a.zoneId[slot], c.drop ?? []);
     a.lastCast = a.zoneId[slot]; a.totalCasts++;
@@ -1891,20 +1895,10 @@ export class BattleSimulation {
     return this.hp[i] > 0 && dx * dx + dz * dz <= a.radius[n] * a.radius[n];
   }
 
-  /** One tick of an active zone's effect on everyone inside, friend or foe. */
+  /** One tick of an active zone's effect on everyone inside, friend or foe (only smoke lasts; plasma strikes once). */
   private markZone(n: number) {
     const a = this.abilities, kind = a.kind[n];
-    if (kind === ABILITY.plasma) {
-      const configuredDamage = a.plasmaDamagePerTick[n];
-      const damage = configuredDamage >= 0 ? configuredDamage
-        : this.tuning.plasmaDamage * CONFIG.step / Math.max(CONFIG.step, this.tuning.plasmaDuration);
-      const slow = this.tuning.plasmaSlow;
-      for (let i = 0; i < this.used; i++) if (this.insideZone(i, n)) {
-        if (damage > 0) this.queueDamage(i, damage, -1);
-        if (slow < a.slow[i]) a.slow[i] = Math.max(0.05, slow);
-        a.marked = true;
-      }
-    } else if (kind === ABILITY.smoke) {
+    if (kind === ABILITY.smoke) {
       for (let i = 0; i < this.used; i++) if (this.insideZone(i, n)) { a.smoked[i] = 1; a.marked = true; }
     }
   }
@@ -1916,7 +1910,17 @@ export class BattleSimulation {
       for (let i = 0; i < this.used; i++) if (this.insideZone(i, n) && !(teams & (1 << this.team[i]))) return false;
       for (let i = 0; i < this.used; i++) if (this.insideZone(i, n) && this.vehicles.ride[i] < 0) this.evacuate(i);
     } else if (kind === ABILITY.reinforce) this.landPod(n);
+    else if (kind === ABILITY.plasma) this.plasmaStrike(n);
     return true;
+  }
+
+  /** The plasma bolt hits: one blast, friend or foe, at the landing spot drawn when the zone was cast. */
+  private plasmaStrike(n: number) {
+    const a = this.abilities, x = a.impactX[n], z = a.impactZ[n];
+    this.damageSource = -1;
+    this.explode({ x, y: this.terrain.heightAt(x, z) + 0.5, z, radius: PLASMA.boltRadius,
+      damage: a.plasmaDamage[n] >= 0 ? a.plasmaDamage[n] : this.tuning.plasmaDamage, impulse: this.tuning.plasmaImpulse });
+    this.damageSource = 0;
   }
 
   /** Takes a living soldier off the battlefield: no corpse, no death; the slot can be reused. */
