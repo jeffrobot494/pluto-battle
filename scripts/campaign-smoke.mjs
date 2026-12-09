@@ -322,8 +322,9 @@ try {
   assert.deepEqual(errors, []);
   await ctx.close();
 
+  // Phone sizes: a small phone upright and a common Android phone turned sideways.
   for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }]) {
-    const ctx = await context({ viewport });
+    const ctx = await context({ viewport, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     const { button, heading, planet } = shipMenu(page);
     const inside = (box, message) => assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + .5 && box.y >= 0 && box.y + box.height <= viewport.height + .5,
