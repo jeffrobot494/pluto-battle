@@ -124,8 +124,9 @@ assume this code was included. Deployment is a separate, explicitly authorized s
 
 1. Run `npm run build:session-proof`. This sets `VITE_PLAYER_SESSION_PROOF=1` for that build only. Inspect the target
    game configuration before any deployment. `npm run build` produces a normal build with collection disabled.
-2. With explicit deployment authorization, deploy the proof build and `rundot/leaderboard.config.json` together using
-   `rundot deploy` from this checkout. **Do not use `npm run deploy` for the proof:** it rebuilds without the opt-in flag.
+2. With explicit deployment authorization, deploy the proof build and `rundot/leaderboard.config.json` together.
+   `npm run deploy` does both: it runs `npm run build:session-proof`, then `rundot deploy`, so every release stores
+   sessions. (A plain `npm run build` followed by `rundot deploy` ships with collection off.)
    The config retains the existing default mode and alltime/daily periods and adds the discovery mode. It changes the
    global minimum leaderboard duration from 10 to 0 seconds so title-only opens can be indexed immediately; cooldown
    remains 60 seconds. No existing scores are reset. The default CLI config query can show the public release;

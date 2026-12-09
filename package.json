@@ -8,7 +8,7 @@
     "editor": "vite --config vite.editor.config.ts",
     "build": "npm run level-maps && tsc --noEmit && vite build && node scripts/check-release-build.mjs",
     "build:browser-fixture": "vite build --mode browser-test --outDir artifacts/browser-build",
-    "deploy": "npm run build && rundot deploy",
+    "deploy": "npm run build:session-proof && rundot deploy",
     "preview": "vite preview --host 0.0.0.0",
     "level-maps": "node --experimental-strip-types --no-warnings scripts/level-maps.ts",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
