@@ -6,6 +6,7 @@ import type { FrontendPresenter, FrontendState } from './frontend-controller.ts'
 import { ownedVehicles } from './owned-vehicles.ts';
 import { walkerRankEligible } from './walker-crew.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
+import { UPGRADES } from './upgrades.ts';
 import { DEFAULT_PLANET, CAMPAIGN_PRICES, MAX_DIFFICULTY, enemyCount, type Campaign } from './content.ts';
 import { CREDIT_PACKS } from './credit-shop.ts';
 import { levelMapImage } from './level-map-images.ts';
