@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { SniperModel } from './sniper-model.ts';
-import { SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, soldierGunColor, usesSniperModel } from './soldier-model.ts';
+import { SOLDIER_BODY_COLORS, SOLDIER_EXPRESSION, SOLDIER_VISOR_COLORS, soldierExpressionAttribute, soldierGunColor, usesSniperModel } from './soldier-model.ts';
 import type { BattleSimulation, RetiredCorpse } from './simulation.ts';
 import type { Terrain } from './terrain.ts';
 
@@ -128,7 +128,10 @@ export class CorpseRenderer {
     this.bodies = new CorpseBodies(instances(source.bodies, 'Retained corpses', { colors: true, material }));
     this.guns = instances(source.guns, 'Retained corpse weapons', { colors: true });
     this.snipers = new SniperModel(scene, CAPACITY, false);
-    this.visors = instances(source.visors, 'Retained corpse visors', { colors: true });
+    // Corpses keep the dead face; the live visors' expression attribute belongs to the battle renderer's slots.
+    const visorGeometry = source.visors.geometry.clone();
+    visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(CAPACITY, SOLDIER_EXPRESSION.dead));
+    this.visors = instances(source.visors, 'Retained corpse visors', { colors: true, geometry: visorGeometry });
     this.shadows = instances(source.shadows, 'Retained corpse shadows');
     scene.add(this.bodies.mesh, this.guns, this.visors, this.shadows);
   }
@@ -259,5 +262,6 @@ export class CorpseRenderer {
     }
     (this.bodies.mesh.material as THREE.Material).dispose();
     this.armor?.mesh.geometry.dispose();
+    this.visors.geometry.dispose();
   }
 }

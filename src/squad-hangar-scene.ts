@@ -7,7 +7,7 @@ import {
   SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeRankBody, makeSoldierBody, sniperBodyGeometry, sniperBodyMaterial,
   sniperLaserGeometry, sniperLaserMaterial, sniperLaserPose, sniperLensGeometry, sniperLensMaterial, soldierBodyMaterial,
   soldierGunColor, soldierGunGeometry, soldierGunMaterial, soldierJumpjetGeometry, soldierJumpjetMaterial, soldierRankMaterial,
-  soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
+  soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel, soldierExpressionAttribute,
 } from './soldier-model.ts';
 import { hangarFrame, layoutHangar, type HangarArmy, type HangarLayout } from './squad-hangar-layout.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
@@ -273,7 +273,8 @@ export class SquadHangarScene {
       }
     }
     const allIds = slots.map(s => s.soldier.id);
-    tint(this.batch(soldierVisorGeometry(), soldierVisorMaterial(), visor, 'Plutonian visors', allIds), () => SOLDIER_VISOR_COLORS[0]);
+    const visorGeometry = soldierVisorGeometry(); visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(Math.max(1, visor.length)));
+    tint(this.batch(visorGeometry, soldierVisorMaterial(), visor, 'Plutonian visors', allIds), () => SOLDIER_VISOR_COLORS[0]);
     tint(this.batch(soldierGunGeometry(), soldierGunMaterial(), guns, 'Plutonian weapons', gunIds), i => soldierGunColor(gunTypes[i]));
     this.batch(sniperBodyGeometry(), sniperBodyMaterial(), snipers, 'Plutonian sniper rifles', sniperIds);
     this.batch(sniperLensGeometry(), sniperLensMaterial(), snipers, 'Plutonian sniper lenses', sniperIds);
