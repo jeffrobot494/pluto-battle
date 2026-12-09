@@ -10,6 +10,7 @@ export const BIOME_COVER_KINDS = [
   'radio-outpost', 'ice-crystal', 'ice-lattice',
   'crashed-ship', 'hoodoo', 'mining-rig', 'creature-bones',
   'smoking-crater', 'fungal-spires', 'dead-creature',
+  'dome-house', 'dome-hut', 'meadow-tree', 'greenhouse', 'watch-post', 'meadow-rocks',
 ] as const;
 export type BiomeCoverKind = typeof BIOME_COVER_KINDS[number];
 export const BIOME_COVER_NAMES: Record<BiomeCoverKind, string> = {
@@ -17,6 +18,7 @@ export const BIOME_COVER_NAMES: Record<BiomeCoverKind, string> = {
   'radio-outpost': 'Buried radio outpost', 'ice-crystal': 'Ice crystal', 'ice-lattice': 'Ice lattice',
   'crashed-ship': 'Crashed ship', hoodoo: 'Hoodoo', 'mining-rig': 'Mining rig', 'creature-bones': 'Creature bones',
   'smoking-crater': 'Smoking crater', 'fungal-spires': 'Fungal spires', 'dead-creature': 'Dead creature shell',
+  'dome-house': 'Dome house', 'dome-hut': 'Dome hut', 'meadow-tree': 'Meadow tree', greenhouse: 'Greenhouse', 'watch-post': 'Watch post', 'meadow-rocks': 'Lavender rocks',
 };
 export const isBiomeCoverKind = (kind: string): kind is BiomeCoverKind => (BIOME_COVER_KINDS as readonly string[]).includes(kind);
 
@@ -26,6 +28,28 @@ export function biomeProp(kind: BiomeCoverKind, state: number, pieces: CoverPiec
   const add = (x: number, y: number, z: number, width: number, height: number, depth: number, color: string,
     taper = 1, angle = 0, solid = true, material: CoverPiece['material'] = 'stone') => {
     pieces.push({ x, y, z, width, height, depth, material, taper, angle, solid, reflective: false, color });
+  };
+  /** An octagonal frustum (inradius r at the base) from four boxes: their union is exactly the octagon. */
+  const octagon = (x: number, y: number, z: number, r: number, height: number, color: string, taper = 1, solid = true,
+    material: CoverPiece['material'] = 'stone', spin = 0) => {
+    for (let k = 0; k < 4; k++) add(x, y, z, r * 2 * Math.tan(Math.PI / 8), height, r * 2, color, taper, spin + k * Math.PI / 4, solid, material);
+  };
+  /** Zenobian dome: a cream drum with a lime band under a faceted dome, a dark doorway in a porch facing local -z. */
+  const dome = (r: number, antenna: boolean) => {
+    const cream = '#ece5d3', shade = '#d9d0bb';
+    octagon(0, 0, 0, r, 0.5 * r, cream, 0.98);
+    octagon(0, 0.5 * r, 0, r * 0.98, 0.24 * r, '#8fd13a', 0.95);
+    octagon(0, 0.74 * r, 0, r * 0.93, 0.34 * r, cream, 0.86);
+    octagon(0, 1.08 * r, 0, r * 0.8, 0.27 * r, shade, 0.72);
+    octagon(0, 1.35 * r, 0, r * 0.58, 0.18 * r, cream, 0.55);
+    octagon(0, 1.53 * r, 0, r * 0.32, 0.07 * r, shade, 0.6, false);
+    add(0, 0, -r * 0.92, r * 0.72, r * 0.62, r * 0.5, cream, 0.92);
+    add(0, 0, -r * 1.17, r * 0.4, r * 0.45, 0.03, '#2c2a2b', 1, 0, false);
+    if (antenna) {
+      add(0, 1.6 * r, 0, 0.12, 0.75, 0.12, '#45434a', 1, 0, false, 'frame');
+      add(0, 1.6 * r + 0.75, 0, 0.16, 0.16, 0.16, '#b8ff4a', 1, 0, false, 'accent');
+      add(0, 1.6 * r + 0.91, 0, 0.1, 0.22, 0.1, '#45434a', 0.6, 0, false, 'frame');
+    }
   };
   if (state === 2) { add(0, 0, 0, 1, 0.2, 1, '#3a3127', 0.6, 0.3, false); return pieces; }
   switch (kind) {
@@ -153,6 +177,56 @@ export function biomeProp(kind: BiomeCoverKind, state: number, pieces: CoverPiec
       add(0, 0, 3, 1.3, 0.9, 1, '#3f2f47', 0.5);
       add(0, 0.4, 3.52, 0.5, 0.18, 0.04, '#9dff6a', 1, 0, false, 'accent');
       for (let k = 0; k < 3; k++) for (const side of [-1, 1]) add(side * 2.2, 0, -1.2 + k * 1.2, 1.8, 0.28, 0.22, '#2f2433', 0.6, side * (0.3 - 0.25 * k));
+      break;
+    case 'dome-house':
+      // The village's big dome, with an antenna and its green light; see the Zenobia campaign preview.
+      dome(1.55, true);
+      break;
+    case 'dome-hut':
+      dome(1.1, false);
+      break;
+    case 'meadow-tree': {
+      // A forked brown trunk under a broad, flat-topped crown of chunky lime blobs. Trunk and root flare are solid;
+      // the crown sits above every soldier.
+      octagon(0, 0, 0, 0.5, 0.35, '#6b4a30', 0.65);
+      octagon(0, 0, 0, 0.3, 1.6, '#7a5636', 0.7);
+      for (const [x, z, spin] of [[0.35, 0.1, 0.3], [-0.3, -0.2, 1.1], [0, 0.32, 2]]) add(x, 1.35, z, 0.22, 0.95, 0.22, '#7a5636', 0.6, spin, false);
+      const blob = (x: number, y: number, z: number, r: number, color: string, top: string) => {
+        octagon(x, y, z, r * 0.6, r * 0.38, '#4f8a16', 1.6, false, 'stone', 0.2);
+        octagon(x, y + r * 0.38, z, r * 0.96, r * 0.42, color, 0.55, false, 'stone', 0.2);
+        octagon(x, y + r * 0.8, z, r * 0.53, r * 0.12, top, 0.5, false, 'stone', 0.2);
+      };
+      blob(0, 2.05, 0, 1.55, '#72b61a', '#88c926');
+      blob(1.25, 1.85, 0.35, 1.05, '#69aa18', '#7fc022');
+      blob(-1.15, 1.9, -0.4, 1.1, '#78bb1e', '#8ecf2a');
+      blob(0.1, 1.95, -1.1, 0.9, '#66a618', '#7cbd22');
+      break;
+    }
+    case 'greenhouse':
+      // A low cream-walled growing house under a hipped roof of lime glass panels, ribbed in cream.
+      add(0, 0, 0, 3, 0.65, 2, '#ece5d3', 0.97);
+      add(0, 0.65, 0, 3.1, 0.95, 2.1, '#9ad83f', 0.28);
+      add(0, 0.65, 0, 0.12, 0.98, 2.16, '#e2dac6', 0.1, 0, false);
+      for (const x of [-0.75, 0.75]) add(x, 0.65, 0, 0.1, 0.78, 2.14, '#e2dac6', 0.12, 0, false);
+      add(0, 0.12, -1.01, 0.6, 0.48, 0.03, '#2c2a2b', 1, 0, false);
+      break;
+    case 'watch-post':
+      // The village's one defence: a tapered cream tower with a lime band and a dark lookout slit, a pillared lookout
+      // under a wide pyramid roof, and an antenna with a green light.
+      add(0, 0, 0, 2.1, 1.9, 2.1, '#ece5d3', 0.78);
+      add(0, 1.9, 0, 1.66, 0.38, 1.66, '#8fd13a', 0.96);
+      add(0, 1.3, -0.86, 0.9, 0.18, 0.04, '#2c2a2b', 1, 0, false);
+      for (const [x, z] of [[-0.68, -0.68], [0.68, -0.68], [-0.68, 0.68], [0.68, 0.68]]) add(x, 2.28, z, 0.18, 0.85, 0.18, '#5b4632', 1, 0, false);
+      add(0, 3.13, 0, 2.3, 0.18, 2.3, '#e2dac6', 0.95, 0, false);
+      add(0, 3.31, 0, 2.2, 0.5, 2.2, '#ece5d3', 0.25, 0, false);
+      add(0, 3.81, 0, 0.14, 0.9, 0.14, '#45434a', 1, 0, false, 'frame');
+      add(0, 4.25, 0, 0.2, 0.2, 0.2, '#b8ff4a', 1, 0, false, 'accent');
+      break;
+    case 'meadow-rocks':
+      // Low faceted lavender rocks in the grass: crouching cover.
+      add(-0.55, 0, 0, 1.5, 0.78, 1.2, '#a88bcf', 0.55, 0.3);
+      add(0.75, 0, 0.15, 1.15, 0.6, 1, '#9478bd', 0.5, -0.4);
+      add(0.05, 0, -0.55, 0.8, 0.42, 0.7, '#bba0e0', 0.5, 0.9);
       break;
   }
   return pieces;

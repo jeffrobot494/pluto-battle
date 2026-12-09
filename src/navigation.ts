@@ -775,10 +775,10 @@ const COVER_GAP = 1.2;
 
 /** Add cover after terrain repairs. Props are scattered freely, mostly in random clusters; symmetric maps mirror each one.
  * `biomeKinds`: the level biome's extra prop kinds (biomes.ts), drawn alongside the shared kinds; `maxPerKind` caps
- * how many of a biome kind one map gets. With no biome kinds, the
+ * how many of a biome kind one map gets; `sharedKinds`: which shared kinds a biome map mixes in. With no biome kinds, the
  * random stream is exactly what it was before biomes, so existing maps keep their cover. */
-export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = [], biomeKinds: readonly CoverKind[] = [], maxPerKind: Partial<Record<CoverKind, number>> = {}) {
-  const kinds: readonly CoverKind[] = biomeKinds.length ? [...COVER_KINDS, ...biomeKinds] : COVER_KINDS;
+export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = [], biomeKinds: readonly CoverKind[] = [], maxPerKind: Partial<Record<CoverKind, number>> = {}, sharedKinds: readonly CoverKind[] = COVER_KINDS) {
+  const kinds: readonly CoverKind[] = biomeKinds.length ? [...sharedKinds, ...biomeKinds] : COVER_KINDS;
   const prepared = prepareBareTerrain(tuning, seed, archetypeId), { terrain } = prepared;
   let navigation = prepared.navigation;
   const authored = settings?.placements ?? [], density = settings?.density ?? 1, bounds = deploymentBounds(tuning);
