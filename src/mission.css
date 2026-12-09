@@ -58,6 +58,12 @@
 #battle-app.mission-battle.scene-only-deploy { position: relative; grid-template-rows: minmax(0, 1fr); padding: 0; }
 .mission-counts { grid-column: 2; grid-row: 1; justify-self: center; display: flex; gap: 9px; align-items: center; padding: 7px 9px; background: var(--panel); border: 1px solid var(--edge); border-radius: 7px; font-size: clamp(.7rem, 3vw, .9rem); }
 .mission-counts [data-allies] { color: var(--accent); }
+/* The player's credits (credit-display.ts), after the troop count in the battle counts and the deploy pill. */
+.mission-credits { display: inline-flex; align-items: center; gap: .3em; padding-left: .6em; margin-left: .25em; border-left: 1px solid var(--edge);
+  color: var(--money); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mission-credits strong { color: inherit; }
+.mission-credits .ui-icon { width: 1.15em; height: 1.15em; flex: none; }
+.mission-credits-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mission-battle .upgrade-controls { display: contents; }
 .mission-upgrades { display: contents; }
 /* Unlocked abilities only, in the bottom-right thumb corner: equipment fills the bottom row from the corner leftward

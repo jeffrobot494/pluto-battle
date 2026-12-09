@@ -12,5 +12,9 @@
 .armory-list { display: grid; gap: 6px; }
 .armory-offer p { margin-top: 3px; }
 .armory-offer button { white-space: nowrap; }
+.armory-offer button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.armory-offer button .ui-icon { width: 18px; height: 18px; flex: none; }
+.armory-ability button .ui-icon { color: var(--upgrade); }
+.armory-credits button .ui-icon { color: var(--money); }
 .armory-batches { display: flex; gap: 6px; }
 .campaign-error { color: var(--threat); margin: 0; }
