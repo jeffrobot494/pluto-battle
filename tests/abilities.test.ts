@@ -1,7 +1,7 @@
-import { finishVolley } from './flight-helper.ts';
+﻿import { finishVolley } from './flight-helper.ts';
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITY, AbilityZones, ZONE_ACTIVE, ZONE_DONE, abilityCost, reinforcementCount } from '../src/abilities.ts';
+import { ABILITY, AbilityZones, PLASMA, ZONE_ACTIVE, ZONE_DONE, abilityCost, reinforcementCount } from '../src/abilities.ts';
 import { CONFIG, WEAPON_ID } from '../src/config.ts';
 import { sampleLibrary } from '../src/content.ts';
 import { createMission, missionResult, openingArmy } from '../src/mission.ts';
@@ -42,20 +42,42 @@ test('each ability cools down separately, per team', () => {
   assert.ok(sim.abilities.readyTime(1, ABILITY.smoke) > sim.time, 'the cooldown was fixed when cast');
 });
 
-test('plasma hurts and slows everyone inside, friend or foe, spread over its duration', () => {
-  const { sim, slots: [ally, enemy, outside] } = field([0, -1, 0], [1, 1, 0], [1, 12, 0]);
+test('plasma is one bolt: after its delay it blasts everyone near its scattered landing spot, friend or foe, once', () => {
+  const { sim, slots: [ally, enemy, outside] } = field([0, -0.5, 0], [1, 0.5, 0], [1, 6, 0]);
   sim.tuning.health = 1000;
   for (const i of [ally, enemy, outside]) sim.hp[i] = 1000;
-  sim.queue({ type: 'ability', ability: 'plasma', teams: 1, x: 0, z: 0, radius: 3 }); sim.flushCommands();
+  sim.queue({ type: 'ability', ability: 'plasma', teams: 1, x: 0, z: 0, radius: 9 }); sim.flushCommands();
+  const a = sim.abilities, slot = a.slotOf(a.lastCast);
+  assert.equal(a.radius[slot], PLASMA.targetRadius, 'the targeting circle is fixed, whatever size was painted');
+  const scatter = Math.hypot(a.impactX[slot], a.impactZ[slot]);
+  assert.ok(scatter <= PLASMA.scatter + 1e-6, `landed ${scatter} u from the aim point`);
+  a.impactX[slot] = a.impactZ[slot] = 0; // pin the landing spot so both soldiers are inside the bolt
   run(sim, sim.tuning.plasmaDelay - 0.1);
   assert.equal(sim.hp[ally], 1000, 'nothing happens during the delay');
-  run(sim, 1);
-  assert.ok(sim.hp[ally] < 1000 && sim.hp[enemy] < 1000);
-  assert.equal(sim.abilities.slow[ally], sim.tuning.plasmaSlow);
-  run(sim, sim.tuning.plasmaDuration);
-  for (const i of [ally, enemy]) assert.ok(Math.abs(1000 - sim.hp[i] - sim.tuning.plasmaDamage) < 2, `took ${1000 - sim.hp[i]}`);
+  run(sim, 0.2);
+  for (const i of [ally, enemy]) assert.equal(1000 - sim.hp[i], sim.tuning.plasmaDamage, 'one full-strength hit');
   assert.equal(sim.hp[outside], 1000);
-  assert.equal(sim.abilities.slow[ally], 1, 'the slow ends with the zone');
+  assert.equal(sim.totalExplosions, 1);
+  run(sim, sim.tuning.plasmaDuration);
+  for (const i of [ally, enemy]) assert.equal(1000 - sim.hp[i], sim.tuning.plasmaDamage, 'and no damage over time after it');
+});
+
+test('plasma landing spots are seeded: the same in a rerun, different between casts, all within the scatter', () => {
+  const spots = () => {
+    const { sim } = field([0, -20, 0], [1, 20, 0]);
+    sim.tuning.plasmaCooldown = 0;
+    const out: number[] = [];
+    for (let n = 0; n < 12; n++) {
+      sim.queue({ type: 'ability', ability: 'plasma', teams: 1, x: 3, z: -2, radius: 1 }); sim.flushCommands();
+      const slot = sim.abilities.slotOf(sim.abilities.lastCast);
+      out.push(sim.abilities.impactX[slot] - 3, sim.abilities.impactZ[slot] + 2);
+    }
+    return out;
+  };
+  const first = spots();
+  assert.deepEqual(spots(), first);
+  for (let n = 0; n < first.length; n += 2) assert.ok(Math.hypot(first[n], first[n + 1]) <= PLASMA.scatter + 1e-6);
+  assert.ok(new Set(first).size > 12, 'casts land in different places');
 });
 
 test('smoke hides the soldiers inside and stops them shooting out', () => {

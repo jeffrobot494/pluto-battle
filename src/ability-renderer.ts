@@ -1,17 +1,20 @@
 import * as THREE from 'three';
-import { ABILITY, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING } from './abilities.ts';
+import { ABILITY, PLASMA, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityZones } from './abilities.ts';
 import type { BattleSimulation } from './simulation.ts';
 
 /**
- * Ability zone effects: a draped target ring, falling plasma, smoke, teleport columns and the drop pod.
+ * Ability zone effects: a draped target ring, the plasma bolt and its blast, smoke, teleport columns and the drop pod.
  * Everything is derived from the zone pool and battle time, so pausing, replays and scrubbing all look right;
  * per-particle randomness is a hash of (zone id, particle, cycle), never Math.random.
  */
 const RING_CAPACITY = 4096, PLASMA_CAPACITY = 1536, SMOKE_CAPACITY = 2048, SPARK_CAPACITY = 1536, COLUMN_CAPACITY = 64;
 /** Seconds the drop pod takes to fall from the top of the screen. */
 const POD_FALL = 0.55, POD_HEIGHT = 46;
-/** Seconds one plasma ball takes to fall. */
-const PLASMA_FALL = 0.32, PLASMA_HEIGHT = 13;
+/** Seconds the plasma bolt takes to come down before it lands, and how high it starts. */
+const PLASMA_FALL = 0.4, PLASMA_HEIGHT = 60;
+/** Seconds the bolt's column, fireball and flying sparks last after it lands. */
+const PLASMA_COLUMN = 0.35, PLASMA_FIREBALL = 0.7, PLASMA_SPARKS = 48;
+const PLASMA_GREEN = new THREE.Color('#2dff45'), PLASMA_CORE = new THREE.Color('#b4ff9c');
 const COLORS = [new THREE.Color('#8dff6a'), new THREE.Color('#d8d3e0'), new THREE.Color('#7af0ff'), new THREE.Color('#e3e6ee')];
 const FAILED = new THREE.Color('#ff5a5a');
 const UP = new THREE.Vector3(0, 1, 0);
@@ -36,6 +39,12 @@ export class AbilityRenderer {
   private readonly dummy = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private readonly direction = new THREE.Vector3();
+  /** Instance counts while `update` runs, shared with the per-ability helpers. */
+  private ringCount = 0;
+  private sparkCount = 0;
+  private columnCount = 0;
+  private ground: BattleSimulation['terrain'] | null = null;
+  private groundAt(x: number, z: number) { return this.ground!.heightAt(x, z); }
 
   constructor(private readonly scene: THREE.Scene) {
     const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
@@ -79,10 +88,71 @@ export class AbilityRenderer {
     mesh.setColorAt(index, this.color.copy(color).multiplyScalar(scale));
   }
 
+  /**
+   * The plasma bolt: a thick green column (PLASMA.boltRadius) drives down onto its landing spot as the zone resolves,
+   * then a fireball, shockwave and sparks burst out while the ground glows. Returns the new plasma instance count.
+   */
+  private plasmaBolt(a: AbilityZones, n: number, time: number, fade: number, density: number, plasma: number) {
+    const id = a.zoneId[n], x = a.impactX[n], z = a.impactZ[n], since = time - a.resolveAt[n], bolt = PLASMA.boltRadius;
+    if (since < -PLASMA_FALL) return plasma;
+    const ground = this.groundAt(x, z), base = PLASMA_GREEN;
+    if (since < PLASMA_COLUMN && this.columnCount < COLUMN_CAPACITY - 1) {
+      // Falling: the tip drops from the sky; landed: the column thins away.
+      const tip = since < 0 ? ground + PLASMA_HEIGHT * (-since / PLASMA_FALL) ** 1.6 : ground;
+      const thin = since < 0 ? 1 : 1 - since / PLASMA_COLUMN, flicker = 0.85 + 0.15 * Math.sin(time * 90 + id);
+      this.dummy.rotation.set(0, time * 3, 0);
+      this.dummy.position.set(x, tip, z); this.dummy.scale.set(bolt * thin, PLASMA_HEIGHT * 1.5, bolt * thin);
+      this.put(this.columns, this.columnCount++, base, 0.4 * flicker);
+      this.dummy.scale.set(bolt * 0.4 * thin, PLASMA_HEIGHT * 1.5, bolt * 0.4 * thin);
+      this.put(this.columns, this.columnCount++, PLASMA_CORE, 0.6 * flicker);
+      if (since < 0 && plasma < PLASMA_CAPACITY) {
+        this.dummy.position.set(x, tip, z); this.dummy.rotation.set(0, 0, 0); this.dummy.scale.set(bolt * 1.1, bolt * 1.6, bolt * 1.1);
+        this.put(this.plasma, plasma++, base, 0.8);
+      }
+    }
+    if (since < 0) return plasma;
+    // Fireball: swells past the blast radius, then fades from white-hot core to green.
+    const p = clamp01(since / PLASMA_FIREBALL);
+    if (p < 1 && plasma < PLASMA_CAPACITY - 1) {
+      const size = bolt * (0.5 + 1.3 * Math.sqrt(p));
+      this.dummy.rotation.set(0, id, 0);
+      this.dummy.position.set(x, ground + size * 0.45, z); this.dummy.scale.set(size, size * 0.85, size);
+      this.put(this.plasma, plasma++, base, 0.85 * (1 - p) ** 1.5);
+      this.dummy.scale.setScalar(size * 0.55);
+      this.put(this.plasma, plasma++, PLASMA_CORE, 0.7 * (1 - p) ** 2);
+    }
+    // Ground glow under the blast for the rest of the zone's life.
+    if (plasma < PLASMA_CAPACITY) {
+      const glow = fade * clamp01(1 - since / (a.endAt[n] - a.resolveAt[n] + ZONE_LINGER));
+      this.dummy.position.set(x, ground + 0.06, z); this.dummy.rotation.set(0, 0, 0); this.dummy.scale.set(bolt * 1.15, 0.05, bolt * 1.15);
+      this.put(this.plasma, plasma++, base, 0.45 * glow);
+    }
+    // Shockwave ring racing out across the ground.
+    const w = clamp01(since / 0.5);
+    if (w < 1) for (let s = 0; s < 48 && this.ringCount < RING_CAPACITY; s++) {
+      const angle = s / 48 * Math.PI * 2, rr = bolt * (0.6 + w * 3), rx = x + Math.cos(angle) * rr, rz = z + Math.sin(angle) * rr;
+      this.dummy.position.set(rx, this.groundAt(rx, rz) + 0.2, rz); this.dummy.rotation.set(0, -angle, 0);
+      this.dummy.scale.set(0.45 * (1 - w) + 0.05, 1, Math.PI * 2 * rr / 48 * 1.05);
+      this.put(this.rings, this.ringCount++, base, 1.1 * (1 - w));
+    }
+    // Sparks thrown out on ballistic arcs.
+    const sparks = Math.round(PLASMA_SPARKS * density);
+    for (let k = 0; k < sparks && this.sparkCount < SPARK_CAPACITY; k++) {
+      const life = 0.5 + hash(id, k, 31) * 0.5;
+      if (since >= life) continue;
+      const angle = hash(id, k, 32) * Math.PI * 2, out = 4 + hash(id, k, 33) * 7, up = 3 + hash(id, k, 34) * 7;
+      this.dummy.position.set(x + Math.cos(angle) * out * since, ground + 0.3 + up * since - 9 * since * since, z + Math.sin(angle) * out * since);
+      this.dummy.rotation.set(time * 9 + k, k, 0); this.dummy.scale.setScalar(0.09 + hash(id, k, 35) * 0.08);
+      this.put(this.sparks, this.sparkCount++, k % 3 ? base : PLASMA_CORE, 1.1 * (1 - since / life));
+    }
+    return plasma;
+  }
+
   /** Draws every live zone at battle `time`. `low` halves particle counts. Returns how many instances it drew. */
   update(sim: BattleSimulation, time: number, low: boolean) {
     const a = sim.abilities, ground = sim.terrain;
-    let rings = 0, plasma = 0, smoke = 0, sparks = 0, columns = 0, pods = 0;
+    let plasma = 0, smoke = 0, pods = 0;
+    this.ringCount = this.sparkCount = this.columnCount = 0; this.ground = ground;
     const density = low ? 0.5 : 1;
     if (a.used) for (let n = 0; n < a.capacity; n++) {
       const state = a.state[n];
@@ -98,41 +168,20 @@ export class AbilityRenderer {
       // Target ring: rotating dashes while pending (pulsing faster as it resolves), solid while active.
       const segments = Math.max(16, Math.min(96, Math.round(Math.PI * 2 * r / 0.55)));
       const spin = pending ? time * (0.5 + charge * 1.5) : 0, width = 0.12 + r * 0.008;
-      const pulse = pending ? 0.55 + 0.45 * Math.sin(time * (6 + charge * 14)) ** 2 : 0.45;
-      for (let s = 0; s < segments && rings < RING_CAPACITY; s++) {
+      let pulse = pending ? 0.55 + 0.45 * Math.sin(time * (6 + charge * 14)) ** 2 : 0.45;
+      // Plasma's targeting circle has done its job once the bolt lands.
+      if (kind === ABILITY.plasma && !pending && !failed) pulse *= clamp01(1 - (time - a.resolveAt[n]) / 0.4);
+      for (let s = 0; s < segments && this.ringCount < RING_CAPACITY && pulse > 0; s++) {
         if (pending && s % 2) continue;
         const angle = spin + (s + 0.5) / segments * Math.PI * 2, x = cx + Math.cos(angle) * r, z = cz + Math.sin(angle) * r;
         this.dummy.position.set(x, ground.heightAt(x, z) + 0.14, z);
         this.dummy.rotation.set(0, -angle, 0);
         this.dummy.scale.set(width, 1, Math.PI * 2 * r / segments * (pending ? 0.8 : 1.02));
-        this.put(this.rings, rings++, base, pulse * fade);
+        this.put(this.rings, this.ringCount++, base, pulse * fade);
       }
 
-      if (kind === ABILITY.plasma && !pending && !failed) {
-        // Balls start falling just before the zone resolves so the first ones land as the damage starts.
-        const balls = Math.round(Math.max(6, Math.min(90, area * 0.3)) * density);
-        for (let k = 0; k < balls && plasma < PLASMA_CAPACITY - 1; k++) {
-          const period = 0.5 + hash(id, k, 1) * 0.45, offset = hash(id, k, 2) * period;
-          const since = time - (a.resolveAt[n] - PLASMA_FALL) + offset, cycle = Math.floor(since / period), u = since - cycle * period;
-          const start = time - u;
-          if (start < a.resolveAt[n] - PLASMA_FALL - 1e-6 || start > a.endAt[n] - PLASMA_FALL) continue;
-          const d = Math.sqrt(hash(id, k, cycle * 7 + 3)) * r * 0.97, angle = hash(id, k, cycle * 7 + 4) * Math.PI * 2;
-          const x = cx + Math.cos(angle) * d, z = cz + Math.sin(angle) * d, y0 = ground.heightAt(x, z);
-          const size = 0.13 + hash(id, k, cycle * 7 + 5) * 0.2;
-          if (u < PLASMA_FALL) {
-            const p = u / PLASMA_FALL, drift = (1 - p) * 2.2;
-            this.direction.set(0.17, -1, 0.1).normalize();
-            this.dummy.position.set(x - drift * 0.17 * PLASMA_HEIGHT / 2.2, y0 + (1 - p) * PLASMA_HEIGHT + size, z - drift * 0.1 * PLASMA_HEIGHT / 2.2);
-            this.dummy.quaternion.setFromUnitVectors(UP, this.direction);
-            this.dummy.scale.set(size, size * 3.2, size);
-            this.put(this.plasma, plasma++, base, 1.4);
-          } else if (u < PLASMA_FALL + 0.22) {
-            const p = (u - PLASMA_FALL) / 0.22;
-            this.dummy.position.set(x, y0 + 0.08, z); this.dummy.rotation.set(0, 0, 0);
-            this.dummy.scale.set(size * (1.5 + p * 5), size * (1.2 - p), size * (1.5 + p * 5));
-            this.put(this.plasma, plasma++, base, 1.1 * (1 - p));
-          }
-        }
+      if (kind === ABILITY.plasma) {
+        if (!failed) plasma = this.plasmaBolt(a, n, time, fade, density, plasma);
       } else if (kind === ABILITY.smoke && !pending && !failed) {
         // Billows out from the centre over the first second, then thins away during the linger.
         const grow = clamp01((time - a.resolveAt[n]) / 0.9), puffs = Math.round(Math.max(8, Math.min(170, area * 0.42)) * density);
@@ -146,21 +195,21 @@ export class AbilityRenderer {
           this.dummy.updateMatrix(); this.smoke.setMatrixAt(smoke, this.dummy.matrix);
           this.smokeAlpha.setX(smoke++, 0.32 * grow * fade);
         }
-      } else if (kind === ABILITY.teleport && columns < COLUMN_CAPACITY) {
+      } else if (kind === ABILITY.teleport && this.columnCount < COLUMN_CAPACITY) {
         // A faint flickering column charges up, flares on success, or turns red and collapses on failure.
         const flare = pending ? 0.12 + 0.25 * charge * (0.7 + 0.3 * Math.sin(time * 40)) : failed ? 0.9 * fade : 1.1 * Math.max(0, 1 - (time - a.resolveAt[n]) / (a.endAt[n] - a.resolveAt[n] + ZONE_LINGER));
         const height = failed ? 14 * fade * fade : 14;
         this.dummy.position.set(cx, surface - 0.5, cz); this.dummy.rotation.set(0, time * 0.6, 0); this.dummy.scale.set(r, height, r);
-        this.put(this.columns, columns++, base, flare);
+        this.put(this.columns, this.columnCount++, base, flare);
         if (!pending && !failed) {
           const motes = Math.round(Math.max(10, Math.min(120, area * 0.4)) * density);
-          for (let k = 0; k < motes && sparks < SPARK_CAPACITY; k++) {
+          for (let k = 0; k < motes && this.sparkCount < SPARK_CAPACITY; k++) {
             const rise = (time - a.resolveAt[n]) * (4 + hash(id, k, 21) * 5) + hash(id, k, 22) * 3;
             const d = Math.sqrt(hash(id, k, 23)) * r, angle = hash(id, k, 24) * Math.PI * 2 + time * 0.8;
             const x = cx + Math.cos(angle) * d, z = cz + Math.sin(angle) * d;
             this.dummy.position.set(x, ground.heightAt(x, z) + rise, z); this.dummy.rotation.set(time * 3 + k, k, 0);
             this.dummy.scale.setScalar(0.07 + hash(id, k, 25) * 0.07);
-            this.put(this.sparks, sparks++, base, flare * 1.4);
+            this.put(this.sparks, this.sparkCount++, base, flare * 1.4);
           }
         }
       } else if (kind === ABILITY.reinforce && pods < COLUMN_CAPACITY) {
@@ -178,19 +227,19 @@ export class AbilityRenderer {
         } else if (!pending && !failed) {
           // Shockwave as the pod bursts; the blast itself is the simulation's explosion.
           const p = clamp01((time - a.resolveAt[n]) / 0.6);
-          if (p < 1) for (let s = 0; s < 48 && rings < RING_CAPACITY; s++) {
+          if (p < 1) for (let s = 0; s < 48 && this.ringCount < RING_CAPACITY; s++) {
             const angle = s / 48 * Math.PI * 2, rr = 0.5 + p * (r + 2.5), x = cx + Math.cos(angle) * rr, z = cz + Math.sin(angle) * rr;
             this.dummy.position.set(x, ground.heightAt(x, z) + 0.2, z); this.dummy.rotation.set(0, -angle, 0);
             this.dummy.scale.set(0.35 * (1 - p) + 0.05, 1, Math.PI * 2 * rr / 48 * 1.05);
-            this.put(this.rings, rings++, this.color.set('#fff1d6'), 1.2 * (1 - p));
+            this.put(this.rings, this.ringCount++, this.color.set('#fff1d6'), 1.2 * (1 - p));
           }
         }
       }
     }
-    AbilityRenderer.upload(this.rings, rings); AbilityRenderer.upload(this.plasma, plasma); AbilityRenderer.upload(this.sparks, sparks);
-    AbilityRenderer.upload(this.columns, columns); AbilityRenderer.upload(this.pods, pods); AbilityRenderer.upload(this.trails, pods);
+    AbilityRenderer.upload(this.rings, this.ringCount); AbilityRenderer.upload(this.plasma, plasma); AbilityRenderer.upload(this.sparks, this.sparkCount);
+    AbilityRenderer.upload(this.columns, this.columnCount); AbilityRenderer.upload(this.pods, pods); AbilityRenderer.upload(this.trails, pods);
     AbilityRenderer.upload(this.smoke, smoke);
     if (smoke) { this.smokeAlpha.clearUpdateRanges(); this.smokeAlpha.addUpdateRange(0, smoke); this.smokeAlpha.needsUpdate = true; }
-    return rings + plasma + smoke + sparks + columns + pods * 2;
+    return this.ringCount + plasma + smoke + this.sparkCount + this.columnCount + pods * 2;
   }
 }

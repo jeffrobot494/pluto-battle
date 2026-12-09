@@ -1,6 +1,6 @@
 import './holo-theme.css';
 import './mission.css';
-import { abilityCost } from './abilities.ts';
+import { abilityCost, castRadius } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
 import { music } from './music.ts';
 import { mountAudioControls } from './audio-controls.ts';
@@ -241,7 +241,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     card.show(id, vehicleId); card.update(sim); card.position(sim, renderer);
   }
   function radius(now: number) {
-    return zoneRadius((now - hold!.at) / 1000, maxRadius, sim.tuning.zoneSpeed);
+    const held = zoneRadius((now - hold!.at) / 1000, maxRadius, sim.tuning.zoneSpeed), upgrade = menu.selected;
+    return upgrade?.kind === 'ability' ? castRadius(upgrade.ability, held) : held;
   }
   const aim = find('[data-aim]'), cancelZone = find<HTMLButtonElement>('[data-cancel-zone]');
   const createScaleCue = () => new ScaleZoneCue(find('#viewport'), () => finishScale(true));
