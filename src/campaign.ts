@@ -191,13 +191,16 @@ export function acceptMission(save: CampaignSave, content: CampaignContent, miss
   const creditReward = campaign.creditReward ?? 0;
   next.completed.push(campaign.id);
   next.army.credits += creditReward;
+  // Rewards the army did not own before this victory (another campaign may have awarded the same item): the victory card
+  // celebrates only these, and lists the rest as already owned.
+  const unlocked = (campaign.rewards ?? []).filter(id => !save.equipment.includes(id));
   next.equipment = [...new Set([...next.equipment, ...(campaign.rewards ?? [])])];
   for (const soldier of next.army.soldiers) {
     const level = promotedLevel(soldier.level, rankCap(content.settings));
     if (level > soldier.level) { soldier.level = level; promoted++; }
   }
   next.victories = { ...next.victories, [campaign.id]: { levels: accepted, promoted } };
-  return { next, victory: { campaign, accepted, promoted, creditReward } };
+  return { next, victory: { campaign, accepted, promoted, creditReward, unlocked } };
 }
 
 /**

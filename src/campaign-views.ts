@@ -33,14 +33,46 @@ export function campaignPreview(campaign: Campaign) {
     ${campaign.creditReward ? `<p class="campaign-credit-reward"><span>Credit reward</span><strong>${credits(campaign.creditReward)}</strong></p>` : ''}
     ${description?.trim() ? `<p class="campaign-description">${safe(description.trim())}</p>` : ''}</figcaption></figure>`;
 }
+/** A signed credit amount: "+120 cr", "−40 cr" (a true minus sign) or "0 cr". */
+export const signedCredits = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${credits(Math.abs(value))}`;
 const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledger">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+
+/**
+ * The three headline numbers shown above the collapsed Credits and Soldiers sections: enemies killed (every enemy death,
+ * as the kill-reward ledger counts them), Plutonian soldiers killed during the mission (not those left behind on a
+ * retreat, nor evacuees or the reserve) and the signed change in credits from the mission's opening to closing balance.
+ */
+function reportStats(result: MissionResult) {
+  const report = result.report!, delta = report.closing - report.opening;
+  const change = delta > 0 ? 'gain' : delta < 0 ? 'loss' : 'even';
+  return `<dl class="report-stats">
+      <div data-stat="kills"><dt>Kills</dt><dd>${result.defeated.toLocaleString()}</dd></div>
+      <div data-stat="deaths"${report.deaths ? ' data-loss' : ''}><dt>Plutonian deaths</dt><dd>${report.deaths.toLocaleString()}</dd></div>
+      <div data-stat="credits" data-change="${change}"><dt>Credit change</dt><dd>${signedCredits(delta)}</dd></div>
+    </dl>`;
+}
+
+/**
+ * Enemy deaths no equipment row claims, so the Kills column plus these add up to the headline Kills: command abilities,
+ * blasts of vehicles our side destroyed, enemies killed by their own side and deaths with no recorded cause.
+ */
+function otherKills(result: MissionResult) {
+  const report = result.report!;
+  const rows: [string, number][] = [['Abilities', report.abilityKills], ['Wreck blasts', report.wreckKills ?? 0], ['Self-inflicted', report.selfInflicted], ['Unattributed', report.unattributed]];
+  return `<p class="campaign-muted report-other-kills">Other enemy deaths: ${rows.map(([label, count]) => `${label} <span data-other-kills="${label}">${count}</span>`).join(' · ')} · Total kills ${result.defeated.toLocaleString()}</p>`;
+}
+
+/** The end screens' minimize control (result-card.ts wires it): hides the card to show the battlefield behind it. It is the
+ *  card's first child so it can stay in reach (sticky) while a long report scrolls. */
+const minimizeButton = (label: string) => `<button type="button" class="result-minimize" data-minimize aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10.5h10" /></svg></button>`;
 
 /** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
 export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
   const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
-  return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">
+  return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">${minimizeButton('Minimize results')}
     <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
       <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent: troops lost here stay dead' : 'Simulated · nothing from this battle is kept, so retry as often as you like'}</p></div></header>
+    ${reportStats(result)}
     <details class="report-section">
       <summary>Credits <span>${credits(report.closing)} remaining</span></summary>
       <div class="report-details">${ledger([
@@ -51,14 +83,14 @@ export function reportView(result: MissionResult, heading: string, finale: boole
     <details class="report-section">
       <summary>Soldiers <span>${report.living.toLocaleString()} remaining</span></summary>
       <div class="report-details">
-        ${facts([['Casualties', report.casualties], ['Enemies killed', result.defeated]])}
+        ${facts([['Deaths', report.deaths], ['Left behind', report.leftBehind], ['Casualties', report.casualties], ['Enemies killed', result.defeated]])}
         <p class="campaign-muted">${report.field} on the field · ${report.evacuated} evacuated · ${report.reserve} in reserve</p>
         <h2>Equipment</h2>
-        <table><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th></tr></thead><tbody>
-          ${report.gear.filter(item => item.bought || item.retained || item.consumed || item.lost).map(item => `<tr><th scope="row">${item.item}</th><td>${item.bought}</td><td>${item.retained}</td><td>${item.consumed}</td><td>${item.lost}</td></tr>`).join('')}
+        <table class="report-gear"><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th><th>Kills</th></tr></thead><tbody>
+          ${report.gear.filter(item => item.bought || item.retained || item.consumed || item.lost || item.kills).map(item => `<tr><th scope="row">${item.item}</th><td>${item.bought}</td><td>${item.retained}</td><td>${item.consumed}</td><td>${item.lost}</td><td data-kills>${item.kills ?? '—'}</td></tr>`).join('')}
         </tbody></table>
+        ${otherKills(result)}
         <details class="report-roster"><summary>Soldier report</summary>
-          <p class="campaign-muted">Enemy deaths from abilities ${report.abilityKills} · Self-inflicted ${report.selfInflicted} · Unattributed ${report.unattributed}</p>
           <table><thead><tr><th>Soldier</th><th>Status</th><th>Kills</th></tr></thead><tbody>${report.soldiers.map(soldier => `<tr><th scope="row">${safe(soldier.name)}</th><td>${soldier.status}</td><td>${soldier.kills}</td></tr>`).join('')}</tbody></table>
         </details>
       </div>
@@ -71,11 +103,14 @@ export function reportView(result: MissionResult, heading: string, finale: boole
 }
 
 export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number, returnLabel = 'Return to Ship') {
-  const { campaign, accepted, promoted, creditReward } = victory;
+  const { campaign, accepted, promoted, creditReward, unlocked } = victory;
+  // A4: newly unlocked equipment gets the one-time sheen (frontend.ts); rewards the army already owned are marked as such.
+  const fresh = new Set<string>(unlocked);
+  const rewardItem = (id: string) => fresh.has(id) ? rewardBadge(id) : `<span class="campaign-owned">${rewardBadge(id)}<small>already owned</small></span>`;
   const earned = accepted.reduce((total, level) => total + level.earned, 0), casualties = accepted.reduce((total, level) => total + level.casualties, 0);
   const spent = accepted.reduce((total, level) => total + level.spent, 0);
-  return `<section class="campaign-page victory-page"><header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
-    ${campaign.rewards?.length ? `<section class="campaign-block campaign-award"><h2>Equipment unlocked</h2><p class="campaign-reward">${campaign.rewards.map(rewardBadge).join('')}</p><p class="campaign-muted">Available to buy in future battles.</p></section>` : ''}
+  return `<section class="campaign-page victory-page">${minimizeButton('Minimize campaign victory')}<header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
+    ${campaign.rewards?.length ? `<section class="campaign-block campaign-award campaign-unlock" data-new-equipment="${fresh.size}"><h2>${fresh.size ? 'Equipment unlocked' : 'Equipment reward'}</h2><p class="campaign-reward">${campaign.rewards.map(rewardItem).join('')}</p><p class="campaign-muted">${fresh.size ? 'Available to buy in future battles.' : 'Already in your armory.'}</p></section>` : ''}
     ${creditReward ? `<section class="campaign-block campaign-award"><h2>Credits awarded</h2><strong>+${credits(creditReward)}</strong><p class="campaign-muted">Added to your balance for conquering this planet.</p></section>` : ''}
     ${facts([['Levels won', accepted.length], ['Survivors', living], ['Casualties', casualties]])}
     <section class="campaign-block"><h2>Army carried forward</h2>${ledger([

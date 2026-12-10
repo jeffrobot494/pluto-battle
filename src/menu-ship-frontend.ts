@@ -107,15 +107,17 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     target.removeAttribute('data-flash'); void (target as HTMLElement).offsetWidth; target.setAttribute('data-flash', '');
     target.addEventListener('animationend', () => target.removeAttribute('data-flash'), { once: true });
   }
-  /** Armory recruitment with feedback: a sound now, then the button and (if it changed) the soldier count flash. */
+  /**
+   * Armory recruitment with feedback: a sound now, then the button and (once saved) the soldier count flash. Taps are
+   * never held back for the feedback: the controller queues each affordable one and refuses the rest at once.
+   */
   async function recruit(count: number) {
-    const before = controller.state.save.army.soldiers.length;
     playRecruitSound(count);
-    await controller.recruit(count);
+    const saved = await controller.recruit(count);
     if (disposed) return;
-    if (controller.state.error) playDeniedSound();
+    if (!saved) playDeniedSound();
     flash(ui.querySelector(`[data-recruit="${count}"]`));
-    if (controller.state.save.army.soldiers.length !== before) flash(ui.querySelector('[data-soldier-count]'));
+    if (saved) flash(ui.querySelector('[data-soldier-count]'));
   }
   async function startMission(mode: MissionMode) {
     const menu = campaignMenu(controller, controller.state);

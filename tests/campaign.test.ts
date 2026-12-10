@@ -8,6 +8,7 @@ import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
+import { reportView, victoryView } from '../src/campaign-views.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
 import { deployArmy, prepareMission, ArmyPreview } from '../src/mission.ts';
@@ -190,8 +191,28 @@ test('winning a campaign pays its credit reward once, on its last unwon mission'
   const last = win(opening.next, second, 50, fixture);
   assert.equal(last.next.army.credits, before + 50 + 250);
   assert.equal(last.victory!.creditReward, 250);
+  // A3: campaign victory carries its own minimize control, which is not an action: only Return navigates.
+  const victory = victoryView(last.victory!, 10, last.next.army.credits);
+  assert.match(victory, /<section class="campaign-page victory-page"><button type="button" class="result-minimize" data-minimize aria-label="Minimize campaign victory"/);
+  assert.equal(victory.match(/<button/g)!.length, 2);
   assert.ok(parseLibrary(JSON.stringify({ ...fixture.library })).campaigns[0].creditReward === 250);
   assert.throws(() => parseLibrary(JSON.stringify({ ...fixture.library, campaigns: [{ ...rewarded, creditReward: -1 }] })), /could not be read/);
+});
+
+test('campaign victory tells newly unlocked equipment from rewards already owned, and marks only the equipment award (A4)', () => {
+  const rewarded = { ...primary, rewards: ['sniper', 'rocket'], creditReward: 100 };
+  const fixture = { ...content, library: { ...content.library, campaigns: [rewarded, secondary] } };
+  const owning = { ...initialCampaign(), equipment: ['rocket'] };
+  const last = win(win(owning, first, 50, fixture).next, second, 50, fixture);
+  assert.deepEqual(last.victory!.unlocked, ['sniper']);
+  assert.deepEqual(last.next.equipment, ['rocket', 'sniper']);
+  const view = victoryView(last.victory!, 10, last.next.army.credits);
+  assert.match(view, /<section class="campaign-block campaign-award campaign-unlock" data-new-equipment="1"><h2>Equipment unlocked<\/h2>/);
+  assert.equal(view.match(/campaign-unlock/g)!.length, 1, 'the credit award is not a sheen target');
+  assert.match(view, /<span class="campaign-owned"><strong[^>]*>.*Rocket.*<\/strong><small>already owned<\/small><\/span>/);
+  const allOwned = win(win({ ...initialCampaign(), equipment: ['sniper', 'rocket'] }, first, 50, fixture).next, second, 50, fixture);
+  assert.deepEqual(allOwned.victory!.unlocked, []);
+  assert.match(victoryView(allOwned.victory!, 10, 0), /data-new-equipment="0"><h2>Equipment reward<\/h2>/);
 });
 
 test('reset profile returns a played save to a new player, keeping only an open credit claim', async () => {
@@ -283,10 +304,50 @@ test('a retreat loses every soldier on the field and keeps the reserve, the cred
   assert.equal(result.army.credits, army.credits + result.report!.enemyCredits - result.spent);
   assert.equal(result.report!.field, 0);
   assert.equal(result.report!.casualties, 5);
+  assert.equal(result.report!.deaths, 1, 'only the soldier killed in battle is a death');
+  assert.equal(result.report!.leftBehind, 4, 'soldiers abandoned on retreat are disclosed separately');
   assert.equal(result.report!.payout, 0);
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Left behind').length, 4);
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Fallen').length, 1);
   assert.strictEqual(attempt.retreat(), result);
+});
+
+test('mission results lead with kills, actual Plutonian deaths and the signed credit change', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  const level = levelOf(first), { army } = store.save;
+  const battle = deployArmy(prepareMission(level), army, { counts: [3, 0], zones: [] });
+  const attempt = new MissionAttempt(battle, army, { finale: false, payout: 100, nextTruck: 1, unlocks: [] });
+  const { sim } = battle, [beamed, fallen] = battle.soldiers.keys();
+  sim.tuning.speed = 0;
+  const slot = sim.byId.get(beamed)!;
+  for (const other of battle.soldiers.keys()) if (other !== beamed) sim.x[sim.byId.get(other)!] += 5;
+  sim.queue({ type: 'ability', ability: 'teleport', teams: 1, x: sim.x[slot], z: sim.z[slot], radius: 0.4 }); sim.flushCommands();
+  for (let tick = 0; tick < 600 && !sim.abilities.evacuated.length; tick++) sim.step();
+  assert.equal(sim.abilities.evacuated.length, 1);
+  sim.damage(fallen, 10000);
+  for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1) sim.damage(sim.id[i], 10000);
+  for (let tick = 0; tick < 600 && sim.result === 'running'; tick++) { sim.step(); attempt.settle(); }
+  const result = attempt.finish(), report = result.report!;
+  assert.equal(result.outcome, 'plutonians');
+  assert.equal(report.deaths, 1, 'evacuees and the reserve are not deaths');
+  assert.equal(report.leftBehind, 0);
+  assert.equal(report.evacuated, 1);
+  assert.ok(result.defeated > 0);
+  const stat = (html: string, name: string) => html.match(new RegExp(`data-stat="${name}"[^>]*><dt>[^<]*</dt><dd>([^<]*)</dd>`))?.[1];
+  const view = (closing: number) => reportView({ ...result, report: { ...report, closing } }, 'Level 1', false, 'live');
+  const html = view(report.opening + 120);
+  assert.ok(html.indexOf('report-stats') < html.indexOf('report-section'), 'the stats come before both expanders');
+  // A3: the card's first child is its labeled minimize button, which is not one of the report actions.
+  assert.match(html, /^<section class="campaign-page report-page won"><button type="button" class="result-minimize" data-minimize aria-label="Minimize results" title="Minimize results">/);
+  assert.equal(html.match(/data-minimize[^>]*data-report-action|data-report-action[^>]*data-minimize/), null);
+  assert.equal(stat(html, 'kills'), result.defeated.toLocaleString());
+  assert.equal(stat(html, 'deaths'), '1');
+  assert.equal(stat(html, 'credits'), '+120 cr');
+  assert.equal(stat(view(report.opening - 40), 'credits'), '−40 cr');
+  assert.equal(stat(view(report.opening), 'credits'), '0 cr');
+  assert.match(view(report.opening - 40), /data-change="loss"/);
+  assert.match(view(report.opening), /data-change="even"/);
+  assert.equal(stat(reportView(result, 'Level 1', false, 'simulate'), 'credits'), (d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toLocaleString()} cr`)(report.closing - report.opening));
 });
 
 test('until the starter campaign is won, every other campaign is locked', () => {

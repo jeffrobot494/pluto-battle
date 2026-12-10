@@ -27,6 +27,14 @@
 .mission-result > :is(.report-page, .victory-page) .campaign-heading { padding-right: 0; }
 .report-page .campaign-heading p.report-mode { margin-top: 4px; font-weight: 700; letter-spacing: .04em; }
 .report-page .campaign-heading p.report-mode[data-report-mode="live"] { color: #ff9a6a; }
+/* The three headline numbers above the collapsed sections (reportStats). */
+.report-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; }
+.report-stats > div { display: grid; align-content: space-between; gap: 3px; padding: 8px 9px; border: 1px solid var(--edge); border-radius: 9px; }
+.report-stats dt { color: var(--dim); font-size: .72rem; line-height: 1.2; }
+.report-stats dd { margin: 0; font-size: 1.25rem; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.report-stats [data-loss] dd { color: var(--threat); }
+.report-stats [data-change="gain"] dd { color: var(--money); }
+.report-stats [data-change="loss"] dd { color: var(--threat); }
 .report-section { border: 1px solid var(--edge); border-radius: 9px; }
 .report-section > summary { padding: 11px 12px; }
 .report-section > summary span { float: right; }
@@ -36,3 +44,36 @@
 .report-roster { margin-top: 4px; }
 .victory-page { width: min(100%, 600px); margin: 0 auto; padding: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
 .campaign-award { border-color: var(--accent); }
+/* A4: newly unlocked equipment (not credits, not rewards already owned) gets one light sweep behind its text. frontend.ts adds
+   .equipment-sheen once per victory and sets --sheen-delay so a re-render mid-sweep continues it instead of restarting. */
+.campaign-owned { display: inline-flex; align-items: center; gap: 6px; }
+.campaign-owned strong { opacity: .7; }
+.campaign-owned small { font-size: .74rem; }
+.equipment-sheen { position: relative; isolation: isolate; overflow: hidden; }
+.equipment-sheen::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; transform: translateX(-75%);
+  background: linear-gradient(105deg, transparent 28%, color-mix(in srgb, var(--accent) 24%, transparent) 46%, color-mix(in srgb, var(--accent) 34%, transparent) 50%, color-mix(in srgb, var(--accent) 24%, transparent) 54%, transparent 72%);
+  animation: equipment-sheen 1.1s cubic-bezier(.3, .1, .4, 1) var(--sheen-delay, .25s) 1 both; }
+@keyframes equipment-sheen { from { transform: translateX(-75%); } to { transform: translateX(75%); } }
+@media (prefers-reduced-motion: reduce) { .equipment-sheen::before { display: none; } }
+/* Equipment table: six columns on a portrait phone; long item names wrap rather than squeezing the counts. */
+.report-gear td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.report-gear thead th:not(:first-child) { font-size: .72rem; }
+/* End screens sit at the top of the safe area, leaving the final battlefield visible below (A3). */
+.mission-result:has(> :is(.report-page, .victory-page)) { place-items: start center; }
+/* The minimize button shares the heading's row and stays in reach while the card scrolls; it keeps clear of the floating
+   audio button in the top right corner. */
+.campaign-page:has(> .result-minimize) { grid-template-columns: minmax(0, 1fr) auto; }
+.campaign-page:has(> .result-minimize) > * { grid-column: 1 / -1; }
+.campaign-page:has(> .result-minimize) > .campaign-heading { grid-column: 1; grid-row: 1; padding-right: 0; }
+.campaign-page > button.result-minimize[data-minimize] { grid-column: 2; grid-row: 1; position: sticky; z-index: 1; top: calc(var(--safe-top) + 8px); align-self: start;
+  display: grid; place-items: center; width: 42px; margin-right: 50px; padding: 0; }
+.mission-result > .campaign-page > button.result-minimize[data-minimize] { top: 6px; margin-right: 38px; }
+.result-minimize svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+/* Minimized (result-card.ts): the card and its scrim give way to one restore control; the battlefield takes the input. */
+.mission-result[data-minimized] { background: none; pointer-events: none; }
+[data-result-card][data-minimized] > .campaign-page { visibility: hidden; }
+[data-result-card] > button.result-restore[data-restore] { position: fixed; z-index: 7; left: 50%; bottom: calc(max(var(--rundot-safe-area-bottom, 0px), env(safe-area-inset-bottom)) + 18px);
+  transform: translateX(-50%); pointer-events: auto; min-height: 44px; padding: 0 20px; color: var(--holo-ink); background: var(--holo-tint-strong);
+  border: 1px solid var(--holo); border-radius: 7px; box-shadow: var(--holo-glow-strong); text-shadow: var(--holo-text-glow);
+  font: 700 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+[data-result-card] > button.result-restore[data-restore]:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }

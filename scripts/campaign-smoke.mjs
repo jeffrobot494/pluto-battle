@@ -221,6 +221,50 @@ try {
   await page.locator('.deploy-panel').waitFor({ state: 'hidden' });
   await win();
   const overlay = page.locator('.mission-result');
+  /**
+   * A3: minimize hides the card and its scrim behind one labeled restore control, lets the camera move over the final
+   * battlefield (no buying: the equipment bar stays hidden and pause stays off), and restore (the button or Back)
+   * brings back the same card, sections and scroll. Nothing is accepted, retried, navigated to or granted.
+   */
+  const minimizeAndRestore = async ({ card, minimize, restore, name, keep, scrolls = false }) => {
+    const sections = () => card.evaluate(node => [...node.querySelectorAll('details')].map(details => details.open));
+    const snapshot = () => page.evaluate(() => ({ url: location.href, result: window.__mission.result?.outcome, sim: window.__mission.sim.result, credits: document.querySelector('.mission-hud')?.textContent,
+      cards: document.querySelectorAll('.mission-result > .campaign-page').length, text: document.querySelector('.mission-result > .campaign-page').textContent }));
+    await card.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    const open = await sections(), scroll = await card.evaluate(node => node.scrollTop), before = await snapshot();
+    if (scrolls) assert.ok(scroll > 0, `The ${name} card is scrolled before minimizing.`);
+    await card.getByRole('button', { name: minimize, exact: true }).tap();
+    const restoreButton = page.getByRole('button', { name: restore, exact: true });
+    await restoreButton.waitFor();
+    assert.equal(await card.isVisible(), false, `The minimized ${name} card is hidden.`);
+    assert.equal(await overlay.evaluate(node => [getComputedStyle(node).backgroundImage, getComputedStyle(node).pointerEvents].join()), 'none,none', `The minimized ${name} drops its scrim and lets the battlefield take input.`);
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.restore), '', 'Focus moves to the restore control.');
+    const restoreBox = await restoreButton.boundingBox();
+    assert.ok(restoreBox.height >= 44 && restoreBox.y + restoreBox.height <= 915, `The restore control is a touch target on screen: ${JSON.stringify(restoreBox)}`);
+    assert.equal(await page.locator('.mission-equipment').isVisible(), false, 'No equipment can be bought on the final battlefield.');
+    assert.equal(await page.locator('.mission-hud [data-pause], .mission-hud .mission-pause').evaluateAll(items => items.every(item => item.disabled || item.hidden)), true, 'Pause cannot resume combat.');
+    await page.screenshot({ path: `artifacts/campaign-${name}-minimized.png` });
+    const camera = () => page.evaluate(() => window.__mission.renderer.camera.position.toArray().map(value => value.toFixed(3)).join());
+    const field = await page.locator('#viewport canvas').boundingBox(), from = await camera();
+    await page.mouse.move(field.x + field.width / 2, field.y + field.height * .6);
+    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 240); await page.waitForTimeout(60); }
+    await page.waitForFunction(from => window.__mission.renderer.camera.position.toArray().map(value => value.toFixed(3)).join() !== from, from, { timeout: 5000 });
+    assert.notEqual(await camera(), from, 'The camera can inspect the battlefield behind a minimized card.');
+    await page.touchscreen.tap(field.x + field.width / 2, field.y + field.height * .6);
+    assert.deepEqual(await snapshot(), before, `Minimizing the ${name} changes nothing behind it.`);
+    // Back restores a minimized card instead of leaving it.
+    await page.keyboard.press('Escape');
+    await card.waitFor();
+    assert.equal(await restoreButton.isVisible(), false);
+    await card.getByRole('button', { name: minimize, exact: true }).tap();
+    await restoreButton.tap();
+    await card.waitFor();
+    assert.deepEqual(await sections(), open, `Restore keeps the ${name}'s open sections.`);
+    assert.equal(await card.evaluate(node => node.scrollTop), scroll, `Restore keeps the ${name}'s scroll.`);
+    assert.equal(await keep(), true);
+    assert.deepEqual(await snapshot(), before, `Restoring the ${name} changes nothing.`);
+    await page.screenshot({ path: `artifacts/campaign-${name}-restored.png` });
+  };
   const report = overlay.locator('.report-page');
   const creditSummary = report.locator('summary').filter({ hasText: /^Credits \d[\d,]* cr remaining$/ });
   const soldierSummary = report.locator('summary').filter({ hasText: /^Soldiers \d[\d,]* remaining$/ });
@@ -237,6 +281,13 @@ try {
     assert.ok(layers.every(color => color === 'rgba(0, 0, 0, 0)'), `Report sections should be transparent: ${layers.join(', ')}`);
   };
   await assertTransparent();
+  // Kills, Plutonian deaths and the signed credit change are readable with both sections collapsed.
+  for (const label of ['Kills', 'Plutonian deaths', 'Credit change']) assert.equal(await report.locator('.report-stats dt').getByText(label, { exact: true }).isVisible(), true, `${label} is always visible`);
+  assert.match(await report.locator('[data-stat="credits"] dd').textContent(), /^([+−]\d[\d,]*|0) cr$/);
+  // A3: the card sits at the top of the safe area, leaving the final battlefield visible below it.
+  const cardBox = await report.boundingBox();
+  assert.ok(cardBox.y <= 24 && cardBox.y + cardBox.height < 915 - 200, `The collapsed results sit at the top: ${JSON.stringify(cardBox)}`);
+  await page.screenshot({ path: 'artifacts/campaign-report.png' });
   assert.equal(await startingBalance.isVisible(), false);
   assert.equal(await equipment.isVisible(), false);
   await creditSummary.tap();
@@ -247,6 +298,23 @@ try {
   await soldierSummary.tap();
   await equipment.waitFor();
   await assertTransparent();
+  // The equipment table's Kills column stays inside the card on portrait phones (A2).
+  const gearTable = report.locator('table.report-gear');
+  assert.equal(await gearTable.locator('thead th').last().textContent(), 'Kills');
+  assert.equal(await gearTable.locator('thead th').last().isVisible(), true);
+  for (const width of [412, 360, 320]) {
+    await page.setViewportSize({ width, height: 915 });
+    const box = await gearTable.evaluate(table => ({ overflow: table.scrollWidth - table.parentElement.clientWidth, right: table.getBoundingClientRect().right, view: innerWidth }));
+    assert.ok(box.overflow <= .5 && box.right <= box.view + .5, `The equipment table fits a ${width} px portrait phone: ${JSON.stringify(box)}`);
+    if (width === 320) { await gearTable.scrollIntoViewIfNeeded(); await page.screenshot({ path: 'artifacts/campaign-report-equipment.png' }); }
+  }
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.screenshot({ path: 'artifacts/campaign-report-expanded.png' });
+  // With the long Soldier report open, the card scrolls inside the safe area; minimize keeps that scroll.
+  await report.locator('.report-roster > summary').tap();
+  await minimizeAndRestore({ card: report, minimize: 'Minimize results', restore: 'Show results', name: 'report', keep: () => button('Continue').isEnabled(), scrolls: true });
+  await report.locator('.report-roster > summary').tap();
+  await report.evaluate(node => { node.scrollTop = 0; });
   assert.equal(await report.getByText('Casualties', { exact: true }).isVisible(), true);
   assert.equal(await report.getByText('Enemies killed', { exact: true }).isVisible(), true);
   await soldierSummary.tap();
@@ -273,11 +341,54 @@ try {
   await menu.planet(primary.id).tap();
   await launchLive(finale);
   await win(true, finale.spawn);
+  /*
+   * A4: newly unlocked equipment gets one brief sheen. Motion is allowed for this victory; every victory card render and
+   * sheen animation event is logged, so the sweep is shown to play exactly once, resume (never restart) across re-renders,
+   * skip the credit award, and stay gone after minimize/restore and reduced-motion toggles.
+   */
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => {
+    const log = window.__sheenLog = { renders: [], events: [] };
+    for (const type of ['animationstart', 'animationend', 'animationcancel']) document.addEventListener(type, event => {
+      if (event.animationName === 'equipment-sheen') log.events.push({ type, t: performance.now(), pseudo: event.pseudoElement });
+    }, true);
+    new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (node.classList?.contains('victory-page')) {
+      const unlock = node.querySelector('.campaign-unlock');
+      log.renders.push({ t: performance.now(), sheen: unlock?.classList.contains('equipment-sheen') ?? false, delay: unlock?.style.getPropertyValue('--sheen-delay') ?? '',
+        others: node.querySelectorAll('.equipment-sheen:not(.campaign-unlock)').length });
+    } }).observe(document.body, { childList: true, subtree: true });
+  });
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
+  const unlock = page.locator('.mission-result > .victory-page .campaign-unlock');
+  assert.equal(await unlock.getByRole('heading', { name: 'Equipment unlocked', exact: true }).isVisible(), true);
+  assert.equal(await unlock.getAttribute('data-new-equipment'), String(primary.rewards.length), 'Every reward is new to this army.');
+  // Mid-sheen frames: the band passes behind the reward text (artifacts/campaign-victory-sheen-*.png).
+  for (const [i, at] of [450, 750, 1050].entries()) {
+    await page.waitForFunction(at => performance.now() - window.__sheenLog.renders[0].t >= at, at);
+    await unlock.screenshot({ path: `artifacts/campaign-victory-sheen-${i + 1}.png` });
+    if (i === 1) await page.screenshot({ path: 'artifacts/campaign-victory-sheen.png' });
+  }
+  await page.waitForFunction(() => window.__sheenLog.events.some(event => event.type === 'animationend'), null, { timeout: 5000 });
+  const sheen = await page.evaluate(() => window.__sheenLog);
+  assert.ok(sheen.renders.length >= 1 && sheen.renders[0].sheen, `The first victory render starts the sheen: ${JSON.stringify(sheen)}`);
+  assert.ok(sheen.renders.every(render => render.others === 0), 'Only the equipment award sheens (not credits).');
+  const delays = sheen.renders.filter(render => render.sheen).map(render => parseInt(render.delay));
+  assert.ok(delays.every((delay, i) => i === 0 || delay <= delays[i - 1]), `Re-renders resume the sweep instead of restarting it: ${delays}`);
+  assert.equal(sheen.events.filter(event => event.type === 'animationend').length, 1, `The sheen finishes exactly once: ${JSON.stringify(sheen.events)}`);
+  assert.equal(await unlock.evaluate(node => node.classList.contains('equipment-sheen')), false, 'The finished sheen is removed.');
   // Each unlocked item shows its equipment icon, as on the campaign selection card.
   assert.equal(await page.locator('.campaign-award .campaign-reward strong svg').count(), primary.rewards.length);
   await page.screenshot({ path: 'artifacts/campaign-victory.png' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await minimizeAndRestore({ card: page.locator('.mission-result > .victory-page'), minimize: 'Minimize campaign victory', restore: 'Show victory', name: 'victory', keep: () => button('Return to Ship').isEnabled() });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => ({ starts: window.__sheenLog.events.filter(event => event.type === 'animationstart').length, renders: window.__sheenLog.renders.slice(),
+    running: document.getAnimations().filter(animation => animation.animationName === 'equipment-sheen').length, classed: document.querySelectorAll('.equipment-sheen').length }));
+  assert.deepEqual([after.starts, after.running, after.classed], [sheen.events.filter(event => event.type === 'animationstart').length, 0, 0], 'Minimize, restore and motion-setting changes never replay the sheen.');
+  assert.ok(after.renders.slice(sheen.renders.length).every(render => !render.sheen), 'Later re-renders of this victory never sheen.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await button('Return to Ship').tap();
   await heading('Choose a planet').waitFor();
   assert.equal(await menu.planetStatus(primary.id).textContent(), 'Completed');

@@ -207,7 +207,7 @@ test('Jumpjets purchases preserve rifles, charge once, and survive mission repor
     assert.deepEqual(playback.attempt.finish(), result);
     assert.equal(result.army.soldiers[0].inventory, JUMPJET_BIT | (1 << WEAPON_ID.rifle));
     assert.deepEqual(result.report!.gear.find(item => item.item === 'Jumpjets'), {
-      item: 'Jumpjets', bought: 1, retained: 1, consumed: 0, lost: 0,
+      item: 'Jumpjets', bought: 1, retained: 1, consumed: 0, lost: 0, kills: null,
     });
   }
 });

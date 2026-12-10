@@ -7,6 +7,7 @@ import { raySegmentCapsule } from './collision.ts';
 import { rayWalkerLink, walkerRouteClear } from './walker-collision.ts';
 import { walkerKnee } from './walker-leg-pose.ts';
 import type { VehicleFleet, Wreck } from './vehicles.ts';
+import { KILL_CAUSE } from './kill-cause.ts';
 
 /** Fixed-tick gait; the renderer and hull queries read these same foot positions. */
 export class WalkerController {
@@ -148,7 +149,7 @@ export class WalkerController {
         s.collision.sweepWalkerFoot(this.footX[k], this.footY[k], this.footZ[k], x, y, z, i => {
           const id = s.id[i], hits = this.hits.get(k)!;
           if (hits.has(id) || !t.walkerFriendlyStomp && s.team[i] === f.team[v]) return;
-          hits.add(id); s.queueDamage(i, t.walkerStompDamage, s.id[f.seat(v, GUNNER)]); this.metrics.strikes++;
+          hits.add(id); s.queueDamage(i, t.walkerStompDamage, s.id[f.seat(v, GUNNER)], KILL_CAUSE.stomp); this.metrics.strikes++;
           s.collision.separateWalkerFoot(i, x, z);
         });
       }
