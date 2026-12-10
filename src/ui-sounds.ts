@@ -43,13 +43,13 @@ export function playDeniedSound() {
   const start = lastDenied = ctx.currentTime, length = 0.17;
   const osc = ctx.createOscillator(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
   osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(150, start);
-  osc.frequency.exponentialRampToValueAtTime(72, start + length);
+  osc.frequency.setValueAtTime(185, start);
+  osc.frequency.exponentialRampToValueAtTime(90, start + length);
   filter.type = 'lowpass'; filter.Q.value = 6;
-  filter.frequency.setValueAtTime(700, start);
-  filter.frequency.exponentialRampToValueAtTime(220, start + length);
+  filter.frequency.setValueAtTime(860, start);
+  filter.frequency.exponentialRampToValueAtTime(270, start + length);
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(0.16, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.24, start + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
   // Flutter: a 28 Hz wobble on the level.
   const lfo = ctx.createOscillator(), depth = ctx.createGain(), flutter = ctx.createGain();
