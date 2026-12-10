@@ -76,4 +76,9 @@
   transform: translateX(-50%); pointer-events: auto; min-height: 44px; padding: 0 20px; color: var(--holo-ink); background: var(--holo-tint-strong);
   border: 1px solid var(--holo); border-radius: 7px; box-shadow: var(--holo-glow-strong); text-shadow: var(--holo-text-glow);
   font: 700 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+/* Over the battlefield the restore control takes the card's place: the same grid cell, top-left corner and width
+   (mission.css sizes the card min(100%, 570px), centred). */
+.mission-result[data-result-card] > .campaign-page { grid-area: 1 / 1; }
+.mission-result[data-result-card] > button.result-restore[data-restore] { grid-area: 1 / 1; position: static; transform: none;
+  justify-self: center; align-self: start; width: min(100%, 570px); }
 [data-result-card] > button.result-restore[data-restore]:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
