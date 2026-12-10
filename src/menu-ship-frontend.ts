@@ -8,6 +8,7 @@ import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
+import { BOOT_STAGES, bootFailed, bootProgress, isBooting, revealBoot } from './boot-screen.ts';
 import './holo-theme.css';
 import './menu-ship.css';
 
@@ -72,10 +73,16 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
     scene.on('left', () => { phase = 'title'; fadeNext = true; render(); });
     await scene.ready;
+    bootProgress(BOOT_STAGES.modelReady);
     // Fetch the C&C room early; the green flash still holds until its shaders are ready.
     setTimeout(() => { void scene?.preloadCommand(); }, 1500);
     render();
-  }).catch(reason => console.warn('Ship menu scene could not render', reason));
+    // The title is drawn under the boot screen; uncover it once the ship is on screen, then count the start screen seen.
+    await scene.shown;
+    if (disposed) return;
+    await revealBoot();
+    render();
+  }).catch(reason => { console.warn('Ship menu scene could not render', reason); bootFailed("Couldn't load the ship."); });
 
   function start() {
     if (phase !== 'title') return;
@@ -259,7 +266,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     }
     ui.setAttribute('aria-busy', String(state.busy));
     // Observe actual mounted controls after arrival/delay, not the controller's shared home state.
-    const shown = ui.querySelector('[data-start]') ? 'start_screen' : ui.querySelector('.ship-main-menu') ? 'main_menu' : '';
+    const shown = isBooting() ? '' : ui.querySelector('[data-start]') ? 'start_screen' : ui.querySelector('.ship-main-menu') ? 'main_menu' : '';
     if (shown && shown !== observedMenu) {
       journey.view(shown);
       journey.checkpoint(shown === 'start_screen' ? 'start_screen_viewed' : 'main_menu_viewed');

@@ -1,6 +1,7 @@
 /** Types for ship-scene.js (ported from the prototype as plain JS). */
 export interface ShipScene {
   readonly ready: Promise<void>;
+  readonly shown: Promise<void>;
   enterCommand(): boolean;
   leaveCommand(): boolean;
   preloadCommand(): Promise<void>;
@@ -11,3 +12,4 @@ export interface ShipScene {
   dispose(): void;
 }
 export function createShipScene(screen: HTMLElement): ShipScene;
+export function preloadShipModel(onProgress?: (event: ProgressEvent) => void): Promise<unknown>;

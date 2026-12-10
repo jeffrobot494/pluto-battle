@@ -24,6 +24,12 @@ const SHIP_FILES = {
 };
 const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
+// Ship models whose download started before the scene was created; the next createShipScene takes them.
+const preloads = {};
+/** Starts downloading the ship's model at boot (src/app.ts), so it loads alongside the code and the save. */
+export function preloadShipModel(onProgress, key = 'mothership-v6') {
+  return (preloads[key] ??= new GLTFLoader().loadAsync(SHIP_FILES[key], onProgress));
+}
 
 /** Mounts the ship scene in `screen` (which it fills). See the returned object for the menu's controls. */
 export function createShipScene(screen) {
@@ -467,8 +473,19 @@ function onShipError(err) {
 }
 let resolveReady, rejectReady;
 const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+// Loaded, shaders compiled and a frame drawn: safe to uncover without a freeze or a blank frame.
+const shown = ready.then(async () => {
+  await Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(idScene, camera)]).catch(() => {});
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+});
+shown.catch(() => {}); // a failed load is reported through `ready`
 const loader = new GLTFLoader();
-const loadModel = (key) => loader.loadAsync(SHIP_FILES[key]);
+const loadModel = (key) => {
+  const early = preloads[key];
+  if (!early) return loader.loadAsync(SHIP_FILES[key]);
+  delete preloads[key];
+  return early;
+};
 for (const ship of SHIPS) {
   loadModel(ship.file ?? ship.key).then((gltf) => onShipLoaded(ship, gltf)).catch(onShipError);
 }
@@ -1233,6 +1250,8 @@ frame();
 return {
   /** Resolves once the ship has loaded and is on screen. */
   ready,
+  /** Resolves once the ship is on screen with its shaders compiled. */
+  shown,
   /** Start: fly in through the C&C window. False if not possible right now. */
   enterCommand,
   /** Back from C&C to the ship outside. False if not possible right now. */

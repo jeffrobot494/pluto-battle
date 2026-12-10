@@ -1,0 +1,15 @@
+/* The boot screen's reveal (src/boot-screen.ts); the screen itself is styled inline in index.html. */
+
+/* The scanline that sweeps down as the wipe uncovers the scene: a bright lime line with a fading band of scanlines
+   trailing above it, over the freshly revealed scene. */
+.boot-scanline { position: fixed; left: 0; right: 0; top: 0; height: 0; z-index: 2001; pointer-events: none; }
+.boot-scanline i { position: absolute; left: 0; right: 0; bottom: -1px; height: 72px;
+  background:
+    linear-gradient(0deg, #e6ffb0 0 2px, transparent 2px),
+    repeating-linear-gradient(0deg, #b8ff1a38 0 1px, transparent 1px 3px);
+  -webkit-mask-image: linear-gradient(0deg, #000 0%, #0000 100%); mask-image: linear-gradient(0deg, #000 0%, #0000 100%);
+  filter: drop-shadow(0 0 6px #b8ff1a) drop-shadow(0 0 16px #b8ff1a88); }
+
+/* Buttons that wait for the reveal, then fade in. filter (not opacity) so the hologram flicker animation can't show them. */
+.ship-title-start, .game-audio-floating { transition: filter .45s ease-out; }
+:root[data-booting] .ship-title-start, :root[data-booting] .game-audio-floating { filter: opacity(0); pointer-events: none; }

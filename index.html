@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-booting>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -7,8 +7,40 @@
     <meta name="description" content="Two armies. One alien world. A real-time Plutonian battle prototype." />
     <title>Plutonian Tactics</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The boot screen (src/boot-screen.ts drives it). Inline so it is on the first paint, before the bundle loads.
+         Its title copies .ship-title (src/menu-ship.css) so the real title is in the same place when the wipe reveals it. -->
+    <style>
+      html, body { margin: 0; background: #05020a; }
+      #boot { position: fixed; inset: 0; z-index: 2000; background: #05020a; color: #efffd0; font-family: system-ui, sans-serif;
+        --boot-fw: min(100vw, 100dvh * 9 / 19.5); --boot-top: var(--rundot-safe-area-top, env(safe-area-inset-top, 0px));
+        display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--boot-top) + 16px);
+        clip-path: inset(var(--boot-wipe, 0%) 0 0 0); }
+      #boot h1 { margin: 12vh 0 0; text-align: center; text-transform: uppercase; line-height: 1; }
+      #boot h1 small { display: block; font: 600 clamp(14px, calc(4.6 * var(--boot-fw) / 100), 22px)/1 system-ui, sans-serif;
+        letter-spacing: .5em; margin-right: -.5em; color: #b8ff1a99; text-shadow: 0 0 8px #b8ff1a88; }
+      #boot h1 strong { display: block; margin-top: 10px; font: 900 clamp(40px, calc(15 * var(--boot-fw) / 100), 76px)/.95 system-ui, sans-serif;
+        letter-spacing: .08em; text-shadow: 0 0 4px #b8ff1a, 0 0 18px #b8ff1aaa, 0 0 42px #b8ff1a55, 0 2px 0 #000; }
+      .boot-load { margin-top: auto; margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 18vh); width: min(240px, calc(64 * var(--boot-fw) / 100));
+        display: grid; gap: 10px; justify-items: center; transition: opacity .2s ease-out; }
+      .boot-bar { width: 100%; height: 4px; border: 1px solid #b8ff1a66; border-radius: 3px; padding: 1px; box-shadow: 0 0 10px #b8ff1a33; }
+      .boot-bar i { display: block; height: 100%; border-radius: 2px; background: #b8ff1a; box-shadow: 0 0 8px #b8ff1a;
+        transform-origin: left; transform: scaleX(var(--boot-progress, .04)); transition: transform .35s ease-out; }
+      .boot-load p { margin: 0; font: 600 12px/1 system-ui, sans-serif; letter-spacing: .4em; margin-right: -.4em; text-transform: uppercase;
+        color: #b8ff1a99; animation: boot-pulse 1.4s ease-in-out infinite alternate; }
+      .boot-load button { min-height: 44px; padding: 0 18px; color: #efffd0; background: #071003e0; border: 1px solid #b8ff1a99;
+        border-radius: 6px; font: 700 14px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+      #boot[data-failed] .boot-bar { border-color: #ff8a5a99; }
+      #boot[data-failed] .boot-bar i { background: #ff8a5a; box-shadow: 0 0 8px #ff8a5a; }
+      #boot[data-failed] p { animation: none; color: #ffd2c0; letter-spacing: .1em; margin-right: 0; text-transform: none; font-size: 14px; }
+      @keyframes boot-pulse { from { opacity: .45; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .boot-load p { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-label="Loading">
+      <h1><small>Plutonian</small><strong>Tactics</strong></h1>
+      <div class="boot-load"><div class="boot-bar"><i></i></div><p>Loading</p></div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/app.ts"></script>
   </body>
