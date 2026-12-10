@@ -19,6 +19,8 @@ export interface AttemptReport {
   soldiers: SoldierReport[]; gear: Gear[];
 }
 type Receipt = { item: UpgradeId; cost: number; state: 'pending' | 'charged' | 'refunded' };
+/** A command ability queued while the battle is paused (see `MissionAttempt.plan`): its cost is reserved, not charged. */
+export interface PlannedOrder { readonly upgrade: AbilityUpgrade; readonly point: GroundPoint; readonly aim: number | 'just-tap'; readonly radius: number; readonly cost: number }
 
 /** Ids of the (up to) `limit` Plutonians nearest `point` that pass `eligible`, nearest first (ties by id). */
 export function nearestEligible(sim: BattleSimulation, point: GroundPoint, limit: number, eligible: (slot: number) => boolean) {
@@ -48,13 +50,18 @@ export class MissionAttempt {
   private balance: number;
   private reservedTrucks = false;
   private completed?: MissionResult;
+  private planned: PlannedOrder[] = [];
   private readonly battle: ReturnType<typeof deployArmy>;
   private readonly opening: MissionArmy;
   private readonly rules: AttemptRules;
   private readonly justTapAbilities?: JustTapAbilitySettings;
   readonly allowed: ReadonlySet<UpgradeId>;
   get sim() { return this.battle.sim; }
-  get available() { return this.balance - (this.reservedTrucks ? this.sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0); }
+  get available() { return this.balance - (this.reservedTrucks ? this.sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0) - this.reserved; }
+  /** Credits held for the abilities queued while paused: not spendable, not charged. */
+  get reserved() { return this.planned.reduce((sum, order) => sum + order.cost, 0); }
+  /** Abilities queued while paused, in the order they will be cast. */
+  get plans(): readonly PlannedOrder[] { return this.planned; }
 
   constructor(battle: ReturnType<typeof deployArmy>, opening: MissionArmy, rules: AttemptRules, justTapAbilities?: JustTapAbilitySettings) {
     this.battle = battle;
@@ -95,6 +102,7 @@ export class MissionAttempt {
   status(upgrade: Upgrade, radius = .6) {
     if (!this.allowed.has(upgrade.id)) return 'Locked';
     if (upgrade.kind === 'ability') {
+      if (this.planned.some(order => order.upgrade === upgrade)) return 'Queued';
       const left = this.cooldown(upgrade);
       if (left > 0) return `${Math.ceil(left)}s`;
       if (upgrade.ability === 'reinforce' && !this.battle.reserve.soldiers.length) return 'No reserves';
@@ -163,6 +171,42 @@ export class MissionAttempt {
     sim.flushCommands();
   }
 
+  /**
+   * Pause planning: queues a command ability at `point` without touching the battle. It is checked as `issue` would check
+   * it now (one pending order per ability, cooldown, reserve, credits) and its cost is reserved, so neither equipment
+   * bought while paused nor another order can spend it. Nothing is charged or recorded until `commitPlans`.
+   */
+  plan(upgrade: Upgrade, point: GroundPoint, aim: number | 'just-tap'): PlannedOrder | undefined {
+    if (upgrade.kind !== 'ability' || this.completed || this.sim.result !== 'running') return;
+    const radius = aim === 'just-tap' ? justTapAbilityRadius(upgrade.ability, this.justTapAbilities) : castRadius(upgrade.ability, aim);
+    if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)
+      || Math.abs(point.x) > this.sim.grid.halfWidth || Math.abs(point.z) > this.sim.grid.halfDepth || this.status(upgrade, radius)) return;
+    const order: PlannedOrder = { upgrade, point: { x: point.x, y: point.y, z: point.z }, aim, radius, cost: this.quote(upgrade, radius) };
+    this.planned.push(order);
+    return order;
+  }
+  /** Cancels a queued order, releasing its reservation. False if it was not pending (already cast or cancelled). */
+  cancelPlan(order: PlannedOrder) {
+    const before = this.planned.length;
+    this.planned = this.planned.filter(o => o !== order);
+    return this.planned.length < before;
+  }
+  /**
+   * Resume: casts every queued order once, in the order queued, through `issue` (so it is validated, charged and recorded
+   * like a tap at this moment, and its delay and cooldown start now). Each reservation is released just before its cast,
+   * so a cast the battle refuses costs nothing. Returns the orders that were cast.
+   */
+  commitPlans() {
+    const cast: PlannedOrder[] = [];
+    while (this.planned.length) {
+      const order = this.planned.shift()!, before = this.receipts.length;
+      if (this.completed) continue;
+      this.issue(order.upgrade, order.point, order.aim);
+      if (this.receipts.length > before) cast.push(order);
+    }
+    return cast;
+  }
+
   settle(onReinforcementsLanded?: () => void) {
     const { sim, soldiers, reserve } = this.battle;
     while (this.casualtyCursor < sim.casualties.length) if (sim.casualties[this.casualtyCursor++].team === 1) {
@@ -197,6 +241,8 @@ export class MissionAttempt {
     if (this.completed) return this.completed;
     const { sim, soldiers: records, reserve, carried, trucks, truckIds } = this.battle;
     if (!retreat && sim.result === 'running') throw new Error('The battle is still running.');
+    // Abilities still queued from a pause were never cast: their reservations lapse, nothing was charged.
+    this.planned = [];
     sim.abilities.cancelPending();
     sim.vehicles.place();
     this.settle();
