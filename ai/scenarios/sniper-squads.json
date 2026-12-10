@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "name": "sniper-squads",
+  "description": "Play tuning. Commander-led armies (v5, v6, v7 build squads from 6+ soldiers): nine a side on open ground 19 u apart, all on the model. The candidate line has two trained snipers (sniper1, sniper2) and a rifleman (sniper3) issued a sniper rifle at 3 s. Good play: the snipers hold spacing near sniper range from the closest enemy while their squad's line advances or holds, keep shooting, and live; the side still wins. Bad play: the squad line drags them into the rifle fight.",
+  "seed": 83,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 20,
+    "halfDepth": 28,
+    "navigation": true
+  },
+  "tuning": {
+    "health": 20,
+    "range": 18
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "model"
+  },
+  "soldiers": [
+    {
+      "name": "a0",
+      "team": 0,
+      "x": -10.5,
+      "z": -8,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "a1",
+      "team": 0,
+      "x": -7.5,
+      "z": -8,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "sniper1",
+      "team": 0,
+      "x": -4.5,
+      "z": -8,
+      "weapons": [
+        "sniper",
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "a3",
+      "team": 0,
+      "x": -1.5,
+      "z": -8,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "a4",
+      "team": 0,
+      "x": 1.5,
+      "z": -8,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "sniper2",
+      "team": 0,
+      "x": 4.5,
+      "z": -8,
+      "weapons": [
+        "sniper",
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "a6",
+      "team": 0,
+      "x": 7.5,
+      "z": -8,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "a7",
+      "team": 0,
+      "x": 10.5,
+      "z": -8,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "sniper3",
+      "team": 0,
+      "x": 0,
+      "z": -11,
+      "weapons": [
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "e0",
+      "team": 1,
+      "x": -12,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e1",
+      "team": 1,
+      "x": -9,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e2",
+      "team": 1,
+      "x": -6,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e3",
+      "team": 1,
+      "x": -3,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e4",
+      "team": 1,
+      "x": 0,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e5",
+      "team": 1,
+      "x": 3,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e6",
+      "team": 1,
+      "x": 6,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e7",
+      "team": 1,
+      "x": 9,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "e8",
+      "team": 1,
+      "x": 12,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "at": 180,
+      "type": "upgrade",
+      "soldier": "sniper3",
+      "weapon": "sniper"
+    }
+  ],
+  "timeLimit": 60,
+  "watch": [
+    "sniper1",
+    "sniper2",
+    "sniper3"
+  ],
+  "checks": [
+    {
+      "name": "sniper1 survives",
+      "type": "survives",
+      "soldier": "sniper1"
+    },
+    {
+      "name": "sniper2 survives",
+      "type": "survives",
+      "soldier": "sniper2"
+    },
+    {
+      "name": "sniper3 survives",
+      "type": "survives",
+      "soldier": "sniper3"
+    },
+    {
+      "name": "enemy line destroyed",
+      "type": "casualties",
+      "team": 1,
+      "min": 9
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "name": "sniper-stationary",
+  "description": "Play tuning. Open ground with navigation. A trained sniper (sniper rifle and laser rifle) stands 16 u from three riflemen who hold their ground and shoot (scripted): inside their effective range (18), where every rifle bolt has a fair chance. Good play: step back to about 90% of sniper range (21.6 u+), where rifle long shots rarely hit, settle and pick them off without walking out of reach. Bad play: trade from 16 u, or back out of sniper range and stop shooting.",
+  "seed": 67,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 16,
+    "halfDepth": 26,
+    "navigation": true
+  },
+  "tuning": {
+    "health": 20,
+    "range": 18
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "scripted"
+  },
+  "soldiers": [
+    {
+      "name": "sniper",
+      "team": 0,
+      "x": 0,
+      "z": -4,
+      "weapons": [
+        "sniper",
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "rifle1",
+      "team": 1,
+      "x": -3,
+      "z": 12,
+      "weapons": [
+        "rifle"
+      ],
+      "script": [
+        {
+          "label": "hold and shoot",
+          "hold": true,
+          "aimAt": "nearest",
+          "fire": true
+        }
+      ]
+    },
+    {
+      "name": "rifle2",
+      "team": 1,
+      "x": 0,
+      "z": 12.5,
+      "weapons": [
+        "rifle"
+      ],
+      "script": [
+        {
+          "label": "hold and shoot",
+          "hold": true,
+          "aimAt": "nearest",
+          "fire": true
+        }
+      ]
+    },
+    {
+      "name": "rifle3",
+      "team": 1,
+      "x": 3,
+      "z": 12,
+      "weapons": [
+        "rifle"
+      ],
+      "script": [
+        {
+          "label": "hold and shoot",
+          "hold": true,
+          "aimAt": "nearest",
+          "fire": true
+        }
+      ]
+    }
+  ],
+  "timeLimit": 30,
+  "watch": [
+    "sniper"
+  ],
+  "checks": [
+    {
+      "name": "sniper survives",
+      "type": "survives",
+      "soldier": "sniper"
+    },
+    {
+      "name": "kills all three",
+      "type": "casualties",
+      "team": 1,
+      "min": 3
+    },
+    {
+      "name": "no waypoint shuffling",
+      "type": "noShuffle",
+      "soldier": "sniper",
+      "maxReversals": 3,
+      "windowTicks": 180
+    }
+  ]
+}

@@ -106,6 +106,10 @@ export const FEATURES: readonly FeatureDef[] = [
   { name: 'rocketIncoming', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option (cover models): an enemy rocket in flight is heading to burst within 3 u of the soldier.' },
   { name: 'tradeLoss', unit: 'share', scale: 1, clamp: [0, 1], about: 'Firing options (long-shot models, v7): how badly the exchange with the target goes over the horizon, max(0, its expected damage on us as a share of our hp - our expected damage on it as a share of its hp), both with hit chances (theirs at our exposed pose). A poor long shot from a peek against a sharper or better-sited gun scores high.' },
   { name: 'inSlot', unit: 'flag', scale: 1, clamp: [0, 1], about: 'Every option (cover models): the soldier is in (hiding or peeking at) a cover slot now.' },
+  // Distance keeping (sniper-range). Measured only on trained soldiers' options.
+  { name: 'nearestSpacing', unit: 'ratio', scale: 1, clamp: [0, 2], about: "Every option of a trained soldier: 3D distance from the waypoint to the nearest enemy on foot (any, seen or not) / the soldier's longest effective weapon range. Distance keeping from the closest enemy, not the aim target (sniper-range)." },
+  { name: 'spacingNow', unit: 'ratio', scale: 1, clamp: [0, 2], about: 'Every option of a trained soldier: nearestSpacing at the current position (the same on every option), so a skill can weigh the spacing an option gains (nearestSpacing - spacingNow) only when the soldier is too close now.' },
+  { name: 'nearestReach', unit: 'ratio', scale: 1, clamp: [0, 2], about: "Every option of a trained soldier: the effective range of the longest weapon carried by the enemy nearest the soldier now / the soldier's own longest effective range (0 with no enemy). Lets a skill set its spacing from the threat's reach rather than a fixed distance; clamp it in the skill to cap that spacing." },
 ];
 
 export const FEATURE_INDEX = new Map(FEATURES.map((f, n) => [f.name, n]));

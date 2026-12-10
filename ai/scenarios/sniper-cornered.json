@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "name": "sniper-cornered",
+  "description": "Play tuning. A trained sniper stands 1.5 u from the south edge of the map between two rocks, with three riflemen on the model 15.5 u north advancing. Straight retreat is blocked by the boundary. Good play: no endless pushing into the edge: slide sideways where that gains distance, otherwise settle and fight with the sniper rifle; keep shooting. Bad play: stall against the boundary without firing.",
+  "seed": 73,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 18,
+    "halfDepth": 14,
+    "navigation": true,
+    "rocks": [
+      {
+        "x": -4.2,
+        "z": -13,
+        "radius": 1.4,
+        "base": -0.1,
+        "height": 2.4,
+        "angle": 0.1
+      },
+      {
+        "x": 4.2,
+        "z": -13,
+        "radius": 1.4,
+        "base": -0.1,
+        "height": 2.4,
+        "angle": 0.7
+      }
+    ]
+  },
+  "tuning": {
+    "health": 20,
+    "range": 18
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "model"
+  },
+  "soldiers": [
+    {
+      "name": "sniper",
+      "team": 0,
+      "x": 0,
+      "z": -12.5,
+      "weapons": [
+        "sniper",
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "rifle1",
+      "team": 1,
+      "x": -3,
+      "z": 3,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle2",
+      "team": 1,
+      "x": 0,
+      "z": 3.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle3",
+      "team": 1,
+      "x": 3,
+      "z": 3,
+      "weapons": [
+        "rifle"
+      ]
+    }
+  ],
+  "timeLimit": 30,
+  "watch": [
+    "sniper"
+  ],
+  "checks": [
+    {
+      "name": "keeps shooting",
+      "type": "hits",
+      "soldier": "sniper",
+      "min": 2
+    },
+    {
+      "name": "no waypoint shuffling",
+      "type": "noShuffle",
+      "soldier": "sniper",
+      "maxReversals": 3,
+      "windowTicks": 180
+    }
+  ]
+}

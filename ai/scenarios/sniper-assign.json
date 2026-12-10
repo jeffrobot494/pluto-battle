@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "name": "sniper-assign",
+  "description": "Play tuning (health 20, rifle range 18). Open ground with navigation. A rifleman with two rifle allies faces five riflemen 19 u away, just past rifle effective range (their long shots still reach). At 1 s it is issued a sniper rifle (range 24) mid-battle; skills follow weapons, so it is trained at once. Good play: at the next decision step back from the nearest enemy toward 90% of sniper range, settle and snipe, and keep that spacing as they advance. Bad play: stay in the rifle exchange with a gun that fires once every 1.8 s.",
+  "seed": 61,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 16,
+    "halfDepth": 26,
+    "navigation": true
+  },
+  "tuning": {
+    "health": 20,
+    "range": 18
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "model"
+  },
+  "soldiers": [
+    {
+      "name": "sniper",
+      "team": 0,
+      "x": 0,
+      "z": -6,
+      "weapons": [
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "ally1",
+      "team": 0,
+      "x": -3,
+      "z": -5.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "ally2",
+      "team": 0,
+      "x": 3,
+      "z": -5.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle1",
+      "team": 1,
+      "x": -6,
+      "z": 12,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle2",
+      "team": 1,
+      "x": -3,
+      "z": 12.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle3",
+      "team": 1,
+      "x": 0,
+      "z": 13,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle4",
+      "team": 1,
+      "x": 3,
+      "z": 12.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle5",
+      "team": 1,
+      "x": 6,
+      "z": 12,
+      "weapons": [
+        "rifle"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "at": 60,
+      "type": "upgrade",
+      "soldier": "sniper",
+      "weapon": "sniper"
+    }
+  ],
+  "timeLimit": 40,
+  "watch": [
+    "sniper"
+  ],
+  "checks": [
+    {
+      "name": "sniper survives",
+      "type": "survives",
+      "soldier": "sniper"
+    },
+    {
+      "name": "no waypoint shuffling",
+      "type": "noShuffle",
+      "soldier": "sniper",
+      "maxReversals": 3,
+      "windowTicks": 180
+    },
+    {
+      "name": "enemy line destroyed",
+      "type": "casualties",
+      "team": 1,
+      "min": 5
+    }
+  ]
+}
