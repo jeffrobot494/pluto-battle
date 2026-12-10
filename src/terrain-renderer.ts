@@ -5,6 +5,7 @@ import { polylineDistance, smooth } from './terrain-shapes.ts';
 import { windblownSandMaterial } from './windblown-sand.ts';
 import { addSandScenery } from './sand-scenery.ts';
 import { addMeadowScenery } from './meadow-scenery.ts';
+import { addMiningScenery } from './mining-scenery.ts';
 import { biomeById } from './biomes.ts';
 
 /** Look of the flat fixture and of maps made before palettes existed. */
@@ -124,14 +125,16 @@ export function addTerrainWorld(world: THREE.Group, terrain: Terrain, detail: Re
   }
   backdrop.computeBoundingSphere(); world.add(backdrop);
   // Zenovia's canyon and fortress maps sit in an arid, wind-swept basin.
-  // A biome with its own dressing (biomes.ts `scenery`) replaces the sand.
-  const scenery = biomeById(terrain.biome ?? undefined)?.scenery;
-  const sandy = !scenery && (terrain.archetype === 'canyon' || terrain.archetype === 'fortress');
+  // A biome with its own dressing (biomes.ts `scenery`) replaces the sand; a level's own (Level.scenery) overrides both.
+  // 'mining' (Epsilon IV) keeps the sandy basin on any terrain and adds the outpost's workings to it.
+  const scenery = terrain.scenery ?? biomeById(terrain.biome ?? undefined)?.scenery;
+  const sandy = scenery === 'mining' || !scenery && (terrain.archetype === 'canyon' || terrain.archetype === 'fortress');
   const skirtMaterial = sandy
     ? windblownSandMaterial(detail.texture, detail.strength, palette.low, palette.skirt, terrain.halfWidth, terrain.halfDepth)
     : new THREE.MeshStandardMaterial({ color: palette.skirt, roughness: 1 });
   const skirt = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), skirtMaterial); skirt.rotation.x = -Math.PI / 2; skirt.position.y = bottom; world.add(skirt);
   skirt.name = 'terrain-skirt';
-  if (sandy) addSandScenery(world, terrain, bottom, backdrop);
+  const reserved = scenery === 'mining' ? addMiningScenery(world, terrain, bottom, backdrop) : [];
+  if (sandy) addSandScenery(world, terrain, bottom, backdrop, reserved);
   if (scenery === 'meadow') addMeadowScenery(world, terrain, bottom, backdrop);
 }

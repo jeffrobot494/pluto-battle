@@ -84,13 +84,13 @@ function missionTuning(level: Level, defaults: TuningDefaults) {
 export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   // Soldier radius shapes navigation, so the saved defaults are part of the key.
   // Enemy groups do not shape the ground: cover is generated as if they were not there, and they deploy around it.
-  const key = [level.terrain, level.biome, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
+  const key = [level.terrain, level.biome, level.scenery, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
   if (key !== terrainCache?.key) {
     const clear = startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) }));
     const biome = levelBiome(level);
     const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind, biome.sharedCover);
     const { terrain } = value, appearance = level.appearance;
-    terrain.biome = biome.id;
+    terrain.biome = biome.id; terrain.scenery = level.scenery ?? null;
     const palette = levelPalette(level);
     if (palette) terrain.palette = palette;
     if (appearance && terrain.palette) terrain.palette = { ...terrain.palette,

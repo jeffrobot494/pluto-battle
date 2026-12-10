@@ -32,6 +32,9 @@ import { EXPLOSION_LOOK } from './explosions.ts';
 import type { PovCamera } from './pov-camera.ts';
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
+// Sniper shots: a slightly deeper Plutonian green; the Sectoid red stays the faction colour.
+const sniperColors = [new THREE.Color('#4fd61c'), teamColors[1]];
+const SNIPER_FLASH_SECONDS = 0.09, flashWhite = new THREE.Color('#ffffff');
 const upgradeColors = Object.fromEntries(UPGRADES.flatMap(upgrade => upgrade.kind === 'weapon' || upgrade.kind === 'gear'
   ? [[upgrade.weapon, new THREE.Color(upgrade.color)]] : []));
 const truckColors = [new THREE.Color('#ffffff'), new THREE.Color('#ffc4b6')];
@@ -267,7 +270,7 @@ export class BattleRenderer {
     this.beams = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ depthWrite: false, toneMapped: false }), PROJECTILE_CAPACITY);
     this.beamGlows = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), PROJECTILE_CAPACITY);
     this.sparks = this.instances(beamGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), CONFIG.maxEffects * 3);
-    this.flashes = this.instances(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CONFIG.maxEffects);
+    this.flashes = this.instances(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CONFIG.maxEffects * 2);
     this.beams.renderOrder = this.beamGlows.renderOrder = this.flashes.renderOrder = 2;
     const blastGeometry = new THREE.IcosahedronGeometry(1, 1);
     this.blastTimes = new THREE.InstancedBufferAttribute(new Float32Array(CONFIG.explosion.effects), 1);
@@ -837,7 +840,19 @@ export class BattleRenderer {
       const age = visualTime - events.at[i]; if (age < 0 || age > 0.24) continue;
       const color = teamColors[events.team[i]];
       const sniper = events.weapon[i] === WEAPON_ID.sniper, shotgun = events.weapon[i] === WEAPON_ID.shotgun;
-      if (events.kind[i] === 0 && age < 0.07) {
+      if (events.kind[i] === 0 && sniper && age < SNIPER_FLASH_SECONDS) {
+        // A brief burst at the muzzle: a hot core plus a crossed flare, never under a few pixels at battlefield zoom.
+        const fade = 1 - age / SNIPER_FLASH_SECONDS;
+        const distance = Math.hypot(this.camera.position.x - events.x[i], this.camera.position.y - events.y[i], this.camera.position.z - events.z[i]);
+        const pixel = 2 * distance / (this.camera.projectionMatrix.elements[5] * Math.max(1, this.webgl.domElement.clientHeight));
+        const size = Math.max(0.3, pixel * 6) * (0.55 + 0.45 * fade);
+        this.dummy.position.set(events.x[i], events.y[i], events.z[i]); this.dummy.rotation.set(0, i * 2.399, Math.PI / 4);
+        this.dummy.scale.setScalar(size * 0.6); this.dummy.updateMatrix(); this.flashes.setMatrixAt(flashes, this.dummy.matrix);
+        this.flashes.setColorAt(flashes++, this.fxColor.copy(sniperColors[events.team[i]]).lerp(flashWhite, 0.55).multiplyScalar(fade));
+        this.dummy.rotation.set(age * 12, i * 2.399, 0.3);
+        this.dummy.scale.set(size * 1.5, size * 0.22, size * 0.22); this.dummy.updateMatrix(); this.flashes.setMatrixAt(flashes, this.dummy.matrix);
+        this.flashes.setColorAt(flashes++, this.fxColor.copy(sniperColors[events.team[i]]).multiplyScalar(fade));
+      } else if (events.kind[i] === 0 && age < 0.07) {
         this.dummy.position.set(events.x[i], events.y[i], events.z[i]); this.dummy.rotation.set(0, age * 30 + i, Math.PI / 4);
         this.dummy.scale.setScalar((shotgun ? 0.23 : sniper ? 0.16 : 0.13) * (1 - age / 0.07)); this.dummy.updateMatrix(); this.flashes.setMatrixAt(flashes, this.dummy.matrix); this.flashes.setColorAt(flashes++, color);
       }
@@ -855,17 +870,17 @@ export class BattleRenderer {
       const z = THREE.MathUtils.lerp(bolts.previousZ[n], bolts.z[n], alpha);
       // Clip the streak to the path already flown, so it cannot extend behind the muzzle.
       const sinceCurrent = Math.hypot(bolts.x[n] - x, bolts.y[n] - y, bolts.z[n] - z);
-      const shotgun = bolts.weapon[n] === WEAPON_ID.shotgun, rifle = bolts.weapon[n] === WEAPON_ID.rifle;
+      const shotgun = bolts.weapon[n] === WEAPON_ID.shotgun, rifle = bolts.weapon[n] === WEAPON_ID.rifle, sniper = bolts.weapon[n] === WEAPON_ID.sniper;
       const length = Math.min(shotgun ? 1.2 : rifle ? 1.6 : 2.4, bolts.speed[n] * (rifle ? 0.032 : 0.045), Math.max(0, bolts.travelled[n] - sinceCurrent));
       // Preserve a readable core at battlefield zoom, independently of physical collision radius.
       const distance = Math.hypot(this.camera.position.x - x, this.camera.position.y - y, this.camera.position.z - z);
       const worldPerPixel = 2 * distance / (this.camera.projectionMatrix.elements[5] * Math.max(1, this.webgl.domElement.clientHeight));
-      const width = Math.max(shotgun ? 0.03 : rifle ? 0.045 : 0.065, worldPerPixel * (shotgun ? 0.9 : rifle ? 1 : 1.4));
+      const width = Math.max(shotgun ? 0.03 : rifle ? 0.045 : sniper ? 0.085 : 0.065, worldPerPixel * (shotgun ? 0.9 : rifle ? 1 : sniper ? 1.9 : 1.4));
       this.dummy.position.set(x - bolts.dx[n] * length / 2, y - bolts.dy[n] * length / 2, z - bolts.dz[n] * length / 2);
       this.beamDirection.set(bolts.dx[n], bolts.dy[n], bolts.dz[n]);
       this.dummy.quaternion.setFromUnitVectors(this.beamAxis, this.beamDirection);
       this.dummy.scale.set(width, width, length); this.dummy.updateMatrix();
-      const color = teamColors[bolts.team[n]];
+      const color = (sniper ? sniperColors : teamColors)[bolts.team[n]];
       this.beams.setMatrixAt(beams, this.dummy.matrix); this.beams.setColorAt(beams, color);
       this.dummy.scale.set(width * 3, width * 3, length); this.dummy.updateMatrix();
       this.beamGlows.setMatrixAt(beams, this.dummy.matrix); this.beamGlows.setColorAt(beams++, color);

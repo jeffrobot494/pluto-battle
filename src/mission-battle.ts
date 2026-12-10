@@ -15,6 +15,7 @@ import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSetting
 import { justTapAbilityRadius } from './just-tap.ts';
 import { deployArmy, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
+import { PausedOrderMarkers } from './paused-orders.ts';
 import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
 import { isMissionReplay, missionReplayName, recordingModels, replayedModels, type MissionReplay, type MissionReplayHeader } from './mission-replay.ts';
 import { BattleRenderer } from './renderer.ts';
@@ -207,6 +208,18 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   if (orders) orders.onCancel = refund => { deploy?.setMarkers(orders.rings()); updateHud(); floats.below(refund, credits.amount); };
   /** Who prices and takes purchases now: the deploy screen's orders, then the battle's attempt. */
   const buyer = () => deploy ? orders : attempt;
+  /**
+   * Pause planning: abilities aimed while paused are queued on the attempt (credits reserved) and cast once on resume;
+   * equipment bought while paused is charged and equipped at once (MissionAttempt.issue), with no undo.
+   */
+  const planned = new PausedOrderMarkers(find('#viewport'), order => {
+    if (!attempt?.cancelPlan(order)) return;
+    showPlans(); updateHud(); floats.below(order.cost, credits.amount);
+  });
+  function showPlans() {
+    planned.sync(attempt?.plans ?? []);
+    if (!deploy) renderer.setRings(planned.rings());
+  }
   const showRanks = () => renderer.setSoldierRanks(sim, id => { const record = soldiers.get(id); return record ? clampRank(settings, record.level) : 0; });
   /** Leaves the deploy phase (or skips it) and starts the clock. */
   function begin() {
@@ -263,8 +276,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const shop = buyer();
     if (!shop || player) return;
     for (const { upgrade, button, fixedQuote, fixedRadius } of tiles) {
-      const status = shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
-      button.disabled = paused || (!!status && !chosen);
+      // While paused only soldier equipment and command abilities can be planned; vehicles wait for the battle.
+      const status = !deploy && paused && upgrade.kind === 'vehicle' ? 'Paused' : shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
+      button.disabled = !!status && !chosen;
       const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
       if (small.textContent !== label) small.textContent = label;
@@ -292,13 +306,19 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function clearAim() { finishScale(false); clearHold(); }
   function applyAim(point: GroundPoint, size: number | 'just-tap') {
     const upgrade = menu.selected;
-    if (!upgrade || paused || dialog.open) return;
+    if (!upgrade || dialog.open) return;
     if (deploy) {
       if (!orders) return;
       showSpends(orders.issue(upgrade, point, size));
       deploy.setMarkers(orders.rings());
       // One order per ability: once queued, its tile reads "Queued" until the marker is tapped.
       if (upgrade.kind === 'ability' && orders.status(upgrade) === 'Queued') menu.select(null);
+    }
+    else if (attempt && paused) {
+      if (upgrade.kind === 'ability') {
+        // One pending order per ability: the tile reads "Queued" until the marker is tapped or the battle resumes.
+        if (attempt.plan(upgrade, point, size)) { showPlans(); menu.select(null); }
+      } else if (upgrade.kind !== 'vehicle') attempt.issue(upgrade, point, size);
     }
     else if (attempt) attempt.issue(upgrade, point, size);
     updateHud();
@@ -307,7 +327,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (point) applyAim(point, 'just-tap');
   }
   /** A purchase is armed and can be aimed now: on the deploy screen, or in a running battle. */
-  const buying = () => !!menu.selected && !player && !paused && !dialog.open && (deploy ? !!orders : sim.result === 'running');
+  const buying = () => !!menu.selected && !player && !dialog.open && (deploy ? !!orders : sim.result === 'running' && !result && !(paused && menu.selected.kind === 'vehicle'));
   function canScale() {
     return tapToScale && buying();
   }
@@ -345,7 +365,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !paused && !dialog.open && (!deploy || buying()) && !justTap && !canScale(),
+    canHold: () => !dialog.open && (!deploy || buying()) && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
@@ -358,7 +378,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     } : undefined,
     tap(x, y) {
       void audio.unlock();
-      if (paused || dialog.open) return;
+      if (dialog.open) return;
       const scaling = canScale();
       if (deploy?.tap || scaling) {
         const point = renderer.pickGround(x, y, sim);
@@ -431,12 +451,15 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   function setPaused(value: boolean) {
     if (result && !player || deploy) return;
+    const resuming = paused && !value;
     paused = value; accumulator = 0; lastFrame = 0; input.reset(); clearAim();
     if (paused) audio.stop();
     pause.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
     pause.setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle'); pause.setAttribute('aria-pressed', String(paused));
     pause.title = paused ? 'Resume battle' : 'Pause battle';
     find('[data-back]').hidden = !paused;
+    // Abilities queued while paused are cast now, in order, before the next tick: delays and cooldowns start here.
+    if (resuming && attempt && !player && attempt.plans.length) { attempt.commitPlans(); showPlans(); updateHud(); }
     updateTiles();
   }
   function updateHud() {
@@ -641,6 +664,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     drawGoOrders();
     drawAim(now);
     floats.frame(project);
+    planned.frame(project);
     card.position(sim, renderer);
     if (now - lastHud >= 160) { updateHud(); lastHud = now; }
     if (result && !player && !shown && now > showResultsAt) showResults();
@@ -677,6 +701,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
     disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose(); orders?.dispose();
+    // Leaving mid-pause: unexecuted orders are dropped and their reservations released (nothing was charged).
+    for (const order of [...attempt?.plans ?? []]) attempt?.cancelPlan(order);
+    planned.dispose();
     input.dispose(); audio.dispose(); floats.dispose(); renderer.dispose();
     renderer.webgl.forceContextLoss();
   }, { back: requestBack, credits });
