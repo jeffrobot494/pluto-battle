@@ -81,4 +81,11 @@
 .mission-result[data-result-card] > .campaign-page { grid-area: 1 / 1; }
 .mission-result[data-result-card] > button.result-restore[data-restore] { grid-area: 1 / 1; position: static; transform: none;
   justify-self: center; align-self: start; width: min(100%, 570px); }
+/* A victory on its own page (its battle gone): the same, in the page's centred column (.victory-page's width), inset by the
+   card's padding; it stays in view if the page was scrolled. */
+[data-result-card]:not(.mission-result) { display: grid; grid-template-columns: min(100%, 600px); justify-content: center; }
+[data-result-card]:not(.mission-result) > .campaign-page { grid-area: 1 / 1; width: auto; }
+[data-result-card]:not(.mission-result) > button.result-restore[data-restore] { grid-area: 1 / 1; position: sticky; transform: none;
+  left: auto; bottom: auto; top: calc(18px + var(--safe-top)); align-self: start;
+  margin: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) 0 calc(14px + var(--safe-left)); }
 [data-result-card] > button.result-restore[data-restore]:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
