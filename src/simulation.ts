@@ -7,7 +7,7 @@ import { random } from './random.ts';
 import { Terrain } from './terrain.ts';
 import { Navigation } from './navigation.ts';
 import { BattleCollision, BlastContacts, COVER, SOLDIER, VEHICLE, WALL, WorldHit } from './world-collision.ts';
-import { ExplosionEvents, validExplosion, type Explosion } from './explosions.ts';
+import { EXPLOSION_LOOK, ExplosionEvents, validExplosion, type Explosion } from './explosions.ts';
 import { Rockets, SmokeEvents } from './rockets.ts';
 import { Projectiles, PROJECTILE_RADIUS, ballisticsFor, coneAngle, estimatedHitFraction, interceptTime, projectileTravelRange, spreadDirection } from './projectiles.ts';
 import { Jumpjets } from './jumpjets.ts';
@@ -1919,7 +1919,7 @@ export class BattleSimulation {
     const a = this.abilities, x = a.impactX[n], z = a.impactZ[n];
     this.damageSource = -1;
     this.explode({ x, y: this.terrain.heightAt(x, z) + 0.5, z, radius: PLASMA.boltRadius,
-      damage: a.plasmaDamage[n] >= 0 ? a.plasmaDamage[n] : this.tuning.plasmaDamage, impulse: this.tuning.plasmaImpulse });
+      damage: a.plasmaDamage[n] >= 0 ? a.plasmaDamage[n] : this.tuning.plasmaDamage, impulse: this.tuning.plasmaImpulse, look: EXPLOSION_LOOK.plasma });
     this.damageSource = 0;
   }
 

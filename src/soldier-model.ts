@@ -72,7 +72,9 @@ function drawExpression(context: CanvasRenderingContext2D, expression: number) {
       // Squeezed shut: chevrons pointing at the nose, > <.
       context.moveTo(cx - nose * arm * 0.7, cy - arm); context.lineTo(cx + nose * arm * 0.7, cy); context.lineTo(cx - nose * arm * 0.7, cy + arm);
     } else if (expression === SOLDIER_EXPRESSION.dead) {
-      context.moveTo(cx - arm, cy - arm); context.lineTo(cx + arm, cy + arm); context.moveTo(cx + arm, cy - arm); context.lineTo(cx - arm, cy + arm);
+      // Smaller than the pain chevrons: on a lying corpse the full-height glyph poked out past the top of the head.
+      const x = arm * 0.75;
+      context.moveTo(cx - x, cy - x); context.lineTo(cx + x, cy + x); context.moveTo(cx + x, cy - x); context.lineTo(cx - x, cy + x);
     } else if (expression === SOLDIER_EXPRESSION.scared) {
       // Wide open: a ring with a pupil.
       context.lineWidth = stroke * 0.7; context.arc(cx, cy, arm, 0, Math.PI * 2); context.stroke();

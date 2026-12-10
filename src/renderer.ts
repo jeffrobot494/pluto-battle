@@ -28,6 +28,7 @@ import { truckGeometry, turretGeometry } from './truck-model.ts';
 import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
 import { Celebration, type CelebrationSound } from './celebration.ts';
 import { JUMPJET_BIT } from './equipment.ts';
+import { EXPLOSION_LOOK } from './explosions.ts';
 import type { PovCamera } from './pov-camera.ts';
 
 const teamColors = TEAM_COLORS.map(c => new THREE.Color(c));
@@ -143,9 +144,9 @@ export class BattleRenderer {
   private pulseSim: BattleSimulation | null = null;
   private corpseRenderer: CorpseRenderer | null = null;
   private abilityRenderer!: AbilityRenderer;
-  private corpseArmor?: CorpseArmor;
   /** Countdown labels on the battlefield; any effect can show one each frame between begin() and end(). */
   private timers!: BattleTimers;
+  private corpseArmor?: CorpseArmor;
   private readonly corpseRanks = new Map<number, number>();
   private readonly projected = new THREE.Vector3();
   activeExplosions = 0;
@@ -874,7 +875,7 @@ export class BattleRenderer {
     let blasts = 0, debris = 0;
     for (let i = 0; i < sim.explosions.capacity; i++) {
       const e = sim.explosions, age = visualTime - e.at[i];
-      if (age < 0 || age >= CONFIG.explosion.duration) continue;
+      if (age < 0 || age >= CONFIG.explosion.duration || e.look[i] === EXPLOSION_LOOK.plasma) continue;
       const progress = age / CONFIG.explosion.duration, radius = e.radius[i] * Math.min(1, 0.12 + progress * 3);
       this.dummy.position.set(e.x[i], e.y[i], e.z[i]); this.dummy.rotation.set(0, i * 2.399, 0); this.dummy.scale.setScalar(radius);
       this.dummy.updateMatrix(); this.blastSpheres.setMatrixAt(blasts, this.dummy.matrix); this.blastTimes.setX(blasts++, e.at[i]);
@@ -913,10 +914,10 @@ export class BattleRenderer {
     this.smokePuffs.count = puffs;
     if (puffs) { this.smokeTimes.clearUpdateRanges(); this.smokeTimes.addUpdateRange(0, puffs); this.smokeTimes.needsUpdate = true; this.upload(this.smokePuffs); }
     party?.update(now);
-    const abilityEffects = this.abilityRenderer.update(sim, visualTime, this.quality === 'low');
     this.timers.begin();
-    this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects + flames;
+    const abilityEffects = this.abilityRenderer.update(sim, visualTime, this.quality === 'low');
     this.timers.end();
+    this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects + flames;
     if (this.pov) {
       if (this.pov.apply(this.camera, sim, alpha, (x, z) => sim.terrain.heightAt(x, z))) { this.webgl.render(this.scene, this.camera); return; }
       this.setPov(null); // The soldier is gone: back to the battlefield view.
@@ -932,8 +933,8 @@ export class BattleRenderer {
 
   dispose() {
     this.snipers.dispose();
-    this.coverRenderer.dispose();
     this.timers.dispose();
+    this.coverRenderer.dispose();
     this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null; this.skyTexture?.dispose();
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();
     this.bedrockDetail.texture.dispose();

@@ -318,6 +318,9 @@ h1 span { display: block; font-size: 8px; color: #c7bfc3; letter-spacing: 0.21em
   pointer-events: auto;
 }
 .mobile-hud .performance-badge span { font-size: 7px; }
+/* The phone HUD's toolbar has its own mute button, and the FPS badge holds the top right corner the app's floating
+   audio button (src/audio-controls.css) would cover. */
+body:has(#battle-app.mobile-hud) .game-audio-floating { display: none; }
 .mobile-hud .field-label { left: 20px; bottom: 126px; font-size: 6px; }
 .mobile-hud .field-label small { font-size: 5px; }
 .mobile-hud .coordinate-line { height: 14px; margin-bottom: 7px; }
