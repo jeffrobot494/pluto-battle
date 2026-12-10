@@ -11,6 +11,9 @@ import type { SquadRecord } from './squads.ts';
 import { JUST_TAP } from './just-tap.ts';
 import { squadGoButton } from './squad-go-button.ts';
 import { hints } from './hints.ts';
+import { defaultDeployCategory, soldiersByCategory, unlockedDeployCategories, type DeployCategory } from './deploy-categories.ts';
+import { soldierTypeIconSvg } from './ui-icons.ts';
+import type { UpgradeId } from './upgrades.ts';
 
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
@@ -24,6 +27,10 @@ export class DeployPhase {
   private readonly header: HTMLElement;
   private readonly labels: HTMLElement;
   private readonly squadPanel: HTMLElement;
+  /** Soldier type buttons (deploy-categories.ts): taps and drawn zones deploy only the selected type. */
+  private readonly categoryBar: HTMLElement;
+  private readonly categories: DeployCategory[];
+  private category?: string;
   private selectedSquad?: string;
   private pins: { element: HTMLElement; point: GroundPoint; offset?: number }[] = [];
   /** Connected clusters of deployed placements, each with one shared remove button (recomputed on every deployment change). */
@@ -43,7 +50,8 @@ export class DeployPhase {
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
     private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
     private onPlan?: (plan: DeployPlan) => Promise<void>, private squads: readonly SquadRecord[] = [],
-    private observe?: { placed(count: number): void; deployClicked(): void; cleared?(): void }) {
+    private observe?: { placed(count: number): void; deployClicked(): void; cleared?(): void },
+    unlocked: (id: UpgradeId) => boolean = () => true) {
     const { level } = mission;
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
@@ -87,6 +95,24 @@ export class DeployPhase {
     this.squadSlots.className = 'deploy-squad-slots'; this.squadSlots.setAttribute('aria-label', 'Squad placement (placeholder)');
     this.squadSlots.innerHTML = [1, 2, 3].map(n => `<button type="button" aria-disabled="true" title="Placeholder: squad placement">Squad ${n}</button>`).join('');
     host.append(this.squadSlots);
+    // Soldier types, bottom-left: a button per unlocked type, counting who of that type is still undeployed.
+    this.categories = unlockedDeployCategories(unlocked);
+    this.categoryBar = document.createElement('nav');
+    this.categoryBar.className = 'deploy-categories'; this.categoryBar.setAttribute('aria-label', 'Soldier types');
+    for (const category of this.categories) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.category = category.id; button.title = category.name;
+      button.setAttribute('aria-pressed', 'false');
+      button.innerHTML = `${soldierTypeIconSvg(category.icon)}<strong data-count></strong>`;
+      this.categoryBar.append(button);
+    }
+    host.append(this.categoryBar);
+    this.categoryBar.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button[data-category]');
+      if (!button || button.disabled || this.launching) return;
+      this.category = button.dataset.category;
+      this.fail(''); this.refresh();
+    });
     this.squadPanel.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button[data-squad]');
       if (!button || button.disabled || this.launching) return;
@@ -109,12 +135,35 @@ export class DeployPhase {
       }
     });
     this.show();
+    this.pinZones();
+    this.category = defaultDeployCategory(this.categories, this.categoryCounts());
+    this.refresh();
     hints.screenShown('Deploy', {}, level.id);
   }
 
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.panel.querySelector<T>(selector)!; }
   private spawn(): CountedSpawn { return { counts: [...this.plan.counts!], zones: this.plan.zones.map(zone => ({ ...zone })) }; }
   private reserve() { return this.army.soldiers.length - deployedCount(this.spawn(), this.army.soldiers.length); }
+  /** Each soldier type's undeployed soldiers (squad members held back while the squads panel shows). */
+  private undeployed() {
+    const assigned = new Set(this.squadPanel.hidden ? [] : this.squads.flatMap(q => q.members)), placed = new Set([...this.preview.records.values()].map(s => s.id));
+    return soldiersByCategory(this.army.soldiers.filter(s => !assigned.has(s.id) && !placed.has(s.id)), this.categories);
+  }
+  private categoryCounts() { return new Map([...this.undeployed()].map(([id, soldiers]) => [id, soldiers.length])); }
+  /** The selected type's undeployed soldiers, the next to deploy first. */
+  private selectedPool() { return this.category ? this.undeployed().get(this.category) ?? [] : []; }
+  /**
+   * Plans saved before soldier types name no soldiers in their zones, so their picks would shift whenever another group
+   * names its own. Pins each such zone to the soldiers it shows now; the next save keeps them.
+   */
+  private pinZones() {
+    if (this.preview.failure) return;
+    for (const key of this.preview.placements) {
+      const zone = key.kind === 'zone' ? this.plan.zones[key.index] : undefined;
+      if (!zone || zone.soldierIds || key.simIds.length !== zone.count) continue;
+      zone.soldierIds = key.simIds.map(id => this.preview.records.get(id)!.id);
+    }
+  }
   private world(point: Position): GroundPoint {
     const { level, sim } = this.mission, x = (point.x / 50 - 1) * level.width / 2, z = (point.z / 50 - 1) * level.length / 2;
     return { x, z, y: sim.terrain.heightAt(x, z) };
@@ -226,6 +275,14 @@ export class DeployPhase {
     launch.disabled = locked || count < 1 || !!this.preview.failure;
     launch.textContent = 'Deploy';
     this.fail(this.preview.failure ?? '');
+    const counts = this.categoryCounts();
+    for (const button of this.categoryBar.querySelectorAll<HTMLButtonElement>('button[data-category]')) {
+      const category = this.categories.find(c => c.id === button.dataset.category)!, count = counts.get(category.id) ?? 0;
+      button.querySelector('[data-count]')!.textContent = String(count);
+      button.disabled = count < 1;
+      button.setAttribute('aria-pressed', String(this.category === category.id));
+      button.setAttribute('aria-label', `${category.name}, ${count} undeployed`);
+    }
     const placed = new Set([...this.preview.records.values()].map(s => s.id));
     for (const button of this.squadPanel.querySelectorAll<HTMLButtonElement>('button[data-squad]')) {
       const squad = this.squads.find(q => q.id === button.dataset.squad)!;
@@ -283,11 +340,11 @@ export class DeployPhase {
   private placeTapGroup(point: GroundPoint | null) {
     if (this.launching) return true;
     const squad = this.squads.find(q => q.id === this.selectedSquad);
-    // Squad members are held back for their squad's button only while the squads panel is shown.
-    const assigned = new Set(this.squadPanel.hidden ? [] : this.squads.flatMap(q => q.members)), placed = new Set([...this.preview.records.values()].map(s => s.id));
-    const available = this.army.soldiers.filter(s => !assigned.has(s.id) && !placed.has(s.id)).slice(0, JUST_TAP.deploymentCount).map(s => s.id);
+    // A tap deploys up to a batch of the selected soldier type only: a short batch is never topped up with other types.
+    const available = this.selectedPool().slice(0, JUST_TAP.deploymentCount).map(s => s.id);
+    if (!squad && !available.length) { this.fail('No soldiers of this type are left. Choose another type.'); return true; }
     const group = squad ? this.preview.placeIdentifiedGroup(this.spawn(), point, [...squad.members], squad.id)
-      : this.squads.length ? this.preview.placeIdentifiedGroup(this.spawn(), point, available, undefined, true) : this.preview.placeTapGroup(this.spawn(), point);
+      : this.preview.placeIdentifiedGroup(this.spawn(), point, available, undefined, true);
     if (typeof group === 'string') this.fail(group);
     else {
       if (squad && this.settings.squadGoOrders !== false) group.go = false;
@@ -311,7 +368,7 @@ export class DeployPhase {
 
   private draftZone(point: GroundPoint, at?: number) {
     const { level } = this.mission;
-    if (this.selectedSquad || this.saving || level.spawnMode !== 'free' || !this.reserve() || this.preview.failure) return;
+    if (this.selectedSquad || this.saving || level.spawnMode !== 'free' || !this.selectedPool().length || this.preview.failure) return;
     if (insideClearance(level, point.x, point.z, this.circles)) { this.fail('Choose ground outside the enemy formations.'); return; }
     const limit = Math.min(...this.circles.map(circle => {
       const center = this.world(circle);
@@ -335,7 +392,7 @@ export class DeployPhase {
     const draft = this.draft;
     if (!draft) return 0;
     const { level } = this.mission, { point, claimed } = draft;
-    const count = Math.min(this.reserve(), zoneCapacity(this.preview.freeNodes, point.x, point.z, radius, claimed));
+    const count = Math.min(this.selectedPool().length, zoneCapacity(this.preview.freeNodes, point.x, point.z, radius, claimed));
     draft.zone = { x: (point.x / (level.width / 2) + 1) * 50, z: (point.z / (level.length / 2) + 1) * 50, radius, count };
     this.renderer.setZone(point, radius, '#c9ef97');
     if (draft.at === undefined && count) this.fail('');
@@ -350,7 +407,13 @@ export class DeployPhase {
     const draft = this.draft, zone = draft?.zone;
     this.draft = undefined;
     this.renderer.setZone(null);
-    if (commit && zone?.count) { this.plan.zones.push(zone); void this.changed(true); hints.notify('soldier_deployed'); }
+    if (commit && zone?.count) {
+      // A drawn zone takes the selected type's next soldiers by name, as a tap does.
+      const soldierIds = this.selectedPool().slice(0, zone.count).map(s => s.id);
+      if (!soldierIds.length) { this.refresh(); return; }
+      this.plan.zones.push({ ...zone, count: soldierIds.length, soldierIds });
+      void this.changed(true); hints.notify('soldier_deployed');
+    }
     else if (draft && draft.at === undefined) this.refresh();
   }
   frame(now: number) {
@@ -377,7 +440,7 @@ export class DeployPhase {
   dispose() {
     this.disposed = true;
     hints.screenHidden('Deploy');
-    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.squadSlots.remove();
+    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.squadSlots.remove(); this.categoryBar.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }
 }
