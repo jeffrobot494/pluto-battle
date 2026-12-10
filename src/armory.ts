@@ -4,8 +4,8 @@ import type { AbilityId } from './abilities.ts';
 export const ARMORY = [
   { id: 'plasma', price: 160, description: 'Damage enemies in the target area.' },
   { id: 'smoke', price: 100, description: 'Block shots into, out of, and through the area.' },
-  { id: 'teleport', price: 140, description: 'Evacuate friendly soldiers.' },
-  { id: 'reinforce', price: 120, description: 'Bring reserves onto the field.' },
+  { id: 'teleport', price: 300, description: 'Evacuate friendly soldiers.' },
+  { id: 'reinforce', price: 350, description: 'Bring reserves onto the field.' },
 ] as const;
 
 export type ArmoryPrices = Partial<Record<AbilityId, number>>;

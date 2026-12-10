@@ -56,8 +56,8 @@
   "armoryPrices": {
     "plasma": 250,
     "smoke": 100,
-    "teleport": 500,
-    "reinforce": 450
+    "teleport": 300,
+    "reinforce": 350
   },
   "justTapAbilities": {
     "smokeRadius": 5,
