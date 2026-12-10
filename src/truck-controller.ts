@@ -1,6 +1,6 @@
 import { CONFIG } from './config.ts';
 import { rayCircle } from './collision.ts';
-import { DRIVER, Maneuver, TRUCK, angleDelta, type TruckBlocker } from './vehicle-types.ts';
+import { DRIVER, MAX_DISKS, Maneuver, TRUCK, TRUCK_TYPE, VEHICLE_TYPES, angleDelta, isGround, type TruckBlocker, type VehicleType } from './vehicle-types.ts';
 import type { VehicleFleet } from './vehicles.ts';
 import { KILL_CAUSE } from './kill-cause.ts';
 
@@ -19,29 +19,41 @@ const slides = (start: number, deepest: number) => deepest <= TOUCH_SOFT || deep
  * A move between touching trucks is fine while the capsule overlap never deepens past the start (or TOUCH_SOFT);
  * past SPINE_DEEP the disk rule alone decides.
  */
-const SPINE = TRUCK.disks[TRUCK.disks.length - 1], SPINE_DEEP = 0.15, SPINE_SAMPLES = 4;
-function pointToSpine(px: number, pz: number, x: number, z: number, sin: number, cos: number) {
-  const t = Math.max(-SPINE, Math.min(SPINE, (px - x) * sin + (pz - z) * cos));
+const SPINE_DEEP = 0.15, SPINE_SAMPLES = 4;
+/** Half-length of a footprint's spine: the farthest disk center. */
+const spineOf = (shape: VehicleType) => shape.disks[shape.disks.length - 1];
+/** Ground footprints compared against a chassis. Walkers have their own collision and are skipped where noted. */
+const GROUND = VEHICLE_TYPES.filter(t => t.controller === 'ground');
+/** Largest footprint reach (and reach plus radius) of any ground vehicle, for neighbourhood queries. */
+const GROUND_REACH = Math.max(...GROUND.map(t => t.reach)), GROUND_EXTENT = Math.max(...GROUND.map(t => t.reach + t.radius));
+function pointToSpine(px: number, pz: number, x: number, z: number, sin: number, cos: number, spine: number) {
+  const t = Math.max(-spine, Math.min(spine, (px - x) * sin + (pz - z) * cos));
   return Math.hypot(px - x - sin * t, pz - z - cos * t);
 }
-/** Distance between two truck spines; 0 when they cross. */
-function spineGap(ax: number, az: number, as: number, ac: number, bx: number, bz: number, bs: number, bc: number) {
-  const a0x = ax - as * SPINE, a0z = az - ac * SPINE, a1x = ax + as * SPINE, a1z = az + ac * SPINE;
-  const b0x = bx - bs * SPINE, b0z = bz - bc * SPINE, b1x = bx + bs * SPINE, b1z = bz + bc * SPINE;
+/** Distance between two vehicle spines (half-lengths `aSpine`, `bSpine`); 0 when they cross. */
+function spineGap(ax: number, az: number, as: number, ac: number, aSpine: number, bx: number, bz: number, bs: number, bc: number, bSpine: number) {
+  const a0x = ax - as * aSpine, a0z = az - ac * aSpine, a1x = ax + as * aSpine, a1z = az + ac * aSpine;
+  const b0x = bx - bs * bSpine, b0z = bz - bc * bSpine, b1x = bx + bs * bSpine, b1z = bz + bc * bSpine;
   const side = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
   if (side(a0x, a0z, a1x, a1z, b0x, b0z) * side(a0x, a0z, a1x, a1z, b1x, b1z) < 0
     && side(b0x, b0z, b1x, b1z, a0x, a0z) * side(b0x, b0z, b1x, b1z, a1x, a1z) < 0) return 0;
-  return Math.min(pointToSpine(a0x, a0z, bx, bz, bs, bc), pointToSpine(a1x, a1z, bx, bz, bs, bc),
-    pointToSpine(b0x, b0z, ax, az, as, ac), pointToSpine(b1x, b1z, ax, az, as, ac));
+  return Math.min(pointToSpine(a0x, a0z, bx, bz, bs, bc, bSpine), pointToSpine(a1x, a1z, bx, bz, bs, bc, bSpine),
+    pointToSpine(b0x, b0z, ax, az, as, ac, aSpine), pointToSpine(b1x, b1z, ax, az, as, ac, aSpine));
 }
 type FootTraffic = 'all' | 'allies' | 'none';
 
-/** Ground physics for the truck. Crew, weapons, and damage belong to the fleet. */
+/**
+ * Ground physics for every wheeled or tracked chassis (trucks, dozers); footprint and driving stats come from the
+ * vehicle's type (src/vehicle-types.ts). Crew, weapons, and damage belong to the fleet.
+ */
 export class TruckController {
-  private readonly ax = new Float64Array(TRUCK.disks.length);
-  private readonly az = new Float64Array(TRUCK.disks.length);
-  private readonly bx = new Float64Array(TRUCK.disks.length);
-  private readonly bz = new Float64Array(TRUCK.disks.length);
+  private readonly ax = new Float64Array(MAX_DISKS);
+  private readonly az = new Float64Array(MAX_DISKS);
+  private readonly bx = new Float64Array(MAX_DISKS);
+  private readonly bz = new Float64Array(MAX_DISKS);
+  /** The footprint of the current sweep: its disk count and spine. */
+  private diskCount = 0;
+  private spine = 0;
   private readonly motion = { yaw: 0, vx: 0, vz: 0 };
   private readonly contactLatch = new Map<number, { truck: number; soldier: number }>();
   private contactFoot = -1;
@@ -58,23 +70,24 @@ export class TruckController {
   private readonly fleet: VehicleFleet;
   constructor(fleet: VehicleFleet) { this.fleet = fleet; }
 
-  supportHeight(x: number, z: number, sn: number, cs: number) {
-    const terrain = this.fleet.sim.terrain, axle = TRUCK.disks[2], dx = sn * axle, dz = cs * axle;
+  supportHeight(x: number, z: number, sn: number, cs: number, type = TRUCK_TYPE) {
+    const terrain = this.fleet.sim.terrain, axle = spineOf(VEHICLE_TYPES[type]), dx = sn * axle, dz = cs * axle;
     return Math.max(terrain.heightAt(x, z), (terrain.heightAt(x + dx, z + dz) + terrain.heightAt(x - dx, z - dz)) * 0.5);
   }
 
   /** Exact disk sweeps for translation; the short rotation chord is padded by its arc sagitta. */
   private sweep(v: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number,
     clearance: number, feet: FootTraffic, ignore?: readonly number[], truncate = false,
-    blocker = this.fleet.trace && v >= 0 ? this.lastBlocker : undefined) {
-    const f = this.fleet, sim = f.sim, grid = sim.grid, trucks = f.grid;
+    blocker = this.fleet.trace && v >= 0 ? this.lastBlocker : undefined, type = v >= 0 ? this.fleet.type[v] : TRUCK_TYPE) {
+    const f = this.fleet, sim = f.sim, grid = sim.grid, trucks = f.grid, shape = VEHICLE_TYPES[type];
     const sin = Math.sin(yaw), cos = Math.cos(yaw), sn = Math.sin(tyaw), cs = Math.cos(tyaw);
-    const radius = TRUCK.radius + clearance + TRUCK.reach * (1 - Math.cos(angleDelta(tyaw, yaw) * 0.5));
-    if (blocker) blocker.padding = radius - TRUCK.radius;
+    const radius = shape.radius + clearance + shape.reach * (1 - Math.cos(angleDelta(tyaw, yaw) * 0.5));
+    if (blocker) blocker.padding = radius - shape.radius;
     this.contactFoot = this.contactTruck = -1;
+    this.diskCount = shape.disks.length; this.spine = spineOf(shape);
     let fraction = 1;
-    for (let k = 0; k < TRUCK.disks.length; k++) {
-      const d = TRUCK.disks[k];
+    for (let k = 0; k < shape.disks.length; k++) {
+      const d = shape.disks[k];
       this.ax[k] = x + sin * d; this.az[k] = z + cos * d;
       this.bx[k] = tx + sn * d; this.bz[k] = tz + cs * d;
       const ax = this.ax[k], az = this.az[k], dx = this.bx[k] - ax, dz = this.bz[k] - az;
@@ -90,14 +103,14 @@ export class TruckController {
       }
     }
     const y = v < 0 ? sim.terrain.heightAt(x, z) : sim.terrain.heightAt(tx, tz);
-    const reach = radius + 0.39 + Math.max(TRUCK.reach, sim.tuning.radius);
+    const reach = radius + this.spine + Math.max(GROUND_REACH, sim.tuning.radius);
     const left = grid.column(Math.min(x, tx) - reach), right = grid.column(Math.max(x, tx) + reach);
     const near = grid.row(Math.min(z, tz) - reach), far = grid.row(Math.max(z, tz) + reach);
     for (let row = near; row <= far; row++) for (let col = left; col <= right; col++) {
       const cell = row * grid.columns + col;
       for (let i = feet === 'none' ? -1 : grid.heads[cell]; i >= 0; i = grid.next[i]) {
         if (feet === 'allies' && sim.team[i] !== f.team[v]) continue;
-        if (!f.onFoot(i) || ignore?.includes(i) || sim.y[i] > y + TRUCK.hull.top + 0.02 || sim.y[i] + CONFIG.soldier.height < y) continue;
+        if (!f.onFoot(i) || ignore?.includes(i) || sim.y[i] > y + shape.hull.top + 0.02 || sim.y[i] + CONFIG.soldier.height < y) continue;
         const dist = this.sweepDisks(sim.x[i], sim.z[i], radius + sim.radius[i] + SKIN, fraction);
         if (dist >= fraction) continue;
         if (blocker) {
@@ -107,15 +120,16 @@ export class TruckController {
         fraction = dist; this.contactFoot = i; this.contactTruck = -1;
       }
       for (let other = trucks.heads[cell]; other >= 0; other = trucks.next[other]) {
-        if (f.type[other] === 1) {
+        if (!isGround(f.type[other])) {
           if (other !== v && this.sweepDisks(f.x[other], f.z[other], radius + 0.85, fraction) < fraction) return 0;
           continue;
         }
-        if (other === v || Math.abs(f.y[other] - y) > TRUCK.hull.top + 0.24) continue;
-        if (this.slidesPast(other, x, z, yaw, tx, tz, tyaw, radius + TRUCK.radius + SKIN, fraction)) continue;
-        for (const offset of TRUCK.disks) {
+        const body = VEHICLE_TYPES[f.type[other]];
+        if (other === v || Math.abs(f.y[other] - y) > Math.max(shape.hull.top, body.hull.top) + 0.24) continue;
+        if (this.slidesPast(other, x, z, yaw, tx, tz, tyaw, radius + body.radius + SKIN, fraction, this.spine, spineOf(body))) continue;
+        for (const offset of body.disks) {
           const dist = this.sweepDisks(f.x[other] + f.sin[other] * offset, f.z[other] + f.cos[other] * offset,
-            radius + TRUCK.radius + SKIN, fraction, true);
+            radius + body.radius + SKIN, fraction, true);
           if (dist >= fraction) continue;
           if (blocker) {
             blocker.kind = 'truck'; blocker.id = f.id[other]; blocker.x = f.x[other]; blocker.z = f.z[other]; blocker.atStart = dist === 0;
@@ -129,20 +143,21 @@ export class TruckController {
   }
 
   /** True when the truck starts touching `other` and the move never deepens their capsule overlap (see SPINE). */
-  private slidesPast(other: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number, contact: number, fraction: number) {
+  private slidesPast(other: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number, contact: number, fraction: number,
+    spine: number, otherSpine: number) {
     const f = this.fleet, ox = f.x[other], oz = f.z[other], os = f.sin[other], oc = f.cos[other];
-    const start = contact - spineGap(x, z, Math.sin(yaw), Math.cos(yaw), ox, oz, os, oc);
+    const start = contact - spineGap(x, z, Math.sin(yaw), Math.cos(yaw), spine, ox, oz, os, oc, otherSpine);
     if (start <= 0 || start > SPINE_DEEP) return false;
     const limit = Math.max(TOUCH_SOFT, start) + 1e-9, turn = angleDelta(tyaw, yaw);
     for (let k = 1; k <= SPINE_SAMPLES; k++) {
       const s = fraction * k / SPINE_SAMPLES, a = yaw + turn * s;
-      if (contact - spineGap(x + (tx - x) * s, z + (tz - z) * s, Math.sin(a), Math.cos(a), ox, oz, os, oc) > limit) return false;
+      if (contact - spineGap(x + (tx - x) * s, z + (tz - z) * s, Math.sin(a), Math.cos(a), spine, ox, oz, os, oc, otherSpine) > limit) return false;
     }
     return true;
   }
 
   private sweepDisks(x: number, z: number, radius: number, fraction: number, truck = false) {
-    for (let k = 0; k < TRUCK.disks.length; k++) {
+    for (let k = 0; k < this.diskCount; k++) {
       const ax = this.ax[k], az = this.az[k], dx = this.bx[k] - ax, dz = this.bz[k] - az;
       const ox = x - ax, oz = z - az;
       if (Math.abs(ox) > radius + Math.abs(dx) || Math.abs(oz) > radius + Math.abs(dz)) continue;
@@ -170,10 +185,11 @@ export class TruckController {
     return fraction;
   }
 
+  /** `type` is the vehicle's own for a live vehicle; placement checks (v < 0) name the type being placed. */
   clear(v: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number,
-    margin: number, feet: FootTraffic, ignore?: readonly number[], blocker?: TruckBlocker) {
+    margin: number, feet: FootTraffic, ignore?: readonly number[], blocker?: TruckBlocker, type = v >= 0 ? this.fleet.type[v] : TRUCK_TYPE) {
     // Placement starts with a static footprint test; the sweep then checks the exit.
-    return this.sweep(v, x, z, yaw, tx, tz, tyaw, margin, feet, ignore, false, blocker) === 1;
+    return this.sweep(v, x, z, yaw, tx, tz, tyaw, margin, feet, ignore, false, blocker, type) === 1;
   }
 
   /**
@@ -182,13 +198,16 @@ export class TruckController {
    */
   trucksClear(v: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number) {
     const f = this.fleet, trucks = f.grid, sn = Math.sin(tyaw), cs = Math.cos(tyaw), s0 = Math.sin(yaw), c0 = Math.cos(yaw);
-    const reach = 2 * (TRUCK.reach + TRUCK.radius) + SKIN, contact = 2 * TRUCK.radius + SKIN;
+    const shape = VEHICLE_TYPES[f.type[v]], spine = spineOf(shape);
+    const reach = shape.reach + shape.radius + GROUND_EXTENT + SKIN;
     for (let row = trucks.row(tz - reach); row <= trucks.row(tz + reach); row++) for (let col = trucks.column(tx - reach); col <= trucks.column(tx + reach); col++) {
       for (let other = trucks.heads[row * trucks.columns + col]; other >= 0; other = trucks.next[other]) {
-        if (other === v || Math.abs(f.y[other] - f.y[v]) > TRUCK.hull.top + 0.24) continue;
-        if (this.slidesPast(other, x, z, yaw, tx, tz, tyaw, contact, 1)) continue;
+        // Walkers are tested with a truck's footprint here, as they always have been.
+        const body = isGround(f.type[other]) ? VEHICLE_TYPES[f.type[other]] : TRUCK, contact = shape.radius + body.radius + SKIN;
+        if (other === v || Math.abs(f.y[other] - f.y[v]) > Math.max(shape.hull.top, body.hull.top) + 0.24) continue;
+        if (this.slidesPast(other, x, z, yaw, tx, tz, tyaw, contact, 1, spine, spineOf(body))) continue;
         let end = Infinity, start = Infinity;
-        for (const a of TRUCK.disks) for (const b of TRUCK.disks) {
+        for (const a of shape.disks) for (const b of body.disks) {
           const ox = f.x[other] + f.sin[other] * b, oz = f.z[other] + f.cos[other] * b;
           end = Math.min(end, Math.hypot(tx + sn * a - ox, tz + cs * a - oz) - contact);
           start = Math.min(start, Math.hypot(x + s0 * a - ox, z + c0 * a - oz) - contact);
@@ -200,12 +219,13 @@ export class TruckController {
   }
 
   blocksFoot(x: number, y: number, z: number, radius: number) {
-    const f = this.fleet, grid = f.grid, reach = TRUCK.reach + radius + SKIN, r = TRUCK.radius + radius + SKIN;
+    const f = this.fleet, grid = f.grid, reach = GROUND_REACH + radius + SKIN;
     for (let row = grid.row(z - reach); row <= grid.row(z + reach); row++) for (let col = grid.column(x - reach); col <= grid.column(x + reach); col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
-        if (f.type[v] === 1) { if (f.walker.cast(v, x, y + CONFIG.soldier.height / 2, z, 0, 1, 0, 0.001, radius) < 0.001) return true; continue; }
-        if (y >= f.y[v] + TRUCK.hull.top || y + CONFIG.soldier.height <= f.y[v]) continue;
-        for (const offset of TRUCK.disks) {
+        if (!isGround(f.type[v])) { if (f.walker.cast(v, x, y + CONFIG.soldier.height / 2, z, 0, 1, 0, 0.001, radius) < 0.001) return true; continue; }
+        const shape = VEHICLE_TYPES[f.type[v]], r = shape.radius + radius + SKIN;
+        if (y >= f.y[v] + shape.hull.top || y + CONFIG.soldier.height <= f.y[v]) continue;
+        for (const offset of shape.disks) {
           if ((x - f.x[v] - f.sin[v] * offset) ** 2 + (z - f.z[v] - f.cos[v] * offset) ** 2 < r * r) return true;
         }
       }
@@ -215,20 +235,21 @@ export class TruckController {
 
   /** Sweep a soldier's feet against the solid chassis extrusions. Also used by airborne bodies. */
   sweepFoot(x: number, y: number, z: number, dx: number, dy: number, dz: number, limit: number, radius: number) {
-    const f = this.fleet, grid = f.grid, reach = TRUCK.reach + radius + SKIN;
-    const tx = x + dx * limit, tz = z + dz * limit, r = TRUCK.radius + radius + SKIN;
+    const f = this.fleet, grid = f.grid, reach = GROUND_REACH + radius + SKIN;
+    const tx = x + dx * limit, tz = z + dz * limit;
     const left = grid.column(Math.min(x, tx) - reach), right = grid.column(Math.max(x, tx) + reach);
     const near = grid.row(Math.min(z, tz) - reach), far = grid.row(Math.max(z, tz) + reach);
     const a = dx * dx + dz * dz;
     this.footNX = this.footNY = this.footNZ = 0;
     for (let row = near; row <= far; row++) for (let col = left; col <= right; col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
-        if (f.type[v] === 1) {
+        if (!isGround(f.type[v])) {
           const d = f.walker.cast(v, x, y + CONFIG.soldier.height / 2, z, dx, dy, dz, limit, radius);
           if (d < limit) { limit = d; this.footNX = -dx; this.footNY = -dy; this.footNZ = -dz; }
           continue;
         }
-        const bottom = f.y[v] - CONFIG.soldier.height, top = f.y[v] + TRUCK.hull.top;
+        const shape = VEHICLE_TYPES[f.type[v]], r = shape.radius + radius + SKIN;
+        const bottom = f.y[v] - CONFIG.soldier.height, top = f.y[v] + shape.hull.top;
         let lo = 0, hi = limit;
         if (Math.abs(dy) < 1e-10) { if (y < bottom || y >= top - 1e-7) continue; }
         else {
@@ -236,7 +257,7 @@ export class TruckController {
           lo = Math.max(lo, Math.min(l, h)); hi = Math.min(hi, Math.max(l, h));
           if (lo > hi || (lo === 0 && (dy > 0 && y >= top || dy < 0 && y <= bottom))) continue;
         }
-        for (const offset of TRUCK.disks) {
+        for (const offset of shape.disks) {
           const ox = x - f.x[v] - f.sin[v] * offset, oz = z - f.z[v] - f.cos[v] * offset;
           const c = ox * ox + oz * oz - r * r, b = ox * dx + oz * dz;
           let enter = lo, leave = hi;
@@ -264,25 +285,25 @@ export class TruckController {
   releaseContacts() {
     const f = this.fleet, sim = f.sim;
     for (const [key, id] of this.contactLatch) {
-      const v = Math.floor(key / sim.capacity), i = key % sim.capacity;
-      const reach = TRUCK.radius + sim.radius[i] + 0.04;
-      if (f.hp[v] <= 0 || f.id[v] !== id.truck || sim.id[i] !== id.soldier || sim.hp[i] <= 0 || !f.onFoot(i) || sim.y[i] > f.y[v] + TRUCK.hull.top + 0.04
-        || !TRUCK.disks.some(d => (sim.x[i] - f.x[v] - f.sin[v] * d) ** 2 + (sim.z[i] - f.z[v] - f.cos[v] * d) ** 2 <= reach * reach)) {
+      const v = Math.floor(key / sim.capacity), i = key % sim.capacity, shape = VEHICLE_TYPES[f.type[v]];
+      const reach = shape.radius + sim.radius[i] + 0.04;
+      if (f.hp[v] <= 0 || f.id[v] !== id.truck || sim.id[i] !== id.soldier || sim.hp[i] <= 0 || !f.onFoot(i) || sim.y[i] > f.y[v] + shape.hull.top + 0.04
+        || !shape.disks.some(d => (sim.x[i] - f.x[v] - f.sin[v] * d) ** 2 + (sim.z[i] - f.z[v] - f.cos[v] * d) ** 2 <= reach * reach)) {
         this.contactLatch.delete(key);
       }
     }
   }
 
-  /** Calculate one physics step without changing the truck. The result is reused. */
-  nextMotion(yaw: number, vx: number, vz: number, speed: number, heading: number, wanted: number) {
-    const t = this.fleet.sim.tuning, dt = CONFIG.step;
+  /** Calculate one physics step without changing the vehicle. The result is reused. */
+  nextMotion(yaw: number, vx: number, vz: number, speed: number, heading: number, wanted: number, type = TRUCK_TYPE) {
+    const t = this.fleet.sim.tuning, dt = CONFIG.step, drive = VEHICLE_TYPES[type].drive!;
     const angle = wanted ? angleDelta(heading, yaw) : 0;
-    const turn = t.truckTurnRate * dt / (1 + 0.075 * speed);
+    const turn = t[drive.turnRate] * dt / (1 + 0.075 * speed);
     const nextYaw = yaw + Math.max(-turn, Math.min(turn, angle));
     const sn = Math.sin(nextYaw), cs = Math.cos(nextYaw);
-    wanted = Math.max(-t.truckReverseSpeed, Math.min(t.truckSpeed, wanted)) * Math.max(0.14, Math.cos(angle));
+    wanted = Math.max(-t[drive.reverseSpeed], Math.min(t[drive.speed], wanted)) * Math.max(0.14, Math.cos(angle));
     const forward = vx * sn + vz * cs, sideways = (vx * cs - vz * sn) * Math.max(0, 1 - t.truckGrip * dt);
-    const limit = (Math.sign(wanted) === Math.sign(forward) && Math.abs(wanted) > Math.abs(forward) || !forward && wanted ? t.truckAcceleration : t.truckBraking) * dt;
+    const limit = (Math.sign(wanted) === Math.sign(forward) && Math.abs(wanted) > Math.abs(forward) || !forward && wanted ? t[drive.acceleration] : t[drive.braking]) * dt;
     const nextForward = forward + Math.max(-limit, Math.min(limit, wanted - forward));
     this.motion.yaw = nextYaw;
     this.motion.vx = nextForward * sn + sideways * cs;
@@ -299,7 +320,7 @@ export class TruckController {
     const x = f.x[v], z = f.z[v], yaw = f.yaw[v], vx = f.vx[v], vz = f.vz[v];
     if (wanted === 0 && Math.abs(vx) + Math.abs(vz) < 1e-6) return;
     const speed = Math.hypot(vx, vz);
-    const { yaw: nextYaw, vx: sx, vz: sz } = this.nextMotion(yaw, vx, vz, speed, f.desiredYaw[v], wanted);
+    const { yaw: nextYaw, vx: sx, vz: sz } = this.nextMotion(yaw, vx, vz, speed, f.desiredYaw[v], wanted, f.type[v]);
     const dx = sx * dt, dz = sz * dt;
     const fraction = this.sweep(v, x, z, yaw, x + dx, z + dz, nextYaw, 0, 'all', undefined, true);
     const travel = fraction < 1 ? Math.max(0, fraction - 0.0001) : 1;
@@ -319,16 +340,17 @@ export class TruckController {
       const nx = this.contactNX, nz = this.contactNZ;
       const ix = sim.moving[i] ? (sim.x[i] - sim.previousX[i]) / dt : sim.velocityX[i];
       const iz = sim.moving[i] ? (sim.z[i] - sim.previousZ[i]) / dt : sim.velocityZ[i];
-      const excess = this.contactSpeed - ix * nx - iz * nz - t.truckRamSpeed, key = v * sim.capacity + i;
-      if (this.contactSpeed > 0.15 && excess > 0) {
+      const drive = VEHICLE_TYPES[f.type[v]].drive!;
+      const excess = this.contactSpeed - ix * nx - iz * nz - t[drive.ramSpeed], key = v * sim.capacity + i;
+      if (this.contactSpeed > 0.15 && excess > 0 && (drive.crushesAllies || sim.team[i] !== f.team[v])) {
         if (!this.contactLatch.has(key)) {
           this.contactLatch.set(key, { truck: f.id[v], soldier: sim.id[i] });
           f.metrics.rams++;
           const driver = f.seat(v, DRIVER);
-          sim.queueDamage(i, excess * t.truckRamDamage, driver < 0 ? 0 : sim.id[driver], KILL_CAUSE.ram);
-          const impulse = excess * t.truckRamImpulse;
+          sim.queueDamage(i, excess * t[drive.ramDamage], driver < 0 ? 0 : sim.id[driver], KILL_CAUSE[drive.ramCause]);
+          const impulse = excess * t[drive.ramImpulse];
           sim.velocityX[i] += nx * impulse; sim.velocityZ[i] += nz * impulse; sim.velocityY[i] += impulse * 0.34;
-          f.vx[v] *= 1 - t.truckImpactLoss; f.vz[v] *= 1 - t.truckImpactLoss;
+          f.vx[v] *= 1 - t[drive.impactLoss]; f.vz[v] *= 1 - t[drive.impactLoss];
         }
         if (f.stalledTicks[v] < 12) return;
         if (driven) f.requestRecovery(v);

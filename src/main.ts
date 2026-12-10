@@ -39,7 +39,8 @@ import { createFlag } from './ai/flag.ts';
 import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { ABILITY, castRadius, reinforcementCount, type DropSoldier } from './abilities.ts';
-import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
+import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, upgradeForKey, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
+import { groundType, TRUCK_TYPE, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 
 const icons = {
   pause: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>',
@@ -78,7 +79,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
       !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
     if (command.type === 'deployWalkers' || command.type === 'deployWalkerCrew') return allowed('walker');
-    if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return allowed('truck');
+    if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return allowed(vehicleKeyOf(groundType(command.vehicle)));
     if (command.type === 'explode') return false;
     return command.type === 'spawn' ? itemAllowed(command.weapon ?? 0) : itemAllowed(command.weapon);
   }
@@ -306,13 +307,17 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (paused) sim.flushCommands();
     return true;
   }
-  function deployTrucks(point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
-    if (!allowed('truck') || sim.result !== 'running') return false;
-    if (effectiveTurretRange(tuning) === null || sim.vehicles.range === null) return false;
+  /** Trucks, or another ground vehicle kind (`vehicle`, a type id). */
+  function deployTrucks(point: { x: number; z: number }, radius: number, target = upgradeMenu.target, vehicle = TRUCK_TYPE) {
+    if (!allowed(vehicleKeyOf(vehicle)) || sim.result !== 'running') return false;
+    if (vehicle === TRUCK_TYPE && (effectiveTurretRange(tuning) === null || sim.vehicles.range === null)) return false;
     const teams = teamMask(target);
-    sim.queue({ type: 'deployTrucks', teams, x: point.x, z: point.z, radius });
+    sim.queue({ type: 'deployTrucks', teams, x: point.x, z: point.z, radius, ...(vehicle === TRUCK_TYPE ? {} : { vehicle }) });
     if (paused) sim.flushCommands();
     return true;
+  }
+  function deployVehicle(id: UpgradeId, point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
+    return id === 'walker' ? deployWalkers(point, radius, target) : deployTrucks(point, radius, target, vehicleTypeOf(id as VehicleKey));
   }
   const teamMask = (target: UpgradeTarget) => target.teams.reduce<number>((mask, team) => mask | (1 << team), 0);
   /** Seconds until `upgrade` can be cast again by the target army (or both). */
@@ -387,7 +392,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       zone.radius = heldRadius(now); zone.color = zoneColor();
       if (commit && upgrade) {
         if (upgrade.kind === 'ability') castAbility(upgrade, zone.point, zone.radius);
-        else if (upgrade.kind === 'vehicle') (upgrade.id === 'walker' ? deployWalkers : deployTrucks)(zone.point, zone.radius);
+        else if (upgrade.kind === 'vehicle') deployVehicle(upgrade.id, zone.point, zone.radius);
         else upgradeArea(upgrade, zone.point, zone.radius);
       }
       // A canceled hold just disappears; a released one fades out.
@@ -888,7 +893,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   $<HTMLSelectElement>('#deployment').value = [100, 250, 500].includes(perTeam) ? String(perTeam) : 'custom';
   document.addEventListener('keydown', event => {
     const typing = event.target instanceof Element && event.target.closest('input, select, textarea');
-    const upgrade = typing || event.repeat ? undefined : UPGRADES.find(u => event.code === `Digit${u.key}` || event.code === `Numpad${u.key}`);
+    const upgrade = typing || event.repeat ? undefined : upgradeForKey(event.code);
     if (upgrade) { upgradeMenu.toggle(upgrade.id); return; }
     if (!typing && !event.repeat && event.code === `Key${TARGET_KEY}`) { upgradeMenu.cycleTarget(); return; }
     if (event.code !== 'Escape' && event.target instanceof Element && event.target.closest('input, select, button, summary')) return;
@@ -986,7 +991,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     /** Upgrades an area for `target` (default: the rail's current target). */
     upgradeArea(id: UpgradeId, x: number, z: number, radius: number, target?: UpgradeTargetId) {
       const u = UPGRADES.find(u => u.id === id), t = target ? UPGRADE_TARGETS.find(t => t.id === target) : upgradeMenu.target;
-      return u && t ? u.kind === 'vehicle' ? +(u.id === 'walker' ? deployWalkers : deployTrucks)({ x, z }, radius, t) : u.kind === 'ability' ? +castAbility(u, { x, z }, radius, t) : upgradeArea(u, { x, z }, radius, t) : 0;
+      return u && t ? u.kind === 'vehicle' ? +deployVehicle(u.id, { x, z }, radius, t) : u.kind === 'ability' ? +castAbility(u, { x, z }, radius, t) : upgradeArea(u, { x, z }, radius, t) : 0;
     },
     get selectedSoldier() { return soldierCard.selectedId; },
     get selectedVehicle() { return soldierCard.selectedVehicleId; },

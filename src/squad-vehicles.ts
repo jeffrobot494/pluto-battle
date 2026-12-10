@@ -1,5 +1,6 @@
 import { CAMPAIGN_PRICES } from './content.ts';
 import { ownedVehicles, withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
+import { VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
 import type { MissionArmy } from './mission.ts';
 import type { SquadRecord } from './squads.ts';
 import type { CampaignSave } from './campaign.ts';
@@ -9,11 +10,12 @@ import type { CampaignSave } from './campaign.ts';
  * Every other chassis is idle stock: no crew and no squad. Idle chassis are reused before a new one is bought,
  * stay out of battle, and are shown with the unassigned soldiers.
  */
-export type VehicleKind = OwnedVehicle['type'];
+/** Kinds a squad can crew from the squad screen. The dozer is battle-only until the hangar can show it. */
+export type VehicleKind = Extract<OwnedVehicle['type'], 'truck' | 'walker'>;
 export const VEHICLE_KINDS: readonly VehicleKind[] = ['truck', 'walker'];
-export const VEHICLE_SEATS: Readonly<Record<VehicleKind, number>> = { truck: 3, walker: 2 };
-export const VEHICLE_NAMES: Readonly<Record<VehicleKind, string>> = { truck: 'Truck', walker: 'Walker' };
-export const isVehicleKind = (value: unknown): value is VehicleKind => value === 'truck' || value === 'walker';
+export const VEHICLE_SEATS = Object.fromEntries(VEHICLE_KINDS.map(k => [k, VEHICLE_TYPES[vehicleTypeOf(k)].seats.length])) as Readonly<Record<VehicleKind, number>>;
+export const VEHICLE_NAMES = Object.fromEntries(VEHICLE_KINDS.map(k => [k, VEHICLE_TYPES[vehicleTypeOf(k)].name])) as Readonly<Record<VehicleKind, string>>;
+export const isVehicleKind = (value: unknown): value is VehicleKind => VEHICLE_KINDS.includes(value as VehicleKind);
 
 export type VehicleCommand =
   /**
@@ -36,7 +38,7 @@ export interface VehiclePreview {
   riders: number[];
 }
 
-export const idleVehicles = (vehicles: readonly OwnedVehicle[], kind?: VehicleKind) =>
+export const idleVehicles = (vehicles: readonly OwnedVehicle[], kind?: OwnedVehicle['type']) =>
   vehicles.filter(v => !v.crew.length && v.squadId === undefined && (!kind || v.type === kind)).sort((a, b) => a.id - b.id);
 
 /**

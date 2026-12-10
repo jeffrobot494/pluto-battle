@@ -1,8 +1,9 @@
 import type { MissionArmy } from './mission.ts';
 import { walkerRankEligible } from './walker-crew.ts';
+import { VEHICLE_KEYS, VEHICLE_TYPES, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 
-export interface OwnedVehicle { id: number; type: 'truck' | 'walker'; team: 0 | 1; crew: number[]; squadId?: string }
-export const vehicleTypeId = (v: OwnedVehicle) => v.type === 'walker' ? 1 : 0;
+export interface OwnedVehicle { id: number; type: VehicleKey; team: 0 | 1; crew: number[]; squadId?: string }
+export const vehicleTypeId = (v: OwnedVehicle) => vehicleTypeOf(v.type);
 
 /** v2 typed records win over the legacy aliases; never merge both copies of the same chassis. */
 export function ownedVehicles(army: MissionArmy): OwnedVehicle[] {
@@ -37,8 +38,8 @@ export function validateOwnedVehicles(army: MissionArmy, next: number) {
   if (army.vehicleVersion !== 2 || !Array.isArray(vehicles)) return false;
   const ids = new Set<number>(), riders = new Set<number>(), roster = new Set(army.soldiers.map(s => s.id));
   for (const v of vehicles) {
-    if (!v || !Number.isSafeInteger(v.id) || v.id < 1 || v.id >= next || ids.has(v.id) || !['truck', 'walker'].includes(v.type) || v.team !== 0 || !Array.isArray(v.crew)
-      || v.crew.length > (v.type === 'walker' ? 2 : 3) || v.type === 'walker' && v.crew.length === 1 || v.squadId !== undefined && typeof v.squadId !== 'string') return false;
+    if (!v || !Number.isSafeInteger(v.id) || v.id < 1 || v.id >= next || ids.has(v.id) || !VEHICLE_KEYS.includes(v.type) || v.team !== 0 || !Array.isArray(v.crew)
+      || v.crew.length > VEHICLE_TYPES[vehicleTypeOf(v.type)].seats.length || v.type === 'walker' && v.crew.length === 1 || v.squadId !== undefined && typeof v.squadId !== 'string') return false;
     ids.add(v.id);
     for (const id of v.crew) { if (!Number.isSafeInteger(id) || !roster.has(id) || riders.has(id)) return false; riders.add(id); }
   }

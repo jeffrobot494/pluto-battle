@@ -1,5 +1,5 @@
 import { ownedVehicles, withVehicles, vehicleTypeId, walkerAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
-import { PULL_AWAY, TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
+import { PULL_AWAY, TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE, vehicleKeyOf } from './vehicle-types.ts';
 import type { CrewStart } from './vehicles.ts';
 import { levelBiome, levelPalette } from './biomes.ts';
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
@@ -737,7 +737,7 @@ export function missionResult(sim: BattleSimulation, records: Map<number, Missio
     const record = records.get(evacuee.id);
     if (record) soldiers.push({ ...record, inventory: evacuee.inventory });
   }
-  const vehicles: OwnedVehicle[] = [...trucks].map(([v, crew]) => ({ id: sim.vehicles.persistentId[v], team: 0, type: sim.vehicles.type[v] === WALKER_TYPE ? 'walker' : 'truck', crew }));
+  const vehicles: OwnedVehicle[] = [...trucks].map(([v, crew]) => ({ id: sim.vehicles.persistentId[v], team: 0, type: vehicleKeyOf(sim.vehicles.type[v]), crew }));
   const typed = vehicles.some(v => v.type === 'walker') || reserve.vehicles?.some(v => v.type === 'walker');
   const army = { soldiers: [...soldiers, ...reserve.soldiers], crews: [...trucks.values(), ...reserve.crews], credits };
   return { outcome, army: typed ? withVehicles(army, [...vehicles, ...(reserve.vehicles ?? [])]) : army, defeated, spent };

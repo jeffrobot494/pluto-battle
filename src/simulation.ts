@@ -14,7 +14,7 @@ import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { KILL_CAUSE } from './kill-cause.ts';
-import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
+import { GUNNER, groundType, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, PLASMA, castRadius, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
 import { CRATER_SMOKE, biomeById, type CraterSmoke } from './biomes.ts';
@@ -86,10 +86,13 @@ export type Command =
   /** Adds a weapon to every living soldier of `team` within `radius` (ground distance) of x/z. */
   | { type: 'upgradeArea'; team: Team; x: number; z: number; radius: number; weapon: number }
   /** Team mask: bit 0 = Plutonians, bit 1 = Sectoids. Solo is used by the sparse benchmark. */
-  /** `limit` caps how many trucks the deployment may place (missions charge for each). */
-  | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number }
-  /** Assigns one truck to the listed crew, in seat order. */
-  | { type: 'deployTruckCrew'; ids: readonly number[] }
+  /**
+   * `limit` caps how many trucks the deployment may place (missions charge for each). `vehicle` is the ground vehicle
+   * type id (src/vehicle-types.ts), a truck when absent.
+   */
+  | { type: 'deployTrucks'; teams: number; x: number; z: number; radius: number; solo?: boolean; limit?: number; vehicle?: number }
+  /** Assigns one ground vehicle (a truck unless `vehicle` says otherwise) to the listed crew, in seat order. */
+  | { type: 'deployTruckCrew'; ids: readonly number[]; vehicle?: number }
   | { type: 'deployWalkerCrew'; ids: readonly number[] }
   | { type: 'deployWalkers'; teams: number; x: number; z: number; radius: number; limit?: number }
   /**
@@ -516,7 +519,8 @@ export class BattleSimulation {
   }
 
   applyLiveTuning(values: TuningValues) {
-    const oldHealth = this.tuning.health, oldInterval = this.rifle.interval, oldHull = this.tuning.truckHealth;
+    const oldHealth = this.tuning.health, oldInterval = this.rifle.interval;
+    const oldHulls = Object.fromEntries(VEHICLE_TYPES.map(type => [type.health, this.tuning[type.health]]));
     const rangesLocked = (this.vehicles.count > 0 || this.vehicles.pendingCrews > 0) && effectiveTurretRange(values) === null;
     for (const def of TUNING) if (!def.restart && !(rangesLocked && (def.key === 'range' || def.key === 'rocketRange' || def.key === 'turretRangePosition'))) {
       this.tuning[def.key] = values[def.key];
@@ -524,7 +528,7 @@ export class BattleSimulation {
     this.updateDetourAngles();
     this.rifle.range = this.tuning.range; this.rifle.damage = this.tuning.damage; this.rifle.interval = this.tuning.fireInterval;
     this.rocket.range = this.tuning.rocketRange; this.rocket.damage = this.tuning.rocketDamage;
-    this.vehicles.rescaleHealth(oldHull);
+    this.vehicles.rescaleHealth(oldHulls);
     for (let i = 0; i < this.used; i++) if (this.hp[i] > 0) {
       if (oldHealth !== this.tuning.health) this.hp[i] = Math.min(this.maxHealth(i), this.hp[i] * this.tuning.health / oldHealth);
       if (this.weapon[i] === 0 && oldInterval !== this.rifle.interval) this.nextFire[i] = this.time + Math.max(0, this.nextFire[i] - this.time) * this.rifle.interval / oldInterval;
@@ -1124,7 +1128,9 @@ export class BattleSimulation {
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n], i = f.seat(v, GUNNER);
       if (i < 0 || this.abilities.smoked[i]) continue;
-      const gun = VEHICLE_TYPES[f.type[v]].turret, interval = this.tuning[gun.interval];
+      const gun = VEHICLE_TYPES[f.type[v]].turret;
+      if (!gun) continue;
+      const interval = this.tuning[gun.interval];
       if (f.type[v] === WALKER_TYPE && f.seat(v, DRIVER) < 0) continue;
       const x = f.x[v] + f.cos[v] * gun.x + f.sin[v] * gun.z;
       const y = f.y[v] + gun.y, z = f.z[v] - f.sin[v] * gun.x + f.cos[v] * gun.z;
@@ -1996,14 +2002,15 @@ export class BattleSimulation {
       else if (command.type === 'deployWalkers') {
         if (this.result === 'running') this.vehicles.paintWalkers(command.x, command.z, command.radius, command.teams, command.limit);
       }
-      else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit); }
+      else if (command.type === 'deployTrucks') { if (this.result === 'running') this.vehicles.paint(command.x, command.z, command.radius, command.teams, command.solo, command.limit, groundType(command.vehicle)); }
       else if (command.type === 'deployTruckCrew') {
         if (this.result !== 'running') continue;
         const ids = [...new Set(command.ids)].filter(id => {
           const slot = this.byId.get(id);
           return slot !== undefined && this.vehicles.canAssignTruck(slot);
         });
-        this.vehicles.deployCrews([ids]);
+        const vehicle = groundType(command.vehicle);
+        this.vehicles.deployCrews([ids], undefined, vehicle);
       }
       else if (!WEAPONS[command.weapon] && (command.weapon !== JUMPJET_SLOT || command.type === 'equip')) continue;
       else if (command.type === 'equip') for (const id of command.ids) {

@@ -1,7 +1,14 @@
 import { WEAPONS } from './config.ts';
 import { JUMPJET_RANGE } from './equipment.ts';
 import { TURRET_RANGE_ERROR } from './tuning.ts';
+import { VEHICLE_TYPES, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 import { TARGET_KEY, UPGRADE_TARGETS, UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
+
+/** A vehicle tile's crew readout: a walker needs every seat filled, a ground vehicle takes one soldier or more. */
+function crewLabel(id: string) {
+  const type = VEHICLE_TYPES[vehicleTypeOf(id as VehicleKey)], seats = type.seats.length;
+  return type.controller === 'walker' || seats === 1 ? `CREW ${seats}` : `CREW 1–${seats}`;
+}
 
 /**
  * Mutually exclusive upgrade toggles. Pressing the active one turns it off.
@@ -19,7 +26,7 @@ export class UpgradeMenu {
     const tile = (u: Upgrade) => `<button class="upgrade-button" data-upgrade="${u.id}" aria-pressed="false" style="--upgrade: ${u.color}" title="${u.kind === 'weapon' ? `${u.name}: ${WEAPONS[u.weapon].range} range` : u.name} (${u.key})" ${allowed(u.id) ? '' : mission ? 'disabled hidden' : 'disabled'}>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${u.icon}</svg>
       <span>${u.label}</span><small>${allowed(u.id) ? u.kind === 'weapon' ? `RNG ${WEAPONS[u.weapon].range}` : u.kind === 'ability' ? 'READY'
-        : u.kind === 'gear' ? `JUMP ${JUMPJET_RANGE}` : u.id === 'walker' ? 'CREW 2' : 'CREW 1–3' : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
+        : u.kind === 'gear' ? `JUMP ${JUMPJET_RANGE}` : crewLabel(u.id) : 'Locked'}</small><kbd aria-hidden="true">${u.key}</kbd></button>`;
     host.insertAdjacentHTML('beforeend', `
       <div class="upgrade-controls">
         <div id="upgrade-menu" class="${mission ? 'mission-upgrades' : 'upgrade-menu'}">

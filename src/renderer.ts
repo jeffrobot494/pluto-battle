@@ -25,7 +25,8 @@ import {
 import { WalkerInstances } from './walker-model.ts';
 import { BIOMES, biomeById } from './biomes.ts';
 import { truckGeometry, turretGeometry } from './truck-model.ts';
-import { DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, angleDelta } from './vehicle-types.ts';
+import { dozerGeometry } from './dozer-model.ts';
+import { DOZER, DOZER_TYPE, DRIVER, GUNNER, PASSENGER, TRUCK, TURRET_EFFECT, WALKER_TYPE, angleDelta } from './vehicle-types.ts';
 import { Celebration, type CelebrationSound } from './celebration.ts';
 import { JUMPJET_BIT } from './equipment.ts';
 import { EXPLOSION_LOOK } from './explosions.ts';
@@ -105,6 +106,7 @@ export class BattleRenderer {
   readonly selectionRing: THREE.Mesh;
   readonly upgradePulses: THREE.InstancedMesh;
   readonly trucks: THREE.InstancedMesh;
+  readonly dozers: THREE.InstancedMesh;
   readonly walkers: WalkerInstances;
   private readonly jetpacks: THREE.InstancedMesh;
   private readonly jetFlames: THREE.InstancedMesh;
@@ -318,6 +320,7 @@ export class BattleRenderer {
     const truckMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.walkers = new WalkerInstances(this.scene, CONFIG.capacity);
     this.trucks = this.instances(truckGeometry(), truckMaterial, CONFIG.capacity);
+    this.dozers = this.instances(dozerGeometry(), truckMaterial, CONFIG.capacity);
     const plasma = (color: string, opacity: number) => new THREE.MeshBasicMaterial({
       color, opacity, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
     });
@@ -541,17 +544,26 @@ export class BattleRenderer {
   private updateVehicles(sim: BattleSimulation, alpha: number, now: number) {
     const f = sim.vehicles, dummy = this.dummy, gun = TRUCK.turret, party = this.celebration;
     this.walkers.update(sim, alpha);
-    let trucks = 0;
+    let trucks = 0, dozers = 0;
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n], x = THREE.MathUtils.lerp(f.previousX[v], f.x[v], alpha), y = THREE.MathUtils.lerp(f.previousY[v], f.y[v], alpha) + (party?.vehicleLift(v, now) ?? 0);
       const z = THREE.MathUtils.lerp(f.previousZ[v], f.z[v], alpha), yaw = f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha;
-      if (f.type[v] === 1) {
+      if (f.type[v] === WALKER_TYPE) {
         if (this.selectedVehicleId === f.id[v]) { this.selectionRing.visible = true; this.selectionRing.position.set(x, y + 0.05, z); this.selectionRing.scale.setScalar(2.5); }
+        continue;
+      }
+      const color = this.fxColor.copy(truckColors[f.team[v]]).multiplyScalar(0.60 + 0.40 * Math.min(1, f.hp[v] / f.maxHealth(v)));
+      if (f.type[v] === DOZER_TYPE) {
+        dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+        this.dozers.setMatrixAt(dozers, dummy.matrix); this.dozers.setColorAt(dozers++, color);
+        if (this.selectedVehicleId === f.id[v]) {
+          this.selectionRing.visible = true; this.selectionRing.position.set(x, y + 0.05, z); this.selectionRing.scale.setScalar(1.95 * DOZER.reach / TRUCK.reach);
+          (this.selectionRing.material as THREE.MeshBasicMaterial).color.copy(teamColors[f.team[v]]);
+        }
         continue;
       }
       const truck = trucks++;
       const sn = Math.sin(yaw), cs = Math.cos(yaw);
-      const color = this.fxColor.copy(truckColors[f.team[v]]).multiplyScalar(0.60 + 0.40 * Math.min(1, f.hp[v] / sim.tuning.truckHealth));
       dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       this.trucks.setMatrixAt(truck, dummy.matrix); this.trucks.setColorAt(truck, color);
       const aim = party?.turretAim(v, now);
@@ -567,6 +579,8 @@ export class BattleRenderer {
     }
     this.trucks.count = this.turrets.count = trucks;
     if (trucks) { this.upload(this.trucks); this.upload(this.turrets); }
+    this.dozers.count = dozers;
+    if (dozers) this.upload(this.dozers);
   }
   /** Draws the ability zone draped over the terrain; pass null to hide it. */
   setZone(point: GroundPoint | null, radius = 0, color = '#ffffff', opacity = 1) {
@@ -956,7 +970,7 @@ export class BattleRenderer {
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
     materials.add(this.rankSkin);
     this.rankBatch?.mesh.dispose();
-    this.walkers.dispose(); this.trucks.dispose(); this.turrets.dispose();
+    this.walkers.dispose(); this.trucks.dispose(); this.dozers.dispose(); this.turrets.dispose();
     for (const mesh of [this.jetpacks, this.jetFlames]) mesh.dispose();
     this.scene.traverse(object => { const mesh = object as THREE.Mesh; if (mesh.geometry) geometries.add(mesh.geometry); if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m); });
     geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); this.shadowTexture.dispose(); this.webgl.dispose();

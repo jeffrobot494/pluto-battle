@@ -1,5 +1,5 @@
 import { CONFIG } from './config.ts';
-import { DRIVER, Maneuver, TRUCK, angleDelta } from './vehicle-types.ts';
+import { DRIVER, Maneuver, VEHICLE_TYPES, angleDelta } from './vehicle-types.ts';
 import type { VehicleFleet } from './vehicles.ts';
 
 /** Progress that resets the stall clock, and the stall that counts as stuck (the trace's stationary rule). */
@@ -175,8 +175,9 @@ export class TruckRecovery {
     const f = this.f, sim = f.sim, grid = sim.grid, now = sim.time;
     this.nextMakeWay[v] = now + MAKE_WAY_PERIOD;
     const direction = f.desiredSpeed[v] < 0 ? -1 : 1, yaw = f.desiredSpeed[v] < 0 ? f.yaw[v] : f.desiredYaw[v];
-    const sn = Math.sin(yaw) * direction, cs = Math.cos(yaw) * direction, width = TRUCK.radius + sim.tuning.radius + 0.35;
-    const reach = TRUCK.reach + MAKE_WAY_LENGTH, x = f.x[v], z = f.z[v];
+    const shape = VEHICLE_TYPES[f.type[v]];
+    const sn = Math.sin(yaw) * direction, cs = Math.cos(yaw) * direction, width = shape.radius + sim.tuning.radius + 0.35;
+    const reach = shape.reach + MAKE_WAY_LENGTH, x = f.x[v], z = f.z[v];
     let pushed = 0;
     for (let row = grid.row(z - reach); row <= grid.row(z + reach); row++) for (let col = grid.column(x - reach); col <= grid.column(x + reach); col++) {
       for (let i = grid.heads[row * grid.columns + col]; i >= 0; i = grid.next[i]) {
@@ -291,14 +292,15 @@ export class TruckRecovery {
   }
 
   private displace(v: number) {
-    const f = this.f, sim = f.sim, grid = sim.grid, reach = TRUCK.reach + TRUCK.radius + sim.tuning.radius + 0.1, x = f.x[v], z = f.z[v];
+    const f = this.f, sim = f.sim, grid = sim.grid, shape = VEHICLE_TYPES[f.type[v]], x = f.x[v], z = f.z[v];
+    const reach = shape.reach + shape.radius + sim.tuning.radius + 0.1;
     const overlap = this.overlap;
     overlap.length = 0;
     for (let row = grid.row(z - reach); row <= grid.row(z + reach); row++) for (let col = grid.column(x - reach); col <= grid.column(x + reach); col++) {
       for (let i = grid.heads[row * grid.columns + col]; i >= 0; i = grid.next[i]) {
-        if (sim.hp[i] <= 0 || !f.onFoot(i) || sim.y[i] > f.y[v] + TRUCK.hull.top + 0.02) continue;
-        const r = TRUCK.radius + sim.radius[i] + 0.004;
-        if (TRUCK.disks.some(d => (sim.x[i] - x - f.sin[v] * d) ** 2 + (sim.z[i] - z - f.cos[v] * d) ** 2 < r * r)) overlap.push(i);
+        if (sim.hp[i] <= 0 || !f.onFoot(i) || sim.y[i] > f.y[v] + shape.hull.top + 0.02) continue;
+        const r = shape.radius + sim.radius[i] + 0.004;
+        if (shape.disks.some(d => (sim.x[i] - x - f.sin[v] * d) ** 2 + (sim.z[i] - z - f.cos[v] * d) ** 2 < r * r)) overlap.push(i);
       }
     }
     for (const i of overlap) if (this.moveSoldier(i)) f.metrics.displaced++;

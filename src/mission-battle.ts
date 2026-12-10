@@ -25,7 +25,7 @@ import { downloadJson } from './save-file.ts';
 import { ScaleZoneCue } from './scale-zone-cue.ts';
 import { SoldierCard } from './soldier-card.ts';
 import { UpgradeMenu } from './upgrade-menu.ts';
-import { HOLD_DELAY_MS, UPGRADES, zoneRadius } from './upgrades.ts';
+import { HOLD_DELAY_MS, UPGRADES, upgradeForKey, zoneRadius } from './upgrades.ts';
 import type { TuningDefaults } from './tuning.ts';
 import type { SquadRecord } from './squads.ts';
 import { squadGoButton } from './squad-go-button.ts';
@@ -615,7 +615,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       else if (point) hold = { point, at: performance.now() + HOLD_DELAY_MS };
     } else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
     else if (!player && !result) {
-      const upgrade = UPGRADES.find(upgrade => event.code === `Digit${upgrade.key}`);
+      const upgrade = upgradeForKey(event.code, false);
       if (upgrade) menu.toggle(upgrade.id);
     }
   }, eventOptions);

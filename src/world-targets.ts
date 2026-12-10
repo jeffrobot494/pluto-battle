@@ -2,13 +2,13 @@ import type { BattleSimulation } from './simulation.ts';
 import { SOLDIER, VEHICLE, WorldHit, type WorldObjectRef } from './world-collision.ts';
 import { ballisticsFor, coneAngle, interceptTime, projectileTravelRange, spreadDirection } from './projectiles.ts';
 import { CONFIG, WEAPON_ID } from './config.ts';
-import { angleDelta, WALKER, WALKER_TYPE } from './vehicle-types.ts';
+import { angleDelta, VEHICLE_TYPES, WALKER, WALKER_TYPE } from './vehicle-types.ts';
 
 export interface CombatTarget { ref: WorldObjectRef; x: number; y: number; z: number; vx: number; vy: number; vz: number; team: number }
 export function resolveTarget(s: BattleSimulation, ref: WorldObjectRef): CombatTarget | null {
   if (ref.kind === VEHICLE) {
     const f = s.vehicles, v = f.byId.get(ref.id); if (v === undefined || f.hp[v] <= 0) return null;
-    return { ref, x: f.x[v], y: f.y[v] + (f.type[v] === WALKER_TYPE ? 2.3 : 0.65), z: f.z[v], vx: f.vx[v], vy: 0, vz: f.vz[v], team: f.team[v] };
+    return { ref, x: f.x[v], y: f.y[v] + VEHICLE_TYPES[f.type[v]].aimHeight, z: f.z[v], vx: f.vx[v], vy: 0, vz: f.vz[v], team: f.team[v] };
   }
   const i = s.byId.get(ref.id);
   if (i === undefined || s.hp[i] <= 0 || !s.vehicles.onFoot(i) || s.abilities.smoked[i]) return null;

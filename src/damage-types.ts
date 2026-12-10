@@ -9,3 +9,7 @@ export const UNARMORED: ArmorProfile = {
 export const WALKER_ARMOR: ArmorProfile = {
   laser: .15, ballistic: .10, cannon: .75, explosive: 1, impact: 1,
 };
+/** Thick plate over a slow construction chassis: lasers and bullets barely mark it; rockets and cannons still bite. */
+export const DOZER_ARMOR: ArmorProfile = {
+  laser: .25, ballistic: .2, cannon: .6, explosive: .7, impact: .5,
+};

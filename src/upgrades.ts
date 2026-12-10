@@ -29,7 +29,14 @@ export const UPGRADES = [
     icon: '<rect x="7" y="3" width="6" height="10" rx="1"/><path d="M7 6H4v8h3m6-8h3v8h-3M5 16v2m10-2v2"/>' },
   { id: 'walker', kind: 'vehicle', name: 'Assault walker', label: 'Walker', color: '#b8d58b', key: '0', cost: 0,
     icon: '<path d="M5 3h10v7H5zM7 10l-2 5H2v3h5l2-6m4-2 2 5h3v3h-5l-2-6M9 7h8"/>' },
+  // Vehicle upgrade ids are the vehicle kinds' keys (src/vehicle-types.ts).
+  { id: 'dozer', kind: 'vehicle', name: 'Armored dozer', label: 'Dozer', color: '#f0a640', key: '-', cost: 0,
+    icon: '<path d="M2.5 8.5v8M2.5 12.5H5"/><rect x="5" y="8" width="11" height="5"/><path d="M9 8V3.5h5V8"/><rect x="5" y="13" width="12" height="4" rx="2"/>' },
 ] as const;
+/** The upgrade a keyboard code picks: its key on the main row, or on the number pad for digits. */
+export function upgradeForKey(code: string, numpad = true) {
+  return UPGRADES.find(u => code === (u.key === '-' ? 'Minus' : `Digit${u.key}`) || numpad && code === `Numpad${u.key}`);
+}
 export type Upgrade = typeof UPGRADES[number];
 export type UpgradeId = Upgrade['id'];
 export type AbilityUpgrade = Extract<Upgrade, { kind: 'ability' }>;

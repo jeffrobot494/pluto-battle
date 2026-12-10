@@ -19,14 +19,17 @@ export const KILL_CAUSE = {
   wreck: 252,
   /** Command abilities: plasma bombardment and drop-pod landings (source -1). */
   ability: 253,
+  /** A dozer running a soldier over (credited to the driver). */
+  crush: 254,
   /** No cause recorded (direct damage, test or scenario damage). */
   unknown: NO_WEAPON,
 } as const;
 
 /** The report category a cause belongs to: an infantry gun, a vehicle (its guns, ram or stomp), a wreck, an ability or none. */
-export function killCategory(cause: number): 'weapon' | 'truck' | 'walker' | 'wreck' | 'ability' | 'unknown' {
+export function killCategory(cause: number): 'weapon' | 'truck' | 'walker' | 'dozer' | 'wreck' | 'ability' | 'unknown' {
   if (cause === KILL_CAUSE.truckTurret || cause === KILL_CAUSE.ram) return 'truck';
   if (cause === KILL_CAUSE.walkerCannon || cause === KILL_CAUSE.stomp) return 'walker';
+  if (cause === KILL_CAUSE.crush) return 'dozer';
   if (cause === KILL_CAUSE.wreck) return 'wreck';
   if (cause === KILL_CAUSE.ability) return 'ability';
   return cause >= 0 && cause <= WEAPON_ID.rocket ? 'weapon' : 'unknown';
