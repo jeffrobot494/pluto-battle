@@ -8,6 +8,7 @@ import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
+import { reportView } from '../src/campaign-views.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
 import { deployArmy, prepareMission, ArmyPreview } from '../src/mission.ts';
@@ -283,10 +284,47 @@ test('a retreat loses every soldier on the field and keeps the reserve, the cred
   assert.equal(result.army.credits, army.credits + result.report!.enemyCredits - result.spent);
   assert.equal(result.report!.field, 0);
   assert.equal(result.report!.casualties, 5);
+  assert.equal(result.report!.deaths, 1, 'only the soldier killed in battle is a death');
+  assert.equal(result.report!.leftBehind, 4, 'soldiers abandoned on retreat are disclosed separately');
   assert.equal(result.report!.payout, 0);
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Left behind').length, 4);
   assert.equal(result.report!.soldiers.filter(soldier => soldier.status === 'Fallen').length, 1);
   assert.strictEqual(attempt.retreat(), result);
+});
+
+test('mission results lead with kills, actual Plutonian deaths and the signed credit change', async () => {
+  const store = await CampaignStore.open(memoryCampaignStorage(), content);
+  const level = levelOf(first), { army } = store.save;
+  const battle = deployArmy(prepareMission(level), army, { counts: [3, 0], zones: [] });
+  const attempt = new MissionAttempt(battle, army, { finale: false, payout: 100, nextTruck: 1, unlocks: [] });
+  const { sim } = battle, [beamed, fallen] = battle.soldiers.keys();
+  sim.tuning.speed = 0;
+  const slot = sim.byId.get(beamed)!;
+  for (const other of battle.soldiers.keys()) if (other !== beamed) sim.x[sim.byId.get(other)!] += 5;
+  sim.queue({ type: 'ability', ability: 'teleport', teams: 1, x: sim.x[slot], z: sim.z[slot], radius: 0.4 }); sim.flushCommands();
+  for (let tick = 0; tick < 600 && !sim.abilities.evacuated.length; tick++) sim.step();
+  assert.equal(sim.abilities.evacuated.length, 1);
+  sim.damage(fallen, 10000);
+  for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1) sim.damage(sim.id[i], 10000);
+  for (let tick = 0; tick < 600 && sim.result === 'running'; tick++) { sim.step(); attempt.settle(); }
+  const result = attempt.finish(), report = result.report!;
+  assert.equal(result.outcome, 'plutonians');
+  assert.equal(report.deaths, 1, 'evacuees and the reserve are not deaths');
+  assert.equal(report.leftBehind, 0);
+  assert.equal(report.evacuated, 1);
+  assert.ok(result.defeated > 0);
+  const stat = (html: string, name: string) => html.match(new RegExp(`data-stat="${name}"[^>]*><dt>[^<]*</dt><dd>([^<]*)</dd>`))?.[1];
+  const view = (closing: number) => reportView({ ...result, report: { ...report, closing } }, 'Level 1', false, 'live');
+  const html = view(report.opening + 120);
+  assert.ok(html.indexOf('report-stats') < html.indexOf('report-section'), 'the stats come before both expanders');
+  assert.equal(stat(html, 'kills'), result.defeated.toLocaleString());
+  assert.equal(stat(html, 'deaths'), '1');
+  assert.equal(stat(html, 'credits'), '+120 cr');
+  assert.equal(stat(view(report.opening - 40), 'credits'), '−40 cr');
+  assert.equal(stat(view(report.opening), 'credits'), '0 cr');
+  assert.match(view(report.opening - 40), /data-change="loss"/);
+  assert.match(view(report.opening), /data-change="even"/);
+  assert.equal(stat(reportView(result, 'Level 1', false, 'simulate'), 'credits'), (d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toLocaleString()} cr`)(report.closing - report.opening));
 });
 
 test('until the starter campaign is won, every other campaign is locked', () => {

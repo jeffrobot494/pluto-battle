@@ -241,6 +241,10 @@ try {
     assert.ok(layers.every(color => color === 'rgba(0, 0, 0, 0)'), `Report sections should be transparent: ${layers.join(', ')}`);
   };
   await assertTransparent();
+  // Kills, Plutonian deaths and the signed credit change are readable with both sections collapsed.
+  for (const label of ['Kills', 'Plutonian deaths', 'Credit change']) assert.equal(await report.locator('.report-stats dt').getByText(label, { exact: true }).isVisible(), true, `${label} is always visible`);
+  assert.match(await report.locator('[data-stat="credits"] dd').textContent(), /^([+−]\d[\d,]*|0) cr$/);
+  await page.screenshot({ path: 'artifacts/campaign-report.png' });
   assert.equal(await startingBalance.isVisible(), false);
   assert.equal(await equipment.isVisible(), false);
   await creditSummary.tap();

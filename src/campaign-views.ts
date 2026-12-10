@@ -33,7 +33,24 @@ export function campaignPreview(campaign: Campaign) {
     ${campaign.creditReward ? `<p class="campaign-credit-reward"><span>Credit reward</span><strong>${credits(campaign.creditReward)}</strong></p>` : ''}
     ${description?.trim() ? `<p class="campaign-description">${safe(description.trim())}</p>` : ''}</figcaption></figure>`;
 }
+/** A signed credit amount: "+120 cr", "−40 cr" (a true minus sign) or "0 cr". */
+export const signedCredits = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${credits(Math.abs(value))}`;
 const ledger = (rows: [string, string | number][]) => `<dl class="campaign-ledger">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+
+/**
+ * The three headline numbers shown above the collapsed Credits and Soldiers sections: enemies killed (every enemy death,
+ * as the kill-reward ledger counts them), Plutonian soldiers killed during the mission (not those left behind on a
+ * retreat, nor evacuees or the reserve) and the signed change in credits from the mission's opening to closing balance.
+ */
+function reportStats(result: MissionResult) {
+  const report = result.report!, delta = report.closing - report.opening;
+  const change = delta > 0 ? 'gain' : delta < 0 ? 'loss' : 'even';
+  return `<dl class="report-stats">
+      <div data-stat="kills"><dt>Kills</dt><dd>${result.defeated.toLocaleString()}</dd></div>
+      <div data-stat="deaths"${report.deaths ? ' data-loss' : ''}><dt>Plutonian deaths</dt><dd>${report.deaths.toLocaleString()}</dd></div>
+      <div data-stat="credits" data-change="${change}"><dt>Credit change</dt><dd>${signedCredits(delta)}</dd></div>
+    </dl>`;
+}
 
 /** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
 export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
@@ -41,6 +58,7 @@ export function reportView(result: MissionResult, heading: string, finale: boole
   return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">
     <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
       <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent: troops lost here stay dead' : 'Simulated · nothing from this battle is kept, so retry as often as you like'}</p></div></header>
+    ${reportStats(result)}
     <details class="report-section">
       <summary>Credits <span>${credits(report.closing)} remaining</span></summary>
       <div class="report-details">${ledger([
@@ -51,7 +69,7 @@ export function reportView(result: MissionResult, heading: string, finale: boole
     <details class="report-section">
       <summary>Soldiers <span>${report.living.toLocaleString()} remaining</span></summary>
       <div class="report-details">
-        ${facts([['Casualties', report.casualties], ['Enemies killed', result.defeated]])}
+        ${facts([['Deaths', report.deaths], ['Left behind', report.leftBehind], ['Casualties', report.casualties], ['Enemies killed', result.defeated]])}
         <p class="campaign-muted">${report.field} on the field · ${report.evacuated} evacuated · ${report.reserve} in reserve</p>
         <h2>Equipment</h2>
         <table><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th></tr></thead><tbody>

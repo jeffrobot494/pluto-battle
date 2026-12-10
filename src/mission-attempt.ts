@@ -14,7 +14,9 @@ export interface SoldierReport { id: number; name: string; status: 'Survived' | 
 type Gear = { item: string; bought: number; retained: number; consumed: number; lost: number };
 export interface AttemptReport {
   opening: number; enemyCredits: number; payout: number; charges: number; refunds: number; closing: number;
-  field: number; living: number; evacuated: number; reserve: number; casualties: number;
+  field: number; living: number; evacuated: number; reserve: number;
+  /** Soldiers lost: `deaths` (killed during the mission) plus `leftBehind` (still standing when the army retreated). */
+  casualties: number; deaths: number; leftBehind: number;
   abilityKills: number; selfInflicted: number; unattributed: number;
   soldiers: SoldierReport[]; gear: Gear[];
 }
@@ -256,7 +258,7 @@ export class MissionAttempt {
     const army = withVehicles({ soldiers: soldiers.sort((a, b) => a.id - b.id), crews: [], credits: this.balance + payout }, inventory.sort((a, b) => a.id - b.id));
     const report: AttemptReport = { opening: this.opening.credits, enemyCredits: this.defeated * ENEMY_REWARD, payout,
       charges, refunds, closing: army.credits, field: retreat ? 0 : sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
-      reserve: reserve.soldiers.length, casualties: friendlyDead.size + leftBehind, abilityKills, selfInflicted, unattributed,
+      reserve: reserve.soldiers.length, casualties: friendlyDead.size + leftBehind, deaths: friendlyDead.size, leftBehind, abilityKills, selfInflicted, unattributed,
       soldiers: soldierReport.sort((a, b) => a.id - b.id), gear: [...gear.map(({ bit, ...row }) => row),
         { item: 'Armored truck', bought, retained: inventory.filter(v => v.type === 'truck').length, consumed: 0, lost: carried.filter(v => v.type === 'truck').length + bought - inventory.filter(v => v.type === 'truck').length },
         { item: 'Assault walker', bought: walkersBought, retained: inventory.filter(v => v.type === 'walker').length, consumed: 0, lost: carried.filter(v => v.type === 'walker').length + walkersBought - inventory.filter(v => v.type === 'walker').length }] };

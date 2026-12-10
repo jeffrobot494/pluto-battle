@@ -27,6 +27,14 @@
 .mission-result > :is(.report-page, .victory-page) .campaign-heading { padding-right: 0; }
 .report-page .campaign-heading p.report-mode { margin-top: 4px; font-weight: 700; letter-spacing: .04em; }
 .report-page .campaign-heading p.report-mode[data-report-mode="live"] { color: #ff9a6a; }
+/* The three headline numbers above the collapsed sections (reportStats). */
+.report-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; }
+.report-stats > div { display: grid; align-content: space-between; gap: 3px; padding: 8px 9px; border: 1px solid var(--edge); border-radius: 9px; }
+.report-stats dt { color: var(--dim); font-size: .72rem; line-height: 1.2; }
+.report-stats dd { margin: 0; font-size: 1.25rem; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.report-stats [data-loss] dd { color: var(--threat); }
+.report-stats [data-change="gain"] dd { color: var(--money); }
+.report-stats [data-change="loss"] dd { color: var(--threat); }
 .report-section { border: 1px solid var(--edge); border-radius: 9px; }
 .report-section > summary { padding: 11px 12px; }
 .report-section > summary span { float: right; }
