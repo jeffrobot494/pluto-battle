@@ -3,7 +3,9 @@ import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
 import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { ArmyPreview, claimZones, deployedCount, enemyClearance, formationReach, insideClearance, startPositions, zoneCapacity,
-  type CountedSpawn, type MissionArmy, type PreparedMission, type SpawnZone } from './mission.ts';
+  type CountedSpawn, type MissionArmy, type PreparedMission, type PreviewPlacement, type SpawnZone } from './mission.ts';
+import { deploymentClusters, type DeploymentCluster } from './deployment-clusters.ts';
+import { MAX_SLOPE } from './terrain.ts';
 import type { BattleRenderer, GroundRing } from './renderer.ts';
 import type { SquadRecord } from './squads.ts';
 import { JUST_TAP } from './just-tap.ts';
@@ -22,7 +24,9 @@ export class DeployPhase {
   private readonly labels: HTMLElement;
   private readonly squadPanel: HTMLElement;
   private selectedSquad?: string;
-  private pins: { element: HTMLElement; point: GroundPoint }[] = [];
+  private pins: { element: HTMLElement; point: GroundPoint; offset?: number }[] = [];
+  /** Connected clusters of deployed placements, each with one shared remove button (recomputed on every deployment change). */
+  clusters: DeploymentCluster<PreviewPlacement>[] = [];
   private readonly starts: Position[];
   private readonly circles: ReturnType<typeof enemyClearance>;
   private draft?: { point: GroundPoint; at?: number; limit: number; claimed: Set<number>; zone?: SpawnZone };
@@ -129,38 +133,29 @@ export class DeployPhase {
       this.labels.append(element);
       return { element, point: this.world(group.position) };
     });
-    // Keep repeated placements at the same point individually removable.
-    const markers = new Map<string, HTMLElement>();
-    const addRemove = (point: Position, label: string, remove: () => void) => {
-      const key = `${point.x},${point.z}`;
-      let marker = markers.get(key);
-      if (!marker) {
-        marker = document.createElement('div');
-        marker.className = 'deploy-remove-pins';
-        marker.hidden = true;
-        markers.set(key, marker);
-        this.labels.append(marker);
-        this.pins.push({ element: marker, point: this.world(point) });
-      }
+    this.clusters = this.deploymentClusters();
+    const goOrders = this.settings.squadGoOrders !== false, arrows: typeof this.pins = [];
+    for (const cluster of this.clusters) {
+      const marker = document.createElement('div');
+      marker.className = 'deploy-remove-pins';
+      marker.hidden = true;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'deploy-remove';
-      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-label', `Remove connected group, ${cluster.soldiers} ${cluster.soldiers === 1 ? 'soldier' : 'soldiers'}`);
       button.innerHTML = '<span aria-hidden="true">×</span>';
       button.addEventListener('click', () => {
         if (this.saving || this.launching) return;
-        remove();
-        void this.changed();
+        this.removeCluster(cluster.keys);
       });
       marker.append(button);
-      return marker;
-    };
-    this.starts.forEach((point, index) => {
-      if (this.plan.counts![index]) addRemove(point, `Remove all soldiers from zone ${String.fromCharCode(65 + index)}`, () => { this.plan.counts![index] = 0; });
-    });
-    this.plan.zones.forEach((zone, index) => {
-      const marker = addRemove(zone, `Remove group ${index + 1}`, () => { this.plan.zones.splice(index, 1); });
-      if (zone.squadId && this.settings.squadGoOrders !== false) {
+      this.labels.append(marker);
+      this.pins.push({ element: marker, point: cluster.center });
+      if (!goOrders) continue;
+      // Each squad keeps its own Go arrow beside its own soldiers; the shared X stays on the cluster's center.
+      for (const key of cluster.keys) {
+        const zone = key.kind === 'zone' ? this.plan.zones[key.index] : undefined;
+        if (!zone?.squadId) continue;
         const name = this.squads.find(s => s.id === zone.squadId)?.name ?? 'squad';
         const go = squadGoButton(`Go ${name}`);
         go.setAttribute('aria-pressed', String(zone.go === true));
@@ -169,9 +164,44 @@ export class DeployPhase {
           zone.go = !zone.go;
           void this.changed();
         });
-        marker.append(go);
+        const pin = document.createElement('div');
+        pin.className = 'deploy-remove-pins deploy-go-pin';
+        pin.hidden = true;
+        pin.append(go);
+        this.labels.append(pin);
+        arrows.push({ element: pin, point: this.placementCenter(key) ?? this.world(zone), offset: 44 });
       }
-    });
+    }
+    // After every X, so arrows step around all of them.
+    this.pins.push(...arrows);
+  }
+  /** Average position of a placement's soldiers, or undefined when none stand. */
+  private placementCenter(key: PreviewPlacement) {
+    const { sim } = this.mission;
+    let x = 0, y = 0, z = 0, n = 0;
+    for (const id of key.simIds) {
+      const slot = sim.byId.get(id);
+      if (slot === undefined) continue;
+      x += sim.x[slot]; y += sim.y[slot]; z += sim.z[slot]; n++;
+    }
+    return n ? { x: x / n, y: y / n, z: z / n } : undefined;
+  }
+  private deploymentClusters() {
+    const { sim } = this.mission, placements = this.preview.placements.filter(key =>
+      key.kind === 'zone' ? key.index < this.plan.zones.length : !!this.plan.counts![key.index]);
+    return deploymentClusters(placements.map(key => ({
+      key,
+      soldiers: key.simIds.flatMap(id => { const slot = sim.byId.get(id); return slot === undefined ? [] : [{ x: sim.x[slot], y: sim.y[slot], z: sim.z[slot] }]; }),
+      anchor: this.world(key.kind === 'zone' ? this.plan.zones[key.index] : this.starts[key.index]),
+    })), { dx: sim.terrain.dx, dz: sim.terrain.dz, maxSlope: MAX_SLOPE });
+  }
+  /** Removes every placement of a cluster, then rebuilds and saves once. */
+  private removeCluster(keys: readonly PreviewPlacement[]) {
+    const zones = new Set(keys.filter(key => key.kind === 'zone').map(key => key.index));
+    for (const key of keys) if (key.kind === 'start') this.plan.counts![key.index] = 0;
+    const kept = this.plan.zones.filter((_, index) => !zones.has(index));
+    this.plan.zones.length = 0; this.plan.zones.push(...kept);
+    void this.changed();
   }
   private drawRings() {
     this.renderer.setRings([...this.circles.map(circle => ({ ...this.world(circle), radius: circle.radius, color: '#ff8a6a', fill: .7 })), ...this.markers]);
@@ -321,10 +351,17 @@ export class DeployPhase {
       const seconds = (now - draft.at) / 1000 * this.mission.sim.tuning.zoneSpeed;
       this.scaleRadius(Math.min(draft.limit, .8 + 2.5 * seconds + seconds * seconds));
     }
-    for (const { element, point } of this.pins) {
+    // Remove buttons hold their cluster centers; a Go arrow beside its squad steps right past any control it would cover.
+    const taken: { x: number; y: number }[] = [];
+    for (const { element, point, offset } of this.pins) {
       const screen = this.renderer.worldScreen(point.x, point.y + 1.8, point.z);
       element.hidden = !screen;
-      if (screen) element.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
+      if (!screen) continue;
+      let x = screen.x + (offset ?? 0);
+      // Each step moves strictly right, past the blocker's far edge, so the loop ends.
+      for (let blocker; offset !== undefined && (blocker = taken.find(t => Math.abs(t.x - x) < 43.5 && Math.abs(t.y - screen.y) < 43.5));) x = blocker.x + 44;
+      if (element.classList.contains('deploy-remove-pins')) taken.push({ x, y: screen.y });
+      element.style.transform = `translate(${x}px, ${screen.y}px) translate(-50%, -100%)`;
     }
   }
   /** Navigation waits for every queued placement, including the latest rapid tap. */
