@@ -19,7 +19,7 @@ export const ZONE_LINGER = 1.5;
  * Plasma bombardment is one bolt: the player aims a fixed targeting circle, and after the delay the bolt lands at a
  * seeded random spot within `scatter` of the aim point and blasts everything within `boltRadius`. Units are world units.
  */
-export const PLASMA = { targetRadius: 2.5, boltRadius: 1.5, scatter: 1.5 } as const;
+export const PLASMA = { targetRadius: 2.5, boltRadius: 3.5, scatter: 1.5 } as const;
 /** Zone radius a cast of `ability` actually uses: plasma's targeting circle is fixed, the others take the painted size. */
 export function castRadius(ability: AbilityId, requested: number) {
   return ability === 'plasma' ? PLASMA.targetRadius : requested;
