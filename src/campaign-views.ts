@@ -103,11 +103,14 @@ export function reportView(result: MissionResult, heading: string, finale: boole
 }
 
 export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission>['victory']>, living: number, balance: number, returnLabel = 'Return to Ship') {
-  const { campaign, accepted, promoted, creditReward } = victory;
+  const { campaign, accepted, promoted, creditReward, unlocked } = victory;
+  // A4: newly unlocked equipment gets the one-time sheen (frontend.ts); rewards the army already owned are marked as such.
+  const fresh = new Set<string>(unlocked);
+  const rewardItem = (id: string) => fresh.has(id) ? rewardBadge(id) : `<span class="campaign-owned">${rewardBadge(id)}<small>already owned</small></span>`;
   const earned = accepted.reduce((total, level) => total + level.earned, 0), casualties = accepted.reduce((total, level) => total + level.casualties, 0);
   const spent = accepted.reduce((total, level) => total + level.spent, 0);
   return `<section class="campaign-page victory-page">${minimizeButton('Minimize campaign victory')}<header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
-    ${campaign.rewards?.length ? `<section class="campaign-block campaign-award"><h2>Equipment unlocked</h2><p class="campaign-reward">${campaign.rewards.map(rewardBadge).join('')}</p><p class="campaign-muted">Available to buy in future battles.</p></section>` : ''}
+    ${campaign.rewards?.length ? `<section class="campaign-block campaign-award campaign-unlock" data-new-equipment="${fresh.size}"><h2>${fresh.size ? 'Equipment unlocked' : 'Equipment reward'}</h2><p class="campaign-reward">${campaign.rewards.map(rewardItem).join('')}</p><p class="campaign-muted">${fresh.size ? 'Available to buy in future battles.' : 'Already in your armory.'}</p></section>` : ''}
     ${creditReward ? `<section class="campaign-block campaign-award"><h2>Credits awarded</h2><strong>+${credits(creditReward)}</strong><p class="campaign-muted">Added to your balance for conquering this planet.</p></section>` : ''}
     ${facts([['Levels won', accepted.length], ['Survivors', living], ['Casualties', casualties]])}
     <section class="campaign-block"><h2>Army carried forward</h2>${ledger([

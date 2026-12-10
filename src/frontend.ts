@@ -48,6 +48,9 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   let sessionBack: (() => boolean | void) | undefined;
   let generation = 0, disposed = false;
   let observedVictory = '';
+  // A4: the victory whose equipment sheen has started, and when. Re-renders replace the card, so each one resumes the sweep
+  // at its elapsed time (negative delay) until it has finished; after that, and under reduced motion, it never plays.
+  let sheen = { key: '', start: -Infinity };
   const sessions: FrontendSessions = {
     close() {
       generation++;
@@ -126,7 +129,15 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.
       const host = results ?? session;
       const key = `${state.navigation.generation}:${state.victory.campaign.id}`;
-      renderResultCard(host, `victory:${key}`, victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === 'buttons' ? 'Return to menu' : 'Return to Ship'), 'Show victory');
+      const card = renderResultCard(host, `victory:${key}`, victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === 'buttons' ? 'Return to menu' : 'Return to Ship'), 'Show victory');
+      const unlock = card.querySelector<HTMLElement>('.campaign-unlock:not([data-new-equipment="0"])');
+      if (unlock && sheen.key !== key) sheen = { key, start: matchMedia('(prefers-reduced-motion: reduce)').matches ? -Infinity : performance.now() };
+      const delay = 250 - (performance.now() - sheen.start); // the sweep: 250 ms wait, then 1100 ms (report.css)
+      if (unlock && delay > -1100) {
+        unlock.classList.add('equipment-sheen'); unlock.style.setProperty('--sheen-delay', `${Math.round(delay)}ms`);
+        // Finished: drop the class, so nothing that regenerates the sweep (a reduced-motion toggle) can play it again.
+        unlock.addEventListener('animationend', event => { if (event.animationName === 'equipment-sheen') unlock.classList.remove('equipment-sheen'); });
+      }
       host.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
       if (observedVictory !== key) {
         observedVictory = key;

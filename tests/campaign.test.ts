@@ -199,6 +199,22 @@ test('winning a campaign pays its credit reward once, on its last unwon mission'
   assert.throws(() => parseLibrary(JSON.stringify({ ...fixture.library, campaigns: [{ ...rewarded, creditReward: -1 }] })), /could not be read/);
 });
 
+test('campaign victory tells newly unlocked equipment from rewards already owned, and marks only the equipment award (A4)', () => {
+  const rewarded = { ...primary, rewards: ['sniper', 'rocket'], creditReward: 100 };
+  const fixture = { ...content, library: { ...content.library, campaigns: [rewarded, secondary] } };
+  const owning = { ...initialCampaign(), equipment: ['rocket'] };
+  const last = win(win(owning, first, 50, fixture).next, second, 50, fixture);
+  assert.deepEqual(last.victory!.unlocked, ['sniper']);
+  assert.deepEqual(last.next.equipment, ['rocket', 'sniper']);
+  const view = victoryView(last.victory!, 10, last.next.army.credits);
+  assert.match(view, /<section class="campaign-block campaign-award campaign-unlock" data-new-equipment="1"><h2>Equipment unlocked<\/h2>/);
+  assert.equal(view.match(/campaign-unlock/g)!.length, 1, 'the credit award is not a sheen target');
+  assert.match(view, /<span class="campaign-owned"><strong[^>]*>.*Rocket.*<\/strong><small>already owned<\/small><\/span>/);
+  const allOwned = win(win({ ...initialCampaign(), equipment: ['sniper', 'rocket'] }, first, 50, fixture).next, second, 50, fixture);
+  assert.deepEqual(allOwned.victory!.unlocked, []);
+  assert.match(victoryView(allOwned.victory!, 10, 0), /data-new-equipment="0"><h2>Equipment reward<\/h2>/);
+});
+
 test('reset profile returns a played save to a new player, keeping only an open credit claim', async () => {
   const memory = memoryCampaignStorage();
   const store = await CampaignStore.open(memory, content);

@@ -345,12 +345,54 @@ try {
   await menu.planet(primary.id).tap();
   await launchLive(finale);
   await win(true, finale.spawn);
+  /*
+   * A4: newly unlocked equipment gets one brief sheen. Motion is allowed for this victory; every victory card render and
+   * sheen animation event is logged, so the sweep is shown to play exactly once, resume (never restart) across re-renders,
+   * skip the credit award, and stay gone after minimize/restore and reduced-motion toggles.
+   */
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => {
+    const log = window.__sheenLog = { renders: [], events: [] };
+    for (const type of ['animationstart', 'animationend', 'animationcancel']) document.addEventListener(type, event => {
+      if (event.animationName === 'equipment-sheen') log.events.push({ type, t: performance.now(), pseudo: event.pseudoElement });
+    }, true);
+    new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (node.classList?.contains('victory-page')) {
+      const unlock = node.querySelector('.campaign-unlock');
+      log.renders.push({ t: performance.now(), sheen: unlock?.classList.contains('equipment-sheen') ?? false, delay: unlock?.style.getPropertyValue('--sheen-delay') ?? '',
+        others: node.querySelectorAll('.equipment-sheen:not(.campaign-unlock)').length });
+    } }).observe(document.body, { childList: true, subtree: true });
+  });
   await button('Accept victory').tap();
   await heading('Campaign victory').waitFor();
+  const unlock = page.locator('.mission-result > .victory-page .campaign-unlock');
+  assert.equal(await unlock.getByRole('heading', { name: 'Equipment unlocked', exact: true }).isVisible(), true);
+  assert.equal(await unlock.getAttribute('data-new-equipment'), String(primary.rewards.length), 'Every reward is new to this army.');
+  // Mid-sheen frames: the band passes behind the reward text (artifacts/campaign-victory-sheen-*.png).
+  for (const [i, at] of [450, 750, 1050].entries()) {
+    await page.waitForFunction(at => performance.now() - window.__sheenLog.renders[0].t >= at, at);
+    await unlock.screenshot({ path: `artifacts/campaign-victory-sheen-${i + 1}.png` });
+    if (i === 1) await page.screenshot({ path: 'artifacts/campaign-victory-sheen.png' });
+  }
+  await page.waitForFunction(() => window.__sheenLog.events.some(event => event.type === 'animationend'), null, { timeout: 5000 });
+  const sheen = await page.evaluate(() => window.__sheenLog);
+  assert.ok(sheen.renders.length >= 1 && sheen.renders[0].sheen, `The first victory render starts the sheen: ${JSON.stringify(sheen)}`);
+  assert.ok(sheen.renders.every(render => render.others === 0), 'Only the equipment award sheens (not credits).');
+  const delays = sheen.renders.filter(render => render.sheen).map(render => parseInt(render.delay));
+  assert.ok(delays.every((delay, i) => i === 0 || delay <= delays[i - 1]), `Re-renders resume the sweep instead of restarting it: ${delays}`);
+  assert.equal(sheen.events.filter(event => event.type === 'animationend').length, 1, `The sheen finishes exactly once: ${JSON.stringify(sheen.events)}`);
+  assert.equal(await unlock.evaluate(node => node.classList.contains('equipment-sheen')), false, 'The finished sheen is removed.');
   // Each unlocked item shows its equipment icon, as on the campaign selection card.
   assert.equal(await page.locator('.campaign-award .campaign-reward strong svg').count(), primary.rewards.length);
   await page.screenshot({ path: 'artifacts/campaign-victory.png' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await minimizeAndRestore({ card: page.locator('.mission-result > .victory-page'), minimize: 'Minimize campaign victory', restore: 'Show victory', name: 'victory', keep: () => button('Return to Ship').isEnabled() });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => ({ starts: window.__sheenLog.events.filter(event => event.type === 'animationstart').length, renders: window.__sheenLog.renders.slice(),
+    running: document.getAnimations().filter(animation => animation.animationName === 'equipment-sheen').length, classed: document.querySelectorAll('.equipment-sheen').length }));
+  assert.deepEqual([after.starts, after.running, after.classed], [sheen.events.filter(event => event.type === 'animationstart').length, 0, 0], 'Minimize, restore and motion-setting changes never replay the sheen.');
+  assert.ok(after.renders.slice(sheen.renders.length).every(render => !render.sheen), 'Later re-renders of this victory never sheen.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await button('Return to Ship').tap();
   await heading('Choose a planet').waitFor();
   assert.equal(await menu.planetStatus(primary.id).textContent(), 'Completed');
