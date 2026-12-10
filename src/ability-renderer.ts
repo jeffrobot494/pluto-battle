@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ABILITY, PLASMA, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityZones } from './abilities.ts';
 import type { BattleSimulation } from './simulation.ts';
+import type { BattleTimers } from './battle-timers.ts';
 
 /**
  * Ability zone effects: a draped target ring, the plasma bolt and its blast, smoke, teleport columns and the drop pod.
@@ -46,7 +47,7 @@ export class AbilityRenderer {
   private ground: BattleSimulation['terrain'] | null = null;
   private groundAt(x: number, z: number) { return this.ground!.heightAt(x, z); }
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(private readonly scene: THREE.Scene, private readonly timers: BattleTimers) {
     const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
     this.rings = this.instances(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), additive(), RING_CAPACITY, 3);
     this.plasma = this.instances(new THREE.SphereGeometry(1, 10, 8), additive(), PLASMA_CAPACITY, 4);
@@ -164,6 +165,8 @@ export class AbilityRenderer {
       const fade = state === ZONE_DONE || failed ? clamp01(1 - (time - until) / ZONE_LINGER) : 1;
       const pending = state === ZONE_PENDING, charge = pending ? clamp01((time - a.startAt[n]) / Math.max(0.01, a.resolveAt[n] - a.startAt[n])) : 1;
       const surface = ground.heightAt(cx, cz);
+      // Countdown to the moment the ability lands, in the middle of its aiming circle.
+      if (pending) this.timers.show(cx, surface + 0.3, cz, a.resolveAt[n] - time);
 
       // Target ring: rotating dashes while pending (pulsing faster as it resolves), solid while active.
       const segments = Math.max(16, Math.min(96, Math.round(Math.PI * 2 * r / 0.55)));

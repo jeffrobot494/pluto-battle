@@ -12,6 +12,7 @@ import { addTerrainWorld, loadBedrockDetail, paletteOf } from './terrain-rendere
 import type { GroundPoint } from './battle-input.ts';
 import { UPGRADES } from './upgrades.ts';
 import { AbilityRenderer } from './ability-renderer.ts';
+import { BattleTimers } from './battle-timers.ts';
 import { CorpseRenderer, type CorpseArmor } from './corpse-renderer.ts';
 import { SoldierPose, setGunScale, createSoldierPoseTarget } from './soldier-pose.ts';
 import { SniperModel } from './sniper-model.ts';
@@ -143,6 +144,8 @@ export class BattleRenderer {
   private corpseRenderer: CorpseRenderer | null = null;
   private abilityRenderer!: AbilityRenderer;
   private corpseArmor?: CorpseArmor;
+  /** Countdown labels on the battlefield; any effect can show one each frame between begin() and end(). */
+  private timers!: BattleTimers;
   private readonly corpseRanks = new Map<number, number>();
   private readonly projected = new THREE.Vector3();
   activeExplosions = 0;
@@ -299,7 +302,8 @@ export class BattleRenderer {
     smokeMaterial.customProgramCacheKey = () => 'pluto-smoke-v1';
     this.smokePuffs = this.instances(smokeGeometry, smokeMaterial, CONFIG.rocket.smoke);
     this.smokePuffs.renderOrder = 2;
-    this.abilityRenderer = new AbilityRenderer(this.scene);
+    this.timers = new BattleTimers(this.scene);
+    this.abilityRenderer = new AbilityRenderer(this.scene, this.timers);
     this.blastSpheres.renderOrder = 3;
     this.blastPreview = new THREE.Mesh(new THREE.RingGeometry(0.98, 1, 64), new THREE.MeshBasicMaterial({ color: '#ffd184', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.blastPreview.rotation.x = -Math.PI / 2; this.blastPreview.visible = false; this.scene.add(this.blastPreview);
@@ -910,7 +914,9 @@ export class BattleRenderer {
     if (puffs) { this.smokeTimes.clearUpdateRanges(); this.smokeTimes.addUpdateRange(0, puffs); this.smokeTimes.needsUpdate = true; this.upload(this.smokePuffs); }
     party?.update(now);
     const abilityEffects = this.abilityRenderer.update(sim, visualTime, this.quality === 'low');
+    this.timers.begin();
     this.activeEffects = beams + sparks + flashes + blasts + debris + rockets.count * 2 + puffs + abilityEffects + flames;
+    this.timers.end();
     if (this.pov) {
       if (this.pov.apply(this.camera, sim, alpha, (x, z) => sim.terrain.heightAt(x, z))) { this.webgl.render(this.scene, this.camera); return; }
       this.setPov(null); // The soldier is gone: back to the battlefield view.
@@ -927,6 +933,7 @@ export class BattleRenderer {
   dispose() {
     this.snipers.dispose();
     this.coverRenderer.dispose();
+    this.timers.dispose();
     this.corpseRenderer?.dispose(); this.celebration?.dispose(); this.celebration = null; this.skyTexture?.dispose();
     this.resizeObserver.disconnect(); this.twist.dispose(); this.controls.dispose();
     this.bedrockDetail.texture.dispose();
