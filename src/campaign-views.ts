@@ -62,10 +62,14 @@ function otherKills(result: MissionResult) {
   return `<p class="campaign-muted report-other-kills">Other enemy deaths: ${rows.map(([label, count]) => `${label} <span data-other-kills="${label}">${count}</span>`).join(' · ')} · Total kills ${result.defeated.toLocaleString()}</p>`;
 }
 
+/** The end screens' minimize control (result-card.ts wires it): hides the card to show the battlefield behind it. It is the
+ *  card's first child so it can stay in reach (sticky) while a long report scrolls. */
+const minimizeButton = (label: string) => `<button type="button" class="result-minimize" data-minimize aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10.5h10" /></svg></button>`;
+
 /** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
 export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
   const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
-  return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">
+  return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">${minimizeButton('Minimize results')}
     <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
       <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent: troops lost here stay dead' : 'Simulated · nothing from this battle is kept, so retry as often as you like'}</p></div></header>
     ${reportStats(result)}
@@ -102,7 +106,7 @@ export function victoryView(victory: NonNullable<ReturnType<typeof acceptMission
   const { campaign, accepted, promoted, creditReward } = victory;
   const earned = accepted.reduce((total, level) => total + level.earned, 0), casualties = accepted.reduce((total, level) => total + level.casualties, 0);
   const spent = accepted.reduce((total, level) => total + level.spent, 0);
-  return `<section class="campaign-page victory-page"><header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
+  return `<section class="campaign-page victory-page">${minimizeButton('Minimize campaign victory')}<header class="campaign-heading"><div><p>${safe(campaign.planet ?? campaign.name)}</p><h1>Campaign victory</h1></div></header>
     ${campaign.rewards?.length ? `<section class="campaign-block campaign-award"><h2>Equipment unlocked</h2><p class="campaign-reward">${campaign.rewards.map(rewardBadge).join('')}</p><p class="campaign-muted">Available to buy in future battles.</p></section>` : ''}
     ${creditReward ? `<section class="campaign-block campaign-award"><h2>Credits awarded</h2><strong>+${credits(creditReward)}</strong><p class="campaign-muted">Added to your balance for conquering this planet.</p></section>` : ''}
     ${facts([['Levels won', accepted.length], ['Survivors', living], ['Casualties', casualties]])}

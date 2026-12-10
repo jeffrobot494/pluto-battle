@@ -8,7 +8,7 @@ import { RECRUIT_PRICE } from '../src/armory.ts';
 import { MAX_ARMY } from '../src/content.ts';
 import { WEAPON_ID } from '../src/config.ts';
 import { CampaignStore, memoryCampaignStorage } from '../src/campaign-storage.ts';
-import { reportView } from '../src/campaign-views.ts';
+import { reportView, victoryView } from '../src/campaign-views.ts';
 import { parseLibrary, sampleLibrary } from '../src/content.ts';
 import { defaultGameSettings, parseGameSettings } from '../src/game-settings.ts';
 import { deployArmy, prepareMission, ArmyPreview } from '../src/mission.ts';
@@ -191,6 +191,10 @@ test('winning a campaign pays its credit reward once, on its last unwon mission'
   const last = win(opening.next, second, 50, fixture);
   assert.equal(last.next.army.credits, before + 50 + 250);
   assert.equal(last.victory!.creditReward, 250);
+  // A3: campaign victory carries its own minimize control, which is not an action: only Return navigates.
+  const victory = victoryView(last.victory!, 10, last.next.army.credits);
+  assert.match(victory, /<section class="campaign-page victory-page"><button type="button" class="result-minimize" data-minimize aria-label="Minimize campaign victory"/);
+  assert.equal(victory.match(/<button/g)!.length, 2);
   assert.ok(parseLibrary(JSON.stringify({ ...fixture.library })).campaigns[0].creditReward === 250);
   assert.throws(() => parseLibrary(JSON.stringify({ ...fixture.library, campaigns: [{ ...rewarded, creditReward: -1 }] })), /could not be read/);
 });
@@ -317,6 +321,9 @@ test('mission results lead with kills, actual Plutonian deaths and the signed cr
   const view = (closing: number) => reportView({ ...result, report: { ...report, closing } }, 'Level 1', false, 'live');
   const html = view(report.opening + 120);
   assert.ok(html.indexOf('report-stats') < html.indexOf('report-section'), 'the stats come before both expanders');
+  // A3: the card's first child is its labeled minimize button, which is not one of the report actions.
+  assert.match(html, /^<section class="campaign-page report-page won"><button type="button" class="result-minimize" data-minimize aria-label="Minimize results" title="Minimize results">/);
+  assert.equal(html.match(/data-minimize[^>]*data-report-action|data-report-action[^>]*data-minimize/), null);
   assert.equal(stat(html, 'kills'), result.defeated.toLocaleString());
   assert.equal(stat(html, 'deaths'), '1');
   assert.equal(stat(html, 'credits'), '+120 cr');

@@ -11,6 +11,7 @@ import { readSetting, writeSetting } from './settings-store.ts';
 import { music } from './music.ts';
 import { journey } from './analytics.ts';
 import { mountHintOverlay } from './hint-overlay.ts';
+import { renderResultCard, restoreMinimizedResultCard } from './result-card.ts';
 import './holo-theme.css';
 import './ui-frame.css';
 import './mission.css';
@@ -51,12 +52,13 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     close() {
       generation++;
       disposeSession?.(); disposeSession = undefined; sessionBack = undefined; results = undefined;
-      session.replaceChildren();
+      session.replaceChildren(); delete session.dataset.resultCard; session.removeAttribute('data-minimized');
     },
     closeModal() {
       const dialogs = root.querySelectorAll<HTMLDialogElement>('dialog[open]');
       const dialog = dialogs[dialogs.length - 1];
-      if (!dialog) return false;
+      // A minimized results or victory card comes back before Back can leave it.
+      if (!dialog) return restoreMinimizedResultCard(root);
       dialog.close(); return true;
     },
     requestBack() { return sessionBack?.(); },
@@ -109,7 +111,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       journey.view('start_screen'); journey.checkpoint('start_screen_viewed');
     }
     if (state.screen === 'results' && state.report && results) {
-      results.innerHTML = reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode);
+      renderResultCard(results, `results:${state.navigation.generation}`, reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode), 'Show results');
       const error = results.querySelector<HTMLElement>('[data-report-error]')!;
       error.textContent = state.error ?? ''; error.hidden = !state.error;
       for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
@@ -123,9 +125,9 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     } else if (state.screen === 'victory' && state.victory) {
       // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.
       const host = results ?? session;
-      host.innerHTML = victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === 'buttons' ? 'Return to menu' : 'Return to Ship');
-      host.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
       const key = `${state.navigation.generation}:${state.victory.campaign.id}`;
+      renderResultCard(host, `victory:${key}`, victoryView(state.victory, state.save.army.soldiers.length, state.save.army.credits, presentation === 'buttons' ? 'Return to menu' : 'Return to Ship'), 'Show victory');
+      host.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => { void controller.navigate('campaign'); };
       if (observedVictory !== key) {
         observedVictory = key;
         journey.checkpoint('campaign_results_viewed', { campaign_id: state.victory.campaign.id, mode: 'live' });
