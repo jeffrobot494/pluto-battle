@@ -46,7 +46,7 @@ function make(v, scene) {
   const sim = new v.BattleSimulation(scene.count, 74319, v.CONFIG.capacity, tuning, world?.terrain, world?.navigation, equipment);
   if (scene.immortal) sim.hp.fill(1e8, 0, sim.used);
   if (scene.friendlyBlocking === false) sim.friendlyBlocking = false;
-  if (scene.trucks) sim.queue({ type: 'deployTrucks', teams: 3, x: 0, z: 0, radius: 100, limit: 12 });
+  if (scene.trucks) sim.queue({ type: 'deployVehicles', vehicle: 0, teams: 3, x: 0, z: 0, radius: 100, limit: 12 });
   if (scene.controlled) sim.setInfantryController({ name: 'Equivalence movement', decisionInterval: 15,
     decide(s, id) { const i = s.byId.get(id); return { moveTo: { x: i % 2 ? 4 : -4, z: s.team[i] ? 8 : -8 }, aimAt: 0, fire: false }; } });
   if (scene.models) v.installSideModels(sim, scene.models.map(m => m ? v.model : null), scene.models);

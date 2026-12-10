@@ -47,7 +47,7 @@ export class VehicleBenchmark {
       if (f.hp[v] < t.truckHealth && !this.vulnerable.has(f.id[v])) f.hp[v] = t.truckHealth;
     }
     if (sim.time >= this.nextPaint && !f.pendingCrews) {
-      sim.queue({ type: 'deployTrucks', x: 0, z: 0, radius: Math.hypot(sim.grid.halfWidth, sim.grid.halfDepth) + 1,
+      sim.queue({ type: 'deployVehicles', vehicle: 0, x: 0, z: 0, radius: Math.hypot(sim.grid.halfWidth, sim.grid.halfDepth) + 1,
         teams: this.mode === 'mixed' ? 1 : 3, solo: this.mode === 'sparse' });
       this.nextPaint = sim.time + 25;
     }

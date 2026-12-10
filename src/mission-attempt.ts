@@ -118,7 +118,7 @@ export class MissionAttempt {
       if (left > 0) return `${Math.ceil(left)}s`;
       if (upgrade.ability === 'reinforce' && !this.battle.reserve.soldiers.length) return 'No reserves';
     }
-    if (upgrade.kind === 'vehicle' && (upgrade.id === 'truck' && this.sim.vehicles.range === null || this.sim.vehicles.pendingCrews)) return 'Unavailable';
+    if (upgrade.kind === 'vehicle' && (VEHICLE_TYPES[vehicleTypeOf(upgrade.id)].turret?.range === 'turret' && this.sim.vehicles.range === null || this.sim.vehicles.pendingCrews)) return 'Unavailable';
     if (this.quote(upgrade, radius) > this.available) return 'Need credits';
     return '';
   }
@@ -156,24 +156,15 @@ export class MissionAttempt {
       sim.flushCommands();
       return true;
     }
-    if (upgrade.kind === 'vehicle' && upgrade.id === 'walker') {
-      const ids = justTap ? nearestEligible(sim, point, 2, slot => sim.vehicles.canAssignWalker(slot)) : undefined;
-      if (ids && ids.length !== 2) return false;
-      this.reservedTrucks = true;
-      sim.queue(ids ? { type: 'deployWalkerCrew', ids } : { type: 'deployWalkers', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.balance / price) });
-      sim.flushCommands(); this.settle(); return true;
-    }
     if (upgrade.kind === 'vehicle') {
-      // Trucks and other ground vehicles; a kind other than the truck names its type id on the command.
-      const type = vehicleTypeOf(upgrade.id), kind = type === TRUCK_TYPE ? {} : { vehicle: type };
-      const ids = justTap ? nearestEligible(sim, point, Math.min(JUST_TAP.upgradeTargetCount, VEHICLE_TYPES[type].seats.length), slot => sim.vehicles.canAssignTruck(slot)) : undefined;
-      if (ids && !ids.length) return false;
+      const vehicle = vehicleTypeOf(upgrade.id), kind = VEHICLE_TYPES[vehicle], full = kind.controller === 'walker';
+      const ids = justTap ? nearestEligible(sim, point, full ? kind.seats.length : Math.min(JUST_TAP.upgradeTargetCount, kind.seats.length),
+        slot => full ? sim.vehicles.canAssignWalker(slot) : sim.vehicles.canAssignTruck(slot)) : undefined;
+      if (ids && (!ids.length || full && ids.length !== kind.seats.length)) return false;
       this.reservedTrucks = true;
-      sim.queue(ids ? { type: 'deployTruckCrew', ids, ...kind }
-        : { type: 'deployTrucks', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.available / price), ...kind });
-      sim.flushCommands();
-      this.settle();
-      return true;
+      sim.queue(ids ? { type: 'deployVehicleCrew', vehicle, ids }
+        : { type: 'deployVehicles', vehicle, teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.available / price) });
+      sim.flushCommands(); this.settle(); return true;
     }
     const settings = justTap ? this.justTapAbilities : undefined;
     const drop = upgrade.ability === 'reinforce'

@@ -399,7 +399,7 @@ try {
     assert.equal(await sniper.getAttribute('aria-pressed'), 'false', 'another upgrade replaces the selection');
     await tap(position);
     const vehicle = (await actions()).at(-1);
-    assert.equal(vehicle?.type, 'deployTruckCrew');
+    assert.equal(vehicle?.type, 'deployVehicleCrew');
     assert.equal(vehicle.ids.length, 3);
     assert.equal(await view.locator('[data-upgrade=truck]').getAttribute('aria-pressed'), 'true');
     assert.equal(await view.locator('[data-upgrade=smoke] small').textContent(), '8 cr');

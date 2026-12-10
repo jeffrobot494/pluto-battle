@@ -6,7 +6,7 @@ export const TURRET_EFFECT = 5;
 
 export interface VehicleSeat { readonly name: string; readonly x: number; readonly y: number; readonly z: number }
 export interface VehicleTurret {
-  readonly effect: number; readonly damage: TuningKey; readonly interval: TuningKey;
+  readonly range: 'turret' | 'walker'; readonly effect: number; readonly damage: TuningKey; readonly interval: TuningKey;
   readonly x: number; readonly y: number; readonly z: number; readonly barrel: number; readonly radius: number;
 }
 /** Tuning keys for a wheeled or tracked chassis driven by the ground controller (src/truck-controller.ts). */
@@ -62,7 +62,7 @@ export const TRUCK = {
     { name: 'Gunner', x: 0, y: 0.48, z: -0.43 },
     { name: 'Passenger', x: 0.25, y: 0.36, z: 0.26 },
   ],
-  turret: { effect: TURRET_EFFECT, damage: 'turretDamage', interval: 'turretInterval', x: 0, y: 0.97, z: -0.30, barrel: 0.58, radius: 0.24 },
+  turret: { range: 'turret', effect: TURRET_EFFECT, damage: 'turretDamage', interval: 'turretInterval', x: 0, y: 0.97, z: -0.30, barrel: 0.58, radius: 0.24 },
   health: 'truckHealth',
   aimHeight: 0.65,
   drive: {
@@ -77,7 +77,7 @@ export const WALKER = {
  name: 'Walker', controller: 'walker', disks: [0], radius: 1.6, reach: 1.95,
  hull: { halfWidth: 1.47, halfLength: 1.56, bottom: 1.53, top: 3.2 },
  seats: [{ name: 'Driver', x: -0.36, y: 2.05, z: 0.12 }, { name: 'Gunner', x: 0.36, y: 2.05, z: 0.12 }],
- turret: { effect: 7, damage: 'walkerCannonDamage', interval: 'walkerCannonInterval', x: 0, y: 1.78, z: 1.3, barrel: 1.10, radius: 0.28 },
+ turret: { range: 'walker', effect: 7, damage: 'walkerCannonDamage', interval: 'walkerCannonInterval', x: 0, y: 1.78, z: 1.3, barrel: 1.10, radius: 0.28 },
  health: 'walkerHealth', aimHeight: 2.3, drive: null,
  footOffset: 1.07, footRadius: 0.43, footDepth: 0.64, legRadius: 0.26,
  hipHeight: 1.70, hipBack: -0.38, ankleHeight: 0.33,

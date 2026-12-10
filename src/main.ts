@@ -40,7 +40,7 @@ import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { ABILITY, castRadius, reinforcementCount, type DropSoldier } from './abilities.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, upgradeForKey, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
-import { groundType, TRUCK_TYPE, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
+import { groundType, TRUCK_TYPE, VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 
 const icons = {
   pause: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>',
@@ -78,6 +78,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (command.type === 'squadGo') return true;
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
       !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
+    if (command.type === 'deployVehicles' || command.type === 'deployVehicleCrew') return !!VEHICLE_TYPES[command.vehicle] && allowed(vehicleKeyOf(command.vehicle));
     if (command.type === 'deployWalkers' || command.type === 'deployWalkerCrew') return allowed('walker');
     if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return allowed(vehicleKeyOf(groundType(command.vehicle)));
     if (command.type === 'explode') return false;
@@ -301,23 +302,13 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     sim.queue({ type: 'upgrade', ids: [id], weapon: upgrade.weapon });
     if (paused) sim.flushCommands();
   }
-  function deployWalkers(point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
-    if (!allowed('walker') || sim.result !== 'running') return false;
-    sim.queue({ type: 'deployWalkers', teams: teamMask(target), x: point.x, z: point.z, radius });
-    if (paused) sim.flushCommands();
-    return true;
-  }
-  /** Trucks, or another ground vehicle kind (`vehicle`, a type id). */
-  function deployTrucks(point: { x: number; z: number }, radius: number, target = upgradeMenu.target, vehicle = TRUCK_TYPE) {
-    if (!allowed(vehicleKeyOf(vehicle)) || sim.result !== 'running') return false;
-    if (vehicle === TRUCK_TYPE && (effectiveTurretRange(tuning) === null || sim.vehicles.range === null)) return false;
-    const teams = teamMask(target);
-    sim.queue({ type: 'deployTrucks', teams, x: point.x, z: point.z, radius, ...(vehicle === TRUCK_TYPE ? {} : { vehicle }) });
-    if (paused) sim.flushCommands();
-    return true;
-  }
   function deployVehicle(id: UpgradeId, point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
-    return id === 'walker' ? deployWalkers(point, radius, target) : deployTrucks(point, radius, target, vehicleTypeOf(id as VehicleKey));
+    const vehicle = vehicleTypeOf(id as VehicleKey), kind = VEHICLE_TYPES[vehicle];
+    if (!kind || !allowed(id) || sim.result !== 'running') return false;
+    if (kind.turret?.range === 'turret' && (effectiveTurretRange(tuning) === null || sim.vehicles.range === null)) return false;
+    sim.queue({ type: 'deployVehicles', vehicle, teams: teamMask(target), x: point.x, z: point.z, radius });
+    if (paused) sim.flushCommands();
+    return true;
   }
   const teamMask = (target: UpgradeTarget) => target.teams.reduce<number>((mask, team) => mask | (1 << team), 0);
   /** Seconds until `upgrade` can be cast again by the target army (or both). */
@@ -366,7 +357,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
         if (first === undefined) return;
         const ids = candidates.filter(i => sim.team[i] === sim.team[first]).slice(0, 2).map(i => sim.id[i]);
         if (ids.length !== 2) return;
-        sim.queue({ type: 'deployWalkerCrew', ids });
+        sim.queue({ type: 'deployVehicleCrew', vehicle: vehicleTypeOf(upgrade.id), ids });
         sim.flushCommands();
         return;
       }

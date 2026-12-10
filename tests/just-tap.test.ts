@@ -90,7 +90,7 @@ test('a Truck tap buys one hull for its three nearest eligible soldiers and reco
   }
   const live = setup(), recorder = new ReplayRecorder({}, live.sim);
   live.attempt.issue(truck, point(0, 0), 'just-tap');
-  assert.deepEqual(recorder.events[0], { at: 0, kind: 'command', command: { type: 'deployTruckCrew', ids: live.crew } });
+  assert.deepEqual(recorder.events[0], { at: 0, kind: 'command', command: { type: 'deployVehicleCrew', vehicle: 0, ids: live.crew } });
   const playback = setup(), player = new ReplayPlayer(recorder.finish(), playback.sim, () => {});
   player.feed();
   for (const { sim, attempt, crew } of [live, playback]) {

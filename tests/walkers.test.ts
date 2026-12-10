@@ -244,3 +244,24 @@ test('crowded edge-of-map destruction yields space without injuring crew or near
   assert.deepEqual(Array.from(s.hp.subarray(0, s.used)), health);
   for (const id of ids) { const i = s.byId.get(id)!; assert.ok(Math.abs(s.x[i]) <= s.grid.halfWidth - s.radius[i]); assert.ok(Math.abs(s.z[i]) <= s.grid.halfDepth - s.radius[i]); }
 });
+
+test('legacy and registry deployment commands produce identical battles', () => {
+  for (const crew of [false, true]) {
+    const old = battle(), current = battle();
+    for (const s of [old, current]) { soldier(s, -.6, 0); soldier(s, .6, 0); soldier(s, 20, -20, 1); }
+    old.queue(crew ? { type: 'deployWalkerCrew', ids: [1, 2] } : { type: 'deployWalkers', teams: 1, x: 0, z: 0, radius: 5 });
+    current.queue(crew ? { type: 'deployVehicleCrew', vehicle: WALKER_TYPE, ids: [1, 2] }
+      : { type: 'deployVehicles', vehicle: WALKER_TYPE, teams: 1, x: 0, z: 0, radius: 5 });
+    old.flushCommands(); current.flushCommands();
+    for (let n = 0; n < 120; n++) { old.step(); current.step(); assert.equal(stateHash(current), stateHash(old)); }
+  }
+});
+
+test('registry deployment rejects unknown vehicle kinds', () => {
+  const s = battle(); soldier(s, 0, 0);
+  for (const vehicle of [-1, .5, 99, NaN]) {
+    s.queue({ type: 'deployVehicleCrew', vehicle, ids: [1] });
+    s.queue({ type: 'deployVehicles', vehicle, teams: 1, x: 0, z: 0, radius: 5 });
+  }
+  s.flushCommands(); assert.equal(s.vehicles.count, 0); assert.equal(s.vehicles.pendingCrews, 0);
+});

@@ -88,7 +88,7 @@ function run(map, terrainSeed) {
   f.startTrace();
   // The benchmark fixture repaints every 25 s and keeps hulls alive, as in the vehicle benchmark capture.
   const bench = fixture ? new VehicleBenchmark(workload) : null;
-  if (!bench) sim.queue({ type: 'deployTrucks', x: 0, z: 0, radius: Math.hypot(tuning.halfWidth, tuning.halfDepth) + 1, teams: 3 });
+  if (!bench) sim.queue({ type: 'deployVehicles', vehicle: 0, x: 0, z: 0, radius: Math.hypot(tuning.halfWidth, tuning.halfDepth) + 1, teams: 3 });
   let truckTicks = 0, holdTicks = 0, reverseTicks = 0;
   const startedAt = performance.now();
   while (sim.tick < ticks && sim.result === 'running') {
