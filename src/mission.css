@@ -88,32 +88,27 @@
 .mission-credits-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mission-battle .upgrade-controls { display: contents; }
 .mission-upgrades { display: contents; }
-/* Unlocked purchases only. Command abilities are one column at the right edge, first ability lowest, at the same spot on the
-   deploy screen, in battle and paused: their bottom sits just above Deploy / Clear All (--ability-bottom) on every screen.
-   A list taller than the room scrolls inside the column. Equipment fills rows from the column leftward (wrapping upward) to
-   the pause button; on the deploy screen it sits bottom-left instead, and the squads panel goes between it and the column.
-   The panel spans from below the top bar to the bottom inset; both rails are placed inside it. */
-.mission-battle { --ability-width: 66px; --ability-bottom: 66px; --ability-rail: calc(var(--ability-width) + 6px); --squads-width: clamp(90px, 26vw, 144px); }
-.mission-battle:not(:has(.mission-upgrades:not([hidden]) .mission-abilities .upgrade-button:not([hidden]))) { --ability-rail: 0px; }
-.mission-equipment-panel { position: absolute; top: calc(var(--safe-top) + 64px); left: calc(var(--safe-left) + 64px); right: calc(var(--safe-right) + 10px); bottom: var(--safe-bottom); z-index: 2; pointer-events: none; }
-.mission-equipment { position: absolute; left: 0; right: var(--ability-rail); bottom: 8px; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
+/* Unlocked purchases only, laid out the same on the deploy screen, in battle and paused. Equipment is the bottom row, just
+   above Deploy / Clear All and the pause button (--ability-bottom): it fills from the right corner leftward and wraps upward.
+   Command abilities are one column at the right edge directly above it, first ability lowest; a list taller than the room
+   scrolls inside the column. The panel spans from below the top bar down to that row and stacks the two. */
+.mission-battle { --ability-width: 66px; --ability-bottom: 66px; }
+.mission-equipment-panel { position: absolute; top: calc(var(--safe-top) + 64px); left: calc(var(--safe-left) + 10px); right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + var(--ability-bottom)); z-index: 2; pointer-events: none;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 6px; }
+.mission-equipment { flex: none; align-self: stretch; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
 .mission-equipment > * { pointer-events: auto; }
-/* Deploy screen: equipment sits bottom-left, above Clear All / Deploy and clear of the squads panel and ability column. */
-.deploying .mission-equipment-panel { left: calc(var(--safe-left) + 10px); }
-.deploying .mission-equipment { bottom: var(--ability-bottom); flex-direction: row; }
-.deploying:has(.deploy-squads:not([hidden])) .mission-equipment { right: calc(var(--ability-rail) + 10px + var(--squads-width)); }
 .deploying .mission-equipment .upgrade-button:is([data-upgrade=truck], [data-upgrade=walker]) { display: none; } /* vehicles are bought in battle */
 .mission-battle .upgrade-button[hidden] { display: none; }
 .mission-equipment:not(:has(.upgrade-button:not([hidden]))), .mission-abilities:not(:has(.upgrade-button:not([hidden]))) { display: none; }
 .mission-battle .mission-pause { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 9px; pointer-events: auto; }
 .mission-pause svg { width: 24px; height: 24px; }
 .mission-battle > .mission-pause { position: absolute; bottom: calc(var(--safe-bottom) + 8px); left: calc(var(--safe-left) + 10px); z-index: 2; }
-.mission-abilities { position: absolute; right: 0; bottom: var(--ability-bottom); max-height: calc(100% - var(--ability-bottom)); box-sizing: border-box;
+.mission-abilities { flex: 0 1 auto; min-height: 0; box-sizing: border-box;
   display: flex; flex-direction: column-reverse; gap: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; pointer-events: auto; }
 .mission-abilities::-webkit-scrollbar { display: none; }
 .mission-abilities .upgrade-button { flex: none; }
 .mission-battle .upgrade-button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 4px; min-height: 55px; background: var(--holo-tint); border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-size: .78rem; box-shadow: var(--holo-glow); }
-.mission-battle .mission-equipment .upgrade-button { width: 60px; font-size: clamp(.58rem, 2.6vw, .78rem); }
+.mission-battle .mission-equipment .upgrade-button { width: var(--ability-width); font-size: clamp(.58rem, 2.6vw, .78rem); }
 .mission-battle .upgrade-button[aria-pressed=true] { border-color: var(--accent); background: var(--holo-fill-active); }
 .mission-battle .upgrade-button svg { color: var(--upgrade); }
 .mission-battle .upgrade-button small { color: var(--money); font-size: .68rem; }
@@ -175,7 +170,8 @@
 .deploy-remaining strong { color: var(--accent); font-variant-numeric: tabular-nums; }
 .deploy-actions { display: flex; justify-content: center; gap: 12px; }
 .deploy-actions button { min-width: 120px; pointer-events: auto; }
-.deploy-squads { position: absolute; right: calc(var(--safe-right) + 10px + var(--ability-rail)); bottom: calc(var(--safe-bottom) + var(--ability-bottom)); z-index: 3; box-sizing: border-box; width: var(--squads-width); max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 146px); padding: 6px; border: 1px solid var(--edge); border-radius: 8px; background: var(--holo-tint); box-shadow: var(--holo-glow); display: flex; flex-direction: column; gap: 6px; }
+.deploy-squads { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + var(--ability-bottom)); z-index: 3; box-sizing: border-box; width: clamp(90px, 26vw, 144px); max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 146px); padding: 6px; border: 1px solid var(--edge); border-radius: 8px; background: var(--holo-tint); box-shadow: var(--holo-glow); display: flex; flex-direction: column; gap: 6px; }
+.deploy-squads[hidden] { display: none; }
 .deploy-squads h2 { margin: 0; font: 700 12px system-ui; }
 .deploy-squad-buttons { display: grid; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
 .deploy-squad-buttons::-webkit-scrollbar { display: none; }
@@ -191,6 +187,9 @@
 .deploy-buying :is(.deploy-remove-pins, .deploy-order) { display: none; }
 /* The deploy screen's "Tap to place troops" hint would mislead while a purchase or ability is armed. */
 body:has(.mission-battle.deploying.deploy-buying) .hint-overlay { visibility: hidden; }
+/* Placeholder squad placement buttons down the left edge of the deploy screen (mission-deploy.ts); not wired up yet. */
+.deploy-squad-slots { position: absolute; left: calc(var(--safe-left) + 10px); top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.mission-battle .deploy-squad-slots button { width: 66px; min-height: 55px; padding: 5px 4px; border: 1px dashed var(--edge); border-radius: 7px; background: var(--holo-tint); box-shadow: var(--holo-glow); color: var(--ink); font-size: .78rem; pointer-events: auto; }
 /* Command abilities queued on the deploy screen (deploy-orders.ts): the ability's icon on its zone; tap to cancel. */
 .deploy-orders { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .mission-battle button.deploy-order { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
@@ -225,7 +224,6 @@ body:has(.mission-battle.deploying.deploy-buying) .hint-overlay { visibility: hi
 .mission-result .result-panel :is(h2,p) { margin: 0; }
 @media (max-height: 540px) {
   /* Short (landscape) screens: the ability column becomes two, filled bottom-up from the right edge. */
-  .mission-battle { --ability-rail: calc(2 * var(--ability-width) + 12px); }
   .mission-abilities { width: calc(2 * var(--ability-width) + 6px); flex-flow: row-reverse wrap-reverse; align-content: flex-start; }
   .deploy-squads { max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 166px); } /* clear the Simulated / Live label */
   .mission-hud { padding-top: calc(var(--safe-top) + 4px); padding-bottom: 4px; gap: 4px; padding-right: calc(var(--safe-right) + 66px); } /* clear the audio button */

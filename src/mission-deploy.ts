@@ -20,6 +20,7 @@ export class DeployPhase {
   readonly preview: ArmyPreview;
   readonly tap = (point: GroundPoint | null) => this.placeTapGroup(point);
   private readonly panel: HTMLElement;
+  private readonly squadSlots: HTMLElement;
   private readonly header: HTMLElement;
   private readonly labels: HTMLElement;
   private readonly squadPanel: HTMLElement;
@@ -79,7 +80,13 @@ export class DeployPhase {
       const count = document.createElement('small'); count.textContent = `${squad.members.length} soldiers`;
       button.append(name, count); roster.append(button);
     }
-    this.squadPanel.hidden = !squads.length; host.append(this.squadPanel);
+    // Hidden for now: the squads panel is coming back in a different spot. Until then a tap places any soldier, squad or not.
+    this.squadPanel.hidden = true; host.append(this.squadPanel);
+    // Placeholder squad placement buttons down the left edge; they do nothing yet.
+    this.squadSlots = document.createElement('div');
+    this.squadSlots.className = 'deploy-squad-slots'; this.squadSlots.setAttribute('aria-label', 'Squad placement (placeholder)');
+    this.squadSlots.innerHTML = [1, 2, 3].map(n => `<button type="button" aria-disabled="true" title="Placeholder: squad placement">Squad ${n}</button>`).join('');
+    host.append(this.squadSlots);
     this.squadPanel.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button[data-squad]');
       if (!button || button.disabled || this.launching) return;
@@ -276,7 +283,8 @@ export class DeployPhase {
   private placeTapGroup(point: GroundPoint | null) {
     if (this.launching) return true;
     const squad = this.squads.find(q => q.id === this.selectedSquad);
-    const assigned = new Set(this.squads.flatMap(q => q.members)), placed = new Set([...this.preview.records.values()].map(s => s.id));
+    // Squad members are held back for their squad's button only while the squads panel is shown.
+    const assigned = new Set(this.squadPanel.hidden ? [] : this.squads.flatMap(q => q.members)), placed = new Set([...this.preview.records.values()].map(s => s.id));
     const available = this.army.soldiers.filter(s => !assigned.has(s.id) && !placed.has(s.id)).slice(0, JUST_TAP.deploymentCount).map(s => s.id);
     const group = squad ? this.preview.placeIdentifiedGroup(this.spawn(), point, [...squad.members], squad.id)
       : this.squads.length ? this.preview.placeIdentifiedGroup(this.spawn(), point, available, undefined, true) : this.preview.placeTapGroup(this.spawn(), point);
@@ -369,7 +377,7 @@ export class DeployPhase {
   dispose() {
     this.disposed = true;
     hints.screenHidden('Deploy');
-    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove();
+    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.squadSlots.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }
 }

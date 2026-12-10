@@ -279,7 +279,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       // While paused only soldier equipment and command abilities can be planned; vehicles wait for the battle.
       const status = !deploy && paused && upgrade.kind === 'vehicle' ? 'Paused' : shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
       button.disabled = !!status && !chosen;
-      const label = status || (chosen ? 'Aiming' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
+      const label = status || (chosen ? upgrade.kind === 'ability' ? 'Aiming' : 'Give' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
       if (small.textContent !== label) small.textContent = label;
     }
