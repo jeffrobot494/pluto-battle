@@ -20,7 +20,8 @@
   .po-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
   .po-tabs button[aria-pressed="true"] { color: var(--po-bg); background: var(--po-text); }
   [hidden] { display: none !important; }
-  .po-build { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; font-size: 12px; color: var(--po-muted); }
+  .po-filters { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 16px; }
+  .po-build { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--po-muted); }
   .po-build select { font: inherit; font-size: 14px; color: var(--po-text); background: var(--po-bg); border: 1px solid var(--po-line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
   .po-build select:focus-visible { outline: 2px solid var(--po-text); outline-offset: 3px; }
   .po-scroll { overflow-x: auto; }
@@ -57,8 +58,14 @@
     <button type="button" data-view="sessions" aria-pressed="false" aria-controls="po-sessions">Individual sessions</button>
     <button type="button" data-view="missions" aria-pressed="false" aria-controls="po-missions">Mission results</button>
   </nav>
-  <div class="po-build" id="po-build-bar" hidden>
-    <label for="po-build">Build</label><select id="po-build"></select><span id="po-build-note"></span>
+  <div class="po-filters">
+    <div class="po-build">
+      <label for="po-platform">Platform</label>
+      <select id="po-platform"><option value="all">All platforms</option><option value="mobile">Mobile</option><option value="desktop">Desktop</option></select>
+    </div>
+    <div class="po-build" id="po-build-bar" hidden>
+      <label for="po-build">Build</label><select id="po-build"></select><span id="po-build-note"></span>
+    </div>
   </div>
 
   <section id="po-aggregate" aria-label="Aggregate player checkpoints">
@@ -75,7 +82,7 @@
   <section id="po-sessions" aria-label="Individual player sessions" hidden>
     <div class="po-scroll">
       <table aria-label="Player sessions">
-        <thead><tr><th>Session opened</th><th>Player</th><th class="po-number">Last event<span class="po-sub">Time since launch</span></th><th class="po-number">Missions<span class="po-sub">Started / won</span></th><th>Last gameplay action</th><th>Exit observed?</th></tr></thead>
+        <thead><tr><th>Session opened</th><th>Player<span class="po-sub">Platform</span></th><th class="po-number">Last event<span class="po-sub">Time since launch</span></th><th class="po-number">Missions<span class="po-sub">Started / won</span></th><th>Last gameplay action</th><th>Exit observed?</th></tr></thead>
         <tbody id="po-session-rows"></tbody>
       </table>
     </div>
@@ -91,7 +98,8 @@
         <tbody id="po-mission-rows"></tbody>
       </table>
     </div>
-    <footer><span>No result: battle started without a recorded outcome. These attempts are excluded from win %. From stored sessions only.</span></footer>
+    <footer><span>No result: battle started without a recorded outcome. These attempts are excluded from win %.</span></footer>
+    <footer><span id="po-missions-note"></span></footer>
   </section>
 
   <footer><span id="po-status" role="status" aria-live="polite"></span></footer>
@@ -131,9 +139,15 @@
   }
 
   const hash = new URLSearchParams(location.hash.slice(1));
+  const PLATFORMS = { all: 'All platforms', mobile: 'Mobile', desktop: 'Desktop' };
   let view = hash.get('view') ?? 'aggregate', build = hash.get('build') ?? '', selected = null, last = null;
+  let platform = PLATFORMS[hash.get('platform')] ? hash.get('platform') : 'all';
+  $('#po-platform').value = platform;
   function saveHash() {
-    history.replaceState(null, '', `#${new URLSearchParams(build ? { view, build } : { view })}`);
+    const params = { view };
+    if (platform !== 'all') params.platform = platform;
+    if (build) params.build = build;
+    history.replaceState(null, '', `#${new URLSearchParams(params)}`);
   }
   function switchView(value) {
     view = ['aggregate', 'sessions', 'missions'].includes(value) ? value : 'aggregate';
@@ -161,9 +175,12 @@
     $('#po-errors').innerHTML = errors.map(e => `<li>${esc(e)}</li>`).join('');
     $('#po-source').textContent = `Funnel downloaded ${when(data.funnel.downloadedAtUtc)} · sessions downloaded ${when(data.sessions.downloadedAtUtc)} · times in ${zone}`;
 
-    const funnel = data.funnel.versions;
+    const shown = data.platforms[platform];
+    const where = platform === 'all' ? '' : ` · ${PLATFORMS[platform].toLowerCase()} players only`;
+    const funnel = shown.funnel;
     $('#po-aggregate-note').textContent = funnel
-      ? `Starter live funnel · last 30 days · one column per game version, newest first · players reached, and % of that version's players who opened the game · platforms added up within a version`
+      ? `Starter live funnel · last 30 days${where} · one column per game version, newest first · players reached, and % of that version's players who opened the game · `
+        + (platform === 'all' ? 'mobile and desktop added up within a version' : platform === 'mobile' ? 'Run platforms android, ios and mobile-web' : 'Run platform web (mostly desktop browsers)')
       : '';
     $('#po-funnel-head').innerHTML = '<tr><th>Checkpoint</th>' + (funnel ?? []).map(v => {
       const opened = v.rows[0].players;
@@ -175,20 +192,20 @@
         return `<td class="po-number">${cell.players}<span class="po-sub">${cell.percent === null ? '—' : cell.percent + '%'}</span></td>`;
       }).join('') + '</tr>').join('')
       : `<tr><td colspan="1" class="po-empty">${data.funnel.downloadedAtUtc
-        ? 'The latest funnel download has no <code>starter_campaign_v2</code> rows yet. Builds with this funnel have to be played first.'
+        ? platform !== 'all' && data.platforms.all.funnel ? `The latest funnel download has no ${PLATFORMS[platform].toLowerCase()} players.` : 'The latest funnel download has no <code>starter_campaign_v2</code> rows yet. Builds with this funnel have to be played first.'
         : 'No funnel downloaded yet. Press Refresh (needs <code>rundot</code> signed in).'}</td></tr>`;
 
     // Builds come from the data: newest first, "Unknown build" (records saved before builds had IDs) last.
-    const builds = data.builds;
+    const builds = shown.builds;
     if (build && !builds.some(b => b.build === build)) build = '';
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    $('#po-build').innerHTML = `<option value="">All builds · ${plural(data.sessions.rows.length, 'session')}</option>`
+    $('#po-build').innerHTML = `<option value="">All builds · ${plural(shown.sessions.length, 'session')}</option>`
       + builds.map(b => `<option value="${esc(b.build)}"${b.build === build ? ' selected' : ''} title="${esc(b.build)}">${esc(buildName(b.build, b.runVersion))} · ${plural(b.sessions, 'session')}</option>`).join('');
     const picked = builds.find(b => b.build === build);
     $('#po-build-note').textContent = picked ? `${plural(picked.players, 'player')}` : `${plural(builds.length, 'build')} in the stored sessions`;
     saveHash();
 
-    const sessions = data.sessions.rows.filter(s => !build || s.build === build);
+    const sessions = shown.sessions.filter(s => !build || s.build === build);
     $('#po-session-rows').innerHTML = sessions.length ? sessions.map((s, i) => {
       const exit = s.exit
         ? `${esc(s.exit.label)}<span class="po-sub">at ${span(s.exit.seconds)}${s.exit.detail ? ' · ' + esc(s.exit.detail) : ''}</span>`
@@ -197,30 +214,36 @@
       const events = s.events.map((e, j) => `<li><time>${stamp(e.seconds)}</time>${esc(e.label)}${j === s.events.length - 1 && !s.exit ? ' — last recorded event' : ''}</li>`).join('');
       return `<tr data-session="${i}"><td><button class="po-open" type="button" aria-expanded="false" aria-controls="po-detail-${i}">${esc(when(s.startedAtUtc))}</button>`
         + `<span class="po-sub" title="${esc(s.build)}">${esc(buildName(s.build, s.runVersion))}</span></td>`
-        + `<td title="${esc(s.playerId)}">${esc(s.player)}</td><td class="po-number">${span(s.lastEventSeconds)}</td>`
+        + `<td title="${esc(s.playerId)}">${esc(s.player)}<span class="po-sub">${PLATFORMS[s.platform]}</span></td><td class="po-number">${span(s.lastEventSeconds)}</td>`
         + `<td class="po-number">${s.started} / ${s.won}</td>`
         + `<td>${s.lastAction ? `${esc(s.lastAction.label)}<span class="po-sub">at ${span(s.lastAction.seconds)}</span>` : '—'}</td><td>${exit}</td></tr>`
-        + `<tr class="po-detail" id="po-detail-${i}" hidden><td colspan="6"><strong>${esc(s.player)} · events since launch</strong><ul class="po-events">${events}</ul>`
+        + `<tr class="po-detail" id="po-detail-${i}" hidden><td colspan="6"><strong>${esc(s.player)} · ${PLATFORMS[s.platform]} · events since launch</strong><ul class="po-events">${events}</ul>`
         + (s.droppedEvents ? `<p>${s.droppedEvents} earlier event${s.droppedEvents === 1 ? '' : 's'} not kept (a session stores its first event and the latest 63).</p>` : '')
         + (s.exit || !last ? '' : '<p>No exit event recorded. Total time in the game is unknown.</p>') + '</td></tr>';
     }).join('') : `<tr><td colspan="6" class="po-empty">${build ? 'No stored sessions from this build.' : data.sessions.downloadedAtUtc
-      ? 'The latest session download has no stored sessions.'
+      ? `The latest session download has no stored ${platform === 'all' ? '' : PLATFORMS[platform].toLowerCase() + ' '}sessions.`
       : 'No sessions downloaded yet. Sessions are stored only by builds made with <code>npm run build:session-proof</code>; press Refresh to download them.'}</td></tr>`;
     document.querySelectorAll('[data-session]').forEach(row => row.addEventListener('click', () => select(selected === row.dataset.session ? null : row.dataset.session)));
     select(selected !== null && Number(selected) < sessions.length ? selected : null);
-    const notes = [`${plural(sessions.length, 'session')} from ${plural(picked ? picked.players : data.sessions.players, 'player')}${picked ? ' in this build' : ''}`,
+    const notes = [`${plural(sessions.length, 'session')} from ${plural(picked ? picked.players : shown.players, 'player')}${picked ? ' in this build' : ''}${where}`,
       'each player keeps their latest 3 sessions', 'select a start time for events'];
+    if (platform !== 'desktop') notes.push('sessions saved before builds recorded a platform count as mobile (those builds stored phones only)');
     if (data.sessions.possiblyTruncated) notes.push('player list hit the download limit; not every player is shown');
     if (data.sessions.failures) notes.push(`${data.sessions.failures} player record${data.sessions.failures === 1 ? '' : 's'} could not be read`);
     $('#po-sessions-note').textContent = notes.join(' · ');
 
-    const missions = picked ? picked.missions : data.missions;
+    const missions = picked ? picked.missions : shown.missions;
+    $('#po-missions-note').textContent = `${platform === 'all' ? 'Mobile and desktop' : PLATFORMS[platform]} players · from stored sessions only`;
     $('#po-mission-rows').innerHTML = missions.length ? missions.map(m =>
       `<tr><td>${esc(m.mission)}${m.detail ? `<span class="po-sub">${esc(m.detail)}</span>` : ''}</td><td>${esc(m.mode)}</td>`
       + `<td class="po-number">${m.wins}</td><td class="po-number">${m.losses}</td><td class="po-number">${m.noResult}</td>`
       + `<td class="po-number">${m.winPercent === null ? '—' : m.winPercent + '%'}</td></tr>`).join('')
-      : `<tr><td colspan="6" class="po-empty">No battles in the stored sessions${picked ? ' from this build' : ''} yet.</td></tr>`;
+      : `<tr><td colspan="6" class="po-empty">No battles in the stored ${platform === 'all' ? '' : PLATFORMS[platform].toLowerCase() + ' '}sessions${picked ? ' from this build' : ''} yet.</td></tr>`;
   }
+  $('#po-platform').addEventListener('change', event => {
+    platform = event.target.value; selected = null;
+    if (last) render(last);
+  });
   $('#po-build').addEventListener('change', event => {
     build = event.target.value; selected = null;
     if (last) render(last);

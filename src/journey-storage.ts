@@ -19,10 +19,14 @@ export interface StoredJourney {
   eventSchemaVersion?: 1 | 2;
   /** The game build that recorded the session (payload build_id). Absent on records saved before builds had one. */
   buildId?: string;
+  /** From the host SDK at connect. Absent on records saved before sessions carried one; those builds stored phones only. */
+  platform?: JourneyPlatform;
 }
+export type JourneyPlatform = 'mobile' | 'desktop';
 export interface JourneyBundle { schemaVersion: 1 | 2; sessions: StoredJourney[] }
 export interface JourneyStorageHost {
   getProfile(): { id: string; isAnonymous?: boolean };
+  system: { isMobile(): boolean };
   appStorage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> };
   leaderboard: { submitScore(params: { mode: string; period: string; score: number; duration: number }): Promise<{ accepted: boolean }> };
 }
@@ -39,6 +43,7 @@ export function parseJourneyBundle(raw: string): JourneyBundle {
       || !Array.isArray(s.events) || s.events.length > MAX_SESSION_EVENTS
       || (s.eventSchemaVersion !== undefined && ![1, 2].includes(s.eventSchemaVersion))
       || (s.buildId !== undefined && typeof s.buildId !== 'string')
+      || (s.platform !== undefined && s.platform !== 'mobile' && s.platform !== 'desktop')
       || s.events.some(e => !e || !readableEvents.has(e.name) || typeof e.atUtc !== 'string' || !Number.isFinite(Date.parse(e.atUtc))
         || !Number.isFinite(e.elapsedSeconds) || e.elapsedSeconds < 0 || typeof e.screen !== 'string'))) {
     throw new Error('Invalid journey proof data');
@@ -93,6 +98,7 @@ export class JourneyStorage {
       if (!profile.id || profile.id === 'unknown-user' || profile.id.length > 256) throw new Error('No real profile');
       this.session.playerId = profile.id;
       if (typeof profile.isAnonymous === 'boolean') this.session.isAnonymous = profile.isAnonymous;
+      this.session.platform = host.system.isMobile() ? 'mobile' : 'desktop';
       const raw = await host.appStorage.getItem(JOURNEY_STORAGE_KEY);
       this.history = raw === null ? [] : parseJourneyBundle(raw).sessions;
       if (host.getProfile().id !== profile.id || this.history.some(s => s.playerId !== profile.id)) throw new Error('Identity mismatch');

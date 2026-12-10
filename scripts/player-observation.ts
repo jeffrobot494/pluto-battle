@@ -24,14 +24,20 @@ export interface StoredSession {
   events: StoredEvent[]; droppedEvents: number;
   /** The game build that recorded it (src/build-id.ts); absent on records saved before builds carried one. */
   buildId?: string;
+  /** 'mobile' or 'desktop', from the host SDK. Absent on records saved before sessions carried one: those builds stored phones only. */
+  platform?: Platform;
 }
+export type Platform = 'mobile' | 'desktop';
+/** The page's platform picker: every view is computed once per choice. */
+export const PLATFORM_FILTERS = ['all', 'mobile', 'desktop'] as const;
+export type PlatformFilter = typeof PLATFORM_FILTERS[number];
 /** The names the page shows for campaigns and missions, from content/library.json. */
 export interface Names { campaigns: Map<string, string>; levels: Map<string, string> }
 
 export interface FunnelRow { step: number; label: string; players: number; percent: number | null }
 export interface FunnelVersion { version: string; rows: FunnelRow[] }
 export interface SessionRow {
-  id: string; player: string; playerId: string; build: string; runVersion: string | null; startedAtUtc: string; lastEventSeconds: number;
+  id: string; player: string; playerId: string; platform: Platform; build: string; runVersion: string | null; startedAtUtc: string; lastEventSeconds: number;
   started: number; won: number; lastAction: { label: string; seconds: number } | null;
   exit: { label: string; detail: string; seconds?: number } | null;
   events: { seconds: number; label: string }[]; droppedEvents: number;
@@ -67,12 +73,21 @@ export function parseCsv(text: string): Record<string, string>[] {
 }
 
 /**
- * Unique players per starter funnel step, one funnel per game version, newest version first; null when the export has
- * no rows for this funnel. Within a version the export also splits each step by platform; those rows are added up, so a
- * player seen on two platforms counts twice.
+ * Run's funnel platforms: `android`, `ios` and `mobile-web` are phones; `web` (and anything else, such as a Steam
+ * channel) is desktop.
  */
-export function buildFunnel(csv: string): FunnelVersion[] | null {
-  const rows = parseCsv(csv).filter(row => row.funnel_name === FUNNEL);
+export function funnelPlatform(name: string): Platform {
+  return /android|ios|mobile/i.test(name) ? 'mobile' : 'desktop';
+}
+
+/**
+ * Unique players per starter funnel step, one funnel per game version, newest version first; null when the export has
+ * no rows for this funnel (on this platform). Within a version the export also splits each step by Run platform; those
+ * rows are added up, so a player seen on two platforms counts twice.
+ */
+export function buildFunnel(csv: string, platform: PlatformFilter = 'all'): FunnelVersion[] | null {
+  const rows = parseCsv(csv).filter(row => row.funnel_name === FUNNEL
+    && (platform === 'all' || funnelPlatform(row.platform ?? '') === platform));
   if (!rows.length) return null;
   const versions = [...new Set(rows.map(row => row.game_version || UNKNOWN_VERSION))].sort(newestFirst);
   return versions.map(version => {
@@ -154,6 +169,7 @@ function actionLabel(event: StoredEvent): string {
 }
 
 const buildOf = (s: StoredSession) => s.buildId || UNKNOWN_BUILD;
+export const platformOf = (s: StoredSession): Platform => s.platform === 'desktop' ? 'desktop' : 'mobile';
 
 /** Sessions grouped by the build that recorded them, newest build first; records without a build ID last. */
 export function groupByBuild(sessions: StoredSession[]): { build: string; sessions: StoredSession[] }[] {
@@ -193,7 +209,7 @@ export function buildSessions(sessions: StoredSession[], names: Names, versions 
     const action = [...events].reverse().find(e => e.name !== 'session_end' && e.name !== 'navigation_error');
     const end = [...events].reverse().find(e => e.name === 'session_end');
     return {
-      id: s.sessionId, playerId: s.playerId, build: buildOf(s), runVersion: versions.get(buildOf(s)) ?? null, startedAtUtc: s.startedAtUtc,
+      id: s.sessionId, playerId: s.playerId, platform: platformOf(s), build: buildOf(s), runVersion: versions.get(buildOf(s)) ?? null, startedAtUtc: s.startedAtUtc,
       player: `${s.isAnonymous === false ? 'Player' : 'Guest'} ${letters.get(s.playerId)}`,
       lastEventSeconds: last?.elapsedSeconds ?? 0,
       started: events.filter(e => e.name === 'mission_started').length,
@@ -259,12 +275,35 @@ export function readNames(root: string): Names {
   };
 }
 
-export interface Observation {
-  funnel: { versions: FunnelVersion[] | null; downloadedAtUtc: string | null };
-  sessions: { rows: SessionRow[]; players: number; downloadedAtUtc: string | null; possiblyTruncated: boolean; failures: number };
+/** Everything one platform choice shows. */
+export interface PlatformView {
+  funnel: FunnelVersion[] | null;
+  sessions: SessionRow[];
+  players: number;
   /** Mission results across every build. */
   missions: MissionRow[];
   builds: BuildGroup[];
+}
+export interface Observation {
+  funnel: { downloadedAtUtc: string | null };
+  sessions: { downloadedAtUtc: string | null; possiblyTruncated: boolean; failures: number };
+  platforms: Record<PlatformFilter, PlatformView>;
+}
+
+/** One platform's share of the downloads. Players letter across all platforms, so a player keeps one name in every view. */
+export function buildPlatformViews(funnelCsv: string | null, sessions: StoredSession[], names: Names,
+  versions = new Map<string, string>()): Record<PlatformFilter, PlatformView> {
+  const rows = buildSessions(sessions, names, versions);
+  return Object.fromEntries(PLATFORM_FILTERS.map(platform => {
+    const of = sessions.filter(s => platform === 'all' || platformOf(s) === platform);
+    return [platform, {
+      funnel: funnelCsv === null ? null : buildFunnel(funnelCsv, platform),
+      sessions: rows.filter(r => platform === 'all' || r.platform === platform),
+      players: new Set(of.map(s => s.playerId)).size,
+      missions: buildMissions(of, names),
+      builds: buildBuilds(of, names, versions),
+    }];
+  })) as Record<PlatformFilter, PlatformView>;
 }
 
 /** The latest downloads, read fresh on each request. */
@@ -273,10 +312,8 @@ export function loadObservation(root: string): Observation {
   const versions = runVersions(readBuildLog(root));
   const analytics = resolve(root, 'artifacts/analytics');
   const latest = existsSync(analytics) ? readdirSync(analytics).filter(d => existsSync(resolve(analytics, d, 'funnel.csv'))).sort().at(-1) : undefined;
-  const funnel = latest
-    ? { versions: buildFunnel(readFileSync(resolve(analytics, latest, 'funnel.csv'), 'utf8')),
-      downloadedAtUtc: latest.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z') }
-    : { versions: null, downloadedAtUtc: null };
+  const funnelCsv = latest ? readFileSync(resolve(analytics, latest, 'funnel.csv'), 'utf8') : null;
+  const funnel = { downloadedAtUtc: latest ? latest.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z') : null };
 
   const proof = resolve(root, 'artifacts/player-sessions/proof');
   const manifestPath = resolve(proof, 'manifest.json');
@@ -294,11 +331,9 @@ export function loadObservation(root: string): Observation {
   }
   return {
     funnel,
-    sessions: { rows: buildSessions(sessions, names, versions), players: new Set(sessions.map(s => s.playerId)).size,
-      downloadedAtUtc: manifest.fetchedAtUtc ?? null, possiblyTruncated: !!manifest.possiblyTruncated,
+    sessions: { downloadedAtUtc: manifest.fetchedAtUtc ?? null, possiblyTruncated: !!manifest.possiblyTruncated,
       failures: manifest.failures?.length ?? 0 },
-    missions: buildMissions(sessions, names),
-    builds: buildBuilds(sessions, names, versions),
+    platforms: buildPlatformViews(funnelCsv, sessions, names, versions),
   };
 }
 

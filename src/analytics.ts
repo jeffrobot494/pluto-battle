@@ -43,7 +43,5 @@ if (hosted) void import('@series-inc/rundot-game-sdk/api').then(({ default: api 
   for (const call of pending.splice(0)) send(call);
   // onPause can mean a host overlay/ad, so it must not count as a player quitting.
   api.lifecycles.onQuit(() => journey.end('quit'));
-  if (journeyStore) void api.initializeAsync().then(() => {
-    if (api.system.isMobile()) return journeyStore.connect(api);
-  }).catch(() => { console.warn('Journey proof: SDK initialization failed'); });
+  if (journeyStore) void api.initializeAsync().then(() => journeyStore.connect(api)).catch(() => { console.warn('Journey proof: SDK initialization failed'); });
 }).catch(() => { pending.length = 0; });

@@ -57,7 +57,9 @@ can truncate events. Run groups by host session, which may span reloads, while o
 **Viewer:** with `npm run dev` running, open `/player-observation.html`. It shows the starter funnel (Aggregate, all
 hosted players, from the latest `funnel.csv`), stored sessions and per-mission win % (from the latest `sessions:fetch`,
 session-proof players only). Its Refresh button runs `analytics:fetch` and `sessions:fetch`, so it needs `rundot` signed
-in. The page's data logic is `scripts/player-observation.ts`.
+in. A Platform picker (All / Mobile / Desktop) filters every view: the funnel maps Run's `android`, `ios` and `mobile-web`
+to Mobile and `web` (or anything else) to Desktop; stored sessions use their own `platform`, shown under each player. The
+page's data logic is `scripts/player-observation.ts`.
 
 Standalone play sends nothing to Run. Dev/browser-test builds retain `window.__journeyEvents` for local verification.
 The editor's battle playtests and replay viewer do not install these campaign callbacks. SDK failures do not block play.
@@ -68,9 +70,9 @@ described below.
 
 This extends the existing `PlayerJourney` pipeline: the same `journey_id`, events and lifecycle callbacks feed aggregate
 analytics and a tiny stored record. It adds no second tracker, input listeners, sign-in flow, room, or external server.
-Normal builds keep this extension disabled. This proof measures hosted **phone players only** via SDK `system.isMobile()`;
-desktop developer downloads, replay viewing and tests remain supported. It does not implement every tap, a browser viewer,
-or production battle recording. See the [observation roadmap](player-observation-plan.md) for those later phases.
+Normal builds keep this extension disabled. This proof stores hosted players on every platform; each session records
+`platform` (`mobile` or `desktop`, from SDK `system.isMobile()` at connect). Records saved before the field existed came from
+builds that stored phones only, so the viewer counts them as mobile. It does not implement every tap or production battle recording. See the [observation roadmap](player-observation-plan.md) for those later phases.
 
 `src/journey-storage.ts` writes only `pluto-journey-proof-v1` in per-player Run `appStorage`: up to three page opens,
 64 selected events per open, and 128 KiB total. Each record has the existing journey ID, `getProfile().id`, optional

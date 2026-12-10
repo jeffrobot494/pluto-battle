@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBuilds, buildFunnel, buildMissions, buildSessions, groupByBuild, newestFirst, parseCsv, runVersions, UNKNOWN_BUILD,
+import { buildBuilds, buildFunnel, buildMissions, buildPlatformViews, buildSessions, funnelPlatform, groupByBuild, newestFirst, parseCsv, runVersions, UNKNOWN_BUILD,
   type StoredEvent, type StoredSession } from '../scripts/player-observation.ts';
 
 const names = { campaigns: new Map([['eps', 'Epsilon IV']]), levels: new Map([['m1', 'First Landing']]) };
@@ -114,4 +114,25 @@ test('the deploy log labels builds with their Run version; unlogged and unknown 
   const sessions = [{ ...session('s1', 'p1', 0, []), buildId: 'b2' }, { ...session('s2', 'p1', 9, []), buildId: 'b3' }, session('s3', 'p2', 5, [])];
   assert.deepEqual(buildBuilds(sessions, names, versions).map(b => [b.build, b.runVersion]), [['b3', null], ['b2', '1.52.0'], [UNKNOWN_BUILD, null]]);
   assert.deepEqual(buildSessions(sessions, names, versions).map(r => [r.id, r.runVersion]), [['s2', null], ['s3', null], ['s1', '1.52.0']]);
+});
+
+test('platform: every view splits into mobile and desktop; untagged records are mobile; players keep one letter', () => {
+  const csv = ['funnel_name,step_number,unique_players,platform,game_version',
+    'starter_campaign_v2,1,2,android,1.52.0', 'starter_campaign_v2,1,1,mobile-web,1.52.0', 'starter_campaign_v2,1,4,web,1.52.0',
+    'starter_campaign_v2,1,5,web,1.51.0'].join('\n');
+  const played = (id: string, playerId: string, start: number, platform?: 'mobile' | 'desktop') => ({ ...session(id, playerId, start, [
+    event('mission_started', 10, { context: mission(id) }), event('mission_finished', 20, { outcome: 'plutonians', context: mission(id) })]), platform });
+  const views = buildPlatformViews(csv, [played('phone', 'p1', 0, 'mobile'), played('old', 'p2', 5), played('pc', 'p1', 9, 'desktop')], names);
+  assert.deepEqual(views.all.funnel!.map(v => [v.version, v.rows[0].players]), [['1.52.0', 7], ['1.51.0', 5]]);
+  assert.deepEqual(views.mobile.funnel!.map(v => [v.version, v.rows[0].players]), [['1.52.0', 3]]);
+  assert.deepEqual(views.desktop.funnel!.map(v => [v.version, v.rows[0].players]), [['1.52.0', 4], ['1.51.0', 5]]);
+  assert.deepEqual(views.all.sessions.map(r => [r.id, r.player, r.platform]),
+    [['pc', 'Guest A', 'desktop'], ['old', 'Guest B', 'mobile'], ['phone', 'Guest A', 'mobile']]);
+  assert.deepEqual(views.mobile.sessions.map(r => r.id), ['old', 'phone']);
+  assert.deepEqual(views.desktop.sessions.map(r => [r.id, r.player]), [['pc', 'Guest A']]);
+  assert.deepEqual([views.all.players, views.mobile.players, views.desktop.players], [2, 2, 1]);
+  assert.deepEqual([views.all.missions[0].wins, views.mobile.missions[0].wins, views.desktop.missions[0].wins], [3, 2, 1]);
+  assert.deepEqual([views.mobile.builds[0].sessions, views.desktop.builds[0].sessions], [2, 1]);
+  assert.equal(buildPlatformViews(null, [], names).desktop.funnel, null);
+  assert.deepEqual(['android', 'ios', 'mobile-web', 'web', 'steam'].map(funnelPlatform), ['mobile', 'mobile', 'mobile', 'desktop', 'desktop']);
 });

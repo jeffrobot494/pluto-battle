@@ -8,12 +8,13 @@ import { JourneyStorage, JOURNEY_STORAGE_KEY, parseJourneyBundle, MAX_SESSION_EV
 import { fetchSessions } from '../scripts/fetch-sessions.mjs';
 
 function setup(id = 'guest-one', sessionId = 'open-one', buildId?: string) {
-  let time = Date.parse('2026-12-08T20:00:00Z'), profileId = id;
+  let time = Date.parse('2026-12-08T20:00:00Z'), profileId = id, mobile = true;
   const data = new Map<string, string>([['campaign-save', 'untouched']]);
   const warnings: string[] = [], indexed: object[] = [];
   const storage = new JourneyStorage(sessionId, () => time, stage => warnings.push(stage));
   const host = {
     getProfile: () => ({ id: profileId, isAnonymous: true }),
+    system: { isMobile: () => mobile },
     appStorage: { getItem: async (key: string) => data.get(key) ?? null,
       setItem: async (key: string, value: string) => { data.set(key, value); } },
     leaderboard: { submitScore: async (params: object) => {
@@ -22,8 +23,23 @@ function setup(id = 'guest-one', sessionId = 'open-one', buildId?: string) {
     } },
   };
   const journey = new PlayerJourney({ event: (name, payload) => storage.record(name, payload), funnel() {} }, () => time, sessionId, buildId);
-  return { storage, host, journey, data, indexed, warnings, advance: () => { time += 61_000; }, identity: (id: string) => { profileId = id; } };
+  return { storage, host, journey, data, indexed, warnings, advance: () => { time += 61_000; }, identity: (id: string) => { profileId = id; },
+    desktop: () => { mobile = false; } };
 }
+
+test('each stored session records whether it was played on a phone or a desktop', async () => {
+  const phone = setup();
+  phone.journey.checkpoint('game_loaded');
+  await phone.storage.connect(phone.host);
+  assert.equal(parseJourneyBundle(phone.data.get(JOURNEY_STORAGE_KEY)!).sessions[0].platform, 'mobile');
+  const pc = setup('guest-two', 'open-two');
+  pc.desktop();
+  pc.journey.checkpoint('game_loaded');
+  await pc.storage.connect(pc.host);
+  assert.equal(parseJourneyBundle(pc.data.get(JOURNEY_STORAGE_KEY)!).sessions[0].platform, 'desktop');
+  assert.throws(() => parseJourneyBundle(JSON.stringify({ schemaVersion: 2, sessions: [{
+    ...parseJourneyBundle(pc.data.get(JOURNEY_STORAGE_KEY)!).sessions[0], platform: 'toaster' }] })));
+});
 
 test('existing journey ID/events persist before discovery, with no other save writes or raw public metadata', async () => {
   const s = setup();
