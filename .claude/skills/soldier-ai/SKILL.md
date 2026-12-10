@@ -25,12 +25,13 @@ node --experimental-strip-types --no-warnings scripts/<tool>.ts ...
 | Tool | Use it to |
 | --- | --- |
 | `ai-test.ts --suite practice\|validation --weights W --baseline legacy` | Run the named-check scenarios. Output goes to `artifacts/ai/runs/<scenario>/<label>/` (`summary.txt`, `trace.json`, `replay.json`). |
-| `ai-rescore.ts --trace T --soldier S [--tick N] --weights A --weights B` | Show whether a weight edit changes one recorded decision, before you run anything. |
+| `ai-rescore.ts --trace T --soldier S [--tick N] --weights A [--skills a,b] --weights B` | Show whether a weight edit changes one recorded decision, before you run anything. |
 | `ai-results.ts [--status] [--only vN] [--force]` | Refresh the results library (`ai/results/`): only stale or missing cells run. `npm run ai:watch` does this automatically on every change. |
 | `ai-sweep.ts --weights W [--opponent legacy\|self\|V] [--maps tune\|holdout\|validation]` | Run 30 v 30 army battles on 8 maps, from both sides, with a tally. This is the evidence for any win/loss claim. `--save` and `--compare` check digests. |
 | `ai-replay.ts [replay.json] [--every s] [--until s]` | Explain a saved battle in about 2 s: per-side timeline of deaths, shots, guns in reach, formation depth and decision mix, with hash checks. With no path it reads the newest file in `artifacts/replays/`. |
 | `ai-bench.ts --count 500 --weights W` | Measure cost per tick. The model has to run on phones. |
 | `ai-commander.ts --weights W [--opponent V] [--map craters:3] [--swapped] [--every s] [--kinds]` | Commander timeline for one battle (commander-led models, e.g. v5): each squad's posture, odds, line and front; with `--kinds`, members' distance past the line and chosen kinds. Use it first when a squad model stalls or routs. |
+| `ai-sniper.ts --suite sniper --weights W --skills sniper-range` | Sniper distance keeping per scenario: time to an outward move and to the band, nearest-enemy distance, time inside enemy range, shots, kills, survival; runs twice for a determinism check. |
 | `ai-flag.ts <pluto-flag-*.json>` | Turn a player's flagged mistake into a scenario under `ai/scenarios/flags/`. |
 
 ## Rules that are easy to break
@@ -74,6 +75,7 @@ For "why did this side win or lose", **run `ai-replay.ts` first and answer from 
 ## Lessons already paid for
 
 - A sniper caught inside rifle range already has danger near 1 on every option, so penalties added to `danger` saturate and erase the escape signal. Lower `kill` instead (`sniper-range`). The same applies to wounded fall-back in v4.
+- Hp-relative features (exposure, closing, threat) are 5x larger at play health 20 than at 100. A skill gate like `3 × trained` leaks into untrained soldiers there, and an absolute penalty saturates `kill` to 0 on every option. Gate with a big constant (10+), check `--train none` digests against no skills, and reward *relative* gains (`nearestSpacing − spacingNow`) instead of absolute penalties (`sniper-range`, 2026-12-10).
 - Rewarding crowds for rockets pulled trained soldiers forward into rocket range: 2–14. Only *suppressing* bad rocket shots helped.
 - Shotgun skills can't help: fights almost never come within 4 u. That's a balance question, not an AI one.
 - Under the `bands` rule, two equal lines stall out of reach (v2 mirror). The `net` rule (v3) fixed it.

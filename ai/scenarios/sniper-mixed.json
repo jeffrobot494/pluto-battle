@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "name": "sniper-mixed",
+  "description": "Play tuning. Open ground. Four soldiers a side 17 u apart; the candidate side has a trained sniper carrying sniper rifle, laser rifle, shotgun and a rocket, plus a rocket carrier and two riflemen; the enemy has a rocket carrier, a shotgunner and two riflemen, all on the model. Good play: the sniper creates distance from the closest enemy without dropping its other skills (rocket-crowd), and the side wins.",
+  "seed": 79,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 16,
+    "halfDepth": 26,
+    "navigation": true
+  },
+  "tuning": {
+    "health": 20,
+    "range": 18
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "model"
+  },
+  "soldiers": [
+    {
+      "name": "sniper",
+      "team": 0,
+      "x": 0,
+      "z": -6,
+      "weapons": [
+        "sniper",
+        "rifle",
+        "shotgun",
+        "rocket"
+      ],
+      "skills": [
+        "sniper",
+        "rocket",
+        "shotgun",
+        "rifle"
+      ]
+    },
+    {
+      "name": "rocketeer",
+      "team": 0,
+      "x": -3,
+      "z": -5.5,
+      "weapons": [
+        "rifle",
+        "rocket"
+      ],
+      "skills": [
+        "rocket"
+      ]
+    },
+    {
+      "name": "ally1",
+      "team": 0,
+      "x": 3,
+      "z": -5.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "ally2",
+      "team": 0,
+      "x": 6,
+      "z": -6,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle1",
+      "team": 1,
+      "x": -4.5,
+      "z": 11,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rifle2",
+      "team": 1,
+      "x": -1.5,
+      "z": 11.5,
+      "weapons": [
+        "rifle"
+      ]
+    },
+    {
+      "name": "rocket1",
+      "team": 1,
+      "x": 1.5,
+      "z": 11.5,
+      "weapons": [
+        "rifle",
+        "rocket"
+      ]
+    },
+    {
+      "name": "shot1",
+      "team": 1,
+      "x": 4.5,
+      "z": 11,
+      "weapons": [
+        "rifle",
+        "shotgun"
+      ]
+    }
+  ],
+  "timeLimit": 40,
+  "watch": [
+    "sniper"
+  ],
+  "checks": [
+    {
+      "name": "sniper survives",
+      "type": "survives",
+      "soldier": "sniper"
+    },
+    {
+      "name": "enemy destroyed",
+      "type": "casualties",
+      "team": 1,
+      "min": 4
+    },
+    {
+      "name": "no waypoint shuffling",
+      "type": "noShuffle",
+      "soldier": "sniper",
+      "maxReversals": 3,
+      "windowTicks": 180
+    }
+  ]
+}

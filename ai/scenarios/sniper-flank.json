@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "name": "sniper-flank",
+  "description": "Play tuning. A trained sniper faces two riflemen holding 23.4 u north: its natural target. A third rifleman starts 16 u to the west behind a rock (no line of sight, so the sniper keeps aiming north) and walks at the sniper, firing once it sees it. Good play: keep distance from the closest enemy (the flanker), not from the aim target, and shoot the flanker before it settles inside rifle range. Bad play: hold toward the pair while the flanker closes from the side.",
+  "seed": 71,
+  "terrain": {
+    "kind": "flat",
+    "halfWidth": 22,
+    "halfDepth": 26,
+    "navigation": true,
+    "rocks": [
+      {
+        "x": -6,
+        "z": -6,
+        "radius": 1.6,
+        "base": -0.1,
+        "height": 2.6,
+        "angle": 0.2
+      }
+    ]
+  },
+  "tuning": {
+    "health": 20,
+    "range": 18
+  },
+  "controllers": {
+    "candidate": "model",
+    "opponent": "scripted"
+  },
+  "soldiers": [
+    {
+      "name": "sniper",
+      "team": 0,
+      "x": 0,
+      "z": -6,
+      "weapons": [
+        "sniper",
+        "rifle"
+      ],
+      "skills": [
+        "sniper"
+      ]
+    },
+    {
+      "name": "rifle1",
+      "team": 1,
+      "x": -2,
+      "z": 17.3,
+      "weapons": [
+        "rifle"
+      ],
+      "script": [
+        {
+          "label": "hold and shoot",
+          "hold": true,
+          "aimAt": "nearest",
+          "fire": true
+        }
+      ]
+    },
+    {
+      "name": "rifle3",
+      "team": 1,
+      "x": 2,
+      "z": 17.3,
+      "weapons": [
+        "rifle"
+      ],
+      "script": [
+        {
+          "label": "hold and shoot",
+          "hold": true,
+          "aimAt": "nearest",
+          "fire": true
+        }
+      ]
+    },
+    {
+      "name": "flanker",
+      "team": 1,
+      "x": -16,
+      "z": -6,
+      "weapons": [
+        "rifle"
+      ],
+      "script": [
+        {
+          "label": "walk at the sniper",
+          "moveTo": [
+            0,
+            -6
+          ],
+          "aimAt": "sniper",
+          "fire": true,
+          "until": {
+            "distanceBelow": [
+              "flanker",
+              "sniper",
+              11
+            ]
+          }
+        },
+        {
+          "label": "hold and shoot",
+          "hold": true,
+          "aimAt": "sniper",
+          "fire": true
+        }
+      ]
+    }
+  ],
+  "timeLimit": 30,
+  "watch": [
+    "sniper"
+  ],
+  "checks": [
+    {
+      "name": "sniper survives",
+      "type": "survives",
+      "soldier": "sniper"
+    },
+    {
+      "name": "kills the flanker",
+      "type": "kills",
+      "soldier": "sniper",
+      "target": "flanker"
+    },
+    {
+      "name": "no waypoint shuffling",
+      "type": "noShuffle",
+      "soldier": "sniper",
+      "maxReversals": 3,
+      "windowTicks": 180
+    }
+  ]
+}

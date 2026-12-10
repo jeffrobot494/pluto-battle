@@ -30,7 +30,7 @@ const I = {
   closingThreat: F('closingThreat'), strengthShare: F('strengthShare'), hpEdge: F('hpEdge'), routeProgress: F('routeProgress'), stalled: F('stalled'), shotLead: F('shotLead'),
   hpVsAllies: F('hpVsAllies'), screened: F('screened'),
   squadOdds: F('squadOdds'), lineOver: F('lineOver'), lineProgress: F('lineProgress'), squadPress: F('squadPress'), squadFallBack: F('squadFallBack'),
-  autoWeapon: F('autoWeapon'), trained: F('trained'), blastExtra: F('blastExtra'), blastAllies: F('blastAllies'),
+  autoWeapon: F('autoWeapon'), trained: F('trained'), nearestSpacing: F('nearestSpacing'), spacingNow: F('spacingNow'), nearestReach: F('nearestReach'), blastExtra: F('blastExtra'), blastAllies: F('blastAllies'),
   slotHidden: F('slotHidden'), slotFlank: F('slotFlank'), slotDurability: F('slotDurability'), slotBlast: F('slotBlast'), slotCrowd: F('slotCrowd'),
   coverIdle: F('coverIdle'), rocketIncoming: F('rocketIncoming'), inSlot: F('inSlot'), tradeLoss: F('tradeLoss'),
 };
@@ -424,6 +424,22 @@ export class Battlefield {
       }
       return [Math.max(0, foes - 1), friends];
     };
+    // Nearest enemy on foot to a waypoint (trained soldiers only). `enemies` is nearest-first from the soldier, so the
+    // scan stops once an enemy stands farther from the soldier than the best distance plus the walk.
+    const nearestFrom = (px: number, py: number, pz: number) => {
+      const walk = Math.hypot(px - x, pz - z);
+      let best = Infinity;
+      nearestNow = -1;
+      for (const j of enemies) {
+        if (Math.sqrt(this.enemyD2[j]) - walk > best) break;
+        const d = Math.hypot(sim.x[j] - px, sim.z[j] - pz, sim.y[j] - py);
+        if (d < best) { best = d; nearestNow = j; }
+      }
+      return Number.isFinite(best) ? best : 2 * myReach;
+    };
+    let nearestNow = -1;
+    const spacingNow = trainedMask && myReach > 0 ? nearestFrom(x, y, z) / myReach : 0;
+    const nearestReach = trainedMask && myReach > 0 && nearestNow >= 0 ? sim.longestRange(nearestNow) / myReach : 0;
     const build = (kind: CandidateKind, move: boolean, px: number, pz: number, fire: boolean, note: string, weapon = NO_WEAPON): Candidate => {
       const raw = new Float64Array(FEATURE_COUNT);
       const jumping = kind === 'jump';
@@ -542,7 +558,11 @@ export class Battlefield {
         raw[I.squadOdds] = squad.odds; raw[I.lineOver] = Math.max(0, ahead); raw[I.lineProgress] = Math.abs(aheadNow) - Math.abs(ahead);
         raw[I.squadPress] = squad.posture === 'press' ? 1 : 0; raw[I.squadFallBack] = squad.posture === 'fallBack' ? 1 : 0;
       } else if (this.commander) raw[I.squadOdds] = 0.5;
-      if (trainedMask) for (let w = 0; w < TRAINED_FEATURE.length; w++) if (TRAINED_FEATURE[w] >= 0 && trainedMask & (1 << w)) raw[TRAINED_FEATURE[w]] = 1;
+      if (trainedMask) {
+        for (let w = 0; w < TRAINED_FEATURE.length; w++) if (TRAINED_FEATURE[w] >= 0 && trainedMask & (1 << w)) raw[TRAINED_FEATURE[w]] = 1;
+        raw[I.nearestSpacing] = myReach > 0 ? nearestFrom(px, py, pz) / myReach : 0;
+        raw[I.spacingNow] = spacingNow; raw[I.nearestReach] = nearestReach;
+      }
       if (skilled && fireable) {
         raw[WEAPON_FEATURE[shot.w]] = 1; raw[I.autoWeapon] = weapon === NO_WEAPON ? 1 : 0;
         raw[I.trained] = trainedMask & (1 << shot.w) ? 1 : 0;
