@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { HINTS, HINTS_SEEN_KEY, HintManager, type Hint, type HintOverlay } from '../src/hints.ts';
 import { readSetting, writeSetting } from '../src/settings-store.ts';
 
-function setup(list: readonly Hint[] = HINTS, targets = new Set<string>(HINTS.flatMap(h => h.placement === 'anchored' ? [h.target] : []))) {
+const anchorOf = (id: string) => (HINTS.find(h => h.id === id) as Extract<Hint, { placement: 'anchored' }>).target;
+/** A new player: every anchored target is showing except the sniper tile, which stays hidden until it is unlocked. */
+const newPlayerTargets = () => new Set<string>(HINTS.flatMap(h => h.placement === 'anchored' && h.id !== 'deploy_sniper_unlocked' ? [h.target] : []));
+
+function setup(list: readonly Hint[] = HINTS, targets = newPlayerTargets()) {
   writeSetting(HINTS_SEEN_KEY, '[]');
   const timers: (() => void)[] = [];
   const manager = new HintManager(list, run => { timers.push(run); return timers.length as unknown as ReturnType<typeof setTimeout>; }, () => {});
@@ -24,6 +28,22 @@ test('the deploy hint shows on the first deploy screen of any mission, stays up 
   assert.equal(manager.current, undefined);
   manager.screenHidden('Deploy'); manager.screenShown('Deploy');
   assert.equal(manager.current, undefined);
+});
+
+test('the sniper hint waits for the first deploy screen with the sniper tile unlocked, then points at it once', () => {
+  const { manager, tap, targets } = setup();
+  manager.screenShown('Deploy');
+  manager.notify('soldier_deployed');
+  assert.equal(manager.current, undefined, 'no hint while the sniper is locked');
+  manager.screenHidden('Deploy');
+  targets.add(anchorOf('deploy_sniper_unlocked'));
+  manager.screenShown('Deploy');
+  assert.equal(manager.current?.id, 'deploy_sniper_unlocked');
+  assert.equal(manager.current?.text, 'Equip your soldiers with snipers before battle');
+  tap();
+  assert.equal(manager.current, undefined);
+  manager.screenHidden('Deploy'); manager.screenShown('Deploy');
+  assert.equal(manager.current, undefined, 'seen once dismissed');
 });
 
 test('a mission hint shows on that mission\'s deploy screen only, before the general deploy hint', () => {

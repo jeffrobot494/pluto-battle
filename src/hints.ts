@@ -53,6 +53,10 @@ export const HINTS: readonly Hint[] = [
   { id: 'cliffs_of_zenobia_rockets', screen: 'Deploy', level: '2737476619-4249550674-1239685841-1308190872', placement: 'centered',
     text: 'Those two soldiers in the south have Rocket Launchers.\nWatch out.', dismissOn: 'tapAnywhere' },
   { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed', seenOn: 'show' },
+  // The sniper tile is hidden until Epsilon IV's reward unlocks it, so this waits for the first deploy screen after that.
+  { id: 'deploy_sniper_unlocked', screen: 'Deploy', placement: 'anchored',
+    target: '.mission-equipment [data-upgrade="sniper"]', arrowSide: 'down',
+    text: 'Equip your soldiers with snipers before battle', dismissOn: 'tapAnywhere' },
   { id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="simulate"]', arrowSide: 'down',
     text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' },
