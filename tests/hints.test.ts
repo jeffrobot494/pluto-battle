@@ -60,34 +60,21 @@ test('closing the screen mid-hint hides a dismiss-seen hint without marking it s
   assert.equal(manager.current?.id, 'a');
 });
 
-test('the squads hint needs the first campaign beaten and a visible Back, and is dismissed by tapping it', () => {
+test('the reset-profile hint shows on the main menu only with few troops and a visible Settings, and is dismissed by tapping it', () => {
   const { manager, tap, targets } = setup();
-  manager.screenShown('Campaign', { firstCampaignBeaten: false });
-  assert.equal(manager.current, undefined);
-  manager.screenHidden('Campaign');
-  const back = (HINTS.find(h => h.id === 'campaign_after_first_win') as Extract<Hint, { placement: 'anchored' }>).target;
-  targets.delete(back);
-  manager.screenShown('Campaign', { firstCampaignBeaten: true });
-  assert.equal(manager.current, undefined, 'skipped while Back is missing');
-  manager.screenHidden('Campaign'); targets.add(back);
-  manager.screenShown('Campaign', { firstCampaignBeaten: true });
-  assert.equal(manager.current?.id, 'campaign_after_first_win');
-  manager.notify('soldier_deployed');
-  assert.equal(manager.current?.id, 'campaign_after_first_win', 'other events leave it up');
-  tap();
-  assert.equal(manager.current, undefined);
-  assert.deepEqual(JSON.parse(readSetting(HINTS_SEEN_KEY)!), ['campaign_after_first_win']);
-});
-
-test('the reset-profile hint shows on the main menu only with few troops, and is dismissed by tapping Settings', () => {
-  const { manager, tap } = setup();
   manager.screenShown('MainMenu', { fewTroops: false });
   assert.equal(manager.current, undefined);
   manager.screenHidden('MainMenu');
+  const settings = (HINTS.find(h => h.id === 'main_menu_few_troops') as Extract<Hint, { placement: 'anchored' }>).target;
+  targets.delete(settings);
+  manager.screenShown('MainMenu', { fewTroops: true });
+  assert.equal(manager.current, undefined, 'skipped while Settings is missing');
+  manager.screenHidden('MainMenu'); targets.add(settings);
   manager.screenShown('MainMenu', { fewTroops: true });
   assert.equal(manager.current?.id, 'main_menu_few_troops');
   tap();
   assert.equal(manager.current, undefined);
+  assert.ok(JSON.parse(readSetting(HINTS_SEEN_KEY)!).includes('main_menu_few_troops'));
   manager.screenHidden('MainMenu'); manager.screenShown('MainMenu', { fewTroops: true });
   assert.equal(manager.current, undefined, 'seen once dismissed');
 });

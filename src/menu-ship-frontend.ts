@@ -54,8 +54,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || performance.now() < Math.max(coverUntil, fadeUntil));
   function showHints(screen: HintScreen | undefined, state: FrontendState) {
     if (screen !== hintScreen && hintScreen) hints.screenHidden(hintScreen);
-    if (screen && screen !== hintScreen) hints.screenShown(screen, {
-      firstCampaignBeaten: state.save.completed.length > 0, fewTroops: state.save.army.soldiers.length < FEW_TROOPS });
+    if (screen && screen !== hintScreen) hints.screenShown(screen, { fewTroops: state.save.army.soldiers.length < FEW_TROOPS });
     hintScreen = screen;
   }
 

@@ -9,7 +9,7 @@ import { readSetting, writeSetting } from './settings-store.ts';
 /** MissionSelect: a campaign's mission list with a mission chosen, so its Simulate and Live buttons are showing. */
 export type HintScreen = 'MainMenu' | 'Campaign' | 'MissionSelect' | 'Deploy';
 /** Extra conditions a screen supplies when it opens. */
-export type HintFlag = 'firstCampaignBeaten' | 'fewTroops';
+export type HintFlag = 'fewTroops';
 /** The player has "few troops" (the fewTroops flag) below this many soldiers. New players start with 100. */
 export const FEW_TROOPS = 50;
 export type HintFlags = Partial<Record<HintFlag, boolean>>;
@@ -53,9 +53,6 @@ export const HINTS: readonly Hint[] = [
   { id: 'cliffs_of_zenobia_rockets', screen: 'Deploy', level: '2737476619-4249550674-1239685841-1308190872', placement: 'centered',
     text: 'Those two soldiers in the south have Rocket Launchers.\nWatch out.', dismissOn: 'tapAnywhere' },
   { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed', seenOn: 'show' },
-  { id: 'campaign_after_first_win', screen: 'Campaign', condition: 'firstCampaignBeaten', placement: 'anchored',
-    target: '.ship-menu-ui .ship-bar [data-back]', arrowSide: 'up',
-    text: 'Create squads for more control over your troops.', dismissOn: 'tapTarget' },
   { id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="simulate"]', arrowSide: 'down',
     text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' },
