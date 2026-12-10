@@ -1,0 +1,17 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-10T03:33:23.115Z",
+  "mode": "generate",
+  "prompt": "Game UI icon set for the mobile sci-fi tactics game Plutonian Tactics. Six icons arranged in a clean 3 columns x 2 rows grid on a flat near-black background (#0a120c), generous even spacing, no text, no labels, no numbers. Each icon is a simple bold flat silhouette glyph, readable at 20 pixels, drawn in warm alarm red (#ff352b) with a thin orange (#ff8a2a) inner highlight, slight soft red glow, sitting inside a rounded-square badge with a thin dark red outline. Consistent stroke weight and visual size across all six. These mark enemy \"Planetary Defense\" buildings.\nRow 1, left to right:\n1. Veil Array (sensor jammer): a tall angular antenna mast with three concentric jamming arcs broadcasting outward and a small slash through the arcs.\n2. Skyfall Battery (orbital defense cannon): a heavy angular cannon barrel on a faceted base pointing steeply upward toward a small orbit arc.\n3. Black Well Refinery (fuel refinery): a single fuel drop shape overlapping a small refinery tower with a flame on top.\nRow 2, left to right:\n4. Forgeworks (heavy weapons factory): a simple rocket shape crossed over an anvil / factory gear.\n5. Hive Barracks (troop barracks): a stepped hexagonal hive bunker with three small capsule soldier silhouettes in front of it.\n6. Cyber Attack Dome: a faceted geodesic dome with a lightning-bolt / circuit spike rising from the top.\nFlat vector look, crisp edges, no gradients beyond the subtle glow, no 3D rendering, no photorealism.",
+  "image": "pd-icons.png",
+  "sha256": "68d1de84c933c247400620996958fdbf989b84e74b52e9c23ee1d46ca7f1eadf",
+  "size": "1536x1024",
+  "width": 1536,
+  "height": 1024,
+  "requested_size": "1536x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [],
+  "codex_session_id": "01a25e02-778b-7b50-a134-04fb3d723509",
+  "duration_ms": 53990
+}

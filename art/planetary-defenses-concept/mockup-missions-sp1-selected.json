@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-10T03:40:12.829Z",
+  "mode": "edit",
+  "prompt": "UI mockup edit of this mobile game mission select screen for the planet Sectoid Prime, with the mission SECTOID PRIME I selected. Keep the overall layout, fonts, lime-green holographic panel style, the map, the description, \"Enemies 100\" and \"Victory 0 cr\" exactly. Changes:\n1. In the SECTOID PRIME II list row (the second row, not selected), put a small red rounded-square icon badge (the Hive Barracks icon: bottom-middle icon of reference image 1, a stepped hive bunker with three small soldier silhouettes) just left of the word READY. The other two rows get no icon.\n2. In the preview pane, below the map and stats and above the SIMULATE / LIVE buttons, add one red (#ff352b) line of text in the pane's normal body font size with the small red Hive Barracks icon on its left: \"Enemy soldiers DOUBLED by Planetary Defenses\". The preview pane grows slightly taller to fit; the SIMULATE and LIVE buttons stay at its bottom unchanged.\nAll text crisp, legible and spelled exactly as given; change nothing else.",
+  "image": "mockup-missions-sp1-selected.png",
+  "sha256": "87f8ce99145ced6dd8893f9c1a25faaf49d96256c4469b6edf41ae64ef7250fd",
+  "size": "853x1844",
+  "width": 853,
+  "height": 1844,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\reference\\current-mission-select-sp1.png",
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\pd-icons.png"
+  ],
+  "codex_session_id": "01a25e08-c86e-7e31-8e30-97dde761b96a",
+  "duration_ms": 49436
+}

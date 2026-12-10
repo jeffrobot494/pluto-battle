@@ -1,0 +1,21 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-10T03:41:13.566Z",
+  "mode": "edit",
+  "prompt": "UI mockup edit of this mobile game mission select screen for the planet Sectoid Prime, with the mission SECTOID PRIME II selected. Keep the overall layout, fonts, lime-green holographic panel style and background exactly. Changes:\n1. Remove the lime speech-bubble tooltip (\"Fight this battle for real...\") completely, revealing the content under it.\n2. In the SECTOID PRIME II list row, put a small red rounded-square icon badge (the Hive Barracks icon: bottom-middle icon of reference image 1) just left of the word READY.\n3. In the preview pane, the right column next to the map reads, top to bottom: the description \"The expected Sectoid counter attack. Commit your forces wisely.\" (may wrap), then \"Enemies\" with the value \"206\", then \"Victory\" with \"0 cr\".\n4. Below the map and stats, above the SIMULATE / LIVE buttons, add a \"PLANETARY DEFENSE\" block, full pane width: a small uppercase label \"PLANETARY DEFENSE\" in muted lime, then a row with a small square thumbnail of the Hive Barracks building (reference image 2), the red Hive Barracks icon, and the bold title \"Hive Barracks\", followed by one line of normal text: \"Win this mission to destroy it. Enemy soldiers are halved on every Sectoid Prime mission.\"\n5. Under that block, one red (#ff352b) line of text with the small red Hive Barracks icon on its left: \"Enemy soldiers DOUBLED by Planetary Defenses\".\nThe preview pane grows taller to fit; SIMULATE and LIVE buttons stay at its bottom unchanged. All text crisp, legible and spelled exactly as given.",
+  "image": "mockup-missions-sp2-selected.png",
+  "sha256": "b751bc38e370611b7f7c5e7b5a9597802de6f1c52363573714b735d75bd87e24",
+  "size": "853x1844",
+  "width": 853,
+  "height": 1844,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\reference\\current-mission-select-sp2.png",
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\pd-icons.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\pd-5-hive-barracks.png"
+  ],
+  "codex_session_id": "01a25e09-89ab-7382-9527-f9fe68e2ad29",
+  "duration_ms": 60735
+}

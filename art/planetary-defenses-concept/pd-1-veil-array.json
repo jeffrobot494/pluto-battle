@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-10T03:34:12.517Z",
+  "mode": "generate",
+  "prompt": "Game-ready concept for a low-poly 3D structure model in the mobile sci-fi tactics game Plutonian Tactics. Asset: \"Veil Array\", an enemy sensor-jamming installation (a Planetary Defense). Single building, centered, elevated three-quarter isometric camera like the gameplay reference, on a small flat patch of faceted lavender-purple ground, plain flat mid-grey backdrop, soft contact shadow. Style: broad readable low-poly faceted shapes, flat matte materials, visible polygon facets, restrained soft lighting, simple enough to model in a few hundred polygons. Architecture matches the Sectoid fortress in reference 2: dark charcoal angular slabs, thick sloped walls, orange structural trim bands, narrow glowing red slit lights. Design: a squat angular base bunker supporting a cluster of three tall tapering antenna spires of different heights joined by a lattice ring, with a tilted dish and a pulsing red emitter at the top; faint translucent red jamming rings radiate outward around the spires. Clear, unique silhouette that reads at tiny mobile scale. Include two tiny orange Sectoid capsule soldiers with red slit visors near the door for scale (short chunky capsule bodies as in reference 1). No text, no labels, no UI, no photorealism, no lime green.",
+  "image": "pd-1-veil-array.png",
+  "sha256": "ecbd295981eae22e967a5bd3a4a5233b978444789f5f32f798f2138da89ec6d6",
+  "size": "1254x1254",
+  "width": 1254,
+  "height": 1254,
+  "requested_size": "1024x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\skills\\pluto-battle-visuals\\references\\battlefield-mobile.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\campaign-previews-v1\\03-sectoid-prime.png"
+  ],
+  "codex_session_id": "01a25e03-4906-72c1-b4da-86daf3ed0469",
+  "duration_ms": 49400
+}

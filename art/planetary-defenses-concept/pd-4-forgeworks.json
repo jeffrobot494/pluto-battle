@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-10T03:36:33.750Z",
+  "mode": "generate",
+  "prompt": "Game-ready concept for a low-poly 3D structure model in the mobile sci-fi tactics game Plutonian Tactics. Asset: \"Forgeworks\", an enemy heavy weapons factory (a Planetary Defense) that supplies rocket launchers. Single building, centered, elevated three-quarter isometric camera like the gameplay reference, on a small flat patch of faceted lavender-purple ground, plain flat mid-grey backdrop, soft contact shadow. Style: broad readable low-poly faceted shapes, flat matte materials, visible polygon facets, restrained soft lighting, simple enough to model in a few hundred polygons. Architecture matches the Sectoid fortress in reference 2: dark charcoal angular slabs, thick sloped walls, orange structural trim bands, narrow glowing red slit lights. Design: a long low angular factory hall with a sawtooth roof, two tall square smokestacks, a big open bay door glowing furnace-orange inside, a gantry crane arm, and a rack of simple chunky rockets and stacked crates outside. Clear, unique silhouette that reads at tiny mobile scale. Include two tiny orange Sectoid capsule soldiers with red slit visors for scale (short chunky capsule bodies as in reference 1). No text, no labels, no UI, no photorealism, no lime green.",
+  "image": "pd-4-forgeworks.png",
+  "sha256": "70081706a96af2387a3be88b0119eac71061515590b0fc9e460e3062fc2f34ae",
+  "size": "1254x1254",
+  "width": 1254,
+  "height": 1254,
+  "requested_size": "1024x1024",
+  "background": "auto",
+  "has_alpha": false,
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\skills\\pluto-battle-visuals\\references\\battlefield-mobile.png",
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\campaign-previews-v1\\03-sectoid-prime.png"
+  ],
+  "codex_session_id": "01a25e05-7bb7-79a3-90c7-36fd54e28e70",
+  "duration_ms": 46686
+}

@@ -119,15 +119,62 @@ defendedLevel(level, active, settings): Level  // pure; never mutates the librar
 missionAccess(active): { simulate: boolean; abilities: boolean }
 ```
 
-## UI
+## Introducing defenses to the player
 
-- **Planet (mission list) screen**: a "Planetary defenses" strip listing each defense with its status (Active / Destroyed) and a one-line effect, for example "Skyfall Battery · Active · landing restricted on all missions".
-- **Mission card/details**: missions holding defenses get a target tag for each ("Target: Veil Array"). The details list the active defenses that affect this mission. The enemy count and map come from the defended level.
+Planetary Defenses (PD for short in code comments and this plan; always spelled out in the game) first appear in the **third campaign, Sectoid Prime**, and only **one** appears there: the **Hive Barracks on Sectoid Prime II**. Epsilon IV and Zenobia IV have none. Later planets add more.
+
+Why this works as an introduction:
+
+- Sectoid Prime II (206 enemies) is the planet's hard middle mission, so its own garrison is at full strength. Winning it roughly halves Sectoid Prime I (100 → 51) and Sectoid Prime Alpha (209 → 106); groups round separately.
+- The barracks is the easiest defense to read: one number on every mission changes.
+- The authored counts stay as they are. Today's balance is the "defenses standing" case; a player who takes the barracks first gets an easier planet.
+
+### The four places a player sees it
+
+1. **Campaign (planet) card.** Under the equipment reward, one line: **"Planetary Defenses active"** followed by a row of icons, one per defense still standing on that planet. When the last one falls, the line goes away. Locked planets show it too, so the player sees it coming.
+2. **Mission list row.** A mission that holds a defense shows that defense's icon in its row, just before the READY / COMPLETED status. Once the mission is won, the icon is dimmed (or struck through) to read as destroyed.
+3. **Preview pane, mission holding a defense.** A **"Planetary Defense"** block names the target with its icon and building picture: "**Hive Barracks** · Win this mission to destroy it. Enemy soldiers are halved on every Sectoid Prime mission."
+4. **Preview pane, every affected mission (including the one holding it).** One **red** line per active defense that changes this mission, each with that defense's icon on its left, for example **"Enemy soldiers DOUBLED by Planetary Defenses"**. The Enemies figure above it is the defended count (206 on Sectoid Prime II), so the number and the line agree.
+
+A one-time hint (the existing `hints.ts` system) fires the first time the player opens a planet with defenses: "Planetary Defenses strengthen the enemy across this planet. Win the marked mission to destroy one."
+
+### Red-line copy
+
+A line appears only if the defense actually changes this mission (compare the plain and defended level). Wording is "<effect> by Planetary Defenses":
+
+| Kind | Red line |
+| --- | --- |
+| jammer | Simulations BLOCKED by Planetary Defenses |
+| cannon | Landing RESTRICTED by Planetary Defenses |
+| refinery | Enemy trucks and walkers FUELED by Planetary Defenses |
+| armory | Enemy rocket launchers SUPPLIED by Planetary Defenses |
+| barracks | Enemy soldiers DOUBLED by Planetary Defenses |
+| dome | Command abilities OFFLINE due to Planetary Defenses |
+
+The barracks word comes from the tuning: a 50% reduction reads **DOUBLED** (×2). Any other value prints the factor, for example "×1.7" for a 40% reduction, so the text never lies.
+
+### Icons
+
+Every kind gets its own icon, as an inline SVG next to the existing ones (`iconSvg`, as the credits icon is drawn), in a new `src/planetary-defense-icons.ts`. Red on a dark badge, readable at 16–20 px. The generated sheet `art/planetary-defenses-concept/pd-icons.png` is the design reference; the SVGs are drawn by hand from it.
+
+### Mockups and building concepts
+
+`art/planetary-defenses-concept/` holds the concept art made for this plan:
+
+- `pd-icons.png`: the six icons.
+- `pd-1-veil-array.png` … `pd-6-cyber-attack-dome.png`: one building per kind, the reference for the phase 4 models (one model per kind, reused on every planet).
+- `mockup-campaign-sectoid.png`: the Sectoid Prime planet card with the defenses line.
+- `mockup-missions-sp2-selected.png` and `mockup-missions-sp1-selected.png`: the Sectoid Prime mission screen with the barracks mission selected, and with an affected mission selected.
+- `reference/`: captures of the current screens the mockups were edited from.
+
+These are concepts, not screenshots of a built feature.
+
+## UI (other screens)
+
 - **Launch buttons**: Simulate is disabled while the Veil Array stands, with the reason shown on the button (in both the ship menu and the plain-button menu).
 - **Battle and deploy screens**: while the dome stands, the ability tiles show "Offline · Cyber Attack Dome".
 - **Deploy screen**: draws the landing circles in a friendly colour while the cannon stands, with a short status line. The existing red enemy clearance circles stay as they are.
-- **Live results after a win**: a "Defense destroyed" block, for example "Veil Array destroyed: simulations are now available on Zenobia IV." A win that destroys several defenses lists each one.
-- **Campaign (planet select)**: optionally a small defenses count on the planet card ("3 defenses").
+- **Live results after a win**: a "Defense destroyed" block with the defense's icon, for example "Hive Barracks destroyed: enemy soldiers halved on Sectoid Prime." A win that destroys several defenses lists each one.
 
 ## Level editor
 
@@ -151,14 +198,11 @@ I ran a quick scan of the 9 campaign levels, counting legal free-deployment node
 
 So the Suggest button can propose a good zone, and I can then check each one in the editor (screenshots), move it to sensible ground (a plateau, a canyon mouth, the old default spawn at 50,72) and save. It only needs doing for levels in campaigns that get a cannon.
 
-## Suggested first content (to adjust)
+## First content
 
-A defense only matters on a planet with at least two missions.
-
-- **Epsilon IV** (difficulty 1, one mission): none.
-- **Zenobia IV** (difficulty 2, four missions): **Veil Array on Zenobia Landing** (25 enemies). It teaches the idea cheaply: win the smallest fight blind, and the other three can be simulated.
-- **Sectoid Prime** (difficulty 3, three missions): **Black Well Refinery on Sectoid Prime I** and **Forgeworks on Sectoid Prime II**. Alpha, with its many truck and rocket groups, is the payoff for taking them first.
-- **Ancient Terra** (difficulty 4, one mission): needs more missions before defenses mean anything. That's the natural home for the Skyfall Battery, the Hive Barracks and the Cyber Attack Dome.
+- **Epsilon IV** (difficulty 1) and **Zenobia IV** (difficulty 2): none.
+- **Sectoid Prime** (difficulty 3): **Hive Barracks on Sectoid Prime II** only. This is where the player meets Planetary Defenses.
+- **Later planets**: more defenses as difficulty rises. Ancient Terra needs more missions first. Good next candidates are the Black Well Refinery and the Forgeworks (Sectoid Prime Alpha's truck and rocket groups show what they would do) and then the Veil Array, the Skyfall Battery and the Cyber Attack Dome.
 
 ## Phases
 
@@ -166,12 +210,13 @@ A defense only matters on a planet with at least two missions.
    - Add `planetary-defenses.ts`, the `Level.defenses` data and validation, `defendedLevel` (refinery, armory, barracks) and `missionAccess` (jammer, dome).
    - Do the one-campaign-per-level change first (validation, editor add list, Duplicate level, `campaignOf`).
    - Wire defenses into `launchMission`, the mission menus and the publication check.
-   - Add `GameSettings.defenses`, the editor's Level-screen defenses section and Campaign-screen summary, the planet-screen strip, the mission tags, the disabled Simulate button and the "Offline" ability tiles.
+   - Add `GameSettings.defenses`, the editor's Level-screen defenses section and Campaign-screen summary, the defense icons, the planet-card line, the mission-row icons, the preview-pane target block and red lines, the first-time hint, the disabled Simulate button and the "Offline" ability tiles.
+   - Put the Hive Barracks on Sectoid Prime II.
 2. **Orbital cannon.**
    - Add `Level.landing`, the deploy-node restriction, landing circles on the deploy screen and the publication checks.
    - Add editor landing zones with Suggest and the cannon preview.
    - Author zones on the levels that need them.
-3. **Feedback.** Add the "Defense destroyed" results block, a defenses count on planet cards, and analytics (`active_defenses` in the mission context; a `defense_destroyed` event).
+3. **Feedback.** Add the "Defense destroyed" results block and analytics (`active_defenses` in the mission context; a `defense_destroyed` event).
 4. **Optional landmark.** Add a decorative structure model for each defense, placed on its mission's map, modelled per `art/MODELING.md`. If it has collision, it goes through `world-collision.ts`. This is purely visual; the mission rules don't change.
 
 **Later: enemy command uplink.** First build enemy ability use: an AI that decides when Sectoids cast smoke, plasma or reinforcements. The simulation side already supports their casts. Then a seventh kind ("Command uplink: enemies use command abilities") slots into this system as one more access/transform rule. That's a separate project and should go through the soldier-ai workflow.
@@ -197,3 +242,7 @@ A defense only matters on a planet with at least two missions.
 5. **Names and fiction** as in the table above (Veil Array, Skyfall Battery, Black Well Refinery, Forgeworks, Hive Barracks, Cyber Attack Dome).
 6. **Cyber Attack Dome** added: no player command abilities while it stands.
 7. **Defenses live on the level**, and a level belongs to at most one campaign.
+8. **Introduction**: Planetary Defenses first appear on Sectoid Prime, with one defense, the Hive Barracks on Sectoid Prime II.
+9. **Every kind has its own icon.** Missions holding a defense show it in their row and a target block in the preview.
+10. **Affected missions show a red line** per defense, with its icon, e.g. "Enemy soldiers DOUBLED by Planetary Defenses".
+11. **The planet card shows "Planetary Defenses active"** with a row of icons for the defenses still standing.

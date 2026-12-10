@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-10T03:39:23.391Z",
+  "mode": "edit",
+  "prompt": "UI mockup edit of this mobile game screen (the planet select screen). Keep everything exactly as it is (layout, fonts, lime-green holographic panel style, the Zenovia IV card above, the Ancient Terra card below, all text and images), with one addition inside the SECTOID PRIME card only: between the \"Equipment reward  Armored truck\" row and the \"3 missions\" line, insert a new row in the same font size and left alignment as \"Equipment reward\": the text \"Planetary Defenses active\" in red (#ff352b) followed by a single small red rounded-square icon badge about the height of the text, using the Hive Barracks icon (bottom-middle icon of reference image 1: a stepped hive bunker with three small soldier silhouettes). Push the \"3 missions\" line and VIEW MISSIONS button down slightly to make room; the card grows a little taller and the Ancient Terra card shifts down. Keep text crisp and legible; do not change any other words.",
+  "image": "mockup-campaign-sectoid.png",
+  "sha256": "16e02ad8416a4667dfd0eac0369e7ca8351f48bb360c92256fde12f627793627",
+  "size": "853x1844",
+  "width": 853,
+  "height": 1844,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\reference\\current-campaign-select.png",
+  "reference_images": [
+    "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\planetary-defenses-concept\\pd-icons.png"
+  ],
+  "codex_session_id": "01a25e07-a2e8-7ac2-b548-73bb9fd20c8b",
+  "duration_ms": 75168
+}
