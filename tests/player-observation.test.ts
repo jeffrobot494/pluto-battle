@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBuilds, buildFunnel, buildMissions, buildSessions, groupByBuild, newestFirst, parseCsv, UNKNOWN_BUILD,
+import { buildBuilds, buildFunnel, buildMissions, buildSessions, groupByBuild, newestFirst, parseCsv, runVersions, UNKNOWN_BUILD,
   type StoredEvent, type StoredSession } from '../scripts/player-observation.ts';
 
 const names = { campaigns: new Map([['eps', 'Epsilon IV']]), levels: new Map([['m1', 'First Landing']]) };
@@ -105,4 +105,13 @@ test('sessions and mission stats group by build, newest first; records without a
   assert.deepEqual(Object.fromEntries(buildSessions(sessions, names).map(r => [r.id, r.build])),
     { a: UNKNOWN_BUILD, b: older, c: newer, d: newer, e: older });
   assert.equal(buildBuilds([], names).length, 0);
+});
+
+test('the deploy log labels builds with their Run version; unlogged and unknown builds get none', () => {
+  const versions = runVersions([{ runVersion: '1.51.0', buildId: 'b1' }, { runVersion: '1.9.0', buildId: 'b1' },
+    { runVersion: '1.51.0', buildId: 'b1' }, { runVersion: '1.52.0', buildId: 'b2' }, { bad: true } as never]);
+  assert.deepEqual([...versions], [['b1', '1.51.0, 1.9.0'], ['b2', '1.52.0']]);
+  const sessions = [{ ...session('s1', 'p1', 0, []), buildId: 'b2' }, { ...session('s2', 'p1', 9, []), buildId: 'b3' }, session('s3', 'p2', 5, [])];
+  assert.deepEqual(buildBuilds(sessions, names, versions).map(b => [b.build, b.runVersion]), [['b3', null], ['b2', '1.52.0'], [UNKNOWN_BUILD, null]]);
+  assert.deepEqual(buildSessions(sessions, names, versions).map(r => [r.id, r.runVersion]), [['s2', null], ['s3', null], ['s1', '1.52.0']]);
 });

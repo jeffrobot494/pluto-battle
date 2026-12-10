@@ -119,12 +119,15 @@
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  /** "2026-12-09T15:30:12Z-3d8552a-dirty" → "Dec 9, 3:30 PM · 3d8552a · uncommitted changes"; other labels unchanged. */
-  function buildName(build) {
+  /**
+   * "2026-12-09T15:30:12Z-3d8552a-dirty" deployed as 1.51.0 → "1.51.0 · Dec 9, 3:30 PM · 3d8552a · uncommitted changes".
+   * The Run version comes from analytics/builds.json; a build missing from it says so. Other labels are unchanged.
+   */
+  function buildName(build, runVersion) {
     const m = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)-(\w+)(-dirty)?$/.exec(build);
     if (!m) return build;
     const date = new Date(m[1]);
-    return `${day.format(date)}, ${clock.format(date)} · ${m[2]}${m[3] ? ' · uncommitted changes' : ''}`;
+    return `${runVersion ?? 'Run version not logged'} · ${day.format(date)}, ${clock.format(date)} · ${m[2]}${m[3] ? ' · uncommitted changes' : ''}`;
   }
 
   const hash = new URLSearchParams(location.hash.slice(1));
@@ -180,7 +183,7 @@
     if (build && !builds.some(b => b.build === build)) build = '';
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     $('#po-build').innerHTML = `<option value="">All builds · ${plural(data.sessions.rows.length, 'session')}</option>`
-      + builds.map(b => `<option value="${esc(b.build)}"${b.build === build ? ' selected' : ''} title="${esc(b.build)}">${esc(buildName(b.build))} · ${plural(b.sessions, 'session')}</option>`).join('');
+      + builds.map(b => `<option value="${esc(b.build)}"${b.build === build ? ' selected' : ''} title="${esc(b.build)}">${esc(buildName(b.build, b.runVersion))} · ${plural(b.sessions, 'session')}</option>`).join('');
     const picked = builds.find(b => b.build === build);
     $('#po-build-note').textContent = picked ? `${plural(picked.players, 'player')}` : `${plural(builds.length, 'build')} in the stored sessions`;
     saveHash();
@@ -193,7 +196,7 @@
       const last = s.events.at(-1);
       const events = s.events.map((e, j) => `<li><time>${stamp(e.seconds)}</time>${esc(e.label)}${j === s.events.length - 1 && !s.exit ? ' — last recorded event' : ''}</li>`).join('');
       return `<tr data-session="${i}"><td><button class="po-open" type="button" aria-expanded="false" aria-controls="po-detail-${i}">${esc(when(s.startedAtUtc))}</button>`
-        + `<span class="po-sub" title="${esc(s.build)}">${esc(buildName(s.build))}</span></td>`
+        + `<span class="po-sub" title="${esc(s.build)}">${esc(buildName(s.build, s.runVersion))}</span></td>`
         + `<td title="${esc(s.playerId)}">${esc(s.player)}</td><td class="po-number">${span(s.lastEventSeconds)}</td>`
         + `<td class="po-number">${s.started} / ${s.won}</td>`
         + `<td>${s.lastAction ? `${esc(s.lastAction.label)}<span class="po-sub">at ${span(s.lastAction.seconds)}</span>` : '—'}</td><td>${exit}</td></tr>`

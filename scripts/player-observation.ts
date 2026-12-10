@@ -31,14 +31,16 @@ export interface Names { campaigns: Map<string, string>; levels: Map<string, str
 export interface FunnelRow { step: number; label: string; players: number; percent: number | null }
 export interface FunnelVersion { version: string; rows: FunnelRow[] }
 export interface SessionRow {
-  id: string; player: string; playerId: string; build: string; startedAtUtc: string; lastEventSeconds: number;
+  id: string; player: string; playerId: string; build: string; runVersion: string | null; startedAtUtc: string; lastEventSeconds: number;
   started: number; won: number; lastAction: { label: string; seconds: number } | null;
   exit: { label: string; detail: string; seconds?: number } | null;
   events: { seconds: number; label: string }[]; droppedEvents: number;
 }
 export interface MissionRow { mission: string; detail: string; mode: string; wins: number; losses: number; noResult: number; winPercent: number | null }
 /** One build's share of the stored sessions, for the page's build picker. */
-export interface BuildGroup { build: string; sessions: number; players: number; missions: MissionRow[] }
+export interface BuildGroup { build: string; runVersion: string | null; sessions: number; players: number; missions: MissionRow[] }
+/** One deploy in analytics/builds.json (written by scripts/deploy.mjs): which Run version a build ID became. */
+export interface DeployedBuild { runVersion: string; buildId: string; gameId?: string | null; deployedAtUtc?: string }
 
 export function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = [];
@@ -160,14 +162,28 @@ export function groupByBuild(sessions: StoredSession[]): { build: string; sessio
   return [...groups.keys()].sort(newestFirst).map(build => ({ build, sessions: groups.get(build)! }));
 }
 
-/** Per build: session and player counts, and its mission results. */
-export function buildBuilds(sessions: StoredSession[], names: Names): BuildGroup[] {
-  return groupByBuild(sessions).map(({ build, sessions: ofBuild }) => ({ build, sessions: ofBuild.length,
+/**
+ * Build ID → the Run version it was deployed as. A build deployed more than once (e.g. to another game ID) lists each
+ * version, newest first. Builds never deployed through `npm run deploy` are absent.
+ */
+export function runVersions(log: DeployedBuild[]): Map<string, string> {
+  const versions = new Map<string, string[]>();
+  for (const entry of log) {
+    if (typeof entry?.buildId !== 'string' || typeof entry.runVersion !== 'string') continue;
+    const list = versions.get(entry.buildId) ?? [];
+    if (!list.includes(entry.runVersion)) versions.set(entry.buildId, [...list, entry.runVersion]);
+  }
+  return new Map([...versions].map(([build, list]) => [build, list.sort(newestFirst).join(', ')]));
+}
+
+/** Per build: its Run version when known, session and player counts, and its mission results. */
+export function buildBuilds(sessions: StoredSession[], names: Names, versions = new Map<string, string>()): BuildGroup[] {
+  return groupByBuild(sessions).map(({ build, sessions: ofBuild }) => ({ build, runVersion: versions.get(build) ?? null, sessions: ofBuild.length,
     players: new Set(ofBuild.map(s => s.playerId)).size, missions: buildMissions(ofBuild, names) }));
 }
 
 /** Newest session first. Players are lettered by their first session, so the same player keeps one name. */
-export function buildSessions(sessions: StoredSession[], names: Names): SessionRow[] {
+export function buildSessions(sessions: StoredSession[], names: Names, versions = new Map<string, string>()): SessionRow[] {
   const byStart = [...sessions].sort((a, b) => a.startedAtUtc.localeCompare(b.startedAtUtc));
   const letters = new Map<string, string>();
   for (const s of byStart) if (!letters.has(s.playerId)) letters.set(s.playerId, letter(letters.size));
@@ -177,7 +193,7 @@ export function buildSessions(sessions: StoredSession[], names: Names): SessionR
     const action = [...events].reverse().find(e => e.name !== 'session_end' && e.name !== 'navigation_error');
     const end = [...events].reverse().find(e => e.name === 'session_end');
     return {
-      id: s.sessionId, playerId: s.playerId, build: buildOf(s), startedAtUtc: s.startedAtUtc,
+      id: s.sessionId, playerId: s.playerId, build: buildOf(s), runVersion: versions.get(buildOf(s)) ?? null, startedAtUtc: s.startedAtUtc,
       player: `${s.isAnonymous === false ? 'Player' : 'Guest'} ${letters.get(s.playerId)}`,
       lastEventSeconds: last?.elapsedSeconds ?? 0,
       started: events.filter(e => e.name === 'mission_started').length,
@@ -226,6 +242,14 @@ export function buildMissions(sessions: StoredSession[], names: Names): MissionR
     .map(({ order: _, ...row }) => ({ ...row, winPercent: row.wins + row.losses ? Math.round(row.wins / (row.wins + row.losses) * 100) : null }));
 }
 
+/** analytics/builds.json; empty when missing or unreadable. */
+export function readBuildLog(root: string): DeployedBuild[] {
+  try {
+    const log = JSON.parse(readFileSync(resolve(root, 'analytics/builds.json'), 'utf8'));
+    return Array.isArray(log) ? log : [];
+  } catch { return []; }
+}
+
 export function readNames(root: string): Names {
   const library = JSON.parse(readFileSync(resolve(root, 'content/library.json'), 'utf8')) as
     { levels: { id: string; name: string }[]; campaigns: { id: string; name: string; planet?: string }[] };
@@ -246,6 +270,7 @@ export interface Observation {
 /** The latest downloads, read fresh on each request. */
 export function loadObservation(root: string): Observation {
   const names = readNames(root);
+  const versions = runVersions(readBuildLog(root));
   const analytics = resolve(root, 'artifacts/analytics');
   const latest = existsSync(analytics) ? readdirSync(analytics).filter(d => existsSync(resolve(analytics, d, 'funnel.csv'))).sort().at(-1) : undefined;
   const funnel = latest
@@ -269,11 +294,11 @@ export function loadObservation(root: string): Observation {
   }
   return {
     funnel,
-    sessions: { rows: buildSessions(sessions, names), players: new Set(sessions.map(s => s.playerId)).size,
+    sessions: { rows: buildSessions(sessions, names, versions), players: new Set(sessions.map(s => s.playerId)).size,
       downloadedAtUtc: manifest.fetchedAtUtc ?? null, possiblyTruncated: !!manifest.possiblyTruncated,
       failures: manifest.failures?.length ?? 0 },
     missions: buildMissions(sessions, names),
-    builds: buildBuilds(sessions, names),
+    builds: buildBuilds(sessions, names, versions),
   };
 }
 

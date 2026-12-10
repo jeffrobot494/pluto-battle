@@ -116,12 +116,23 @@ function buildId() {
   return `${time}-${commit}${git('status', '--porcelain', '--untracked-files=no') ? '-dirty' : ''}`;
 }
 
+const BUILD_ID = buildId();
+
+/** Builds only: dist/build-id.txt holds the bundle's build ID, so `npm run deploy` can log it against Run's version. */
+function writeBuildId(): Plugin {
+  return {
+    name: 'pluto-build-id',
+    apply: 'build',
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-id.txt', source: BUILD_ID }); },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   // RUN hosts games under a versioned subpath, so asset URLs must be relative.
   base: './',
-  define: { __BUILD_ID__: JSON.stringify(buildId()) },
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   // The RUN host provides three as a shared library; this externalizes it from the bundle.
-  plugins: mode === 'browser-test' ? [stripDevTools(), saveFiles(), saveTuningDefaults()] : [stripDevTools(), rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults(), levelMaps(), playerObservation(import.meta.dirname)],
+  plugins: mode === 'browser-test' ? [stripDevTools(), saveFiles(), saveTuningDefaults()] : [stripDevTools(), writeBuildId(), rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults(), levelMaps(), playerObservation(import.meta.dirname)],
   resolve: {
     alias: {
       // three doesn't expose ./package.json in its exports map; the libraries plugin reads it to detect the version.

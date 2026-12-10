@@ -126,7 +126,11 @@ assume this code was included. Deployment is a separate, explicitly authorized s
    game configuration before any deployment. `npm run build` produces a normal build with collection disabled.
 2. With explicit deployment authorization, deploy the proof build and `rundot/leaderboard.config.json` together.
    `npm run deploy` does both: it runs `npm run build:session-proof`, then `rundot deploy`, so every release stores
-   sessions. (A plain `npm run build` followed by `rundot deploy` ships with collection off.)
+   sessions. (A plain `npm run build` followed by `rundot deploy` ships with collection off.) It also appends the
+   bundle's build ID (`dist/build-id.txt`) and the version Run assigned (`rundot deploy --json`) to
+   `analytics/builds.json`; commit that file. It is the only link from a stored session's `buildId` to Run's
+   `game_version`, and the observation page labels builds from it. Extra arguments pass to rundot:
+   `npm run deploy -- --bump Patch`.
    The config retains the existing default mode and alltime/daily periods and adds the discovery mode. It changes the
    global minimum leaderboard duration from 10 to 0 seconds so title-only opens can be indexed immediately; cooldown
    remains 60 seconds. No existing scores are reset. The default CLI config query can show the public release;
