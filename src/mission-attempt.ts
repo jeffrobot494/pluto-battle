@@ -130,18 +130,19 @@ export class MissionAttempt {
     return Math.min(this.battle.reserve.soldiers.length, reinforcementCount(this.sim.tuning, radius));
   }
 
-  issue(upgrade: Upgrade, point: GroundPoint, aim: number | 'just-tap') {
+  /** Orders `upgrade` at `point`; false when nothing could be ordered there (the caller plays the denied sound). */
+  issue(upgrade: Upgrade, point: GroundPoint, aim: number | 'just-tap'): boolean {
     this.settle();
     const { sim } = this;
     const justTap = aim === 'just-tap';
     const radius = justTap ? (upgrade.kind === 'ability' ? justTapAbilityRadius(upgrade.ability, this.justTapAbilities) : 0)
       : upgrade.kind === 'ability' ? castRadius(upgrade.ability, aim) : aim;
-    if (sim.result !== 'running' || ((!justTap || upgrade.kind === 'ability') && (!Number.isFinite(radius) || radius <= 0))) return;
+    if (sim.result !== 'running' || ((!justTap || upgrade.kind === 'ability') && (!Number.isFinite(radius) || radius <= 0))) return false;
     if (justTap && (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)
-      || Math.abs(point.x) > sim.grid.halfWidth || Math.abs(point.z) > sim.grid.halfDepth)) return;
-    if (this.status(upgrade, justTap ? radius : undefined)) return;
+      || Math.abs(point.x) > sim.grid.halfWidth || Math.abs(point.z) > sim.grid.halfDepth)) return false;
+    if (this.status(upgrade, justTap ? radius : undefined)) return false;
     const price = this.quote(upgrade, radius);
-    if (price > this.available) return;
+    if (price > this.available) return false;
     if (upgrade.kind === 'weapon' || upgrade.kind === 'gear') {
       const limit = Math.floor(this.available / price);
       const ids = justTap ? nearestEligible(sim, point, Math.min(limit, JUST_TAP.upgradeTargetCount), slot => sim.canUpgrade(slot, upgrade.weapon)) : [];
@@ -149,27 +150,27 @@ export class MissionAttempt {
         if (sim.team[slot] === 0 && sim.canUpgrade(slot, upgrade.weapon)
           && (sim.x[slot] - point.x) ** 2 + (sim.z[slot] - point.z) ** 2 <= radius ** 2) ids.push(sim.id[slot]);
       }
-      if (!ids.length) return;
+      if (!ids.length) return false;
       sim.queue({ type: 'upgrade', ids, weapon: upgrade.weapon });
       sim.flushCommands();
-      return;
+      return true;
     }
     if (upgrade.kind === 'vehicle' && upgrade.id === 'walker') {
       const ids = justTap ? nearestEligible(sim, point, 2, slot => sim.vehicles.canAssignWalker(slot)) : undefined;
-      if (ids && ids.length !== 2) return;
+      if (ids && ids.length !== 2) return false;
       this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployWalkerCrew', ids } : { type: 'deployWalkers', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.balance / price) });
-      sim.flushCommands(); this.settle(); return;
+      sim.flushCommands(); this.settle(); return true;
     }
     if (upgrade.kind === 'vehicle') {
       const ids = justTap ? nearestEligible(sim, point, JUST_TAP.upgradeTargetCount, slot => sim.vehicles.canAssignTruck(slot)) : undefined;
-      if (ids && !ids.length) return;
+      if (ids && !ids.length) return false;
       this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployTruckCrew', ids }
         : { type: 'deployTrucks', teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.available / price) });
       sim.flushCommands();
       this.settle();
-      return;
+      return true;
     }
     const settings = justTap ? this.justTapAbilities : undefined;
     const drop = upgrade.ability === 'reinforce'
@@ -179,6 +180,7 @@ export class MissionAttempt {
     const strength = upgrade.ability === 'plasma' ? settings?.plasmaDamage : upgrade.ability === 'smoke' ? settings?.smokeDuration : undefined;
     sim.queue({ type: 'ability', ability: upgrade.ability, teams: 1, x: point.x, z: point.z, radius, drop, strength });
     sim.flushCommands();
+    return true;
   }
 
   /**

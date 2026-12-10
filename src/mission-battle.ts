@@ -1,4 +1,5 @@
 import './holo-theme.css';
+import { playDeniedSound } from './ui-sounds.ts';
 import './mission.css';
 import { abilityCost, castRadius } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
@@ -156,6 +157,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (upgrade) inspect(0);
     updateTiles();
   }, id => unlocked.has(id), true);
+  menu.onDenied = playDeniedSound;
   let deploy: DeployPhase | undefined;
   const goLayer = document.createElement('div');
   goLayer.className = 'squad-go-layer';
@@ -279,7 +281,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     for (const { upgrade, button, fixedQuote, fixedRadius } of tiles) {
       // While paused only soldier equipment and command abilities can be planned; vehicles wait for the battle.
       const status = !deploy && paused && upgrade.kind === 'vehicle' ? 'Paused' : shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
-      button.disabled = !!status && !chosen;
+      // Soft-disabled, so a tap on a tile that cannot be used still arrives and is answered with the denied sound.
+      button.setAttribute('aria-disabled', String(!!status && !chosen));
       const label = status || (chosen ? upgrade.kind === 'ability' ? 'Aiming' : 'Give' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
       const small = button.querySelector('small')!;
       if (small.textContent !== label) small.textContent = label;
@@ -308,20 +311,26 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function applyAim(point: GroundPoint, size: number | 'just-tap') {
     const upgrade = menu.selected;
     if (!upgrade || dialog.open) return;
+    // Whether the aim bought or ordered anything; a refused one (no credits, nobody to equip, off the map) gets the denied sound.
+    let ordered = false;
     if (deploy) {
       if (!orders) return;
-      showSpends(orders.issue(upgrade, point, size));
+      const spends = orders.issue(upgrade, point, size);
+      showSpends(spends);
       deploy.setMarkers(orders.rings());
       // One order per ability: once queued, its tile reads "Queued" until the marker is tapped.
-      if (upgrade.kind === 'ability' && orders.status(upgrade) === 'Queued') menu.select(null);
+      const queued = upgrade.kind === 'ability' && orders.status(upgrade) === 'Queued';
+      if (queued) menu.select(null);
+      ordered = queued || spends.length > 0;
     }
     else if (attempt && paused) {
       if (upgrade.kind === 'ability') {
         // One pending order per ability: the tile reads "Queued" until the marker is tapped or the battle resumes.
-        if (attempt.plan(upgrade, point, size)) { showPlans(); menu.select(null); }
-      } else if (upgrade.kind !== 'vehicle') attempt.issue(upgrade, point, size);
+        if (attempt.plan(upgrade, point, size)) { showPlans(); menu.select(null); ordered = true; }
+      } else if (upgrade.kind !== 'vehicle') ordered = attempt.issue(upgrade, point, size);
     }
-    else if (attempt) attempt.issue(upgrade, point, size);
+    else if (attempt) ordered = attempt.issue(upgrade, point, size);
+    if (!ordered) playDeniedSound();
     updateHud();
   }
   function tapAim(point: GroundPoint | null) {

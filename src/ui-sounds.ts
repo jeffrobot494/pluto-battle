@@ -31,10 +31,33 @@ export function playRecruitSound(count: number) {
   notes.forEach((frequency, index) => blip(ctx, frequency, index * 0.065, 0.11, 0.07));
 }
 
-/** A click on a disabled or failed purchase: one low blip. */
+let lastDenied = -Infinity;
+/**
+ * A tap the game refuses (no credits, a tile that cannot be used, ground inside an enemy no-deploy zone): a short low
+ * "burp", a sawtooth sliding down an octave through a closing low-pass, with a fast flutter for the gurgle.
+ * Rapid repeated taps share one burp rather than stacking.
+ */
 export function playDeniedSound() {
   const ctx = audio();
-  if (ctx) blip(ctx, 180, 0, 0.14, 0.06);
+  if (!ctx || ctx.currentTime - lastDenied < 0.12) return;
+  const start = lastDenied = ctx.currentTime, length = 0.17;
+  const osc = ctx.createOscillator(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(150, start);
+  osc.frequency.exponentialRampToValueAtTime(72, start + length);
+  filter.type = 'lowpass'; filter.Q.value = 6;
+  filter.frequency.setValueAtTime(700, start);
+  filter.frequency.exponentialRampToValueAtTime(220, start + length);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.16, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  // Flutter: a 28 Hz wobble on the level.
+  const lfo = ctx.createOscillator(), depth = ctx.createGain(), flutter = ctx.createGain();
+  lfo.frequency.value = 28; depth.gain.value = 0.45; flutter.gain.value = 1;
+  lfo.connect(depth); depth.connect(flutter.gain);
+  osc.connect(filter); filter.connect(flutter); flutter.connect(gain); gain.connect(ctx.destination);
+  osc.start(start); lfo.start(start);
+  osc.stop(start + length + 0.02); lfo.stop(start + length + 0.02);
 }
 
 /** One decaying sine partial, for the bell part of the purchase sound. */

@@ -1,4 +1,5 @@
 import { ownedVehicles, walkerAssignmentIssue } from './owned-vehicles.ts';
+import { playDeniedSound } from './ui-sounds.ts';
 import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
 import { clampRank, type GameSettings, type TouchControlStyle } from './game-settings.ts';
@@ -287,6 +288,11 @@ export class DeployPhase {
     }
   }
 
+  /** A placement the player tried that cannot happen: show why, with the denied sound. */
+  private deny(message: string) {
+    this.fail(message);
+    playDeniedSound();
+  }
   fail(message: string) {
     const error = this.find('[data-error]');
     error.textContent = message;
@@ -336,10 +342,10 @@ export class DeployPhase {
     const squad = this.squads.find(q => q.id === this.selectedSquad);
     // A tap deploys up to a batch of the selected soldier type only: a short batch is never topped up with other types.
     const available = this.selectedPool().slice(0, JUST_TAP.deploymentCount).map(s => s.id);
-    if (!squad && !available.length) { this.fail('No soldiers of this type are left. Choose another type.'); return true; }
+    if (!squad && !available.length) { this.deny('No soldiers of this type are left. Choose another type.'); return true; }
     const group = squad ? this.preview.placeIdentifiedGroup(this.spawn(), point, [...squad.members], squad.id)
       : this.preview.placeIdentifiedGroup(this.spawn(), point, available, undefined, true);
-    if (typeof group === 'string') this.fail(group);
+    if (typeof group === 'string') this.deny(group);
     else {
       if (squad && this.settings.squadGoOrders !== false) group.go = false;
       this.plan.zones.push(group);
@@ -363,7 +369,7 @@ export class DeployPhase {
   private draftZone(point: GroundPoint, at?: number) {
     const { level } = this.mission;
     if (this.selectedSquad || this.saving || level.spawnMode !== 'free' || !this.selectedPool().length || this.preview.failure) return;
-    if (insideClearance(level, point.x, point.z, this.circles)) { this.fail('Choose ground outside the enemy formations.'); return; }
+    if (insideClearance(level, point.x, point.z, this.circles)) { this.deny('Choose ground outside the enemy formations.'); return; }
     const limit = Math.min(...this.circles.map(circle => {
       const center = this.world(circle);
       return Math.hypot(point.x - center.x, point.z - center.z) - circle.radius;
@@ -377,7 +383,7 @@ export class DeployPhase {
   scaleStart(point: GroundPoint) {
     const draft = this.draftZone(point);
     if (!draft) return;
-    if (draft.limit <= 0) { this.fail('Choose ground outside the enemy formations.'); return; }
+    if (draft.limit <= 0) { this.deny('Choose ground outside the enemy formations.'); return; }
     this.draft = draft;
     this.refresh();
     return draft.limit;
@@ -393,7 +399,7 @@ export class DeployPhase {
     return count;
   }
   scaleCommit() {
-    if (!this.draft?.zone?.count) { this.fail('Resize the zone to fit at least one soldier.'); return false; }
+    if (!this.draft?.zone?.count) { this.deny('Resize the zone to fit at least one soldier.'); return false; }
     this.holdEnd(true);
     return true;
   }

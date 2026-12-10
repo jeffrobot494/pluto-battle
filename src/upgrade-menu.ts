@@ -11,6 +11,8 @@ export class UpgradeMenu {
   readonly element: HTMLElement;
   private current: Upgrade | null = null;
   private currentTarget: UpgradeTarget = UPGRADE_TARGETS[0];
+  /** A tap or key on a tile that cannot be used now (disabled or aria-disabled). */
+  onDenied = () => {};
 
   constructor(host: HTMLElement, private readonly onChange: (upgrade: Upgrade | null) => void,
     private readonly allowed: (id: UpgradeId) => boolean = () => true, mission = false) {
@@ -75,7 +77,8 @@ export class UpgradeMenu {
   }
   toggle(id: UpgradeId) { this.select(this.current?.id === id ? null : id); }
   select(id: UpgradeId | null) {
-    if (id && (!this.allowed(id) || this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${id}"]`)?.disabled)) return;
+    const button = id ? this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${id}"]`) : null;
+    if (id && (!this.allowed(id) || button?.disabled || button?.getAttribute('aria-disabled') === 'true')) { this.onDenied(); return; }
     const next = UPGRADES.find(u => u.id === id) ?? null;
     if (next === this.current) return;
     this.current = next;
