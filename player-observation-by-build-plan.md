@@ -61,8 +61,7 @@ Nothing can be attributed to a build retroactively, so this ships before any vie
 
 - **Platform:** default to phones (`android`, `mobile-web`, plus `ios` if it appears). `web` is a toggle, off by
   default; it is mostly desktop and likely includes your own testing. Scope is mobile players.
-- **Developer and tester exclusion:** a local `analytics/excluded-players.json` of your own profile IDs removes your
-  sessions. Aggregate exports can't be filtered by player, which is another reason the phone default matters.
+- **Developer and tester exclusion** (see section 3a): your plays are kept out at the source, not filtered afterwards.
 - **New vs returning:** first-time behaviour is what a funnel measures; a returning player resumes mid-campaign and
   skips steps. Sessions already carry `returning`; the session-based views split on it. Check whether Run can split
   the funnel export by that trait; if not, say so on the page.
@@ -70,6 +69,29 @@ Nothing can be attributed to a build retroactively, so this ships before any vie
   Any future change to a step's meaning gets a new funnel name.
 - **Don't add players across rows.** Run's `unique_players` per platform/version row can't be summed without double
   counting someone who used two. Within one build and platform it's exact; across them label it "player-builds".
+
+## 3a. Keeping the developer's own plays out
+
+Run's aggregate exports can't be filtered by player afterwards, so the game decides at startup whether to report at all.
+
+- **Automatic: Run role.** The SDK's `app.getMyRole()` returns `'owner' | 'editor' | 'none'`. When it returns owner or
+  editor, the game sends **no** analytics events or funnel steps and stores no session record. Requires being signed in
+  to Run as the creator on each device you test on (no sign-in is added for players).
+- **Manual: a tester mark per device**, for when you play as a guest or hand a phone to someone testing for you. Opening
+  the hosted game once with a URL flag (e.g. `?tester=1`) or a hidden gesture saves a flag on that device; from then on
+  that device reports nothing until cleared (`?tester=0`). A small on-screen "TEST" badge shows it is active, so you can
+  see it is working. Verify the hosted URL passes query parameters through to the game; if not, use the gesture.
+- **Ordering:** `game_loaded` is currently sent before anything else. Events must be held in a short queue until the
+  role and tester flag are known (with a timeout, e.g. 3 s; if the role check fails, report normally and mark
+  `role_unknown`), so nothing of yours leaks out first.
+- **Record what was excluded locally:** in dev builds, log "analytics suppressed: owner" to the console. No event is sent
+  saying a tester played, since that would itself count in exports.
+- **Stored sessions already downloaded:** they carry the profile ID. When the role check identifies you, the game shows
+  your profile ID in the TEST badge; add it to `analytics/excluded-players.json` so the viewer drops your earlier
+  session records too.
+- **Old aggregate data can't be cleaned.** Builds before this change keep your plays mixed in; the over-time view marks
+  them "may include developer testing". Phone-only filtering is the best available cleanup for those.
+- **Verify first:** that `getMyRole()` returns owner on a signed-in phone and `none` for a guest, using a hosted build.
 
 ## 4. One-build view
 
@@ -109,7 +131,8 @@ Proposed key numbers (new phone players, per build):
 
 ## 7. Implementation order
 
-1. Build ID + build log + deploy step + backfill (section 1). Ship in the next deploy.
+1. Build ID + build log + deploy step + backfill (section 1), and developer exclusion (section 3a). Ship both in the
+   next deploy: every release without them adds data that can't be attributed or cleaned later.
 2. Viewer: platform filter, per-version funnel from the existing `funnel.csv`, counts and ranges, build picker.
    Works immediately on the 1.32–1.50 data already downloaded.
 3. Cross-fetch merge and accumulation (section 2), and a scheduled fetch.
@@ -122,6 +145,5 @@ merge rule (partial/complete), pooling, Wilson ranges, and builds with no log en
 
 ## Open questions
 
-- Is the `web` platform traffic you (or other desktop testing), or real players?
 - What threshold should make a build "enough players to judge"? (Default proposed: 20 phone players.)
 - How should the version label be captured at deploy: automatically (needs verification) or typed in?
