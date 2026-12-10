@@ -86,7 +86,7 @@
         "x": 75,
         "z": 64
       },
-      "victoryPayout": 412,
+      "victoryPayout": 309,
       "description": "Destroy the defenders of the planet's long-range receiver."
     },
     {
@@ -142,7 +142,7 @@
         "x": 28,
         "z": 41
       },
-      "victoryPayout": 195,
+      "victoryPayout": 146,
       "description": "A quiet farming town on the outskirts of a great city."
     },
     {
@@ -230,7 +230,7 @@
         "x": 62,
         "z": 35
       },
-      "victoryPayout": 274,
+      "victoryPayout": 205,
       "description": "Three Zenobian platoons were backed into a corner and decided to fight."
     },
     {
@@ -334,7 +334,7 @@
         "x": 45,
         "z": 65
       },
-      "victoryPayout": 432,
+      "victoryPayout": 324,
       "description": "Their president and vice president will make their last stand."
     },
     {
@@ -959,7 +959,7 @@
       },
       "spawnMargin": 2,
       "description": "We've located the main body of their military. Destroy it.",
-      "victoryPayout": 927
+      "victoryPayout": 695
     },
     {
       "id": "1024374036-1624170414-229889577-87202256",
@@ -1444,6 +1444,7 @@
         },
         "trucks": 0
       },
+      "creditReward": 329,
       "planet": "Zenovia IV",
       "published": true,
       "rewards": [
@@ -1484,6 +1485,7 @@
         },
         "trucks": 0
       },
+      "creditReward": 232,
       "preview": {
         "difficulty": 3,
         "description": "The Sectoids are a Kardashev scale two civilization with modern weapons and ample numbers. Use careful squad management and tactics to secure victory.",
