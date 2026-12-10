@@ -8,6 +8,7 @@ import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
+import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
 import { BOOT_STAGES, bootFailed, bootProgress, isBooting, revealBoot } from './boot-screen.ts';
 import './holo-theme.css';
 import './menu-ship.css';
@@ -43,6 +44,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let lastScreen = '', lastRoute = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
   let observedMenu = '';
+  /** Settings shows Add to Home Screen only while the RUN host says its prompt would work. */
+  let canPin = false;
+  function checkPin() {
+    void canAddToHomeScreen().then(can => { if (disposed || can === canPin) return; canPin = can; if (settings) render(); });
+  }
   /** Hints wait until the cover and the menu fade have finished moving. */
   let coverUntil = 0, fadeUntil = 0, hintScreen: HintScreen | undefined;
   const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || performance.now() < Math.max(coverUntil, fadeUntil));
@@ -144,7 +150,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.go === 'campaign' || data.go === 'armory') { fadeNext = true; void controller.navigate(data.go); }
     else if (data.continue !== undefined) { fadeNext = true; void controller.continueCampaign(); }
     else if (data.go === 'squads') void squads();
-    else if (data.go === 'settings') { settings = true; fadeNext = true; render(); }
+    else if (data.go === 'settings') { settings = true; fadeNext = true; render(); checkPin(); }
+    else if (data.pin !== undefined) void addToHomeScreen().then(checkPin);
     else if (data.go === 'simulator') void controller.navigate('simulator');
     else if (data.resetHints !== undefined) hints.reset();
     else if (controller.state.busy) return;
@@ -235,6 +242,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         <button type="button" class="holo ship-title-start" data-start>Start</button>` : '';
     } else if (phase === 'room' && state.screen === 'home' && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
+        ${canPin ? '<h2>Home screen</h2><button type="button" class="holo" data-pin>Add to Home Screen</button>' : ''}
         <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
         <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button>
         <h2>Profile</h2><button type="button" class="holo danger" data-reset-profile>Reset profile</button></section>`;
