@@ -86,7 +86,7 @@
         "x": 75,
         "z": 64
       },
-      "victoryPayout": 280,
+      "victoryPayout": 412,
       "description": "Destroy the defenders of the planet's long-range receiver."
     },
     {
@@ -142,7 +142,7 @@
         "x": 28,
         "z": 41
       },
-      "victoryPayout": 120,
+      "victoryPayout": 195,
       "description": "A quiet farming town on the outskirts of a great city."
     },
     {
@@ -230,7 +230,7 @@
         "x": 62,
         "z": 35
       },
-      "victoryPayout": 160,
+      "victoryPayout": 274,
       "description": "Three Zenobian platoons were backed into a corner and decided to fight."
     },
     {
@@ -334,7 +334,7 @@
         "x": 45,
         "z": 65
       },
-      "victoryPayout": 240,
+      "victoryPayout": 432,
       "description": "Their president and vice president will make their last stand."
     },
     {
@@ -443,7 +443,7 @@
         "x": 28,
         "z": 41
       },
-      "victoryPayout": 120,
+      "victoryPayout": 378,
       "spawnMargin": 6
     },
     {
@@ -513,7 +513,7 @@
         "x": 62,
         "z": 35
       },
-      "victoryPayout": 160,
+      "victoryPayout": 214,
       "spawnMargin": 10
     },
     {
@@ -574,7 +574,7 @@
         "x": 28,
         "z": 41
       },
-      "victoryPayout": 140,
+      "victoryPayout": 230,
       "spawnMargin": 10
     },
     {
@@ -644,7 +644,7 @@
         "x": 62,
         "z": 35
       },
-      "victoryPayout": 180,
+      "victoryPayout": 294,
       "spawnMargin": 10
     },
     {
@@ -959,7 +959,7 @@
       },
       "spawnMargin": 2,
       "description": "We've located the main body of their military. Destroy it.",
-      "victoryPayout": 300
+      "victoryPayout": 927
     },
     {
       "id": "1024374036-1624170414-229889577-87202256",
