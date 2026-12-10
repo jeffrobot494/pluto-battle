@@ -25,6 +25,6 @@ test('invalid settings are bounded or ignored, and corrupt levels do not lose sa
   preferences.setVolume('music', NaN); assert.equal(preferences.getVolume('music'), 100);
   installSettingsStore({ [AUDIO_VOLUMES_KEY]: 'broken JSON', [AUDIO_MUTE_KEY]: 'true' }, () => {});
   const corrupt = new AudioPreferences(); corrupt.load();
-  assert.equal(corrupt.getVolume('music'), 60);
+  assert.equal(corrupt.getVolume('music'), 50);
   assert.equal(corrupt.muted, true);
 });

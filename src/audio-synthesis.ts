@@ -7,7 +7,7 @@ export const SOUND_EFFECTS = [
   { id: 'firework', label: 'Fireworks', volume: 55, duration: 0.7, interval: 0.09 },
   { id: 'purchase', label: 'Purchases', volume: 50, duration: 0.34, interval: 0.07 },
   // The end-of-battle themes share this channel; previewing it plays the victory fanfare.
-  { id: 'music', label: 'Music', volume: 60, duration: 4.6, interval: 0 },
+  { id: 'music', label: 'Music', volume: 50, duration: 4.6, interval: 0 },
 ] as const;
 export type MusicTrack = 'victory' | 'defeat';
 export type SoundId = typeof SOUND_EFFECTS[number]['id'];
