@@ -133,6 +133,13 @@ Rockets can still hit friends because the check happens at decision time, and th
 - Denser sniper squads (8 v 8 half snipers, 16 v 16 one in three) come out about even: no gain, no harm.
 - The penalty lowers `kill` rather than raising `danger`. When a sniper is caught inside rifle range, the base's danger is already near 1 on every option. Extra danger saturates all of them, erases the base's own escape signal, and the sniper stands and trades. That version died faster than an untrained sniper.
 
+The results above are historical (code defaults, hitscan). **Distance keeping (2026-12-10, play tuning: health 20, rifle range 18).** At health 20 the exposure features are five times larger, and the original skill broke two ways: its exposure discount drove every option's kill to about 0, so a sniper issued mid-battle stood in the rifle exchange; and its `3 × trainedSniper` gate leaked, lowering kill for untrained soldiers too. The skill now:
+- gates at 10 and caps the exposure discount (`exposedCap`), so untrained play with the skill attached is byte-identical to no skills again (`--train none` digests identical);
+- keeps distance from the **closest** enemy, seen or not, through three features measured only on trained soldiers' options: `nearestSpacing` (waypoint to the nearest enemy / own longest range), `spacingNow` (the same, from where it stands) and `nearestReach` (that enemy's effective range / own range). Paired units reward the spacing an option gains, `nearestSpacing − spacingNow`, while `spacingNow` is under `nearestReach + 0.15` (and, weaker, `+ 0.21`). A relative reward never saturates `kill`. With `nearestReach` clamped at 0.75 that is 90% / 96% of sniper range against rifles at play tuning (no fixed distances: about 14 u against 10.5-u rifles at code defaults, and capped against enemy snipers). Spacing beyond 0.96 earns nothing, so it does not flee out of reach;
+- settles for the shot: the reward switches off while the weapon is within 0.6 s (its settle time) of ready unless the sniper is deep inside the band, so it shoots, then moves during the reload.
+
+Measure it with `scripts/ai-sniper.ts --suite sniper` (scenarios `sniper-assign`, `-stationary`, `-flank`, `-cornered`, `-mixed`, `-squads`, all at play tuning): time to the first outward move and to the band, nearest-enemy distance, time inside enemy range, shots, kills, survival. Results and the army sweeps are in the skill's `notes`. Known limits: v4–v6 ignore rifle long shots in danger (rifles reach 2 × range), so a sniper in the band still takes long-shot hits from several rifles, and a badly wounded one may wait just out of its own reach.
+
 **Sniper targets (all AIs, built-in and models, skills on or off).** A soldier carrying a sniper rifle aims at the visible enemy nearest 22 u away (2 u inside its reach), beyond the rifles' fight, rather than at the nearest one: `Battlefield.sniperTarget` in `src/simulation.ts`. It checks line of sight on at most 4 candidates. If any enemy is within its own reach + 3 u of the sniper, the usual nearest-target rule applies, so a sniper still shoots whoever threatens it. Models get this target as the aim of every firing candidate (`observe`). Before this, a sniper's nearest target was usually also its rifles' target and often died just before the shot.
 
 A due shot that cannot fire (no target, out of reach, lane blocked) retries 3 ticks later, for both the built-in AI and models. The built-in AI used to skip a whole interval, which cost a sniper 1.8 s every time its target died first.
@@ -297,6 +304,7 @@ The suites are defined in `ai/scenarios/suites.json`.
 - **validation**: scenarios you **don't tune against**. Run them only to confirm that a change generalises. If you tune against them, they stop telling you anything.
 - **cover**: `cover-wounded-outranged`, `cover-two-slots`, `cover-flanked` and `cover-peek-duel`, the acceptance tests for cover slots (v7). Tune on these.
 - **scale**: `army-500`, used for performance and sanity checks.
+- **sniper**: distance keeping for trained sniper carriers at play tuning (see *Skills*). Run with `scripts/ai-sniper.ts --suite sniper --weights W --skills sniper-range,rocket-crowd` for the distance metrics.
 
 A scenario file (`ai/scenarios/*.json`) contains:
 - terrain (rocks, craters, hills)

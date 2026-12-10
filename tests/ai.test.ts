@@ -197,3 +197,29 @@ test('skills attach to any weights; a rocket-trained soldier saves its rocket, u
   // Seed-specific victories are allowed; the matched-seed comparison above checks the skill advantage.
   assert.equal(play('sniper-standoff', withSniper, false).digest, plainSniper.digest, 'an untrained sniper ignores the skill');
 });
+test('a sniper rifle issued mid-battle makes a trained soldier open distance from the nearest enemy within two decisions (play tuning)', () => {
+  const v4File = (): WeightFile => JSON.parse(readFileSync('ai/weights/v4.json', 'utf8'));
+  const sniperSkill: SkillFile = JSON.parse(readFileSync('ai/skills/sniper-range.json', 'utf8'));
+  const trained = parseModel(withSkills(v4File(), [sniperSkill]));
+  const fixture = (): Scenario => JSON.parse(readFileSync('ai/scenarios/sniper-assign.json', 'utf8'));
+  const upgradeTick = fixture().events!.find(e => e.type === 'upgrade')!.at;
+  const run = new ScenarioRun(fixture(), {}, { model: new ModelController(trained) });
+  const sniper = run.ids.get('sniper')!;
+  // Each decision after the upgrade: did it move away from the nearest enemy, or pull the trigger with a ready weapon?
+  const after: { tick: number; outward: boolean; fire: boolean }[] = [];
+  run.listeners.push({ event() {}, decided(s, slot, intent) {
+    if (s.id[slot] !== sniper || s.tick <= upgradeTick || after.length >= 4) return;
+    let near = -1, best = Infinity;
+    for (let j = 0; j < s.used; j++) if (s.hp[j] > 0 && s.team[j] !== s.team[slot]) { const d = Math.hypot(s.x[j] - s.x[slot], s.z[j] - s.z[slot]); if (d < best) { best = d; near = j; } }
+    after.push({ tick: s.tick, fire: intent.fire && !intent.moveTo, outward: !!intent.moveTo && Math.hypot(s.x[near] - intent.moveTo.x, s.z[near] - intent.moveTo.z) > best + 0.5 });
+  } });
+  const card = run.run();
+  const out = after.findIndex(d => d.outward);
+  assert.ok(out >= 0 && out <= 1, `opens distance at the first or second decision with the rifle: ${JSON.stringify(after)}`);
+  assert.ok(after.slice(0, out).every(d => d.fire), 'a decision before it may only take the ready shot');
+  assert.equal(checks(card)['sniper survives'], 'pass');
+  // Without the training bit the same soldier plays exactly as plain v4 (skills gate on trained).
+  const untrained = (): Scenario => { const s = fixture(); for (const u of s.soldiers) delete u.skills; return s; };
+  assert.equal(new ScenarioRun(untrained(), {}, { model: new ModelController(trained) }).run().digest,
+    new ScenarioRun(untrained(), {}, { model: new ModelController(weights('v4')) }).run().digest);
+});

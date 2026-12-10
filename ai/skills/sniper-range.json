@@ -5,30 +5,43 @@
   "weapon": "sniper",
   "notes": [
     "Sniper training: a sniper wins exchanges at range and loses them up close (one 60-damage shot every 1.8 s against a rifle's 9 every 0.46 s), so a trained sniper discounts any option that leaves it exposed or lets enemies close in.",
-    "exposed = relu(3*trainedSniper + exposureDest + closingThreat - 3): 0 for everyone else, and for a trained sniper the exposure at the waypoint plus the enemies closing on it -> kill -2 per unit. It applies to every option, firing or not, so a trained sniper picks quieter ground and shoots from there.",
+    "exposed = relu(10*trainedSniper + exposureDest + closingThreat - 10) (gate was 3 until 2026-12-10; see below): 0 for everyone else, and for a trained sniper the exposure at the waypoint plus the enemies closing on it -> kill -2 per unit. It applies to every option, firing or not, so a trained sniper picks quieter ground and shoots from there.",
     "Why kill and not danger: the base's danger is already near 1 when a sniper is caught inside rifle range; adding danger there pushes every option to 1 and erases the base's own escape signal (the trained sniper then stood and traded, and died faster than an untrained one). Lowering kill keeps danger readable.",
     "Weapon choice needs no help: the base already agrees with the game's pick for sniper options (8 overrides in 5,596 decisions), so unlike rocket-crowd there are no keep units.",
     "Results (v4, 16 mirror runs on 8 maps, 30 v 30, every 5th soldier rifle+sniper, only the candidate side trained): 14-2, snipers dead 41/96 vs 92/96. One side alone: 16-0, 1/96 dead (untrained 14-2, 27/96). Rifle+sniper+shotgun carriers: 14-2. Denser sniper squads (8 v 8 half snipers, 16 v 16 one in three) come out about even, 21/48 and 14/32 over replications: no gain, no harm.",
     "Scenario sniper-standoff: one sniper 14 u from three riflemen. Untrained dies after two kills; trained wins with about a third of its health left.",
-    "2026-11-21 projectile combat: reward accurate firing options and penalize moving when ready to fire. Practice fixed seeds: 6/8 survivors and 22 kills versus untrained 5/8 and 21; held-out seeds 11,19,47,59,61,67,71,73: 7/8 and 23 versus old skill 6/8 and 19, untrained 4/8 and 17. Historical hitscan results above do not establish projectile balance."
+    "2026-11-21 projectile combat: reward accurate firing options and penalize moving when ready to fire. Practice fixed seeds: 6/8 survivors and 22 kills versus untrained 5/8 and 21; held-out seeds 11,19,47,59,61,67,71,73: 7/8 and 23 versus old skill 6/8 and 19, untrained 4/8 and 17. Historical hitscan results above do not establish projectile balance.",
+    "2026-12-10 distance keeping (play tuning: health 20, rifle range 18). Measured problems with the old skill: (1) at health 20 exposure features are 5x larger, so `exposed` (-2 per unit, up to -12) drove every option's kill to ~0 and the choice fell to saturated danger: a sniper issued mid-battle stood and traded (sniper-assign: never backed off, closed to 9.3 u, died at 8.3 s); (2) the 3*trainedSniper gate leaked: exposureDest + closingThreat > 3 is common at health 20, so the skill also lowered kill for UNTRAINED soldiers (skills-on untrained play differed from no skills: sniper-assign, sniper-stationary, sniper-mixed, sniper-squads digests). Fixed: gate 10, and exposedCap (+2 above 1) caps the exposure discount at -2.",
+    "Distance keeping uses new features nearestSpacing (waypoint to the nearest enemy, any, / own longest range), spacingNow (the same now) and nearestReach (that enemy's effective range / own range, clamped at 0.75 here so the spacing never exceeds ~0.9 of sniper range, e.g. against enemy snipers). Units pair Gain - Base = 10*(nearestSpacing - spacingNow) while spacingNow < nearestReach + 0.15 (tooClose, kill x3) or + 0.21 (holdSpacing, kill x1): a relative reward for the spacing an option gains, so it never saturates kill. At play tuning that is 0.90 / 0.96 of sniper range (21.6 / 23 u) from rifles; at code defaults (rifle 10.5) about 14 / 15.5 u. nearestSpacing and spacingNow are clamped at 0.96 so stepping beyond the band earns nothing (no fleeing out of reach).",
+    "Cooldown gate (cooldown x20, threshold 0.6 s = the sniper's settle time): with the weapon nearly ready the gain units switch off unless the sniper is deep inside the band (about 0.24 of range closer at cooldown 0), so it settles and takes the ready shot, then moves during the 1.8 s reload. Without it the sniper kited constantly and the default-tuning sniper-standoff check fell to 1/8 survivors, 6 kills. Adding danger for crowding (tried, dw 1) helped some single scenarios and cost army survival: rejected, as before.",
+    "Results 2026-12-10, same seeds before/after (old skill vs this). Scenarios (v6+skills, ai-sniper.ts): sniper-assign died 8.3 s, 3 kills, side lost 4-3 -> survives, 3 kills, wins 5-2, outward move 0.30 s after the rifle (first decision takes the ready shot); sniper-stationary died 2.0 s, 1 kill -> survives, 3 kills, 68% of time 21.6-24 u from the nearest; sniper-cornered died 3.4 s, 2 kills -> survives, 3 kills; sniper-mixed died 2.5 s, side lost -> survives, side wins 4-3; sniper-flank (hidden flanker) died 5.4 s, 2 kills -> died 2.1 s, 1 kill (backs away from the flanker but the pair 23 u off long-shots it). Default-tuning sniper-standoff 8 seeds: 5/8 survive, 17 kills (old 4/8, 16; untrained 2/8, 15).",
+    "Armies, 30 v 30 tune maps x both sides, seeds 201+202 (32 battles), every 5th soldier rifle+sniper, only the candidate trained, play tuning: v4 18-13-1 -> 15-13-4, trained/untrained snipers dead 108/147 -> 122/163 (of 192); v5 12-20 -> 18-12-2, 138/145 -> 143/172; v6 9-21-2 -> 14-18, 126/115 -> 142/146. --train none with the skill attached: all 16 digests identical to no skills (v4, v6)."
   ],
   "features": [
-    { "name": "trainedSniper", "scale": 1, "clamp": [0, 1] },
-    { "name": "exposureDest", "scale": 1, "clamp": [0, 3] },
-    { "name": "closingThreat", "scale": 1, "clamp": [0, 3] },
+    {"name": "trainedSniper", "scale": 1, "clamp": [0, 1]},
+    {"name": "exposureDest", "scale": 1, "clamp": [0, 3]},
+    {"name": "closingThreat", "scale": 1, "clamp": [0, 3]},
     {"name": "fires", "scale": 1, "clamp": [0, 1]},
     {"name": "expectedHit", "scale": 1, "clamp": [0, 1]},
     {"name": "travelTime", "scale": 2, "clamp": [0, 1]},
-    {"name": "cooldown", "scale": 1, "clamp": [0, 1]}
+    {"name": "cooldown", "scale": 1, "clamp": [0, 1]},
+    {"name": "nearestSpacing", "scale": 1, "clamp": [0, 0.96]},
+    {"name": "spacingNow", "scale": 1, "clamp": [0, 0.96]},
+    {"name": "nearestReach", "scale": 1, "clamp": [0, 0.75]}
   ],
   "hidden": {
     "units": [
-      { "name": "exposed", "bias": -3, "weights": { "trainedSniper": 3, "exposureDest": 1, "closingThreat": 1 } },
+      {"name": "exposed", "bias": -10, "weights": {"trainedSniper": 10, "exposureDest": 1, "closingThreat": 1}},
       {"name": "accurate", "bias": -2, "weights": {"trainedSniper": 1, "fires": 1, "expectedHit": 1}},
-      {"name": "rushed", "bias": -4, "weights": {"trainedSniper": 3, "fires": 1, "travelTime": 1, "cooldown": -3}}
+      {"name": "rushed", "bias": -4, "weights": {"trainedSniper": 3, "fires": 1, "travelTime": 1, "cooldown": -3}},
+      {"name": "exposedCap", "bias": -11, "weights": {"trainedSniper": 10, "exposureDest": 1, "closingThreat": 1}},
+      {"name": "tooCloseGain", "bias": -104.5, "weights": {"trainedSniper": 100, "nearestSpacing": 10, "spacingNow": -60, "nearestReach": 50, "cooldown": 20}},
+      {"name": "tooCloseBase", "bias": -104.5, "weights": {"trainedSniper": 100, "spacingNow": -50, "nearestReach": 50, "cooldown": 20}},
+      {"name": "holdSpacingGain", "bias": -101.5, "weights": {"trainedSniper": 100, "nearestSpacing": 10, "spacingNow": -60, "nearestReach": 50, "cooldown": 20}},
+      {"name": "holdSpacingBase", "bias": -101.5, "weights": {"trainedSniper": 100, "spacingNow": -50, "nearestReach": 50, "cooldown": 20}}
     ]
   },
   "output": {
-    "kill": { "exposed": -2, "accurate": 1, "rushed": -1 }
+    "kill": {"exposed": -2, "exposedCap": 2, "accurate": 1, "rushed": -1, "tooCloseGain": 3, "tooCloseBase": -3, "holdSpacingGain": 1, "holdSpacingBase": -1}
   }
 }
