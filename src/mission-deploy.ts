@@ -23,7 +23,6 @@ export class DeployPhase {
   readonly preview: ArmyPreview;
   readonly tap = (point: GroundPoint | null) => this.placeTapGroup(point);
   private readonly panel: HTMLElement;
-  private readonly squadSlots: HTMLElement;
   private readonly header: HTMLElement;
   private readonly labels: HTMLElement;
   private readonly squadPanel: HTMLElement;
@@ -90,11 +89,6 @@ export class DeployPhase {
     }
     // Hidden for now: the squads panel is coming back in a different spot. Until then a tap places any soldier, squad or not.
     this.squadPanel.hidden = true; host.append(this.squadPanel);
-    // Placeholder squad placement buttons down the left edge; they do nothing yet.
-    this.squadSlots = document.createElement('div');
-    this.squadSlots.className = 'deploy-squad-slots'; this.squadSlots.setAttribute('aria-label', 'Squad placement (placeholder)');
-    this.squadSlots.innerHTML = [1, 2, 3].map(n => `<button type="button" aria-disabled="true" title="Placeholder: squad placement">Squad ${n}</button>`).join('');
-    host.append(this.squadSlots);
     // Soldier types, bottom-left: a button per unlocked type, counting who of that type is still undeployed.
     this.categories = unlockedDeployCategories(unlocked);
     this.categoryBar = document.createElement('nav');
@@ -440,7 +434,7 @@ export class DeployPhase {
   dispose() {
     this.disposed = true;
     hints.screenHidden('Deploy');
-    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.squadSlots.remove(); this.categoryBar.remove();
+    this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.categoryBar.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
   }
 }

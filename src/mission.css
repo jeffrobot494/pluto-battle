@@ -187,9 +187,6 @@
 .deploy-buying :is(.deploy-remove-pins, .deploy-order) { display: none; }
 /* The deploy screen's "Tap to place troops" hint would mislead while a purchase or ability is armed. */
 body:has(.mission-battle.deploying.deploy-buying) .hint-overlay { visibility: hidden; }
-/* Placeholder squad placement buttons down the left edge of the deploy screen (mission-deploy.ts); not wired up yet. */
-.deploy-squad-slots { position: absolute; left: calc(var(--safe-left) + 10px); top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.mission-battle .deploy-squad-slots button { width: 66px; min-height: 55px; padding: 5px 4px; border: 1px dashed var(--edge); border-radius: 7px; background: var(--holo-tint); box-shadow: var(--holo-glow); color: var(--ink); font-size: .78rem; pointer-events: auto; }
 /* Deploy screen soldier types (mission-deploy.ts, deploy-categories.ts): one column anchored bottom-left, level with the
    equipment row and just above Deploy / Clear All. The first type is on top; a newly unlocked type grows the column upward.
    The equipment row keeps clear of it, wrapping upward instead of running under it. */
@@ -204,8 +201,6 @@ body:has(.mission-battle.deploying.deploy-buying) .hint-overlay { visibility: hi
 .mission-battle .deploy-categories button:disabled { opacity: .45; box-shadow: none; }
 .deploy-categories button:disabled strong { color: var(--ink); }
 .mission-battle.deploying:has(.deploy-categories:not(:empty)) .mission-equipment { padding-left: calc(var(--ability-width) + 6px); }
-/* The placeholder squad slots sit mid-left; on screens too short for both, the working soldier types win. */
-@media (max-height: 680px) { .mission-battle:has(.deploy-categories:not(:empty)) .deploy-squad-slots { display: none; } }
 /* Command abilities queued on the deploy screen (deploy-orders.ts): the ability's icon on its zone; tap to cancel. */
 .deploy-orders { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .mission-battle button.deploy-order { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
