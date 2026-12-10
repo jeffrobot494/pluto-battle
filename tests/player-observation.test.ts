@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBuilds, buildFunnel, buildMissions, buildPlatformViews, buildSessions, funnelPlatform, groupByBuild, newestFirst, parseCsv, runVersions, UNKNOWN_BUILD,
+import { buildBuilds, buildFunnel, buildPerformance, buildMissions, buildPlatformViews, buildSessions, funnelPlatform, groupByBuild, newestFirst, parseCsv, runVersions, UNKNOWN_BUILD,
   type StoredEvent, type StoredSession } from '../scripts/player-observation.ts';
 
 const names = { campaigns: new Map([['eps', 'Epsilon IV']]), levels: new Map([['m1', 'First Landing']]) };
@@ -135,4 +135,21 @@ test('platform: every view splits into mobile and desktop; untagged records are 
   assert.deepEqual([views.mobile.builds[0].sessions, views.desktop.builds[0].sessions], [2, 1]);
   assert.equal(buildPlatformViews(null, [], names).desktop.funnel, null);
   assert.deepEqual(['android', 'ios', 'mobile-web', 'web', 'steam'].map(funnelPlatform), ['mobile', 'mobile', 'mobile', 'desktop', 'desktop']);
+});
+
+test('performance: Run heartbeat percentiles per version and Run platform, newest first, filtered by platform', () => {
+  const head = 'game_event_type,param_name,platform,game_version,event_count,p50,p75,p90,p95,p99,unique_players,row_kind';
+  const csv = [head,
+    'game_heartbeat,fps,web,1.9.0,40,39.5,42.7,44.5,46.3,48.5,1,parameter',
+    'game_heartbeat,heapUsedMB,web,1.9.0,40,100,110,120,130,140,1,parameter',
+    'game_heartbeat,fps,android,1.50.0,38,59.2,60,60.1,60.1,60.1,2,parameter',
+    'game_heartbeat,fps,mobile-web,1.50.0,5,52.9,59.8,59.9,59.9,59.9,1,parameter',
+    'mission_started,elapsed_seconds,android,1.50.0,10,1,2,3,4,5,2,parameter'].join('\n');
+  const all = buildPerformance(csv)!;
+  assert.deepEqual(all.map(r => `${r.version} ${r.platform}`), ['1.50.0 android', '1.50.0 mobile-web', '1.9.0 web']);
+  assert.deepEqual([all[0].heartbeats, all[0].players, all[0].fps?.p50, all[0].heapUsedMB], [38, 2, 59.2, null]);
+  assert.deepEqual([all[2].fps?.p95, all[2].heapUsedMB?.p50], [46.3, 100]);
+  assert.deepEqual(buildPerformance(csv, 'desktop')!.map(r => r.platform), ['web']);
+  assert.equal(buildPerformance([head, 'mission_started,elapsed_seconds,web,1.0.0,1,1,1,1,1,1,1,parameter'].join('\n')), null);
+  assert.equal(buildPlatformViews(null, [], names, new Map(), csv).mobile.performance?.length, 2);
 });

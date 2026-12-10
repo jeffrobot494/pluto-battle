@@ -56,7 +56,9 @@ can truncate events. Run groups by host session, which may span reloads, while o
 
 **Viewer:** with `npm run dev` running, open `/player-observation.html`. It shows the starter funnel (Aggregate, all
 hosted players, from the latest `funnel.csv`), stored sessions and per-mission win % (from the latest `sessions:fetch`,
-session-proof players only). Its Refresh button runs `analytics:fetch` and `sessions:fetch`, so it needs `rundot` signed
+session-proof players only), and Performance: FPS, JS heap and DOM size percentiles from Run's own `game_heartbeat`
+(which the host sends; our code does not), per game version and Run platform, from the latest `timings.csv`. These are
+30-day aggregates with no per-session or per-mission link, and only the median and upper percentiles. Its Refresh button runs `analytics:fetch` and `sessions:fetch`, so it needs `rundot` signed
 in. A Platform picker (All / Mobile / Desktop) filters every view: the funnel maps Run's `android`, `ios` and `mobile-web`
 to Mobile and `web` (or anything else) to Desktop; stored sessions use their own `platform`, shown under each player. The
 page's data logic is `scripts/player-observation.ts`.

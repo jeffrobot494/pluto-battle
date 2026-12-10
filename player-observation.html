@@ -39,6 +39,7 @@
   .po-events li { display: flex; gap: 18px; padding: 5px 0; }
   time { color: var(--po-muted); width: 42px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
   section > p { margin-bottom: 8px; }
+  .po-low { color: var(--po-error); font-weight: 600; }
   .po-empty { padding: 28px 10px; color: var(--po-muted); }
   footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; color: var(--po-muted); font-size: 12px; margin-top: 14px; }
   .po-errors { color: var(--po-error); font-size: 12px; margin: 0 0 14px; padding-left: 18px; }
@@ -57,6 +58,7 @@
     <button type="button" data-view="aggregate" aria-pressed="true" aria-controls="po-aggregate">Aggregate</button>
     <button type="button" data-view="sessions" aria-pressed="false" aria-controls="po-sessions">Individual sessions</button>
     <button type="button" data-view="missions" aria-pressed="false" aria-controls="po-missions">Mission results</button>
+    <button type="button" data-view="performance" aria-pressed="false" aria-controls="po-performance">Performance</button>
   </nav>
   <div class="po-filters">
     <div class="po-build">
@@ -102,6 +104,21 @@
     <footer><span id="po-missions-note"></span></footer>
   </section>
 
+  <section id="po-performance" aria-label="Performance by game version" hidden>
+    <p id="po-performance-note"></p>
+    <div class="po-scroll">
+      <table aria-label="Frame rate and memory by game version and platform">
+        <thead><tr><th>Version</th><th>Run platform</th><th class="po-number">Players</th><th class="po-number">Heartbeats</th>
+          <th class="po-number">FPS<span class="po-sub">median</span></th><th class="po-number">FPS<span class="po-sub">p75 · p95</span></th>
+          <th class="po-number">JS heap used<span class="po-sub">median · p95</span></th><th class="po-number">Heap limit</th>
+          <th class="po-number">DOM nodes<span class="po-sub">median · p95</span></th></tr></thead>
+        <tbody id="po-performance-rows"></tbody>
+      </table>
+    </div>
+    <footer><span>FPS is what Run's heartbeat reports; how it averages frames is Run's. Run exports only the median and higher percentiles across heartbeats, so the slowest heartbeats are not visible. FPS is capped by the display (120 or 240 Hz screens show above 60).</span></footer>
+    <footer><span>Percentiles cannot be added across platforms, so each Run platform gets its own row. Rows from one or two players are anecdotes.</span></footer>
+  </section>
+
   <footer><span id="po-status" role="status" aria-live="polite"></span></footer>
 </main>
 <script type="module">
@@ -139,6 +156,9 @@
   }
 
   const hash = new URLSearchParams(location.hash.slice(1));
+  const VIEWS = ['aggregate', 'sessions', 'missions', 'performance'];
+  /** A median below this is marked: below what a phone game should hold. */
+  const LOW_FPS = 50;
   const PLATFORMS = { all: 'All platforms', mobile: 'Mobile', desktop: 'Desktop' };
   let view = hash.get('view') ?? 'aggregate', build = hash.get('build') ?? '', selected = null, last = null;
   let platform = PLATFORMS[hash.get('platform')] ? hash.get('platform') : 'all';
@@ -150,11 +170,11 @@
     history.replaceState(null, '', `#${new URLSearchParams(params)}`);
   }
   function switchView(value) {
-    view = ['aggregate', 'sessions', 'missions'].includes(value) ? value : 'aggregate';
-    for (const name of ['aggregate', 'sessions', 'missions']) $(`#po-${name}`).hidden = view !== name;
+    view = VIEWS.includes(value) ? value : 'aggregate';
+    for (const name of VIEWS) $(`#po-${name}`).hidden = view !== name;
     document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
-    // The funnel is already one column per Run version; the build picker filters stored sessions only.
-    $('#po-build-bar').hidden = view === 'aggregate' || !last;
+    // The funnel and performance are already split by Run version; the build picker filters stored sessions only.
+    $('#po-build-bar').hidden = view === 'aggregate' || view === 'performance' || !last;
     saveHash();
   }
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
@@ -239,6 +259,23 @@
       + `<td class="po-number">${m.wins}</td><td class="po-number">${m.losses}</td><td class="po-number">${m.noResult}</td>`
       + `<td class="po-number">${m.winPercent === null ? '—' : m.winPercent + '%'}</td></tr>`).join('')
       : `<tr><td colspan="6" class="po-empty">No battles in the stored ${platform === 'all' ? '' : PLATFORMS[platform].toLowerCase() + ' '}sessions${picked ? ' from this build' : ''} yet.</td></tr>`;
+
+    const perf = shown.performance;
+    const num = (value, digits = 0) => value === undefined || Number.isNaN(value) ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: digits });
+    const pair = (p, digits = 0, unit = '') => p ? `${num(p.p50, digits)}${unit}<span class="po-sub">${num(p.p95, digits)}${unit}</span>` : '—';
+    $('#po-performance-note').textContent = perf
+      ? `Run's own heartbeat (sent by the host while the game is open) · last 30 days${where} · newest version first · FPS medians under ${LOW_FPS} in red`
+      : '';
+    $('#po-performance-rows').innerHTML = perf ? perf.map(r => {
+      const low = r.fps && r.fps.p50 < LOW_FPS;
+      return `<tr><td>${esc(r.version)}</td><td>${esc(r.platform)}</td><td class="po-number">${r.players}</td><td class="po-number">${num(r.heartbeats)}</td>`
+        + `<td class="po-number${low ? ' po-low' : ''}">${r.fps ? num(r.fps.p50, 1) : '—'}</td>`
+        + `<td class="po-number">${r.fps ? `${num(r.fps.p75, 1)} · ${num(r.fps.p95, 1)}` : '—'}</td>`
+        + `<td class="po-number">${pair(r.heapUsedMB, 0, ' MB')}</td><td class="po-number">${r.heapLimitMB ? num(r.heapLimitMB.p50, 0) + ' MB' : '—'}</td>`
+        + `<td class="po-number">${pair(r.domNodes)}</td></tr>`;
+    }).join('') : `<tr><td colspan="9" class="po-empty">${data.funnel.downloadedAtUtc
+      ? platform !== 'all' && data.platforms.all.performance ? `The latest download has no ${PLATFORMS[platform].toLowerCase()} heartbeats.` : 'The latest download has no heartbeat performance (timings.csv missing or empty).'
+      : 'Nothing downloaded yet. Press Refresh (needs <code>rundot</code> signed in).'}</td></tr>`;
   }
   $('#po-platform').addEventListener('change', event => {
     platform = event.target.value; selected = null;

@@ -5,9 +5,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 /**
  * The player observation page's data (player-observation.html, dev only). It reads what the existing download commands
- * saved: the Run funnel export (`npm run analytics:fetch`, artifacts/analytics/<time>/funnel.csv) for the aggregate
- * table, and stored session records (`npm run sessions:fetch`, artifacts/player-sessions/proof) for sessions and
- * mission results. Refresh runs both commands. Nothing here talks to Run itself.
+ * saved: the Run exports (`npm run analytics:fetch`, artifacts/analytics/<time>/) for the aggregate funnel (funnel.csv)
+ * and Run's heartbeat performance (timings.csv), and stored session records (`npm run sessions:fetch`,
+ * artifacts/player-sessions/proof) for sessions and mission results. Refresh runs both commands. Nothing here talks to Run itself.
  */
 
 export const FUNNEL = 'starter_campaign_v2';
@@ -100,6 +100,41 @@ export function buildFunnel(csv: string, platform: PlatformFilter = 'all'): Funn
       return { step: i + 1, label, players: count, percent: opened ? Math.round(count / opened * 100) : null };
     }) };
   });
+}
+
+export interface Percentiles { p50: number; p75: number; p90: number; p95: number; p99: number }
+export interface PerformanceRow {
+  version: string; platform: string; heartbeats: number; players: number;
+  fps: Percentiles | null; heapUsedMB: Percentiles | null; heapLimitMB: Percentiles | null; domNodes: Percentiles | null;
+}
+/**
+ * Run's own `game_heartbeat` (sent by the host SDK, not our code): per game version and Run platform, how many
+ * heartbeats and players, and percentiles of fps, JS heap and DOM size across those heartbeats. From the
+ * custom-event metrics export (`npm run analytics:fetch`, timings.csv). Percentiles from different platforms cannot be
+ * merged, so each version keeps one row per Run platform. Newest version first; null when there is no heartbeat.
+ */
+export function buildPerformance(csv: string, platform: PlatformFilter = 'all'): PerformanceRow[] | null {
+  const rows = parseCsv(csv).filter(row => row.game_event_type === 'game_heartbeat'
+    && (platform === 'all' || funnelPlatform(row.platform ?? '') === platform));
+  if (!rows.length) return null;
+  const groups = new Map<string, Record<string, string>[]>();
+  for (const row of rows) {
+    const key = `${row.game_version || UNKNOWN_VERSION}|${row.platform || 'unknown'}`;
+    groups.set(key, [...groups.get(key) ?? [], row]);
+  }
+  const percentiles = (of: Record<string, string>[], param: string): Percentiles | null => {
+    const row = of.find(r => r.param_name === param);
+    if (!row) return null;
+    const value = (k: string) => Number(row[k]);
+    return { p50: value('p50'), p75: value('p75'), p90: value('p90'), p95: value('p95'), p99: value('p99') };
+  };
+  return [...groups].map(([key, of]) => {
+    const [version, runPlatform] = key.split('|');
+    const counted = of.find(r => r.param_name === 'fps') ?? of[0];
+    return { version, platform: runPlatform, heartbeats: Number(counted.event_count) || 0, players: Number(counted.unique_players) || 0,
+      fps: percentiles(of, 'fps'), heapUsedMB: percentiles(of, 'heapUsedMB'), heapLimitMB: percentiles(of, 'heapLimitMB'),
+      domNodes: percentiles(of, 'domNodeCount') };
+  }).sort((a, b) => newestFirst(a.version, b.version) || a.platform.localeCompare(b.platform));
 }
 
 const UNKNOWN_VERSION = 'Unknown version';
@@ -278,6 +313,8 @@ export function readNames(root: string): Names {
 /** Everything one platform choice shows. */
 export interface PlatformView {
   funnel: FunnelVersion[] | null;
+  /** Run's heartbeat performance per version and Run platform; null when nothing is downloaded or none matches. */
+  performance: PerformanceRow[] | null;
   sessions: SessionRow[];
   players: number;
   /** Mission results across every build. */
@@ -292,12 +329,13 @@ export interface Observation {
 
 /** One platform's share of the downloads. Players letter across all platforms, so a player keeps one name in every view. */
 export function buildPlatformViews(funnelCsv: string | null, sessions: StoredSession[], names: Names,
-  versions = new Map<string, string>()): Record<PlatformFilter, PlatformView> {
+  versions = new Map<string, string>(), timingsCsv: string | null = null): Record<PlatformFilter, PlatformView> {
   const rows = buildSessions(sessions, names, versions);
   return Object.fromEntries(PLATFORM_FILTERS.map(platform => {
     const of = sessions.filter(s => platform === 'all' || platformOf(s) === platform);
     return [platform, {
       funnel: funnelCsv === null ? null : buildFunnel(funnelCsv, platform),
+      performance: timingsCsv === null ? null : buildPerformance(timingsCsv, platform),
       sessions: rows.filter(r => platform === 'all' || r.platform === platform),
       players: new Set(of.map(s => s.playerId)).size,
       missions: buildMissions(of, names),
@@ -313,6 +351,8 @@ export function loadObservation(root: string): Observation {
   const analytics = resolve(root, 'artifacts/analytics');
   const latest = existsSync(analytics) ? readdirSync(analytics).filter(d => existsSync(resolve(analytics, d, 'funnel.csv'))).sort().at(-1) : undefined;
   const funnelCsv = latest ? readFileSync(resolve(analytics, latest, 'funnel.csv'), 'utf8') : null;
+  const timingsPath = latest ? resolve(analytics, latest, 'timings.csv') : null;
+  const timingsCsv = timingsPath && existsSync(timingsPath) ? readFileSync(timingsPath, 'utf8') : null;
   const funnel = { downloadedAtUtc: latest ? latest.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z') : null };
 
   const proof = resolve(root, 'artifacts/player-sessions/proof');
@@ -333,7 +373,7 @@ export function loadObservation(root: string): Observation {
     funnel,
     sessions: { downloadedAtUtc: manifest.fetchedAtUtc ?? null, possiblyTruncated: !!manifest.possiblyTruncated,
       failures: manifest.failures?.length ?? 0 },
-    platforms: buildPlatformViews(funnelCsv, sessions, names, versions),
+    platforms: buildPlatformViews(funnelCsv, sessions, names, versions, timingsCsv),
   };
 }
 
