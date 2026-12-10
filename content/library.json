@@ -1030,6 +1030,7 @@
       "name": "Epsilon IV",
       "terrain": "terraces",
       "biome": "canyon",
+      "scenery": "mining",
       "seed": 74319,
       "width": 56,
       "length": 68,

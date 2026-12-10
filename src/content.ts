@@ -1,6 +1,6 @@
 import { defaultEquipment, validArmyEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
-import { biomeById } from './biomes.ts';
+import { biomeById, SCENERY_KINDS, type SceneryKind } from './biomes.ts';
 import { type PricedUpgradeId } from './upgrades.ts';
 import { validCoverSettings, type CoverSettings } from './cover.ts';
 import { validFormation, type GroupFormation } from './group-formation.ts';
@@ -37,6 +37,8 @@ export interface Level {
   /** Biome id from biomes.ts (palette, biome props, enemy look, sky). The editor always sets one; absent (older data)
    * = the terrain archetype's biome. */
   biome?: string;
+  /** Background dressing outside the battlefield, overriding the biome's (biomes.ts SceneryKind). Render-only. */
+  scenery?: SceneryKind;
   /** Absent: seeded mixed cover, with no authored placements. Coordinates are world units. */
   cover?: CoverSettings;
 }
@@ -116,7 +118,8 @@ function level(value: unknown): value is Level {
     && (value.description === undefined || typeof value.description === 'string' && value.description.length <= MAX_LEVEL_DESCRIPTION)
     && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance))
     && (value.cover === undefined || validCoverSettings(value.cover))
-    && (value.biome === undefined || typeof value.biome === 'string' && !!biomeById(value.biome));
+    && (value.biome === undefined || typeof value.biome === 'string' && !!biomeById(value.biome))
+    && (value.scenery === undefined || (SCENERY_KINDS as readonly unknown[]).includes(value.scenery));
 }
 function campaign(value: unknown): value is Campaign {
   return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)

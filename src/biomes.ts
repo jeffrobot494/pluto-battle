@@ -38,8 +38,12 @@ export interface Biome {
   sharedCover?: readonly CoverKind[];
   /** Render-only dressing outside the battlefield: 'meadow' = trees, bushes, a pond and domes (meadow-scenery.ts).
    * Absent: the terrain's own (Zenovia's sandy basin on canyon and fortress maps). */
-  scenery?: 'meadow';
+  scenery?: SceneryKind;
 }
+/** Render-only dressing outside the battlefield (terrain-renderer.ts): 'meadow' (meadow-scenery.ts) or 'mining', the
+ * sandy basin with a mining outpost's workings (sand-scenery.ts, mining-scenery.ts). */
+export const SCENERY_KINDS = ['meadow', 'mining'] as const;
+export type SceneryKind = typeof SCENERY_KINDS[number];
 /**
  * Smoking craters puff the Smoke Screen ability's smoke over themselves: `lasts` seconds out of every `every`, the
  * first after `first` seconds; neighbouring craters are staggered by `stagger`. Smoke blocks sight and fire exactly

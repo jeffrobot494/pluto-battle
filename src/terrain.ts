@@ -3,6 +3,7 @@ import type { TuningValues } from './tuning.ts';
 import { archetypeById, mirrored, pickArchetype, spires, type GenerationContext, type Landform, type TerrainPalette } from './terrain-archetypes.ts';
 import { Noise, clamp, gradeProfile, lerp, polylineDistance, smooth } from './terrain-shapes.ts';
 import type { TruckBlocker } from './vehicle-types.ts';
+import type { SceneryKind } from './biomes.ts';
 import { CoverWorld, type Footprint } from './cover.ts';
 
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
@@ -52,6 +53,8 @@ export class Terrain {
   palette: TerrainPalette | null = null;
   /** Biome id (biomes.ts) set by the level; null for sandbox and test maps. */
   biome: string | null = null;
+  /** Level.scenery: background dressing that overrides the biome's; null = the biome's or the terrain's own. */
+  scenery: SceneryKind | null = null;
   /** −1 on mirrored maps, otherwise the defending team. */
   defender = -1;
   /** Deployment pad heights for team 0 (+z) and team 1 (−z). */

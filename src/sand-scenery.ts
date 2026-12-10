@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { random } from './random.ts';
 import type { Terrain } from './terrain.ts';
 
-/** Render-only dressing outside the playable rectangle; three batched draws. */
-export function addSandScenery(world: THREE.Group, terrain: Terrain, bottom: number, backdrop: THREE.InstancedMesh) {
+/** Render-only dressing outside the playable rectangle; three batched draws. `reserved`: ground other dressing
+ * (mining-scenery.ts) already took. */
+export function addSandScenery(world: THREE.Group, terrain: Terrain, bottom: number, backdrop: THREE.InstancedMesh,
+  reserved: readonly { x: number; z: number; radius: number }[] = []) {
   const rng = random(terrain.seed ^ 0x6b41da2), group = new THREE.Group();
   group.name = 'sand-scenery';
   const positions: number[] = [], colors: number[] = [], blades: number[] = [], bladeColors: number[] = [];
@@ -51,7 +53,8 @@ export function addSandScenery(world: THREE.Group, terrain: Terrain, bottom: num
   const clear = (x: number, z: number, radius: number) =>
     (Math.abs(x) > terrain.halfWidth + radius + 1 || Math.abs(z) > terrain.halfDepth + radius + 1)
     && Math.abs(x) < 120 - radius && Math.abs(z) < 120 - radius
-    && rockSites.every(r => Math.hypot(x - r.x, z - r.z) > r.radius * 0.85 + radius);
+    && rockSites.every(r => Math.hypot(x - r.x, z - r.z) > r.radius * 0.85 + radius)
+    && reserved.every(r => Math.hypot(x - r.x, z - r.z) > r.radius + radius);
   const site = (radius: number): { x: number; z: number } | null => {
     for (let attempt = 0; attempt < 40; attempt++) {
       const side = Math.floor(rng() * 4), gap = radius + 2 + rng() ** 2 * 39;
