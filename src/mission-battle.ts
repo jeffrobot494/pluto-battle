@@ -365,7 +365,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !dialog.open && (!deploy || buying()) && !justTap && !canScale(),
+    canHold: () => !dialog.open && (!deploy && !paused || buying()) && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
