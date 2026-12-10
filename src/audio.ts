@@ -4,7 +4,7 @@ import { TURRET_EFFECT } from './vehicle-types.ts';
 import { audioPreferences } from './audio-preferences.ts';
 import { music as backgroundMusic } from './music.ts';
 
-import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic, type MusicTrack, type SoundId } from './audio-synthesis.ts';
+import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic, synthesizeSniperShot, type MusicTrack, type SoundId } from './audio-synthesis.ts';
 
 export { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic, type MusicTrack, type SoundId } from './audio-synthesis.ts';
 
@@ -37,6 +37,9 @@ function prepareMusic(track: MusicTrack) {
 }
 
 type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; id: SoundId };
+// The sniper's report shares the weapon-firing channel (its volume and mute) but keeps its own buffer and spacing,
+// so rifle fire never swallows it and a volley cannot stack many cracks on the same instant.
+const SNIPER_INTERVAL = 0.06;
 
 export class BattleAudio {
   private context?: AudioContext;
@@ -45,7 +48,9 @@ export class BattleAudio {
   private channels = new Map<SoundId, GainNode>();
   private buffers = new Map<SoundId, AudioBuffer>();
   private voices = new Set<Voice>();
-  private nextPlay = new Map<SoundId, number>();
+  private nextPlay = new Map<SoundId | 'sniper', number>();
+  private sniperBuffer?: AudioBuffer;
+  private sniperShots = 0;
   private simulation?: BattleSimulation;
   private cursor = 0;
   private unavailable = false;
@@ -115,6 +120,9 @@ export class BattleAudio {
           const buffer = context.createBuffer(1, samples.length, context.sampleRate);
           buffer.getChannelData(0).set(samples); this.buffers.set(id, buffer);
         }
+        const sniper = synthesizeSniperShot(context.sampleRate);
+        this.sniperBuffer = context.createBuffer(1, sniper.length, context.sampleRate);
+        this.sniperBuffer.getChannelData(0).set(sniper);
         context.onstatechange = () => this.onStateChange();
       }
       if (this.context.state !== 'running') await this.context.resume();
@@ -179,27 +187,28 @@ export class BattleAudio {
       const id: SoundId = kind === 'shot' ? 'laser'
         : events.team[i] === 0 ? kind === 'death' ? 'plutonianDeath' : 'plutonianHit'
           : kind === 'death' ? 'sectoidDeath' : 'sectoidHit';
-      const rate = kind !== 'shot' ? 1 : events.weapon[i] === WEAPON_ID.sniper ? 0.65 : events.weapon[i] === WEAPON_ID.shotgun ? 0.42 : events.weapon[i] === WEAPON_ID.rocket ? 0.3 : events.weapon[i] === TURRET_EFFECT ? 0.76 : 1;
+      if (kind === 'shot' && events.weapon[i] === WEAPON_ID.sniper) { this.play(id, Math.max(-0.75, Math.min(0.75, events.x[i] / sim.grid.halfWidth)), false, 1, true); continue; }
+      const rate = kind !== 'shot' ? 1 : events.weapon[i] === WEAPON_ID.shotgun ? 0.42 : events.weapon[i] === WEAPON_ID.rocket ? 0.3 : events.weapon[i] === TURRET_EFFECT ? 0.76 : 1;
       this.play(id, Math.max(-0.75, Math.min(0.75, events.x[i] / sim.grid.halfWidth)), false, rate);
     }
   }
 
-  private play(id: SoundId, position: number, preview = false, rate = 1) {
-    const context = this.context;
-    if (this.disposed || this.isMuted || document.hidden || !context || context.state !== 'running' || this.volumes[id] === 0 || !this.buffers.has(id)) return;
-    const now = context.currentTime;
-    if (!preview && now < (this.nextPlay.get(id) ?? 0)) return;
+  private play(id: SoundId, position: number, preview = false, rate = 1, sniper = false) {
+    const context = this.context, buffer = sniper ? this.sniperBuffer : this.buffers.get(id);
+    if (this.disposed || this.isMuted || document.hidden || !context || context.state !== 'running' || this.volumes[id] === 0 || !buffer) return;
+    const now = context.currentTime, key = sniper ? 'sniper' : id;
+    if (!preview && now < (this.nextPlay.get(key) ?? 0)) return;
     // Keep both mobile CPU cost and a 1,000-soldier battle's mix bounded.
     if (this.voices.size >= 24) return;
     const source = context.createBufferSource(), gain = context.createGain(), pan = context.createStereoPanner();
-    source.buffer = this.buffers.get(id)!;
+    source.buffer = buffer;
     source.playbackRate.value = preview ? 1 : rate * (0.94 + Math.random() * 0.12);
     gain.gain.value = 0.48; pan.pan.value = position;
     source.connect(gain); gain.connect(pan); pan.connect(this.channels.get(id)!);
     const voice: Voice = { source, gain, pan, id }; this.voices.add(voice);
     source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); this.voices.delete(voice); };
-    source.start(); this.played[id]++;
-    this.nextPlay.set(id, now + SOUND_EFFECTS.find(effect => effect.id === id)!.interval);
+    source.start(); this.played[id]++; if (sniper) this.sniperShots++;
+    this.nextPlay.set(key, now + (sniper ? SNIPER_INTERVAL : SOUND_EFFECTS.find(effect => effect.id === id)!.interval));
   }
 
   stop() {
@@ -207,7 +216,7 @@ export class BattleAudio {
     this.voices.clear(); this.nextPlay.clear(); this.stopMusic();
   }
 
-  snapshot() { return { state: this.state, activeVoices: this.voices.size, played: { ...this.played }, volumes: { ...this.volumes } }; }
+  snapshot() { return { state: this.state, activeVoices: this.voices.size, played: { ...this.played }, sniperShots: this.sniperShots, volumes: { ...this.volumes } }; }
 
   dispose() {
     this.unsubscribePreferences(); this.gestures.abort();

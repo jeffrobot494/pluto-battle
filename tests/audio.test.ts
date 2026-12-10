@@ -2,6 +2,7 @@ import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic } from '../src/audio.ts';
+import { SNIPER_SHOT_SECONDS, synthesizeSniperShot } from '../src/audio-synthesis.ts';
 import { BattleSimulation } from '../src/simulation.ts';
 
 test('every effect and the music produce distinct, finite audio with headroom and click-free ends', () => {
@@ -19,6 +20,22 @@ test('every effect and the music produce distinct, finite audio with headroom an
     if (rate === 44100) signatures.add(Array.from(samples.slice(100, 108)).join(','));
   }
   assert.equal(signatures.size, SOUND_EFFECTS.length);
+});
+
+test('the sniper report is a short, click-free kinetic shot distinct from the laser, with headroom for volleys', () => {
+  for (const rate of [22050, 44100, 48000]) {
+    const samples = synthesizeSniperShot(rate), laser = synthesizeEffect('laser', rate);
+    assert.equal(samples.length, Math.ceil(SNIPER_SHOT_SECONDS * rate));
+    let peak = 0, early = 0, late = 0;
+    samples.forEach((value, i) => {
+      assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value));
+      if (i < rate * 0.06) early += value * value; else late += value * value;
+    });
+    assert.ok(peak > 0.69 && peak < 0.71);
+    assert.ok(early > late, 'most energy lands in the first 60 ms: a quick decay');
+    assert.equal(Math.abs(samples[0]), 0); assert.ok(Math.abs(samples.at(-1)!) < 0.001);
+    assert.notDeepEqual(Array.from(samples.slice(100, 108)), Array.from(laser.slice(100, 108)));
+  }
 });
 
 test('both end-of-battle themes are finite, clean at the ends and distinct', () => {

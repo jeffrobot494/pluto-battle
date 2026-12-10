@@ -69,6 +69,35 @@ function normalize(samples: Float32Array, sampleRate: number) {
   return samples;
 }
 
+export const SNIPER_SHOT_SECONDS = 0.34;
+/**
+ * The sniper rifle's kinetic report, played on the weapon-firing channel: a bright supersonic crack, a short
+ * mechanical clack, a low recoil thump with a mid-range punch phone speakers can carry, and a quick dark tail.
+ */
+export function synthesizeSniperShot(sampleRate: number) {
+  const samples = new Float32Array(Math.ceil(SNIPER_SHOT_SECONDS * sampleRate));
+  let seed = 51277, previous = 0, low = 0, mid = 0, thump = 0, punch = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / sampleRate;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = seed / 2147483648 - 1;
+    // First difference of white noise: a thin, hard-edged crack.
+    const crack = (noise - previous) * 0.5; previous = noise;
+    low += (noise - low) * 0.06; mid += (noise - mid) * 0.45;
+    thump += Math.PI * 2 * (68 + 90 * Math.exp(-t * 40)) / sampleRate;
+    punch += Math.PI * 2 * (210 + 260 * Math.exp(-t * 60)) / sampleRate;
+    const clack = Math.sin(Math.PI * 2 * 2350 * t) * Math.exp(-Math.max(0, t - 0.012) * 260) * (t > 0.012 ? 1 : 0);
+    samples[i] = crack * Math.exp(-t * 120) * 1.8
+      // Band-limited blast noise where small speakers are loudest.
+      + (mid - low) * Math.exp(-t * 60) * 1.3
+      + clack * 0.45
+      + Math.sin(thump) * Math.exp(-t * 18) * 0.45
+      + Math.sin(punch) * Math.exp(-t * 30) * 0.75
+      + low * Math.exp(-t * 14) * 0.9;
+  }
+  return normalize(samples, sampleRate);
+}
+
 /** A firework: a sharp crack, a low thump and a sparse crackling tail. */
 function synthesizeFirework(sampleRate: number) {
   const duration = SOUND_EFFECTS.find(effect => effect.id === 'firework')!.duration;
