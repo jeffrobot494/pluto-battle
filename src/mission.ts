@@ -580,6 +580,9 @@ export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpaw
   return deployArmy(prepareMission(level, defaults, ai?.settings), army, spawn, ai);
 }
 
+/** A removable deployment placement: preset starting position `index` (spawn.counts) or spawn zone `index`. */
+export interface PreviewPlacement { kind: 'start' | 'zone'; index: number; simIds: readonly number[] }
+
 /**
  * Shows the player's army standing where a spawn would put it, on a prepared mission's simulation, before the battle.
  * Each `show` replaces the last one. Soldiers that do not fit are left out. Use a separate prepared mission for the
@@ -588,8 +591,15 @@ export function createMission(level: Level, army: MissionArmy, spawn: PlayerSpaw
 export class ArmyPreview {
   private ids: number[] = [];
   private free?: ReturnType<typeof freeSpawnNodes>;
+  private placed: PreviewPlacement[] = [];
   /** Shown soldier ID → their army record. */
   readonly records = new Map<number, MissionSoldier>();
+  /**
+   * Each removable placement shown (populated preset starting positions, then spawn zones, by their index in the spawn)
+   * with the simulation IDs of the soldiers it placed. Simulation IDs locate soldiers in `mission.sim`; `records` maps them
+   * to persistent roster IDs.
+   */
+  get placements(): readonly PreviewPlacement[] { return this.placed; }
   failure?: string;
   readonly mission: PreparedMission;
   readonly army: MissionArmy;
@@ -604,6 +614,15 @@ export class ArmyPreview {
     this.ids = placement.ids;
     this.failure = placement.failure;
     this.ids.forEach((id, index) => this.records.set(id, soldiers[index]));
+    // placeArmy fills preset starts, then zones, each in order, so its IDs split by planned counts.
+    let cursor = 0;
+    const take = (kind: PreviewPlacement['kind'], index: number, count: number) => {
+      const simIds = this.ids.slice(cursor, cursor + count); cursor += simIds.length;
+      this.placed.push({ kind, index, simIds });
+    };
+    if (!Array.isArray(spawn) && 'counts' in spawn) spawn.counts.forEach((count, index) => { if (count > 0) take('start', index, count); });
+    const zones = Array.isArray(spawn) ? spawn : 'counts' in spawn ? spawn.zones : [];
+    zones.forEach((zone, index) => take('zone', index, zone.count));
     return this.ids.length;
   }
   /** Appends as many of the next soldiers as fit, leaving existing assignments in place. */
@@ -631,6 +650,7 @@ export class ArmyPreview {
     const { ids } = placeOn(sim, 0, nearby, soldiers.map(soldier => soldier.inventory), occupied, '');
     if (!ids.length) return 'No room for soldiers here.';
     ids.forEach((id, index) => { this.ids.push(id); this.records.set(id, soldiers[index]); });
+    this.placed.push({ kind: 'zone', index: zones.length, simIds: ids });
     return { ...zone, count: ids.length };
   }
   /** Exact saved recipients, shared by named squads and unassigned troop taps. No partial squad placements. */
@@ -664,7 +684,7 @@ export class ArmyPreview {
   clear() {
     const { sim } = this.mission;
     for (const id of this.ids) { const slot = sim.byId.get(id); if (slot !== undefined) sim.withdraw(slot); }
-    this.ids = []; this.records.clear();
+    this.ids = []; this.records.clear(); this.placed = [];
   }
 }
 

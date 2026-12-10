@@ -195,21 +195,17 @@ try {
   await page.touchscreen.tap(point.x, point.y);
   await page.locator('[data-deploy]:enabled').waitFor();
   assert.deepEqual(await page.locator('#battle-app button:visible:not(.deploy-remove)').allTextContents(), ['Clear All', 'Deploy', 'Back']);
-  assert.equal(await page.getByRole('button', { name: 'Remove group 1', exact: true }).isVisible(), true);
+  assert.equal(await page.getByRole('button', { name: 'Remove connected group, 5 soldiers', exact: true }).isVisible(), true);
   assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'The buttons overlay the scene without shrinking it.');
   assert.equal(await page.locator('.deploy-panel').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
   assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 5);
   await tapAgain(point);
   await page.locator('[data-deploy]:enabled').waitFor();
   assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10);
-  const removeFirst = page.getByRole('button', { name: 'Remove group 1', exact: true });
-  const removeSecond = page.getByRole('button', { name: 'Remove group 2', exact: true });
-  const firstBox = await removeFirst.boundingBox(), secondBox = await removeSecond.boundingBox();
-  assert.ok(firstBox.x + firstBox.width <= secondBox.x, 'Groups at the same point have separate X buttons.');
-  await removeSecond.tap();
-  await page.locator('[data-deploy]:enabled').waitFor();
-  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 5, 'Removing one group leaves the other soldiers.');
-  await removeFirst.tap();
+  // Repeated placements at one point touch, so they share one X that removes both.
+  assert.equal(await page.locator('.deploy-remove').count(), 1, 'Groups at the same point share one X button.');
+  assert.equal(await page.evaluate(() => window.__mission.deployment.plan.zones.length), 2, 'The plan keeps each placement.');
+  await page.getByRole('button', { name: 'Remove connected group, 10 soldiers', exact: true }).tap();
   await assertSceneOnly();
   await page.touchscreen.tap(point.x, point.y);
   await tapAgain(point);

@@ -26,8 +26,8 @@ await buildVite({ mode: 'browser-test', resolve: { alias: { '../content/library.
   } }], build: { outDir: build } });
 const browser = await launchBattleBrowser();
 try {
-  for (const viewport of [{ width: 320, height: 568 }, { width: 412, height: 915 }, { width: 915, height: 412 }, { width: 390, height: 844, noGo: true }]) {
-    const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 412, height: 915 }, { width: 915, height: 412 }, { width: 1280, height: 800, desktop: true }, { width: 390, height: 844, noGo: true }]) {
+    const ctx = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, hasTouch: true, isMobile: !viewport.desktop, reducedMotion: 'reduce' });
     await ctx.route(`${origin}/**`, route => {
       const path = new URL(route.request().url()).pathname, file = resolve(build, `.${path === '/' ? '/index.html' : path}`);
       return file.startsWith(build + sep) && existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
@@ -51,7 +51,8 @@ try {
         if (!sim.collision.static.canOccupy(x, z, sim.tuning.radius)) continue;
         const p = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
         if (!p || p.x < 24 || p.x > panel.left - r.left - 24 || p.y < 80 || p.y > r.height - 110) continue;
-        if (controls.some(b => p.x + r.left >= b.left - 8 && p.x + r.left <= b.right + 8 && p.y + r.top >= b.top - 8 && p.y + r.top <= b.bottom + 8)) continue;
+        // Wide enough that the browser's touch adjustment does not snap the tap onto a nearby control.
+        if (controls.some(b => p.x + r.left >= b.left - 24 && p.x + r.left <= b.right + 24 && p.y + r.top >= b.top - 24 && p.y + r.top <= b.bottom + 24)) continue;
         const d = (x + 5 + offset) ** 2 + (z - sim.grid.halfDepth * .48) ** 2;
         if (d < score) { score = d; best = { x: r.left + p.x, y: r.top + p.y }; }
       }
@@ -92,8 +93,52 @@ try {
     two = await ground(6);
     await page.touchscreen.tap(two.x, two.y); await settled();
     assert.deepEqual(await recordIds(), [81, 82, 83, 91, 92, 93, 94]);
-    await button('Remove group 2').click(); await settled();
+    const removeX = n => button(`Remove connected group, ${n} soldiers`);
+    assert.equal(await page.locator('.deploy-remove').count(), 2, 'Separate squads keep separate X buttons.');
+    await removeX(3).click(); await settled();
+    assert.deepEqual(await recordIds(), [91, 92, 93, 94], 'Removing one cluster leaves the separate one deployed.');
     assert.ok(await button('Scouts').isEnabled()); assert.ok(await button('Snipers').isDisabled());
+    assert.equal(await page.locator('[data-remaining]').textContent(), String(await page.evaluate(() => window.__mission.deployment.preview.army.soldiers.length - 4)));
+    // A squad placed against another shares its X, which sits over the combined soldiers' center; Go arrows stay separate.
+    // Ground one cell from a placed soldier lies under the X's touch area on small screens, so it goes through the
+    // deploy phase's ground-tap entry (the same placement path as a screen tap).
+    await button('Scouts').click();
+    await page.evaluate(() => {
+      const { sim, deployment } = window.__mission, free = deployment.preview.freeNodes, { dx, dz } = sim.terrain;
+      const placed = [...deployment.preview.records.keys()].map(id => sim.byId.get(id));
+      for (let i = 0; i < free.nodes.length; i++) {
+        const x = free.x[i], z = free.z[i];
+        const near = Math.min(...placed.map(s => Math.max(Math.abs(sim.x[s] - x) / dx, Math.abs(sim.z[s] - z) / dz)));
+        if (near < .5 || near > 1.05 || !sim.collision.static.canOccupy(x, z, sim.tuning.radius)) continue;
+        deployment.tap({ x, y: sim.terrain.heightAt(x, z), z }); return;
+      }
+      throw new Error('No ground beside the placed squad.');
+    });
+    await settled();
+    assert.deepEqual(await recordIds(), [81, 82, 83, 91, 92, 93, 94]);
+    assert.equal(await page.locator('.deploy-remove').count(), 1, 'Touching squads share one X.');
+    await removeX(7).waitFor();
+    assert.equal(await page.locator('.squad-go').count(), viewport.noGo ? 0 : 2);
+    if (!viewport.noGo) {
+      await button('Go Scouts').click(); await settled();
+      assert.equal(await button('Go Scouts').getAttribute('aria-pressed'), 'true');
+      assert.equal(await button('Go Snipers').getAttribute('aria-pressed'), 'false', 'Go arrows toggle independently.');
+      await button('Go Scouts').click(); await settled();
+    }
+    const offset = await page.evaluate(() => {
+      const { renderer, deployment } = window.__mission, [cluster] = deployment.clusters, { x, y, z } = cluster.center;
+      const screen = renderer.worldScreen(x, y + 1.8, z), rect = renderer.webgl.domElement.getBoundingClientRect();
+      const box = document.querySelector('.deploy-remove').getBoundingClientRect();
+      return Math.hypot(box.left + box.width / 2 - rect.left - screen.x, box.bottom - rect.top - screen.y);
+    });
+    assert.ok(offset < 2, `The shared X sits over the cluster center (${offset}px off).`);
+    await page.screenshot({ path: `artifacts/squad-cluster-${viewport.width}x${viewport.height}.png` });
+    await removeX(7).click(); await settled();
+    assert.deepEqual(await recordIds(), [], 'One X removes the whole connected cluster.');
+    assert.ok(await button('Scouts').isEnabled()); assert.ok(await button('Snipers').isEnabled());
+    assert.equal(await page.locator('.squad-go').count(), 0);
+    await button('Snipers').click(); await page.touchscreen.tap(one.x, one.y); await settled();
+    assert.deepEqual(await recordIds(), [91, 92, 93, 94]);
     await button('Scouts').click(); await button('Scouts').click();
     await page.touchscreen.tap(two.x, two.y); await settled();
     const loose = (await recordIds()).filter(id => ![91, 92, 93, 94].includes(id));
@@ -108,6 +153,7 @@ try {
     await page.keyboard.press('Escape'); await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click();
     await button(`${library.levels[0].name}, Ready`).click(); await ready();
     assert.deepEqual(await recordIds(), [91, 92, 93, 94]); assert.ok(await button('Snipers').isDisabled());
+    await removeX(4).waitFor();
     if (!viewport.noGo) assert.equal(await button('Go Snipers').getAttribute('aria-pressed'), 'true', 'Auto-Go survives a checkpoint.');
     const another = await ground(6); await button('Scouts').click(); await page.touchscreen.tap(another.x, another.y); await settled();
     await page.locator('[data-deploy]').click(); await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
@@ -144,5 +190,5 @@ try {
     }
     assert.deepEqual(errors, []); await ctx.close();
   }
-  console.log('Squad deployment and Go orders passed: deployment toggles, checkpoint restore, auto-Go, waiting and one-way release, setting off, exact gear and IDs on four mobile viewports.');
+  console.log('Squad deployment and Go orders passed: deployment toggles, checkpoint restore, auto-Go, waiting and one-way release, setting off, exact gear and IDs on four mobile viewports and desktop.');
 } finally { await browser.close(); }
