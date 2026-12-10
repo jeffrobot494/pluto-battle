@@ -34,13 +34,16 @@ export class PlayerJourney {
   private readonly sink: JourneySink;
   private readonly now: () => number;
   private readonly sessionId: string;
+  private readonly build: JourneyContext;
 
-  constructor(sink: JourneySink, now: () => number, sessionId: string) {
+  /** buildId (src/build-id.ts) goes on every payload as build_id; left out when unknown. */
+  constructor(sink: JourneySink, now: () => number, sessionId: string, buildId?: string) {
     this.sink = sink; this.now = now; this.sessionId = sessionId;
+    this.build = buildId ? { build_id: buildId } : {};
     this.started = this.screenAt = now();
   }
   private payload(extra: JourneyContext = {}): JourneyContext {
-    return { ...this.player, ...this.context, ...extra, schema_version: 2, journey_id: this.sessionId, screen: this.screen,
+    return { ...this.player, ...this.context, ...extra, schema_version: 2, ...this.build, journey_id: this.sessionId, screen: this.screen,
       elapsed_seconds: Math.max(0, (this.now() - this.started) / 1000), last_checkpoint: this.lastCheckpoint,
       last_action: this.lastAction, last_action_elapsed_seconds: this.lastActionAt };
   }

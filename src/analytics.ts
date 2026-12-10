@@ -1,5 +1,6 @@
 import { PlayerJourney, type JourneyContext } from './journey.ts';
 import { JourneyStorage } from './journey-storage.ts';
+import { BUILD_ID } from './build-id.ts';
 
 interface AnalyticsHost {
   analytics: {
@@ -26,7 +27,7 @@ export const journey = new PlayerJourney({
     send(api => api.analytics.recordCustomEvent(name, payload));
   },
   funnel(step, name, funnel) { send(api => api.analytics.trackFunnelStep(step, name, funnel)); },
-}, () => performance.now(), sessionId);
+}, () => performance.now(), sessionId, BUILD_ID);
 
 journey.checkpoint('game_loaded');
 document.addEventListener('visibilitychange', () => {

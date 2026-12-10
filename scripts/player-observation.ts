@@ -22,6 +22,8 @@ export interface StoredEvent { name: string; atUtc: string; elapsedSeconds: numb
 export interface StoredSession {
   sessionId: string; playerId: string; isAnonymous?: boolean; startedAtUtc: string; updatedAtUtc: string;
   events: StoredEvent[]; droppedEvents: number;
+  /** The game build that recorded it (src/build-id.ts); absent on records saved before builds carried one. */
+  buildId?: string;
 }
 /** The names the page shows for campaigns and missions, from content/library.json. */
 export interface Names { campaigns: Map<string, string>; levels: Map<string, string> }
@@ -29,12 +31,14 @@ export interface Names { campaigns: Map<string, string>; levels: Map<string, str
 export interface FunnelRow { step: number; label: string; players: number; percent: number | null }
 export interface FunnelVersion { version: string; rows: FunnelRow[] }
 export interface SessionRow {
-  id: string; player: string; playerId: string; startedAtUtc: string; lastEventSeconds: number;
+  id: string; player: string; playerId: string; build: string; startedAtUtc: string; lastEventSeconds: number;
   started: number; won: number; lastAction: { label: string; seconds: number } | null;
   exit: { label: string; detail: string; seconds?: number } | null;
   events: { seconds: number; label: string }[]; droppedEvents: number;
 }
 export interface MissionRow { mission: string; detail: string; mode: string; wins: number; losses: number; noResult: number; winPercent: number | null }
+/** One build's share of the stored sessions, for the page's build picker. */
+export interface BuildGroup { build: string; sessions: number; players: number; missions: MissionRow[] }
 
 export function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = [];
@@ -82,9 +86,14 @@ export function buildFunnel(csv: string): FunnelVersion[] | null {
 }
 
 const UNKNOWN_VERSION = 'Unknown version';
-/** "1.50.0" before "1.9.0"; an unknown version last. */
-function newestFirst(a: string, b: string) {
-  if (a === UNKNOWN_VERSION || b === UNKNOWN_VERSION) return Number(a === UNKNOWN_VERSION) - Number(b === UNKNOWN_VERSION);
+export const UNKNOWN_BUILD = 'Unknown build';
+const unknown = (label: string) => label === UNKNOWN_VERSION || label === UNKNOWN_BUILD;
+/**
+ * Run versions: "1.50.0" before "1.9.0". Build IDs ("2026-12-09T15:30:12Z-3d8552a") start with their build time, so they
+ * fall through to the text comparison and sort newest first. An unknown version or build goes last.
+ */
+export function newestFirst(a: string, b: string) {
+  if (unknown(a) || unknown(b)) return Number(unknown(a)) - Number(unknown(b));
   const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const diff = (pb[i] || 0) - (pa[i] || 0);
@@ -142,6 +151,21 @@ function actionLabel(event: StoredEvent): string {
   }
 }
 
+const buildOf = (s: StoredSession) => s.buildId || UNKNOWN_BUILD;
+
+/** Sessions grouped by the build that recorded them, newest build first; records without a build ID last. */
+export function groupByBuild(sessions: StoredSession[]): { build: string; sessions: StoredSession[] }[] {
+  const groups = new Map<string, StoredSession[]>();
+  for (const s of sessions) groups.set(buildOf(s), [...groups.get(buildOf(s)) ?? [], s]);
+  return [...groups.keys()].sort(newestFirst).map(build => ({ build, sessions: groups.get(build)! }));
+}
+
+/** Per build: session and player counts, and its mission results. */
+export function buildBuilds(sessions: StoredSession[], names: Names): BuildGroup[] {
+  return groupByBuild(sessions).map(({ build, sessions: ofBuild }) => ({ build, sessions: ofBuild.length,
+    players: new Set(ofBuild.map(s => s.playerId)).size, missions: buildMissions(ofBuild, names) }));
+}
+
 /** Newest session first. Players are lettered by their first session, so the same player keeps one name. */
 export function buildSessions(sessions: StoredSession[], names: Names): SessionRow[] {
   const byStart = [...sessions].sort((a, b) => a.startedAtUtc.localeCompare(b.startedAtUtc));
@@ -153,7 +177,7 @@ export function buildSessions(sessions: StoredSession[], names: Names): SessionR
     const action = [...events].reverse().find(e => e.name !== 'session_end' && e.name !== 'navigation_error');
     const end = [...events].reverse().find(e => e.name === 'session_end');
     return {
-      id: s.sessionId, playerId: s.playerId, startedAtUtc: s.startedAtUtc,
+      id: s.sessionId, playerId: s.playerId, build: buildOf(s), startedAtUtc: s.startedAtUtc,
       player: `${s.isAnonymous === false ? 'Player' : 'Guest'} ${letters.get(s.playerId)}`,
       lastEventSeconds: last?.elapsedSeconds ?? 0,
       started: events.filter(e => e.name === 'mission_started').length,
@@ -214,7 +238,9 @@ export function readNames(root: string): Names {
 export interface Observation {
   funnel: { versions: FunnelVersion[] | null; downloadedAtUtc: string | null };
   sessions: { rows: SessionRow[]; players: number; downloadedAtUtc: string | null; possiblyTruncated: boolean; failures: number };
+  /** Mission results across every build. */
   missions: MissionRow[];
+  builds: BuildGroup[];
 }
 
 /** The latest downloads, read fresh on each request. */
@@ -247,6 +273,7 @@ export function loadObservation(root: string): Observation {
       downloadedAtUtc: manifest.fetchedAtUtc ?? null, possiblyTruncated: !!manifest.possiblyTruncated,
       failures: manifest.failures?.length ?? 0 },
     missions: buildMissions(sessions, names),
+    builds: buildBuilds(sessions, names),
   };
 }
 

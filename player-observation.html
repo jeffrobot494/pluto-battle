@@ -20,6 +20,9 @@
   .po-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
   .po-tabs button[aria-pressed="true"] { color: var(--po-bg); background: var(--po-text); }
   [hidden] { display: none !important; }
+  .po-build { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; font-size: 12px; color: var(--po-muted); }
+  .po-build select { font: inherit; font-size: 14px; color: var(--po-text); background: var(--po-bg); border: 1px solid var(--po-line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+  .po-build select:focus-visible { outline: 2px solid var(--po-text); outline-offset: 3px; }
   .po-scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
   th { color: var(--po-muted); font-size: 12px; font-weight: 500; padding: 10px; border-bottom: 1px solid var(--po-line); }
@@ -54,6 +57,9 @@
     <button type="button" data-view="sessions" aria-pressed="false" aria-controls="po-sessions">Individual sessions</button>
     <button type="button" data-view="missions" aria-pressed="false" aria-controls="po-missions">Mission results</button>
   </nav>
+  <div class="po-build" id="po-build-bar" hidden>
+    <label for="po-build">Build</label><select id="po-build"></select><span id="po-build-note"></span>
+  </div>
 
   <section id="po-aggregate" aria-label="Aggregate player checkpoints">
     <p id="po-aggregate-note"></p>
@@ -113,12 +119,26 @@
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  let view = new URLSearchParams(location.hash.slice(1)).get('view') ?? 'aggregate', selected = null;
+  /** "2026-12-09T15:30:12Z-3d8552a-dirty" → "Dec 9, 3:30 PM · 3d8552a · uncommitted changes"; other labels unchanged. */
+  function buildName(build) {
+    const m = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)-(\w+)(-dirty)?$/.exec(build);
+    if (!m) return build;
+    const date = new Date(m[1]);
+    return `${day.format(date)}, ${clock.format(date)} · ${m[2]}${m[3] ? ' · uncommitted changes' : ''}`;
+  }
+
+  const hash = new URLSearchParams(location.hash.slice(1));
+  let view = hash.get('view') ?? 'aggregate', build = hash.get('build') ?? '', selected = null, last = null;
+  function saveHash() {
+    history.replaceState(null, '', `#${new URLSearchParams(build ? { view, build } : { view })}`);
+  }
   function switchView(value) {
     view = ['aggregate', 'sessions', 'missions'].includes(value) ? value : 'aggregate';
     for (const name of ['aggregate', 'sessions', 'missions']) $(`#po-${name}`).hidden = view !== name;
     document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
-    history.replaceState(null, '', `#view=${view}`);
+    // The funnel is already one column per Run version; the build picker filters stored sessions only.
+    $('#po-build-bar').hidden = view === 'aggregate' || !last;
+    saveHash();
   }
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
 
@@ -155,37 +175,53 @@
         ? 'The latest funnel download has no <code>starter_campaign_v2</code> rows yet. Builds with this funnel have to be played first.'
         : 'No funnel downloaded yet. Press Refresh (needs <code>rundot</code> signed in).'}</td></tr>`;
 
-    const sessions = data.sessions.rows;
+    // Builds come from the data: newest first, "Unknown build" (records saved before builds had IDs) last.
+    const builds = data.builds;
+    if (build && !builds.some(b => b.build === build)) build = '';
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    $('#po-build').innerHTML = `<option value="">All builds · ${plural(data.sessions.rows.length, 'session')}</option>`
+      + builds.map(b => `<option value="${esc(b.build)}"${b.build === build ? ' selected' : ''} title="${esc(b.build)}">${esc(buildName(b.build))} · ${plural(b.sessions, 'session')}</option>`).join('');
+    const picked = builds.find(b => b.build === build);
+    $('#po-build-note').textContent = picked ? `${plural(picked.players, 'player')}` : `${plural(builds.length, 'build')} in the stored sessions`;
+    saveHash();
+
+    const sessions = data.sessions.rows.filter(s => !build || s.build === build);
     $('#po-session-rows').innerHTML = sessions.length ? sessions.map((s, i) => {
       const exit = s.exit
         ? `${esc(s.exit.label)}<span class="po-sub">at ${span(s.exit.seconds)}${s.exit.detail ? ' · ' + esc(s.exit.detail) : ''}</span>`
         : 'Not recorded<span class="po-sub">End time unknown</span>';
       const last = s.events.at(-1);
       const events = s.events.map((e, j) => `<li><time>${stamp(e.seconds)}</time>${esc(e.label)}${j === s.events.length - 1 && !s.exit ? ' — last recorded event' : ''}</li>`).join('');
-      return `<tr data-session="${i}"><td><button class="po-open" type="button" aria-expanded="false" aria-controls="po-detail-${i}">${esc(when(s.startedAtUtc))}</button></td>`
+      return `<tr data-session="${i}"><td><button class="po-open" type="button" aria-expanded="false" aria-controls="po-detail-${i}">${esc(when(s.startedAtUtc))}</button>`
+        + `<span class="po-sub" title="${esc(s.build)}">${esc(buildName(s.build))}</span></td>`
         + `<td title="${esc(s.playerId)}">${esc(s.player)}</td><td class="po-number">${span(s.lastEventSeconds)}</td>`
         + `<td class="po-number">${s.started} / ${s.won}</td>`
         + `<td>${s.lastAction ? `${esc(s.lastAction.label)}<span class="po-sub">at ${span(s.lastAction.seconds)}</span>` : '—'}</td><td>${exit}</td></tr>`
         + `<tr class="po-detail" id="po-detail-${i}" hidden><td colspan="6"><strong>${esc(s.player)} · events since launch</strong><ul class="po-events">${events}</ul>`
         + (s.droppedEvents ? `<p>${s.droppedEvents} earlier event${s.droppedEvents === 1 ? '' : 's'} not kept (a session stores its first event and the latest 63).</p>` : '')
         + (s.exit || !last ? '' : '<p>No exit event recorded. Total time in the game is unknown.</p>') + '</td></tr>';
-    }).join('') : `<tr><td colspan="6" class="po-empty">${data.sessions.downloadedAtUtc
+    }).join('') : `<tr><td colspan="6" class="po-empty">${build ? 'No stored sessions from this build.' : data.sessions.downloadedAtUtc
       ? 'The latest session download has no stored sessions.'
       : 'No sessions downloaded yet. Sessions are stored only by builds made with <code>npm run build:session-proof</code>; press Refresh to download them.'}</td></tr>`;
     document.querySelectorAll('[data-session]').forEach(row => row.addEventListener('click', () => select(selected === row.dataset.session ? null : row.dataset.session)));
     select(selected !== null && Number(selected) < sessions.length ? selected : null);
-    const notes = [`${sessions.length} session${sessions.length === 1 ? '' : 's'} from ${data.sessions.players} player${data.sessions.players === 1 ? '' : 's'}`,
+    const notes = [`${plural(sessions.length, 'session')} from ${plural(picked ? picked.players : data.sessions.players, 'player')}${picked ? ' in this build' : ''}`,
       'each player keeps their latest 3 sessions', 'select a start time for events'];
     if (data.sessions.possiblyTruncated) notes.push('player list hit the download limit; not every player is shown');
     if (data.sessions.failures) notes.push(`${data.sessions.failures} player record${data.sessions.failures === 1 ? '' : 's'} could not be read`);
     $('#po-sessions-note').textContent = notes.join(' · ');
 
-    $('#po-mission-rows').innerHTML = data.missions.length ? data.missions.map(m =>
+    const missions = picked ? picked.missions : data.missions;
+    $('#po-mission-rows').innerHTML = missions.length ? missions.map(m =>
       `<tr><td>${esc(m.mission)}${m.detail ? `<span class="po-sub">${esc(m.detail)}</span>` : ''}</td><td>${esc(m.mode)}</td>`
       + `<td class="po-number">${m.wins}</td><td class="po-number">${m.losses}</td><td class="po-number">${m.noResult}</td>`
       + `<td class="po-number">${m.winPercent === null ? '—' : m.winPercent + '%'}</td></tr>`).join('')
-      : '<tr><td colspan="6" class="po-empty">No battles in the stored sessions yet.</td></tr>';
+      : `<tr><td colspan="6" class="po-empty">No battles in the stored sessions${picked ? ' from this build' : ''} yet.</td></tr>`;
   }
+  $('#po-build').addEventListener('change', event => {
+    build = event.target.value; selected = null;
+    if (last) render(last);
+  });
 
   const refresh = $('.po-refresh'), status = $('#po-status');
   async function load(download) {
@@ -196,7 +232,9 @@
       const response = await fetch(download ? '/api/player-observation/refresh' : '/api/player-observation', { method: download ? 'POST' : 'GET' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? response.statusText);
+      last = data;
       render(data);
+      switchView(view);
       status.textContent = download
         ? (data.errors.length ? 'Refreshed with errors; showing the latest data that downloaded' : `Refreshed ${when(new Date().toISOString())}`)
         : 'Showing the latest downloads';

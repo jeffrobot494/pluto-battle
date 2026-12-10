@@ -17,6 +17,8 @@ export interface StoredJourney {
   updatedAtUtc: string; events: StoredEvent[]; droppedEvents: number;
   /** Absent on original proof records; absent means legacy schema 1, not schema 2. */
   eventSchemaVersion?: 1 | 2;
+  /** The game build that recorded the session (payload build_id). Absent on records saved before builds had one. */
+  buildId?: string;
 }
 export interface JourneyBundle { schemaVersion: 1 | 2; sessions: StoredJourney[] }
 export interface JourneyStorageHost {
@@ -36,6 +38,7 @@ export function parseJourneyBundle(raw: string): JourneyBundle {
       || !Number.isInteger(s.droppedEvents) || s.droppedEvents < 0
       || !Array.isArray(s.events) || s.events.length > MAX_SESSION_EVENTS
       || (s.eventSchemaVersion !== undefined && ![1, 2].includes(s.eventSchemaVersion))
+      || (s.buildId !== undefined && typeof s.buildId !== 'string')
       || s.events.some(e => !e || !readableEvents.has(e.name) || typeof e.atUtc !== 'string' || !Number.isFinite(Date.parse(e.atUtc))
         || !Number.isFinite(e.elapsedSeconds) || e.elapsedSeconds < 0 || typeof e.screen !== 'string'))) {
     throw new Error('Invalid journey proof data');
@@ -68,6 +71,7 @@ export class JourneyStorage {
       elapsedSeconds: typeof payload.elapsed_seconds === 'number' && Number.isFinite(payload.elapsed_seconds)
         ? Math.max(0, payload.elapsed_seconds) : 0,
       screen: String(payload.screen ?? '').slice(0, 80) };
+    if (typeof payload.build_id === 'string' && !this.session.buildId) this.session.buildId = payload.build_id.slice(0, 80);
     if (typeof payload.outcome === 'string') event.outcome = payload.outcome.slice(0, 40);
     event.context = {};
     for (const key of contextKeys) {

@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import { rundotGameLibrariesPlugin } from '@series-inc/rundot-game-sdk/vite';
 import { levelMaps } from './scripts/level-maps-plugin.ts';
@@ -101,9 +102,24 @@ function stripDevTools(): Plugin {
   };
 }
 
+/**
+ * The build ID stamped on stored player sessions (src/build-id.ts): UTC build time, short commit, and "-dirty" when
+ * tracked files had uncommitted changes, e.g. 2026-12-09T15:30:12Z-3d8552a. Time comes first so IDs sort newest first
+ * as plain text. Run's own version label (1.50.0) can't be used: Run assigns it during `rundot deploy`, after the build.
+ */
+function buildId() {
+  const git = (...args: string[]) => {
+    try { return execFileSync('git', args, { cwd: import.meta.dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
+  };
+  const time = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const commit = git('rev-parse', '--short', 'HEAD') ?? 'nogit';
+  return `${time}-${commit}${git('status', '--porcelain', '--untracked-files=no') ? '-dirty' : ''}`;
+}
+
 export default defineConfig(({ mode }) => ({
   // RUN hosts games under a versioned subpath, so asset URLs must be relative.
   base: './',
+  define: { __BUILD_ID__: JSON.stringify(buildId()) },
   // The RUN host provides three as a shared library; this externalizes it from the bundle.
   plugins: mode === 'browser-test' ? [stripDevTools(), saveFiles(), saveTuningDefaults()] : [stripDevTools(), rundotGameLibrariesPlugin(), saveFiles(), saveTuningDefaults(), levelMaps(), playerObservation(import.meta.dirname)],
   resolve: {

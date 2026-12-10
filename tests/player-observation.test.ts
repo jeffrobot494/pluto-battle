@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFunnel, buildMissions, buildSessions, parseCsv, type StoredEvent, type StoredSession } from '../scripts/player-observation.ts';
+import { buildBuilds, buildFunnel, buildMissions, buildSessions, groupByBuild, newestFirst, parseCsv, UNKNOWN_BUILD,
+  type StoredEvent, type StoredSession } from '../scripts/player-observation.ts';
 
 const names = { campaigns: new Map([['eps', 'Epsilon IV']]), levels: new Map([['m1', 'First Landing']]) };
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 8, 20, 0, seconds)).toISOString();
@@ -80,4 +81,28 @@ test('missions: attempts per mode, retreat is a loss, unfinished attempts are le
     { mission: 'Epsilon IV · mission 1', detail: 'First Landing', mode: 'Simulated', wins: 0, losses: 1, noResult: 0, winPercent: 0 },
     { mission: 'Mission not recorded', detail: 'Older build: no campaign or mission saved', mode: 'Not recorded', wins: 1, losses: 0, noResult: 0, winPercent: 100 },
   ]);
+});
+
+test('version sort: Run versions numerically, build IDs by build time, unknown last', () => {
+  assert.deepEqual(['1.9.0', 'Unknown version', '1.50.0', '1.10.0', '2.0.0'].sort(newestFirst),
+    ['2.0.0', '1.50.0', '1.10.0', '1.9.0', 'Unknown version']);
+  assert.deepEqual([UNKNOWN_BUILD, '2026-12-08T23:59:59Z-ffffff1', '2026-12-10T01:00:00Z-0000001-dirty', '2026-12-09T15:30:12Z-3d8552a'].sort(newestFirst),
+    ['2026-12-10T01:00:00Z-0000001-dirty', '2026-12-09T15:30:12Z-3d8552a', '2026-12-08T23:59:59Z-ffffff1', UNKNOWN_BUILD]);
+});
+
+test('sessions and mission stats group by build, newest first; records without a build ID land in Unknown build', () => {
+  const older = '2026-12-08T10:00:00Z-aaaaaaa', newer = '2026-12-09T10:00:00Z-bbbbbbb';
+  const win = (id: string, playerId: string, buildId?: string) => ({ ...session(id, playerId, 0, [
+    event('mission_started', 10, { context: mission(id) }), event('mission_finished', 20, { outcome: 'plutonians', context: mission(id) })]), buildId });
+  const loss = (id: string, playerId: string, buildId?: string) => ({ ...session(id, playerId, 0, [
+    event('mission_started', 10, { context: mission(id) }), event('mission_retreat', 20, { context: mission(id) })]), buildId });
+  const sessions: StoredSession[] = [win('a', 'p1'), loss('b', 'p1', older), win('c', 'p2', newer), win('d', 'p3', newer), win('e', 'p3', older)];
+  assert.deepEqual(groupByBuild(sessions).map(g => [g.build, g.sessions.map(s => s.sessionId)]),
+    [[newer, ['c', 'd']], [older, ['b', 'e']], [UNKNOWN_BUILD, ['a']]]);
+  const builds = buildBuilds(sessions, names);
+  assert.deepEqual(builds.map(b => [b.build, b.sessions, b.players]), [[newer, 2, 2], [older, 2, 2], [UNKNOWN_BUILD, 1, 1]]);
+  assert.deepEqual(builds.map(b => [b.missions[0].wins, b.missions[0].losses]), [[2, 0], [1, 1], [1, 0]]);
+  assert.deepEqual(Object.fromEntries(buildSessions(sessions, names).map(r => [r.id, r.build])),
+    { a: UNKNOWN_BUILD, b: older, c: newer, d: newer, e: older });
+  assert.equal(buildBuilds([], names).length, 0);
 });

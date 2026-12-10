@@ -7,7 +7,7 @@ import { PlayerJourney } from '../src/journey.ts';
 import { JourneyStorage, JOURNEY_STORAGE_KEY, parseJourneyBundle, MAX_SESSION_EVENTS } from '../src/journey-storage.ts';
 import { fetchSessions } from '../scripts/fetch-sessions.mjs';
 
-function setup(id = 'guest-one', sessionId = 'open-one') {
+function setup(id = 'guest-one', sessionId = 'open-one', buildId?: string) {
   let time = Date.parse('2026-12-08T20:00:00Z'), profileId = id;
   const data = new Map<string, string>([['campaign-save', 'untouched']]);
   const warnings: string[] = [], indexed: object[] = [];
@@ -21,7 +21,7 @@ function setup(id = 'guest-one', sessionId = 'open-one') {
       indexed.push(params); return { accepted: true };
     } },
   };
-  const journey = new PlayerJourney({ event: (name, payload) => storage.record(name, payload), funnel() {} }, () => time, sessionId);
+  const journey = new PlayerJourney({ event: (name, payload) => storage.record(name, payload), funnel() {} }, () => time, sessionId, buildId);
   return { storage, host, journey, data, indexed, warnings, advance: () => { time += 61_000; }, identity: (id: string) => { profileId = id; } };
 }
 
@@ -168,4 +168,20 @@ test('schema 2 retains readable legacy sessions and stores bounded campaign/mode
   assert.equal(start.context!.first_attempt_in_open, false); assert.equal(finish.context!.mode, 'simulate');
   assert.equal(finish.outcome, 'sectoids'); assert.equal(exit.context!.trigger, 'hidden');
   assert.equal(exit.context!.last_action, 'mission_finished');
+});
+
+test('the build ID rides on every payload and is saved once on the session; older records without one still load', async () => {
+  const s = setup('guest-one', 'open-one', '2026-12-09T15:30:12Z-3d8552a');
+  const payloads: Record<string, unknown>[] = [];
+  const journey = new PlayerJourney({ event: (_, payload) => payloads.push(payload), funnel() {} }, () => 0, 'x', 'b1');
+  journey.checkpoint('game_loaded');
+  assert.equal(payloads[0].build_id, 'b1');
+  s.journey.checkpoint('game_loaded'); s.journey.checkpoint('start_screen_viewed');
+  await s.storage.connect(s.host);
+  const saved = parseJourneyBundle(s.data.get(JOURNEY_STORAGE_KEY)!);
+  assert.equal(saved.sessions[0].buildId, '2026-12-09T15:30:12Z-3d8552a');
+  assert.equal(saved.sessions[0].events[0].context!.build_id, undefined, 'stored once per session, not per event');
+  const legacy = { schemaVersion: 2, sessions: [{ ...saved.sessions[0], buildId: undefined }] };
+  assert.equal(parseJourneyBundle(JSON.stringify(legacy)).sessions[0].buildId, undefined);
+  assert.throws(() => parseJourneyBundle(JSON.stringify({ schemaVersion: 2, sessions: [{ ...saved.sessions[0], buildId: 7 }] })));
 });
