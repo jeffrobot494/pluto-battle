@@ -155,11 +155,11 @@ The barracks word comes from the tuning: a 50% reduction reads **DOUBLED** (×2)
 
 ### Icons
 
-Every kind gets its own icon, as an inline SVG next to the existing ones (`iconSvg`, as the credits icon is drawn), in a new `src/planetary-defense-icons.ts`. Red on a dark badge, readable at 16–20 px. The generated sheet `art/planetary-defenses-concept/pd-icons.png` is the design reference; the SVGs are drawn by hand from it.
+Every kind gets its own icon, as an inline SVG next to the existing ones (`iconSvg`, as the credits icon is drawn), in a new `src/planetary-defense-icons.ts`. Red on a dark badge, readable at 16–20 px. The generated sheet `concept-art/pd-icons.png` is the design reference; the SVGs are drawn by hand from it.
 
 ### Mockups and building concepts
 
-`art/planetary-defenses-concept/` holds the concept art made for this plan:
+`concept-art/` holds the concept art made for this plan:
 
 - `pd-icons.png`: the six icons.
 - `pd-1-veil-array.png` … `pd-6-cyber-attack-dome.png`: one building per kind, the reference for the phase 4 models (one model per kind, reused on every planet).
