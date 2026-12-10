@@ -1,3 +1,4 @@
+import { isWalker, VEHICLE_TYPES } from './vehicle-types.ts';
 // The one collision API for simulation, AI, tools and rendering. See world-collision.md.
 // Every question about "what is in the way" goes through a StaticCollisionView (terrain, rocks, cover)
 // or a BattleCollision (the static world plus soldiers, vehicles, smoke and the field edge).
@@ -14,7 +15,7 @@ import type { Footprint } from './cover.ts';
 import type { TruckBlocker } from './vehicle-types.ts';
 import type { BattleSimulation } from './simulation.ts';
 
-function fWalker(s: BattleSimulation, i: number) { const v = s.vehicles.ride[i]; return v >= 0 && s.vehicles.type[v] === 1; }
+function fWalker(s: BattleSimulation, i: number) { const v = s.vehicles.ride[i]; return v >= 0 && VEHICLE_TYPES[s.vehicles.type[v]].ridersHidden; }
 
 /** Obstacle categories. Numeric so hot loops compare integers; `KIND_NAMES` gives the readable name. */
 export const NONE = 0, TERRAIN = 1, COVER = 2, MAP_EDGE = 3, SOLDIER = 4, VEHICLE = 5, SMOKE = 6, WALL = 7;

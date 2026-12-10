@@ -1,3 +1,4 @@
+import { isWalker } from './vehicle-types.ts';
 import { WalkerController } from './walker-controller.ts';
 import { walkerRankEligible } from './walker-crew.ts';
 import { CONFIG } from './config.ts';
@@ -229,7 +230,7 @@ export class VehicleFleet {
     const keep: Crew[] = [];
     for (let n = this.placementHead; n < this.placement.length; n++) {
       const crew = this.placement[n];
-      if (crew.type !== WALKER_TYPE) { keep.push(crew); continue; }
+      if (!isWalker(crew.type)) { keep.push(crew); continue; }
       for (let attempt = 0; attempt < 32; attempt++) if (this.placeCrew(crew)) break;
       this.finishCrew(crew);
     }
@@ -277,7 +278,7 @@ export class VehicleFleet {
     sim.x[i] = this.x[v] + s.x * cs + s.z * sn; sim.z[i] = this.z[v] - s.x * sn + s.z * cs; sim.y[i] = this.y[v] + s.y;
     if (role === DRIVER) sim.facing[i] = this.yaw[v];
     if (role === GUNNER) sim.facing[i] = this.turretYaw[v];
-    if (this.type[v] === WALKER_TYPE) sim.grid.remove(i);
+    if (isWalker(this.type[v])) sim.grid.remove(i);
     else sim.grid.insert(i, sim.x[i], sim.z[i]);
   }
 
@@ -314,7 +315,7 @@ export class VehicleFleet {
     this.setPose(v, x, z, yaw);
     this.previousX[v] = x; this.previousY[v] = this.y[v]; this.previousZ[v] = z;
     crew.forEach((i, role) => this.board(v, role, i));
-    if (type === WALKER_TYPE) this.walker.initialize(v);
+    if (isWalker(type)) this.walker.initialize(v);
     this.recovery.reset(v);
     this.trace?.observe(v);
     this.onDeploy?.(id, this.team[v], carriedId, type);
@@ -414,7 +415,7 @@ export class VehicleFleet {
       const slots = ids.map(id => this.sim.byId.get(id)).filter((slot): slot is number => slot !== undefined);
       if (!slots.length || slots.length !== ids.length || slots.length > VEHICLE_TYPES[type].seats.length) continue;
       if (new Set(ids).size !== ids.length) continue;
-      if (type === WALKER_TYPE && (slots.length !== 2 || slots.some(i => !this.canAssignWalker(i)))) continue;
+      if (isWalker(type) && (slots.length !== 2 || slots.some(i => !this.canAssignWalker(i)))) continue;
       const team = this.sim.team[slots[0]];
       if (slots.some(slot => this.sim.team[slot] !== team || this.paintFor[slot] || this.sim.hp[slot] <= 0 || !this.onFoot(slot))) continue;
       for (const slot of slots) this.paintFor[slot] = job.id;
@@ -472,15 +473,15 @@ export class VehicleFleet {
       if (i === undefined || sim.hp[i] <= 0 || !this.onFoot(i) || this.paintFor[i] !== crew.job.id) continue;
       slots.push(i); x += sim.x[i]; z += sim.z[i];
     }
-    if (crew.type === WALKER_TYPE && (slots.length !== 2 || slots.some(i => !walkerRankEligible(this.crewRank[i], this.walkerMinCrewRank)))) return true;
+    if (isWalker(crew.type) && (slots.length !== 2 || slots.some(i => !walkerRankEligible(this.crewRank[i], this.walkerMinCrewRank)))) return true;
     if (!slots.length) return true;
     if (slots.some(i => !sim.grounded[i])) return false;
     x /= slots.length; z /= slots.length;
     if (crew.at) ({ x, z } = crew.at);
-    const rings = Math.ceil(t.truckPlacementDistance / (crew.type === WALKER_TYPE ? 1.2 : 0.65)), poses = RING_ANGLES.length * (rings + 1);
+    const rings = Math.ceil(t.truckPlacementDistance / (isWalker(crew.type) ? 1.2 : 0.65)), poses = RING_ANGLES.length * (rings + 1);
     // A paused walker assignment must search beyond the crew's occupied center on its first flush.
     // Eight poses only try that same center at different angles; the next ring starts at pose twelve.
-    const poseBudget = crew.type === WALKER_TYPE ? 32 : POSES_PER_CREW;
+    const poseBudget = isWalker(crew.type) ? 32 : POSES_PER_CREW;
     for (let n = 0; n < poseBudget; n++) {
       const pose = crew.pose++ % poses, ring = Math.floor(pose / RING_ANGLES.length), k = pose % RING_ANGLES.length;
       const distance = ring * t.truckPlacementDistance / rings, direction = crew.outward + RING_ANGLES[k];
@@ -488,7 +489,7 @@ export class VehicleFleet {
       // Rotate the search slightly on every lap through it. An opening needn't align to a fixed compass heading.
       const yaw = direction + (Math.floor((crew.pose - 1) / poses) % 3 - 1) * 0.29;
       this.metrics.placementChecks++;
-      if (crew.type === WALKER_TYPE) {
+      if (isWalker(crew.type)) {
         if (!sim.collision.checkWalker(-1, tx, tz, yaw, tx, tz, yaw, slots, true)) continue;
         if (slots.some(i => Math.hypot(tx - sim.x[i], tz - sim.z[i]) > t.truckPlacementDistance)) continue;
         if (!this.spawn(tx, tz, yaw, slots, crew.carriedId, WALKER_TYPE)) return false;
@@ -558,7 +559,7 @@ export class VehicleFleet {
   }
 
   recruit(v: number) {
-    if (this.type[v] === WALKER_TYPE) return;
+    if (isWalker(this.type[v])) return;
     const sim = this.sim, grid = sim.grid, x = this.x[v], z = this.z[v], radius = sim.tuning.truckRecruitRadius;
     if (!this.canWaitForPickup(v)) return;
     for (let role = 0; role < this.seatCount(v); role++) {
@@ -614,7 +615,7 @@ export class VehicleFleet {
     if (v < 0) return;
     this.seatSlots[v * SEAT_COUNT + role] = -1; this.ride[i] = this.role[i] = -1;
     sim.velocityX[i] = this.vx[v]; sim.velocityZ[i] = this.vz[v]; sim.velocityY[i] = 0.5;
-    if (this.type[v] === WALKER_TYPE) { this.desiredSpeed[v] = 0; return; }
+    if (isWalker(this.type[v])) { this.desiredSpeed[v] = 0; return; }
     if (role === DRIVER) {
       const replacement = this.seat(v, PASSENGER) >= 0 ? PASSENGER : GUNNER, next = this.seat(v, replacement);
       if (next >= 0) {
@@ -639,7 +640,7 @@ export class VehicleFleet {
         if (i >= 0 && this.sim.waitingForGo[i]) { waiting = true; break; }
       }
       if (waiting) continue;
-      if (this.type[v] === WALKER_TYPE) { this.walker.step(v); continue; }
+      if (isWalker(this.type[v])) { this.walker.step(v); continue; }
       if (VEHICLE_TYPES[this.type[v]].controller === 'ground' && !this.recovery.steer(v)) this.ground.drive(v);
       this.recovery.update(v);
       this.boardRecruits(v);
@@ -694,8 +695,8 @@ export class VehicleFleet {
       sim.velocityX[i] = this.vx[v] * 0.45; sim.velocityZ[i] = this.vz[v] * 0.45;
       crew.push(sim.id[i]);
     }
-    const exitAnchors = this.type[v] === WALKER_TYPE ? [0, 1].map(leg => ({ x: this.walker.goalX[v * 2 + leg], z: this.walker.goalZ[v * 2 + leg] })) : undefined;
-    this.wrecks.push({ safeExit: this.type[v] === WALKER_TYPE, exitAnchors, x: this.x[v], y: this.y[v] + 0.44, z: this.z[v], radius: t.truckBlastRadius,
+    const exitAnchors = isWalker(this.type[v]) ? [0, 1].map(leg => ({ x: this.walker.goalX[v * 2 + leg], z: this.walker.goalZ[v * 2 + leg] })) : undefined;
+    this.wrecks.push({ safeExit: isWalker(this.type[v]), exitAnchors, x: this.x[v], y: this.y[v] + 0.44, z: this.z[v], radius: t.truckBlastRadius,
       damage: t.truckBlastDamage, impulse: t.truckBlastImpulse, yaw: this.yaw[v], crew, source, resolution });
     this.metrics.destructions++;
     this.byId.delete(this.id[v]); this.grid.remove(v);
@@ -716,7 +717,7 @@ export class VehicleFleet {
     const grid = this.grid, radius = blastRadius + MAX_REACH;
     for (let row = grid.row(z - radius); row <= grid.row(z + radius); row++) for (let col = grid.column(x - radius); col <= grid.column(x + radius); col++) {
       for (let v = grid.heads[row * grid.columns + col]; v >= 0; v = grid.next[v]) {
-        if (this.type[v] === WALKER_TYPE) {
+        if (isWalker(this.type[v])) {
           const distance = this.walker.blastDistance(v, x, y, z);
           if (distance <= blastRadius) out.push(5, v, distance);
           continue;
@@ -763,7 +764,7 @@ export class VehicleFleet {
           const { hull: h, turret: gun } = VEHICLE_TYPES[this.type[v]];
           // Conservative angular envelope while the hull turns during this tick.
           const pad = radius + (swept ? Math.hypot(h.halfWidth, h.halfLength) * Math.abs(angleDelta(this.yaw[v], this.previousYaw[v])) : 0);
-          const d = this.type[v] === WALKER_TYPE ? this.walker.cast(v, x, y, z, dx, dy, dz, limit, pad, swept ? sweepLength : 0) : Math.min(boxRay(lx, ry, lz, ux, vy, uz, h.halfWidth + pad, h.bottom - pad, h.top + pad, h.halfLength + pad, limit),
+          const d = isWalker(this.type[v]) ? this.walker.cast(v, x, y, z, dx, dy, dz, limit, pad, swept ? sweepLength : 0) : Math.min(boxRay(lx, ry, lz, ux, vy, uz, h.halfWidth + pad, h.bottom - pad, h.top + pad, h.halfLength + pad, limit),
             gun ? boxRay(lx - gun.x, ry, lz - gun.z, ux, vy, uz, gun.radius + pad, h.top - pad, gun.y + 0.09 + pad, gun.radius + pad, limit) : Infinity);
           if (d < limit) { limit = d; this.rayHit = v; }
         }

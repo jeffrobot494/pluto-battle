@@ -1,3 +1,4 @@
+import { isWalker } from './vehicle-types.ts';
 /**
  * Prototype battle replays (see replay-and-physics-plan.md). A replay is the battle's starting
  * values plus every input stamped with the sim tick it arrived on, so re-running the same
@@ -54,7 +55,7 @@ export function stateHash(sim: BattleSimulation) {
     const v = fleet.active[n];
     for (const a of [fleet.id, fleet.persistentId, fleet.type, fleet.team, fleet.hp, fleet.x, fleet.y, fleet.z, fleet.yaw, fleet.turretYaw, fleet.turretPitch, fleet.nextTurretShot, fleet.walkerBurstVolley, fleet.nextTurretSearch, fleet.due]) mix(a[v]);
     for (let role = 0; role < fleet.seatCount(v); role++) mix(fleet.seat(v, role));
-    if (fleet.type[v] === 1) { mix(w.phase[v]); for (let leg = 0; leg < 2; leg++) {
+    if (isWalker(fleet.type[v])) { mix(w.phase[v]); for (let leg = 0; leg < 2; leg++) {
       const k = v * 2 + leg;
       for (const a of [w.footX, w.footY, w.footZ, w.goalX, w.goalY, w.goalZ, w.startX, w.startY, w.startZ, w.stepId]) mix(a[k]);
       for (const id of w.hits.get(k) ?? []) mix(id);

@@ -66,10 +66,13 @@ export class UpgradeMenu {
   }
   setTruckRange(range: number | null, conflict = range === null) {
     const truckRange = conflict ? null : range;
-    const button = this.element.querySelector<HTMLButtonElement>('[data-upgrade="truck"]')!;
-    if (!this.allowed('truck')) return;
-    button.title = truckRange === null ? TURRET_RANGE_ERROR : `Armored truck · turret range ${truckRange.toFixed(2)} u (4)`;
-    button.querySelector('small')!.textContent = truckRange === null ? 'CHECK RANGE' : `RNG ${truckRange.toFixed(1)}`;
+    for (const kind of VEHICLE_TYPES) {
+      if (kind.turret?.range !== 'turret' || !this.allowed(kind.key as UpgradeId)) continue;
+      const button = this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${kind.key}"]`);
+      if (!button) continue;
+      button.title = truckRange === null ? TURRET_RANGE_ERROR : `${kind.name} · turret range ${truckRange.toFixed(2)} u`;
+      button.querySelector('small')!.textContent = truckRange === null ? 'CHECK RANGE' : `RNG ${truckRange.toFixed(1)}`;
+    }
   }
   /** Ability buttons' readout: seconds left on the cooldown, or `ready(u)` once castable. Cheap to call every HUD tick. */
   setAbilityCooldowns(remaining: (u: AbilityUpgrade) => number, ready: (u: AbilityUpgrade) => string = () => 'READY') {

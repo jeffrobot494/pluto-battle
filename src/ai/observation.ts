@@ -1,3 +1,4 @@
+import { isWalker, VEHICLE_TYPES } from '../vehicle-types.ts';
 import { ballisticsFor, estimatedHitFraction } from '../projectiles.ts';
 /**
  * The battlefield snapshot and per-soldier observation. The shared part (threat map, team counts) is rebuilt from
@@ -153,7 +154,7 @@ export class Battlefield {
     this.mapped.fill(0);
     for (let e = 0; e < sim.used; e++) {
       if (sim.hp[e] <= 0) continue;
-      if (sim.vehicles.ride[e] >= 0 && sim.vehicles.type[sim.vehicles.ride[e]] === 1 || sim.vehicles.awaitingEjection[e]) continue;
+      if (sim.vehicles.ride[e] >= 0 && VEHICLE_TYPES[sim.vehicles.type[sim.vehicles.ride[e]]].ridersHidden || sim.vehicles.awaitingEjection[e]) continue;
       alive[sim.team[e]]++;
       // Long-shot models map fire out to long-shot reach, at its hit chance (longDpsFor); others to effective range.
       const reach = this.options.longShots ? sim.longestReach(e) : sim.longestRange(e);
@@ -183,7 +184,7 @@ export class Battlefield {
     // Combat observation v2: walker hull + cannon once, never both mounted handheld loadouts.
     const fleet = sim.vehicles;
     for (let n = 0; n < fleet.count; n++) {
-      const v = fleet.active[n]; if (fleet.type[v] !== 1) continue;
+      const v = fleet.active[n]; if (!isWalker(fleet.type[v])) continue;
       const team = fleet.team[v], ex = fleet.x[v], ez = fleet.z[v], reach = sim.tuning.walkerCannonRange;
       const dps = fleet.seat(v, 0) >= 0 && fleet.seat(v, 1) >= 0 ? sim.tuning.walkerCannonDamage / sim.tuning.walkerCannonInterval : 0;
       alive[team] += 2;

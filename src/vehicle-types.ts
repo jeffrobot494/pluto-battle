@@ -32,6 +32,7 @@ export interface VehicleType {
   readonly name: string;
   readonly armor: ArmorProfile;
   readonly controller: 'ground' | 'walker';
+  readonly ridersHidden: boolean;
   /** Ground footprint: disk centers along local +Z (forward), each `radius` wide; `reach` bounds them. */
   readonly disks: readonly number[];
   readonly radius: number;
@@ -53,6 +54,7 @@ export const TRUCK = {
   name: 'Truck',
   armor: UNARMORED,
   controller: 'ground',
+  ridersHidden: false,
   disks: [-0.39, 0, 0.39],
   radius: 0.52,
   reach: 0.91,
@@ -74,7 +76,7 @@ export const TRUCK = {
 export const WALKER = {
  key: 'walker',
  armor: WALKER_ARMOR,
- name: 'Walker', controller: 'walker', disks: [0], radius: 1.6, reach: 1.95,
+ name: 'Walker', controller: 'walker', ridersHidden: true, disks: [0], radius: 1.6, reach: 1.95,
  hull: { halfWidth: 1.47, halfLength: 1.56, bottom: 1.53, top: 3.2 },
  seats: [{ name: 'Driver', x: -0.36, y: 2.05, z: 0.12 }, { name: 'Gunner', x: 0.36, y: 2.05, z: 0.12 }],
  turret: { range: 'walker', effect: 7, damage: 'walkerCannonDamage', interval: 'walkerCannonInterval', x: 0, y: 1.78, z: 1.3, barrel: 1.10, radius: 0.28 },
@@ -91,6 +93,7 @@ export const DOZER = {
   name: 'Dozer',
   armor: DOZER_ARMOR,
   controller: 'ground',
+  ridersHidden: false,
   disks: [-0.55, 0, 0.55],
   radius: 0.78,
   reach: 1.33,
@@ -114,6 +117,7 @@ export type VehicleKey = typeof TRUCK.key | typeof WALKER.key | typeof DOZER.key
 export const VEHICLE_KEYS = VEHICLE_TYPES.map(t => t.key) as readonly VehicleKey[];
 export const vehicleTypeOf = (key: VehicleKey) => VEHICLE_KEYS.indexOf(key);
 export const vehicleKeyOf = (type: number) => VEHICLE_KEYS[type];
+export const isWalker = (type: number | undefined) => type !== undefined && VEHICLE_TYPES[type]?.controller === 'walker';
 export const isGround = (type: number) => VEHICLE_TYPES[type].controller === 'ground';
 /** A command's ground vehicle type id, checked: anything but a known ground kind means a truck. */
 export const groundType = (type?: number) => type !== undefined && VEHICLE_TYPES[type]?.controller === 'ground' ? type : TRUCK_TYPE;

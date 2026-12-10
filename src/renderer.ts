@@ -1,3 +1,4 @@
+import { isWalker, VEHICLE_TYPES } from './vehicle-types.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CONFIG, NO_WEAPON, TEAM_COLORS, WEAPON_ID } from './config.ts';
@@ -548,7 +549,7 @@ export class BattleRenderer {
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n], x = THREE.MathUtils.lerp(f.previousX[v], f.x[v], alpha), y = THREE.MathUtils.lerp(f.previousY[v], f.y[v], alpha) + (party?.vehicleLift(v, now) ?? 0);
       const z = THREE.MathUtils.lerp(f.previousZ[v], f.z[v], alpha), yaw = f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha;
-      if (f.type[v] === WALKER_TYPE) {
+      if (isWalker(f.type[v])) {
         if (this.selectedVehicleId === f.id[v]) { this.selectionRing.visible = true; this.selectionRing.position.set(x, y + 0.05, z); this.selectionRing.scale.setScalar(2.5); }
         continue;
       }
@@ -707,7 +708,7 @@ export class BattleRenderer {
       if (this.pov && sim.id[i] === this.pov.id && !dead) continue;
       let x = THREE.MathUtils.lerp(sim.previousX[i], sim.x[i], alpha), z = THREE.MathUtils.lerp(sim.previousZ[i], sim.z[i], alpha);
       const v = f.ride[i], role = f.role[i], selected = this.selectedId !== 0 && sim.id[i] === this.selectedId;
-      if (v >= 0 && f.type[v] === 1 || f.awaitingEjection[i]) continue;
+      if (v >= 0 && VEHICLE_TYPES[f.type[v]].ridersHidden || f.awaitingEjection[i]) continue;
       if (v >= 0 && role !== GUNNER) {
         const hullYaw = f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha;
         x -= Math.sin(hullYaw) * 0.26; z -= Math.cos(hullYaw) * 0.26;

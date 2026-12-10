@@ -1,3 +1,4 @@
+import { isWalker } from './vehicle-types.ts';
 import * as THREE from 'three';
 import type { BattleSimulation } from './simulation.ts';
 import { WALKER, WALKER_TYPE, angleDelta } from './vehicle-types.ts';
@@ -76,7 +77,7 @@ export class WalkerInstances {
     const f = sim.vehicles, w = f.walker, d = this.dummy, lerp = THREE.MathUtils.lerp;
     let n = 0;
     for (let index = 0; index < f.count; index++) {
-      const v = f.active[index]; if (f.type[v] !== WALKER_TYPE) continue;
+      const v = f.active[index]; if (!isWalker(f.type[v])) continue;
       const x = lerp(f.previousX[v], f.x[v], alpha), y = lerp(f.previousY[v], f.y[v], alpha), z = lerp(f.previousZ[v], f.z[v], alpha);
       const yaw = f.previousYaw[v] + angleDelta(f.yaw[v], f.previousYaw[v]) * alpha, sn = Math.sin(yaw), cs = Math.cos(yaw);
       d.scale.setScalar(1); d.position.set(x, y, z); d.rotation.set(0, yaw, 0); d.updateMatrix();

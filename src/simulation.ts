@@ -1,3 +1,4 @@
+import { isWalker } from './vehicle-types.ts';
 import { nearestWorldTarget, fireWorldTarget, resolveTarget } from './world-targets.ts';
 import { WALKER, WALKER_TYPE, DRIVER } from './vehicle-types.ts';
 import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS, type Weapon } from './config.ts';
@@ -736,7 +737,7 @@ export class BattleSimulation {
 
   private armorFactor(i: number) {
     const f = this.vehicles, v = f.ride[i];
-    if (v >= 0 && f.type[v] === WALKER_TYPE || f.awaitingEjection[i]) return 0;
+    if (v >= 0 && VEHICLE_TYPES[f.type[v]].ridersHidden || f.awaitingEjection[i]) return 0;
     return v >= 0 ? 1 - this.tuning.truckCrewArmor : 1;
   }
   queueDamage(i: number, amount: number, source = 0, weapon: number = KILL_CAUSE.unknown) { this.accumulateDamage(i, amount * this.armorFactor(i), source, weapon); }
@@ -1133,10 +1134,10 @@ export class BattleSimulation {
       const gun = VEHICLE_TYPES[f.type[v]].turret;
       if (!gun) continue;
       const interval = this.tuning[gun.interval];
-      if (f.type[v] === WALKER_TYPE && f.seat(v, DRIVER) < 0) continue;
+      if (isWalker(f.type[v]) && f.seat(v, DRIVER) < 0) continue;
       const x = f.x[v] + f.cos[v] * gun.x + f.sin[v] * gun.z;
       const y = f.y[v] + gun.y, z = f.z[v] - f.sin[v] * gun.x + f.cos[v] * gun.z;
-      if (f.type[v] === WALKER_TYPE) {
+      if (isWalker(f.type[v])) {
         const target = nearestWorldTarget(this, i, x, y, z, this.tuning.walkerCannonRange);
         if (!target) continue;
         f.walker.targets.set(v, target.ref);

@@ -1,3 +1,4 @@
+import { isWalker } from './vehicle-types.ts';
 import { CONFIG } from './config.ts';
 import { Navigation, NavigationBuild, type NavigationProfile } from './navigation.ts';
 import { TruckFields } from './truck-navigation.ts';
@@ -51,7 +52,7 @@ export class WalkerController {
   }
   updateNavigation() {
     const f = this.f, s = f.sim, terrain = s.terrain;
-    if (!f.count || !Array.from(f.active.subarray(0, f.count)).some(v => f.type[v] === WALKER_TYPE)) return;
+    if (!f.count || !Array.from(f.active.subarray(0, f.count)).some(v => isWalker(f.type[v]))) return;
     if (this.revision !== terrain.cover.collisionRevision) {
       if (!this.build || this.buildingRevision !== terrain.cover.collisionRevision) {
         this.buildingRevision = terrain.cover.collisionRevision;
