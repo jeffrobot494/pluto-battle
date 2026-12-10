@@ -5,7 +5,7 @@
       "id": "424218804-2315258865-837262644-2494022593",
       "name": "Zoro Canyon Crossing",
       "terrain": "canyon",
-      "biome": "canyon",
+      "biome": "countryside",
       "seed": 2823943730,
       "width": 56,
       "length": 68,
@@ -87,11 +87,6 @@
         "z": 64
       },
       "victoryPayout": 280,
-      "appearance": {
-        "ground": "#b98d68",
-        "rock": "#6a514b",
-        "sky": "#392b3b"
-      },
       "description": "Destroy the defenders of the planet's long-range receiver."
     },
     {
@@ -154,7 +149,7 @@
       "id": "2737476619-4249550674-1239685841-1308190872",
       "name": "The Cliffs of Zenobia",
       "terrain": "fortress",
-      "biome": "blasted",
+      "biome": "countryside",
       "seed": 1970439572,
       "width": 56,
       "length": 68,
@@ -236,18 +231,13 @@
         "z": 35
       },
       "victoryPayout": 160,
-      "appearance": {
-        "ground": "#b98d68",
-        "rock": "#6a514b",
-        "sky": "#392b3b"
-      },
       "description": "Three Zenobian platoons were backed into a corner and decided to fight."
     },
     {
       "id": "3310739367-537510091-1427952054-1613781390",
       "name": "Zenobia's Last Stand",
       "terrain": "canyon",
-      "biome": "canyon",
+      "biome": "countryside",
       "seed": 74319,
       "width": 56,
       "length": 68,
@@ -345,11 +335,6 @@
         "z": 65
       },
       "victoryPayout": 240,
-      "appearance": {
-        "ground": "#b98d68",
-        "rock": "#6a514b",
-        "sky": "#392b3b"
-      },
       "description": "Their president and vice president will make their last stand."
     },
     {
