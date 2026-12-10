@@ -3,6 +3,8 @@ import type { GroundPoint } from './battle-input.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
 import { withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
 import { ARMY_ITEMS } from './equipment.ts';
+import { WEAPONS } from './config.ts';
+import { killCategory } from './kill-cause.ts';
 import { JUST_TAP, justTapAbilityRadius, type JustTapAbilitySettings } from './just-tap.ts';
 import type { deployArmy, MissionArmy, MissionResult, MissionSoldier } from './mission.ts';
 import { specialtyOf } from './progression.ts';
@@ -11,13 +13,19 @@ import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './u
 
 export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
 export interface SoldierReport { id: number; name: string; status: 'Survived' | 'Fallen' | 'Evacuated' | 'In reserve' | 'Left behind'; kills: number }
-type Gear = { item: string; bought: number; retained: number; consumed: number; lost: number };
+/** `kills`: enemies this item killed (vehicles: their guns, ram and stomp); null for gear that cannot kill. */
+type Gear = { item: string; bought: number; retained: number; consumed: number; lost: number; kills: number | null };
 export interface AttemptReport {
   opening: number; enemyCredits: number; payout: number; charges: number; refunds: number; closing: number;
   field: number; living: number; evacuated: number; reserve: number;
   /** Soldiers lost: `deaths` (killed during the mission) plus `leftBehind` (still standing when the army retreated). */
   casualties: number; deaths: number; leftBehind: number;
-  abilityKills: number; selfInflicted: number; unattributed: number;
+  /**
+   * Enemy deaths not credited to an equipment row. Together with the rows' kills they add up to the mission's
+   * `defeated`: ability (plasma, drop pod), wreckKills (secondary blasts of vehicles our soldiers destroyed),
+   * selfInflicted (killed by their own side) and unattributed (no recorded source or cause).
+   */
+  abilityKills: number; wreckKills: number; selfInflicted: number; unattributed: number;
   soldiers: SoldierReport[]; gear: Gear[];
 }
 type Receipt = { item: UpgradeId; cost: number; state: 'pending' | 'charged' | 'refunded' };
@@ -208,19 +216,32 @@ export class MissionAttempt {
     const refunds = this.receipts.reduce((sum, receipt) => sum + (receipt.state === 'refunded' ? receipt.cost : 0), 0);
     const friendlyDead = new Map(sim.casualties.filter(death => death.team === 0).map(death => [death.id, death.inventory]));
     const evacuees = new Map(sim.abilities.evacuated.map(soldier => [soldier.id, soldier.inventory]));
-    const kills = new Map<number, number>();
-    let abilityKills = 0, selfInflicted = 0, unattributed = 0;
+    const kills = new Map<number, number>(), weaponKills = new Map<number, number>();
+    let abilityKills = 0, wreckKills = 0, truckKills = 0, walkerKills = 0, selfInflicted = 0, unattributed = 0;
     for (const death of sim.casualties) {
       if (death.team !== 1) continue;
-      if (records.has(death.source)) kills.set(death.source, (kills.get(death.source) ?? 0) + 1);
-      else if (death.source === -1) abilityKills++;
+      if (records.has(death.source)) {
+        kills.set(death.source, (kills.get(death.source) ?? 0) + 1);
+        // The weapon recorded with the killing damage, never the killer's current loadout.
+        const category = killCategory(death.weapon);
+        if (category === 'weapon') weaponKills.set(death.weapon, (weaponKills.get(death.weapon) ?? 0) + 1);
+        else if (category === 'truck') truckKills++;
+        else if (category === 'walker') walkerKills++;
+        else if (category === 'wreck') wreckKills++;
+        else if (category === 'ability') abilityKills++;
+        else unattributed++;
+      } else if (death.source === -1) abilityKills++;
       else if (death.source > 0) selfInflicted++;
       else unattributed++;
     }
     const soldiers: MissionSoldier[] = [], soldierReport: SoldierReport[] = [];
     let leftBehind = 0;
-    const gear = ARMY_ITEMS.map(({ id, name, slot }) => ({ item: name,
-      bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << slot }));
+    const gear = ARMY_ITEMS.map(({ id, name, slot }): Gear & { bit: number } => ({ item: name,
+      bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << slot,
+      kills: id === 'jumpjets' ? null : weaponKills.get(slot) ?? 0 }));
+    // Guns with kills but no Armory item (the developer heavy laser) still get a row, so the kills reconcile.
+    for (const [weapon, count] of weaponKills) if (!ARMY_ITEMS.some(item => item.slot === weapon))
+      gear.push({ item: WEAPONS[weapon]?.name ?? 'Other weapon', bought: 0, retained: 0, consumed: 0, lost: 0, bit: 0, kills: count });
     for (const [id, record] of records) {
       const evacuated = evacuees.has(id), slot = sim.byId.get(id);
       const standing = !evacuated && slot !== undefined && sim.hp[slot] > 0, field = standing && !retreat, alive = field || evacuated;
@@ -258,10 +279,10 @@ export class MissionAttempt {
     const army = withVehicles({ soldiers: soldiers.sort((a, b) => a.id - b.id), crews: [], credits: this.balance + payout }, inventory.sort((a, b) => a.id - b.id));
     const report: AttemptReport = { opening: this.opening.credits, enemyCredits: this.defeated * ENEMY_REWARD, payout,
       charges, refunds, closing: army.credits, field: retreat ? 0 : sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
-      reserve: reserve.soldiers.length, casualties: friendlyDead.size + leftBehind, deaths: friendlyDead.size, leftBehind, abilityKills, selfInflicted, unattributed,
+      reserve: reserve.soldiers.length, casualties: friendlyDead.size + leftBehind, deaths: friendlyDead.size, leftBehind, abilityKills, wreckKills, selfInflicted, unattributed,
       soldiers: soldierReport.sort((a, b) => a.id - b.id), gear: [...gear.map(({ bit, ...row }) => row),
-        { item: 'Armored truck', bought, retained: inventory.filter(v => v.type === 'truck').length, consumed: 0, lost: carried.filter(v => v.type === 'truck').length + bought - inventory.filter(v => v.type === 'truck').length },
-        { item: 'Assault walker', bought: walkersBought, retained: inventory.filter(v => v.type === 'walker').length, consumed: 0, lost: carried.filter(v => v.type === 'walker').length + walkersBought - inventory.filter(v => v.type === 'walker').length }] };
+        { item: 'Armored truck', bought, retained: inventory.filter(v => v.type === 'truck').length, consumed: 0, lost: carried.filter(v => v.type === 'truck').length + bought - inventory.filter(v => v.type === 'truck').length, kills: truckKills },
+        { item: 'Assault walker', bought: walkersBought, retained: inventory.filter(v => v.type === 'walker').length, consumed: 0, lost: carried.filter(v => v.type === 'walker').length + walkersBought - inventory.filter(v => v.type === 'walker').length, kills: walkerKills }] };
     return this.completed = { outcome, army, defeated: this.defeated, spent: charges - refunds, nextTruck: truckIds.next, report };
   }
 }

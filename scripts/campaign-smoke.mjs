@@ -255,6 +255,17 @@ try {
   await soldierSummary.tap();
   await equipment.waitFor();
   await assertTransparent();
+  // The equipment table's Kills column stays inside the card on portrait phones (A2).
+  const gearTable = report.locator('table.report-gear');
+  assert.equal(await gearTable.locator('thead th').last().textContent(), 'Kills');
+  assert.equal(await gearTable.locator('thead th').last().isVisible(), true);
+  for (const width of [412, 360, 320]) {
+    await page.setViewportSize({ width, height: 915 });
+    const box = await gearTable.evaluate(table => ({ overflow: table.scrollWidth - table.parentElement.clientWidth, right: table.getBoundingClientRect().right, view: innerWidth }));
+    assert.ok(box.overflow <= .5 && box.right <= box.view + .5, `The equipment table fits a ${width} px portrait phone: ${JSON.stringify(box)}`);
+    if (width === 320) { await gearTable.scrollIntoViewIfNeeded(); await page.screenshot({ path: 'artifacts/campaign-report-equipment.png' }); }
+  }
+  await page.setViewportSize({ width: 412, height: 915 });
   assert.equal(await report.getByText('Casualties', { exact: true }).isVisible(), true);
   assert.equal(await report.getByText('Enemies killed', { exact: true }).isVisible(), true);
   await soldierSummary.tap();

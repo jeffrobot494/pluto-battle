@@ -13,6 +13,7 @@ import { Projectiles, PROJECTILE_RADIUS, ballisticsFor, coneAngle, estimatedHitF
 import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
+import { KILL_CAUSE } from './kill-cause.ts';
 import { GUNNER, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, PLASMA, castRadius, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
@@ -58,7 +59,8 @@ const WRECKS_PER_TICK = 8;
 export type Team = 0 | 1;
 export type Outcome = 'running' | 'plutonians' | 'sectoids' | 'draw';
 /** Source is a stable simulation soldier ID, -1 for an ability, or 0 for an unattributed effect. */
-export interface Casualty { id: number; team: Team; source: number; resolution: number; inventory: number }
+/** `weapon`: the KILL_CAUSE of the killing damage (see kill-cause.ts), recorded with the damage. */
+export interface Casualty { id: number; team: Team; source: number; resolution: number; inventory: number; weapon: number }
 export interface RetiredCorpse {
   readonly id: number;
   readonly at: number;
@@ -320,8 +322,11 @@ export class BattleSimulation {
   /** Slot of the soldier whose rocket is exploding, for hit attribution (-1 otherwise). */
   private blastOwner = -1;
   private damageSource = 0;
+  /** KILL_CAUSE of the blast being resolved, beside damageSource (bookkeeping only). */
+  private damageWeapon: number = KILL_CAUSE.unknown;
   private damageResolution = 0;
   private lethalSource = new Int32Array(0);
+  private lethalWeapon = new Uint8Array(0);
   private lethalResolution = new Uint32Array(0);
   private lastResolution = [0, 0];
   private trackCasualties = false;
@@ -335,6 +340,7 @@ export class BattleSimulation {
   enableCasualtyTracking() {
     this.trackCasualties = true;
     this.lethalSource = new Int32Array(this.hp.length);
+    this.lethalWeapon = new Uint8Array(this.hp.length);
     this.lethalResolution = new Uint32Array(this.hp.length);
   }
 
@@ -727,18 +733,19 @@ export class BattleSimulation {
     if (v >= 0 && f.type[v] === WALKER_TYPE || f.awaitingEjection[i]) return 0;
     return v >= 0 ? 1 - this.tuning.truckCrewArmor : 1;
   }
-  queueDamage(i: number, amount: number, source = 0) { this.accumulateDamage(i, amount * this.armorFactor(i), source); }
+  queueDamage(i: number, amount: number, source = 0, weapon: number = KILL_CAUSE.unknown) { this.accumulateDamage(i, amount * this.armorFactor(i), source, weapon); }
 
-  private accumulateDamage(i: number, amount: number, source: number) {
+  private accumulateDamage(i: number, amount: number, source: number, weapon: number = KILL_CAUSE.unknown) {
     const before = this.pendingDamage[i];
     this.pendingDamage[i] += amount;
     if (this.trackCasualties && before < this.hp[i] && this.pendingDamage[i] >= this.hp[i]) {
       this.lethalSource[i] = source;
+      this.lethalWeapon[i] = weapon;
       this.lethalResolution[i] = this.damageResolution || this.tick + 1;
     }
   }
 
-  private applySoldierDamage(i: number, amount: number, source = 0, resolution = this.tick + 1) {
+  private applySoldierDamage(i: number, amount: number, source = 0, resolution = this.tick + 1, weapon: number = KILL_CAUSE.unknown) {
     this.hp[i] = Math.max(0, this.hp[i] - amount); this.lastHit[i] = this.time;
     this.events.emit(this.hp[i] === 0 ? 'death' : 'hit', this.team[i] as Team, this.x[i], this.time);
     this.infantryObserver?.event(this, i, this.hp[i] === 0 ? 'died' : 'damaged', amount);
@@ -756,7 +763,7 @@ export class BattleSimulation {
       if (this.trackCasualties) {
         const team = this.team[i] as Team;
         if (!this.alive[team]) this.lastResolution[team] = resolution;
-        this.casualties.push({ id: this.id[i], team, source, resolution, inventory: this.inventory[i] });
+        this.casualties.push({ id: this.id[i], team, source, resolution, inventory: this.inventory[i], weapon });
       }
     }
   }
@@ -954,7 +961,7 @@ export class BattleSimulation {
           if (o !== undefined && this.intents.coverAnchor[o] >= 0) this.totalOwnCoverHits++;
         }
         if (hit.kind === SOLDIER && this.team[hit.slot] !== p.team[n]) {
-          this.queueDamage(hit.slot, p.damage[n], p.owner[n]); this.totalProjectileHits++;
+          this.queueDamage(hit.slot, p.damage[n], p.owner[n], p.weapon[n]); this.totalProjectileHits++;
           this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit.slot, p.damage[n], p.weapon[n]);
         } else if (hit.kind === VEHICLE && f.team[hit.slot] !== p.team[n]) { f.queueDamage(hit.slot, p.damage[n], p.owner[n], undefined, ballisticsFor(p.weapon[n]).damageType); this.totalProjectileHits++; }
         this.totalProjectileImpacts++;
@@ -1001,7 +1008,7 @@ export class BattleSimulation {
       const damage = peak * Math.max(0, 1 - distance / radius);
       if (damage <= 0) continue;
       if (kind === SOLDIER) {
-        this.queueDamage(slot, damage, owner);
+        this.queueDamage(slot, damage, owner, KILL_CAUSE.walkerCannon);
         this.infantryObserver?.hit?.(this, this.byId.get(owner) ?? -1, slot, damage, WALKER.turret.effect);
       } else if (kind === VEHICLE) fleet.queueDamage(slot, damage, owner, undefined, 'cannon');
       else if (kind === COVER) this.terrain.cover.damage(slot, damage);
@@ -1070,9 +1077,9 @@ export class BattleSimulation {
       r.x[n] = x + dx * travel; r.y[n] = y + dy * travel; r.z[n] = z + dz * travel; r.travelled[n] += travel;
       if (struck || r.travelled[n] >= r.limit[n] - 1e-6) {
         this.blastOwner = this.byId.get(r.owner[n]) ?? -1;
-        this.damageSource = r.owner[n];
+        this.damageSource = r.owner[n]; this.damageWeapon = KILL_CAUSE.rocket;
         if (struck || r.detonate[n]) this.explode({ x: r.x[n], y: r.y[n], z: r.z[n], radius: this.tuning.rocketRadius, damage: this.tuning.rocketDamage, impulse: this.tuning.rocketImpulse }, undefined, this.tuning.rocketVehicleDamage);
-        this.damageSource = 0; this.blastOwner = -1; r.remove(n); continue;
+        this.damageSource = 0; this.damageWeapon = KILL_CAUSE.unknown; this.blastOwner = -1; r.remove(n); continue;
       }
       // A puff about every 0.35 u keeps fast rockets' trails continuous.
       const puffs = Math.min(4, Math.max(1, Math.ceil(travel / 0.35)));
@@ -1320,7 +1327,7 @@ export class BattleSimulation {
     const dx = this.x[i] - e.x, dy = this.y[i] + CONFIG.soldier.height / 2 - e.y, dz = this.z[i] - e.z;
     const d = Math.hypot(dx, dy, dz);
     if (d > e.radius) return;
-    if (this.hp[i] > 0) { this.queueDamage(i, e.damage, this.damageSource); this.infantryObserver?.hit?.(this, this.blastOwner, i, e.damage, WEAPON_ID.rocket); }
+    if (this.hp[i] > 0) { this.queueDamage(i, e.damage, this.damageSource, this.damageWeapon); this.infantryObserver?.hit?.(this, this.blastOwner, i, e.damage, WEAPON_ID.rocket); }
     if (this.vehicles.ride[i] >= 0) return;
     const impulse = e.impulse * Math.max(0, 1 - d / e.radius);
     if (d > 1e-9) { this.velocityX[i] += dx / d * impulse; this.velocityY[i] += dy / d * impulse; this.velocityZ[i] += dz / d * impulse; }
@@ -1329,27 +1336,27 @@ export class BattleSimulation {
 
   private wreckBlast(e: Wreck) {
     if (e.safeExit) { this.vehicles.walker.exits.push(e); return; }
-    this.damageSource = e.source;
+    this.damageSource = e.source; this.damageWeapon = KILL_CAUSE.wreck;
     this.damageResolution = e.resolution;
     for (const id of e.crew) {
       const i = this.byId.get(id);
       if (i === undefined) continue;
       this.vehicles.awaitingEjection[i] = 0; this.grounded[i] = 0;
-      if (this.hp[i] > 0) { this.vehicles.ejected[i] = 1; this.accumulateDamage(i, e.damage, e.source); }
+      if (this.hp[i] > 0) { this.vehicles.ejected[i] = 1; this.accumulateDamage(i, e.damage, e.source, KILL_CAUSE.wreck); }
       const dx = this.x[i] - e.x, dz = this.z[i] - e.z, len = Math.hypot(dx, dz);
       this.velocityX[i] += e.impulse * 0.62 * (len > 1e-6 ? dx / len : Math.sin(e.yaw));
       this.velocityZ[i] += e.impulse * 0.62 * (len > 1e-6 ? dz / len : Math.cos(e.yaw));
       this.velocityY[i] += e.impulse * 0.65;
     }
     this.explode(e, e.crew);
-    this.damageSource = this.damageResolution = 0;
+    this.damageSource = this.damageResolution = 0; this.damageWeapon = KILL_CAUSE.unknown;
   }
 
   private applyPendingDamage() {
     const f = this.vehicles;
     if (f.count) f.applyDamage();
     for (let i = 0; i < this.used; i++) if (this.pendingDamage[i] > 0) {
-      if (this.hp[i] > 0) this.applySoldierDamage(i, this.pendingDamage[i], this.lethalSource[i], this.lethalResolution[i]);
+      if (this.hp[i] > 0) this.applySoldierDamage(i, this.pendingDamage[i], this.lethalSource[i], this.lethalResolution[i], this.lethalWeapon[i]);
       this.pendingDamage[i] = 0;
     }
   }
@@ -1917,10 +1924,10 @@ export class BattleSimulation {
   /** The plasma bolt hits: one blast, friend or foe, at the landing spot drawn when the zone was cast. */
   private plasmaStrike(n: number) {
     const a = this.abilities, x = a.impactX[n], z = a.impactZ[n];
-    this.damageSource = -1;
+    this.damageSource = -1; this.damageWeapon = KILL_CAUSE.ability;
     this.explode({ x, y: this.terrain.heightAt(x, z) + 0.5, z, radius: PLASMA.boltRadius,
       damage: a.plasmaDamage[n] >= 0 ? a.plasmaDamage[n] : this.tuning.plasmaDamage, impulse: this.tuning.plasmaImpulse, look: EXPLOSION_LOOK.plasma });
-    this.damageSource = 0;
+    this.damageSource = 0; this.damageWeapon = KILL_CAUSE.unknown;
   }
 
   /** Takes a living soldier off the battlefield: no corpse, no death; the slot can be reused. */
@@ -1940,10 +1947,10 @@ export class BattleSimulation {
     const a = this.abilities, cx = a.x[n], cz = a.z[n], zoneId = a.zoneId[n];
     const drops = a.drops.get(zoneId) ?? [], landed: { tag: number; id: number }[] = [];
     a.drops.delete(zoneId);
-    this.damageSource = -1;
+    this.damageSource = -1; this.damageWeapon = KILL_CAUSE.ability;
     this.explode({ x: cx, y: this.terrain.heightAt(cx, cz) + 0.4, z: cz,
       radius: this.tuning.rocketRadius / 2, damage: this.tuning.podDamage, impulse: this.tuning.podImpulse });
-    this.damageSource = 0;
+    this.damageSource = 0; this.damageWeapon = KILL_CAUSE.unknown;
     const reach = Math.max(3, a.radius[n] + 1);
     let spot = 0;
     for (const drop of drops) {

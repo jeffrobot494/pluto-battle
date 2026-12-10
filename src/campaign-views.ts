@@ -52,6 +52,16 @@ function reportStats(result: MissionResult) {
     </dl>`;
 }
 
+/**
+ * Enemy deaths no equipment row claims, so the Kills column plus these add up to the headline Kills: command abilities,
+ * blasts of vehicles our side destroyed, enemies killed by their own side and deaths with no recorded cause.
+ */
+function otherKills(result: MissionResult) {
+  const report = result.report!;
+  const rows: [string, number][] = [['Abilities', report.abilityKills], ['Wreck blasts', report.wreckKills ?? 0], ['Self-inflicted', report.selfInflicted], ['Unattributed', report.unattributed]];
+  return `<p class="campaign-muted report-other-kills">Other enemy deaths: ${rows.map(([label, count]) => `${label} <span data-other-kills="${label}">${count}</span>`).join(' · ')} · Total kills ${result.defeated.toLocaleString()}</p>`;
+}
+
 /** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
 export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
   const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
@@ -72,11 +82,11 @@ export function reportView(result: MissionResult, heading: string, finale: boole
         ${facts([['Deaths', report.deaths], ['Left behind', report.leftBehind], ['Casualties', report.casualties], ['Enemies killed', result.defeated]])}
         <p class="campaign-muted">${report.field} on the field · ${report.evacuated} evacuated · ${report.reserve} in reserve</p>
         <h2>Equipment</h2>
-        <table><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th></tr></thead><tbody>
-          ${report.gear.filter(item => item.bought || item.retained || item.consumed || item.lost).map(item => `<tr><th scope="row">${item.item}</th><td>${item.bought}</td><td>${item.retained}</td><td>${item.consumed}</td><td>${item.lost}</td></tr>`).join('')}
+        <table class="report-gear"><thead><tr><th>Item</th><th>Bought</th><th>Kept</th><th>Spent</th><th>Lost</th><th>Kills</th></tr></thead><tbody>
+          ${report.gear.filter(item => item.bought || item.retained || item.consumed || item.lost || item.kills).map(item => `<tr><th scope="row">${item.item}</th><td>${item.bought}</td><td>${item.retained}</td><td>${item.consumed}</td><td>${item.lost}</td><td data-kills>${item.kills ?? '—'}</td></tr>`).join('')}
         </tbody></table>
+        ${otherKills(result)}
         <details class="report-roster"><summary>Soldier report</summary>
-          <p class="campaign-muted">Enemy deaths from abilities ${report.abilityKills} · Self-inflicted ${report.selfInflicted} · Unattributed ${report.unattributed}</p>
           <table><thead><tr><th>Soldier</th><th>Status</th><th>Kills</th></tr></thead><tbody>${report.soldiers.map(soldier => `<tr><th scope="row">${safe(soldier.name)}</th><td>${soldier.status}</td><td>${soldier.kills}</td></tr>`).join('')}</tbody></table>
         </details>
       </div>
