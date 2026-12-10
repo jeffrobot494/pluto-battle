@@ -14,8 +14,11 @@ export const CONFIG = {
   maxEffects: 768,
   physics: { gravity: 9.81, friction: 8, contactIterations: 4 },
   explosion: { radius: 4, damage: 35, impulse: 10, maxRadius: 20, effects: 64, duration: 0.45 },
-  /** Rocket projectiles in flight and cosmetic smoke puffs; both are fixed pools. */
-  rocket: { range: 16, speed: 18, radius: 4, damage: 35, impulse: 10, maxInFlight: 512, smoke: 1536, smokeLife: 0.9 },
+  /** Rocket projectiles in flight and cosmetic smoke puffs; both are fixed pools. Blast radius was 4 until the
+   * December 2026 playtest cut it by 30%. */
+  rocket: { range: 16, speed: 18, radius: 2.8, damage: 35, impulse: 10, maxInFlight: 512, smoke: 1536, smokeLife: 0.9 },
+  /** Reinforcement drop-pod landing blast radius: the old half rocket blast, kept when the rocket radius changed. */
+  podBlastRadius: 2,
 } as const;
 
 export interface Weapon {

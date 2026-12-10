@@ -1942,7 +1942,7 @@ export class BattleSimulation {
     a.drops.delete(zoneId);
     this.damageSource = -1;
     this.explode({ x: cx, y: this.terrain.heightAt(cx, cz) + 0.4, z: cz,
-      radius: this.tuning.rocketRadius / 2, damage: this.tuning.podDamage, impulse: this.tuning.podImpulse });
+      radius: CONFIG.podBlastRadius, damage: this.tuning.podDamage, impulse: this.tuning.podImpulse });
     this.damageSource = 0;
     const reach = Math.max(3, a.radius[n] + 1);
     let spot = 0;

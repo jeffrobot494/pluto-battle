@@ -174,7 +174,7 @@ export const TUNING: readonly TuningDefinition[] = [
   ...abilityTiming('teleport', 'Teleport', 'How long the beam lingers after it fires (visual only).'),
   ...abilityTiming('reinforce', 'Reinforcement', 'How long the pod smoke lingers after landing (visual only).'),
   ability('reinforceDensity', 'Reinforcements per area', 0.01, 1, 0.01, '/u²', 'Soldiers a drop pod carries per square unit of zone, at least one. Missions take them from the reserve in order.'),
-  ability('podDamage', 'Pod blast damage', 0, 500, 1, 'HP', 'Damage from the landing blast (half a rocket blast across) to everyone nearby, friend or foe.'),
+  ability('podDamage', 'Pod blast damage', 0, 500, 1, 'HP', `Damage from the landing blast (radius ${CONFIG.podBlastRadius}) to everyone nearby, friend or foe.`),
   ability('podImpulse', 'Pod blast impulse', 0, 40, 0.1, 'u/s', 'Peak velocity change from the landing blast.'),
 ];
 
@@ -289,6 +289,15 @@ export function loadTuning(): TuningValues {
         if (Object.keys(changed).length) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), ...changed }));
         writeSetting(plasmaBoltMigration, '1');
       } catch { /* Current session still uses the new plasma and smoke values. */ }
+    }
+    // The factory rocket blast radius fell from 4 to 2.8: replace a stored old factory value, keep custom ones.
+    const rocketRadiusMigration = 'pluto-battle-rocket-radius-2-8';
+    if (!readSetting(rocketRadiusMigration)) {
+      if (saved.rocketRadius === 4) values.rocketRadius = DEFAULT_TUNING.rocketRadius;
+      try {
+        if (saved.rocketRadius === 4) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), rocketRadius: DEFAULT_TUNING.rocketRadius }));
+        writeSetting(rocketRadiusMigration, '1');
+      } catch { /* Current session still uses the smaller blast. */ }
     }
     return deploymentError(values) ? { ...DEFAULT_TUNING } : values;
   } catch { return { ...DEFAULT_TUNING }; }

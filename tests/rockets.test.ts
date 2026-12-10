@@ -78,3 +78,30 @@ test('a mass rocket battle stays bounded and finishes', () => {
   assert.ok(sim.totalRockets > 100, `rockets fired: ${sim.totalRockets}`);
   assert.ok(peak <= sim.rockets.capacity); assert.equal(sim.droppedRockets, 0);
 });
+
+test('factory rocket blast radius is 2.8 (30% below the old 4) and missions use it', async () => {
+  const { DEFAULT_TUNING, loadTuning, parseTuningDefaults } = await import('../src/tuning.ts');
+  const { readFileSync } = await import('node:fs');
+  const TUNING_DEFAULTS = parseTuningDefaults(readFileSync(new URL('../content/tuning-defaults.json', import.meta.url), 'utf8'));
+  const { writeSetting } = await import('../src/settings-store.ts');
+  assert.equal(CONFIG.rocket.radius, 2.8); assert.equal(DEFAULT_TUNING.rocketRadius, 2.8);
+  assert.equal({ ...DEFAULT_TUNING, ...TUNING_DEFAULTS }.rocketRadius, 2.8, 'mission tuning has no rocket override');
+  assert.equal(CONFIG.podBlastRadius, 2, 'drop-pod blast keeps its old radius');
+  // A stored old factory radius migrates once; a custom radius stays.
+  writeSetting('pluto-battle-tuning-v1', JSON.stringify({ ...DEFAULT_TUNING, rocketRadius: 4 }));
+  assert.equal(loadTuning().rocketRadius, 2.8);
+  writeSetting('pluto-battle-tuning-v1', JSON.stringify({ ...DEFAULT_TUNING, rocketRadius: 4 }));
+  assert.equal(loadTuning().rocketRadius, 4, 'after the migration, a deliberate 4 is kept');
+  writeSetting('pluto-battle-tuning-v1', JSON.stringify({ ...DEFAULT_TUNING, rocketRadius: 6 }));
+  assert.equal(loadTuning().rocketRadius, 6);
+});
+
+test('the rocket blast reaches 2.8 units: bystanders at 2.4 are hurt, at 3.2 are not', () => {
+  const { sim, bi } = duel(9, ROCKET);
+  const near = sim.byId.get(sim.spawn(1, 2.4, 9)!)!, far = sim.byId.get(sim.spawn(1, -3.2, 9)!)!;
+  for (const n of [near, far, bi]) sim.nextFire[n] = 100;
+  sim.step(); fly(sim);
+  assert.equal(sim.totalRockets, 1);
+  assert.ok(sim.hp[near] < CONFIG.soldier.health, 'inside the new radius');
+  assert.equal(sim.hp[far], CONFIG.soldier.health, 'inside the old radius 4, outside the new 2.8');
+});
