@@ -43,7 +43,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
       renderedGeneration = state.navigation.generation;
       // Keep the focused control when an asynchronous action only changes busy/error state.
       const active = element.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : undefined;
-      const focusKey = active ? Object.entries(active).find(([key]) => ['destination', 'home', 'campaign', 'mission', 'unlock'].includes(key)) : undefined;
+      const focusKey = active ? Object.entries(active).find(([key]) => ['destination', 'home', 'campaign', 'mission', 'unlock', 'recruit'].includes(key)) : undefined;
       let title = 'Plutonian Tactics', body = '<p>Choose a screen.</p>';
       if (state.screen === 'campaign') {
         const menu = campaignMenu(controller, state);

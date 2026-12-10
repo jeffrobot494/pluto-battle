@@ -375,6 +375,90 @@ test('the Armory recruits soldiers with or without a campaign and refuses elsewh
   assert.equal(f.store.save.army.soldiers.length, 110);
 });
 
+/** Memory storage whose saves take `delay` ms; `fail(n)` makes the n-th save (counted from 1) throw without writing. */
+function slowStorage(delay = 5) {
+  const inner = memoryCampaignStorage();
+  let swaps = 0, failAt = 0;
+  const storage: CampaignStorage = {
+    read: () => inner.read(),
+    async swap(expected, value) {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      if (++swaps === failAt) throw new Error('Save failed.');
+      return inner.swap(expected, value);
+    },
+  };
+  return { storage, fail(n: number) { failAt = swaps + n; } };
+}
+async function armoryWith(credits: number, storage: CampaignStorage) {
+  const f = await fixture({}, storage);
+  await f.store.commit(save => ({ ...save, army: { ...save.army, credits } }));
+  await f.controller.navigate('armory');
+  return f;
+}
+const price = (count: number) => count * (content.settings.recruitPrice ?? 10);
+
+test('rapid +10 recruit taps all land against a slow save, without busying the menu', async () => {
+  const slow = slowStorage();
+  const f = await armoryWith(price(100) + 7, slow.storage);
+  const soldiers = f.store.save.army.soldiers.length;
+  const taps = Array.from({ length: 10 }, () => f.controller.recruit(10));
+  assert.equal(f.controller.state.busy, false, 'queued recruitment leaves other controls enabled');
+  assert.deepEqual(await Promise.all(taps), Array(10).fill(true));
+  assert.equal(f.store.save.army.soldiers.length, soldiers + 100);
+  assert.equal(new Set(f.store.save.army.soldiers.map(soldier => soldier.id)).size, soldiers + 100, 'no duplicate recruits');
+  assert.equal(f.store.save.army.credits, 7);
+  assert.equal(f.controller.state.error, undefined);
+  assert.equal(JSON.parse((await slow.storage.read())!).army.credits, 7);
+});
+
+test('near-zero credits accept only the affordable recruit batches and refuse the rest at once', async () => {
+  const f = await armoryWith(price(25), slowStorage().storage);
+  const soldiers = f.store.save.army.soldiers.length;
+  const first = f.controller.recruit(10), second = f.controller.recruit(10);
+  let refused: boolean | undefined;
+  void f.controller.recruit(10).then(result => { refused = result; });
+  await Promise.resolve();
+  assert.equal(refused, false, 'the unaffordable tap is refused before the queued saves finish');
+  assert.match(f.controller.state.error!, /cannot be recruited/);
+  const single = f.controller.recruit(1);
+  assert.deepEqual(await Promise.all([first, second, single]), [true, true, true]);
+  assert.equal(f.store.save.army.soldiers.length, soldiers + 21);
+  assert.equal(f.store.save.army.credits, price(4));
+});
+
+test('a failed recruit save drops the queued taps behind it and leaves roster and balance consistent', async () => {
+  const slow = slowStorage();
+  const f = await armoryWith(price(100), slow.storage);
+  const soldiers = f.store.save.army.soldiers.length;
+  slow.fail(2);
+  const results = await Promise.all([f.controller.recruit(10), f.controller.recruit(10), f.controller.recruit(10)]);
+  assert.deepEqual(results, [true, false, false]);
+  assert.equal(f.controller.state.error, 'Save failed.');
+  const stored = JSON.parse((await slow.storage.read())!);
+  assert.equal(f.store.save.army.soldiers.length, soldiers + 10);
+  assert.equal(f.store.save.army.credits, price(90));
+  assert.equal(stored.army.soldiers.length, soldiers + 10);
+  assert.equal(stored.army.credits, price(90));
+  assert.equal(await f.controller.recruit(10), true, 'recruiting works again after the failure');
+  assert.equal(f.store.save.army.credits, price(80));
+  assert.equal(f.controller.state.error, undefined);
+});
+
+test('leaving the Armory mid-queue saves the accepted recruits first and refuses later taps', async () => {
+  const f = await armoryWith(price(100), slowStorage().storage);
+  const soldiers = f.store.save.army.soldiers.length;
+  const taps = [f.controller.recruit(10), f.controller.recruit(10), f.controller.recruit(10)];
+  const leaving = f.controller.navigate('campaign');
+  assert.equal(await f.controller.recruit(10), false, 'taps while navigating are dropped');
+  await leaving;
+  assert.deepEqual(await Promise.all(taps), [true, true, true]);
+  assert.equal(f.controller.state.screen, 'campaign');
+  assert.equal(f.store.save.army.soldiers.length, soldiers + 30);
+  assert.equal(f.store.save.army.credits, price(70));
+  assert.equal(await f.controller.recruit(10), false);
+  assert.match(f.controller.state.error!, /Open the Armory/);
+});
+
 test('typed routes return from nested scenes to exact mission context and view position', async () => {
   let squadBack: (() => void) | undefined;
   const f = await fixture({ async squads(_army, back) { squadBack = back; } });

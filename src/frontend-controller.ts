@@ -1,5 +1,5 @@
 import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
-  recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
+  recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
 import { openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
@@ -84,6 +84,10 @@ export class FrontendController {
   private readonly missionOpens = new Map<string, number>();
   private id: () => string;
   private shop?: CreditShop;
+  /** Accepted Armory recruitments not yet saved, oldest first; each is priced against the save after those before it. */
+  private recruits: { count: number; price: number }[] = [];
+  /** The tail of the recruitment queue; it never rejects. Other actions wait for it while recruits are queued, so saves never overlap. */
+  private recruitQueue: Promise<unknown> = Promise.resolve();
 
   constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop) {
     this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id; this.shop = shop;
@@ -131,7 +135,7 @@ export class FrontendController {
   private async work(action: () => Promise<void>) {
     if (this.busy || this.disposed) return;
     this.busy = true; this.error = undefined; this.publish();
-    try { await action(); }
+    try { if (this.recruits.length) await this.recruitQueue; await action(); }
     catch (reason) {
       this.error = reason instanceof Error ? reason.message : String(reason);
       this.journey.event('navigation_error', { stage: 'frontend_action' });
@@ -467,11 +471,41 @@ export class FrontendController {
       await this.store.commit(previous => unlockAbility(previous, id, this.content.settings.armoryPrices));
     });
   }
-  recruit(count: number) {
-    return this.work(async () => {
-      if (this.screen !== 'armory') throw new Error('Open the Armory to recruit soldiers.');
-      await this.store.commit(previous => recruitSoldiers(previous, count, this.content.settings));
+  /**
+   * Recruits one batch. Taps are not blocked while an earlier recruitment is saving: each is accepted at once if it is
+   * affordable after the recruitments already queued, then saved in order against the latest save. An unaffordable tap
+   * is refused immediately. A failed save drops the queued recruitments behind it (none of them were charged).
+   * Resolves true once this batch is saved.
+   */
+  recruit(count: number): Promise<boolean> {
+    if (this.disposed || this.busy) return Promise.resolve(false);
+    const refuse = (message: string) => { this.error = message; this.publish(); return Promise.resolve(false); };
+    if (this.screen !== 'armory') return refuse('Open the Armory to recruit soldiers.');
+    const save = this.store.save, queued = this.recruits.reduce((sum, entry) => sum + entry.count, 0);
+    const projected = { ...save, army: { ...save.army, soldiers: save.army.soldiers.concat(Array(queued)),
+      credits: save.army.credits - this.recruits.reduce((sum, entry) => sum + entry.price, 0) } };
+    const price = recruitPrice(projected, count, this.content.settings);
+    if (price === null) return refuse('These soldiers cannot be recruited now.');
+    const entry = { count, price };
+    this.recruits.push(entry);
+    if (this.error !== undefined) { this.error = undefined; this.publish(); }
+    const saved = this.recruitQueue.then(async () => {
+      if (this.recruits[0] !== entry) return false; // dropped by a failed save or dispose before its turn
+      try {
+        await this.store.commit(previous => recruitSoldiers(previous, count, this.content.settings));
+        return true;
+      } catch (reason) {
+        this.recruits = [];
+        this.error = reason instanceof Error ? reason.message : String(reason);
+        this.journey.event('navigation_error', { stage: 'frontend_action' });
+        return false;
+      } finally {
+        if (this.recruits[0] === entry) this.recruits.shift();
+        this.publish();
+      }
     });
+    this.recruitQueue = saved;
+    return saved;
   }
   /** Real-money checkout for a credit pack; the credits land in the save once the order completes. */
   buyCredits(itemId: string) {
@@ -521,7 +555,7 @@ export class FrontendController {
   async devApply(update: (save: CampaignSave) => CampaignSave) {
     if (this.busy || this.disposed) throw new Error('The game is busy; try again.');
     this.busy = true; this.error = undefined; this.publish();
-    try { await this.store.commit(update); } finally { this.busy = false; this.publish(); }
+    try { if (this.recruits.length) await this.recruitQueue; await this.store.commit(update); } finally { this.busy = false; this.publish(); }
   }
   /** Settings → Reset profile: wipes all progress, unlocks and bought credits back to a new player's save. */
   resetProfile() {
@@ -533,7 +567,7 @@ export class FrontendController {
   }
   dispose() {
     if (this.disposed) return;
-    this.disposed = true; this.attempt = undefined; this.listeners.clear(); this.closeSession();
+    this.disposed = true; this.attempt = undefined; this.recruits = []; this.listeners.clear(); this.closeSession();
   }
 }
 
