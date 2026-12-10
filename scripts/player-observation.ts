@@ -27,6 +27,7 @@ export interface StoredSession {
 export interface Names { campaigns: Map<string, string>; levels: Map<string, string> }
 
 export interface FunnelRow { step: number; label: string; players: number; percent: number | null }
+export interface FunnelVersion { version: string; rows: FunnelRow[] }
 export interface SessionRow {
   id: string; player: string; playerId: string; startedAtUtc: string; lastEventSeconds: number;
   started: number; won: number; lastAction: { label: string; seconds: number } | null;
@@ -60,19 +61,36 @@ export function parseCsv(text: string): Record<string, string>[] {
 }
 
 /**
- * Unique players per starter funnel step; null when the export has no rows for this funnel. The export splits each
- * step by platform and game version; those rows are added up, so a player seen on two of them counts twice.
+ * Unique players per starter funnel step, one funnel per game version, newest version first; null when the export has
+ * no rows for this funnel. Within a version the export also splits each step by platform; those rows are added up, so a
+ * player seen on two platforms counts twice.
  */
-export function buildFunnel(csv: string): FunnelRow[] | null {
+export function buildFunnel(csv: string): FunnelVersion[] | null {
   const rows = parseCsv(csv).filter(row => row.funnel_name === FUNNEL);
   if (!rows.length) return null;
-  const players = (step: number) => rows.filter(row => Number(row.step_number) === step)
-    .reduce((sum, row) => sum + (Number(row.unique_players) || 0), 0);
-  const opened = players(1);
-  return FUNNEL_LABELS.map((label, i) => {
-    const count = players(i + 1);
-    return { step: i + 1, label, players: count, percent: opened ? Math.round(count / opened * 100) : null };
+  const versions = [...new Set(rows.map(row => row.game_version || UNKNOWN_VERSION))].sort(newestFirst);
+  return versions.map(version => {
+    const ofVersion = rows.filter(row => (row.game_version || UNKNOWN_VERSION) === version);
+    const players = (step: number) => ofVersion.filter(row => Number(row.step_number) === step)
+      .reduce((sum, row) => sum + (Number(row.unique_players) || 0), 0);
+    const opened = players(1);
+    return { version, rows: FUNNEL_LABELS.map((label, i) => {
+      const count = players(i + 1);
+      return { step: i + 1, label, players: count, percent: opened ? Math.round(count / opened * 100) : null };
+    }) };
   });
+}
+
+const UNKNOWN_VERSION = 'Unknown version';
+/** "1.50.0" before "1.9.0"; an unknown version last. */
+function newestFirst(a: string, b: string) {
+  if (a === UNKNOWN_VERSION || b === UNKNOWN_VERSION) return Number(a === UNKNOWN_VERSION) - Number(b === UNKNOWN_VERSION);
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pb[i] || 0) - (pa[i] || 0);
+    if (diff) return diff;
+  }
+  return b.localeCompare(a);
 }
 
 const modeName = (mode: unknown) => mode === 'live' ? 'Live' : mode === 'simulate' ? 'Simulated' : 'Not recorded';
@@ -194,7 +212,7 @@ export function readNames(root: string): Names {
 }
 
 export interface Observation {
-  funnel: { rows: FunnelRow[] | null; downloadedAtUtc: string | null };
+  funnel: { versions: FunnelVersion[] | null; downloadedAtUtc: string | null };
   sessions: { rows: SessionRow[]; players: number; downloadedAtUtc: string | null; possiblyTruncated: boolean; failures: number };
   missions: MissionRow[];
 }
@@ -205,9 +223,9 @@ export function loadObservation(root: string): Observation {
   const analytics = resolve(root, 'artifacts/analytics');
   const latest = existsSync(analytics) ? readdirSync(analytics).filter(d => existsSync(resolve(analytics, d, 'funnel.csv'))).sort().at(-1) : undefined;
   const funnel = latest
-    ? { rows: buildFunnel(readFileSync(resolve(analytics, latest, 'funnel.csv'), 'utf8')),
+    ? { versions: buildFunnel(readFileSync(resolve(analytics, latest, 'funnel.csv'), 'utf8')),
       downloadedAtUtc: latest.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z') }
-    : { rows: null, downloadedAtUtc: null };
+    : { versions: null, downloadedAtUtc: null };
 
   const proof = resolve(root, 'artifacts/player-sessions/proof');
   const manifestPath = resolve(proof, 'manifest.json');

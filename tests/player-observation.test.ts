@@ -17,15 +17,23 @@ test('csv parsing handles quotes, commas and CRLF', () => {
 test('funnel counts unique players of the starter funnel against players who opened', () => {
   const csv = ['funnel_name,step_number,step_name,event_count,unique_sessions,unique_players',
     'mission_entry_v1,1,game_loaded,9,9,9', 'starter_campaign_v2,1,game_loaded,4,4,4', 'starter_campaign_v2,3,start_clicked,3,3,1'].join('\n');
-  const rows = buildFunnel(csv)!;
-  assert.equal(rows.length, 12);
-  assert.deepEqual(rows[0], { step: 1, label: 'Game loaded', players: 4, percent: 100 });
-  assert.equal(rows[1].players, 0);
-  assert.equal(rows[2].percent, 25);
+  const [only] = buildFunnel(csv)!;
+  assert.equal(only.version, 'Unknown version');
+  assert.equal(only.rows.length, 12);
+  assert.deepEqual(only.rows[0], { step: 1, label: 'Game loaded', players: 4, percent: 100 });
+  assert.equal(only.rows[1].players, 0);
+  assert.equal(only.rows[2].percent, 25);
   assert.equal(buildFunnel('funnel_name,step_number,unique_players\nmission_entry_v1,1,3'), null);
-  // The export splits each step by platform and game version.
-  const split = buildFunnel('funnel_name,step_number,unique_players,platform\nstarter_campaign_v2,1,2,android\nstarter_campaign_v2,1,3,ios\nstarter_campaign_v2,2,1,ios')!;
-  assert.deepEqual([split[0].players, split[1].players, split[1].percent], [5, 1, 20]);
+});
+
+test('funnel: one per game version, newest first, platforms added up within a version', () => {
+  const csv = ['funnel_name,step_number,unique_players,platform,game_version',
+    'starter_campaign_v2,1,2,android,1.9.0', 'starter_campaign_v2,1,3,ios,1.9.0', 'starter_campaign_v2,2,1,ios,1.9.0',
+    'starter_campaign_v2,1,4,android,1.50.0', 'starter_campaign_v2,2,4,android,1.50.0', 'starter_campaign_v2,1,1,web,'].join('\n');
+  const versions = buildFunnel(csv)!;
+  assert.deepEqual(versions.map(v => v.version), ['1.50.0', '1.9.0', 'Unknown version']);
+  assert.deepEqual([versions[0].rows[0].players, versions[0].rows[1].percent], [4, 100]);
+  assert.deepEqual([versions[1].rows[0].players, versions[1].rows[1].players, versions[1].rows[1].percent], [5, 1, 20]);
 });
 
 test('sessions: newest first, players keep one letter, last action ignores the exit', () => {

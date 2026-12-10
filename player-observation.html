@@ -59,7 +59,7 @@
     <p id="po-aggregate-note"></p>
     <div class="po-scroll">
       <table aria-label="Players reaching each checkpoint">
-        <thead><tr><th>Checkpoint</th><th class="po-number">Players reached</th><th class="po-number">% of players who opened</th></tr></thead>
+        <thead id="po-funnel-head"><tr><th>Checkpoint</th></tr></thead>
         <tbody id="po-funnel"></tbody>
       </table>
     </div>
@@ -138,14 +138,20 @@
     $('#po-errors').innerHTML = errors.map(e => `<li>${esc(e)}</li>`).join('');
     $('#po-source').textContent = `Funnel downloaded ${when(data.funnel.downloadedAtUtc)} · sessions downloaded ${when(data.sessions.downloadedAtUtc)} · times in ${zone}`;
 
-    const funnel = data.funnel.rows;
-    const opened = funnel?.[0]?.players ?? 0;
+    const funnel = data.funnel.versions;
     $('#po-aggregate-note').textContent = funnel
-      ? `Starter live funnel · last 30 days · ${opened} unique player${opened === 1 ? '' : 's'} opened the game · all hosted players · added up across platforms and game versions`
+      ? `Starter live funnel · last 30 days · one column per game version, newest first · players reached, and % of that version's players who opened the game · platforms added up within a version`
       : '';
+    $('#po-funnel-head').innerHTML = '<tr><th>Checkpoint</th>' + (funnel ?? []).map(v => {
+      const opened = v.rows[0].players;
+      return `<th class="po-number">${esc(v.version)}<span class="po-sub">${opened} opened</span></th>`;
+    }).join('') + '</tr>';
     $('#po-funnel').innerHTML = funnel
-      ? funnel.map(r => `<tr><td>${r.step}. ${esc(r.label)}</td><td class="po-number">${r.players}</td><td class="po-number">${r.percent === null ? '—' : r.percent + '%'}</td></tr>`).join('')
-      : `<tr><td colspan="3" class="po-empty">${data.funnel.downloadedAtUtc
+      ? funnel[0].rows.map((r, i) => `<tr><td>${r.step}. ${esc(r.label)}</td>` + funnel.map(v => {
+        const cell = v.rows[i];
+        return `<td class="po-number">${cell.players}<span class="po-sub">${cell.percent === null ? '—' : cell.percent + '%'}</span></td>`;
+      }).join('') + '</tr>').join('')
+      : `<tr><td colspan="1" class="po-empty">${data.funnel.downloadedAtUtc
         ? 'The latest funnel download has no <code>starter_campaign_v2</code> rows yet. Builds with this funnel have to be played first.'
         : 'No funnel downloaded yet. Press Refresh (needs <code>rundot</code> signed in).'}</td></tr>`;
 
