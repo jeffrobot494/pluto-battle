@@ -12,4 +12,4 @@ export interface ShipScene {
   dispose(): void;
 }
 export function createShipScene(screen: HTMLElement): ShipScene;
-export function preloadShipModel(onProgress?: (event: ProgressEvent) => void): Promise<unknown>;
+export function preloadShipModel(key: 'mothership-v6' | 'command-control-interior', onProgress?: (event: ProgressEvent) => void): Promise<unknown>;

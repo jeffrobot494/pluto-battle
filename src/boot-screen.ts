@@ -13,8 +13,9 @@ let resolveDone!: () => void;
 const done = new Promise<void>(resolve => { resolveDone = resolve; });
 if (finished) end();
 
-/** Model download is the bulk of the wait; these are its share of the bar. The rest is code and shader compiling. */
-export const BOOT_STAGES = { code: 0.1, modelStart: 0.12, modelEnd: 0.8, modelReady: 0.88 } as const;
+/** Model downloads are the bulk of the wait; these are their share of the bar. The rest is code, building the C&C room
+ *  and compiling shaders. */
+export const BOOT_STAGES = { code: 0.1, modelStart: 0.12, modelEnd: 0.8, modelReady: 0.86, roomReady: 0.94 } as const;
 
 /** Moves the bar to `fraction` (0..1). It never goes back. */
 export function bootProgress(fraction: number) {

@@ -80,11 +80,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     scene.on('left', () => { phase = 'title'; fadeNext = true; render(); });
     await scene.ready;
     bootProgress(BOOT_STAGES.modelReady);
-    // Fetch the C&C room early; the green flash still holds until its shaders are ready.
-    setTimeout(() => { void scene?.preloadCommand(); }, 1500);
     render();
-    // The title is drawn under the boot screen; uncover it once the ship is on screen, then count the start screen seen.
-    await scene.shown;
+    // The title is drawn under the boot screen. Build the C&C room (parse, shaders) there too, so it can't hitch the
+    // title screen and Start can dive straight in; then uncover it once the ship is on screen.
+    await Promise.all([scene.shown, scene.preloadCommand().then(() => bootProgress(BOOT_STAGES.roomReady))]);
+    await nextFrames();
     if (disposed) return;
     await revealBoot();
     render();

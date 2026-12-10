@@ -26,8 +26,8 @@ const LIME = 0xb8ff1a;
 const ORBIT_SPEED = 0.07; // radians per second, about 90 s per lap
 // Ship models whose download started before the scene was created; the next createShipScene takes them.
 const preloads = {};
-/** Starts downloading the ship's model at boot (src/app.ts), so it loads alongside the code and the save. */
-export function preloadShipModel(onProgress, key = 'mothership-v6') {
+/** Starts downloading a menu model at boot (src/app.ts), so it loads alongside the code and the save. */
+export function preloadShipModel(key, onProgress) {
   return (preloads[key] ??= new GLTFLoader().loadAsync(SHIP_FILES[key], onProgress));
 }
 
