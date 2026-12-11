@@ -44,6 +44,8 @@ Portrait comes first. Desktop menu UI remains a centered portrait column over th
 
 Icons use canonical 20×20 source geometry. Ability icons are colored stroked glyphs; deployment soldier-type icons use filled capsule silhouettes with rank details. Reuse [the exact glyphs](icons/canonical-glyphs.png), not approximations.
 
+Battle Honors displays the soldier's equipped weapon using the squad hangar priority: sniper, shotgun, rocket launcher, then laser rifle (developer heavy laser takes precedence over the basic rifle). Snipers reuse the canonical scope, lenses and laser attachment; unarmed soldiers hold no weapon. The refreshed promotion captures show a sniper at 390px, a laser rifle at 320px and a developer heavy laser at 1280px.
+
 ## Effects and presentation limits
 
 [Effects](catalog.md#effects) use bright colored projectiles, simple explosion volumes, smoke, beam/pod geometry and readable ground circles. Their appearance depends on simulation time; a pending ring alone does not establish a resolved smoke cloud or blast. Canvas exports show selected frames, not complete animations. Current source governs exact duration, colors and damage feedback.

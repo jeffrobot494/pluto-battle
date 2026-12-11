@@ -47,19 +47,22 @@ try {
     }, fixture.levels[0].spawn);
     await page.locator('[data-deploy]').click();
     await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
-    const expected = await page.evaluate(() => {
+    const expected = await page.evaluate(width => {
       const { sim, records } = window.__mission;
       sim.weaponsEnabled = false;
       const ids = [...records.keys()], enemies = [];
       for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1 && sim.hp[i] > 0) enemies.push(i);
       // A fallen soldier outkills the two tied survivors, and must still be excluded.
       const chosen = ids.slice(0, 3);
+      // Exercise display priority and switching between tied soldiers with different loadouts.
+      sim.inventory[sim.byId.get(chosen[0])] = width === 390 ? 31 : width === 320 ? 1 : 2;
+      sim.inventory[sim.byId.get(chosen[1])] = width === 390 ? 25 : width === 320 ? 17 : 0;
       records.get(chosen[0]).lifetimeKills = 12;
       enemies.forEach((slot, i) => sim.queueDamage(slot, 1e9, chosen[i < 4 ? 2 : i % 2], 0));
       sim.applyPendingDamage(); sim.damage(chosen[2], 1e9);
       for (let n = 0; n < 120 && sim.result === 'running'; n++) sim.step();
       return { ids: chosen, kills: enemies.length / 2 - 2 };
-    });
+    }, width);
     await page.getByRole('heading', { name: 'Battle Honors' }).waitFor();
     await page.waitForFunction(() => !document.querySelector('[data-promote]').disabled);
     assert.equal(await page.locator('.campaign-actions button').count(), 1);
@@ -72,6 +75,9 @@ try {
     });
     assert.ok(await fits(), `whole results card fits at ${width}px`);
     const stage = page.locator('.honor-stage'), bounds = await stage.boundingBox();
+    const firstWeapon = width === 390 ? 'Sniper rifle' : width === 320 ? 'Laser rifle' : 'Heavy laser';
+    const secondWeapon = width === 390 ? 'Shotgun' : width === 320 ? 'Rocket launcher' : 'unarmed';
+    assert.ok((await stage.getAttribute('aria-label')).endsWith(firstWeapon));
     const beforeOrbit = await stage.screenshot();
     if (width < 600) {
       const cdp = await ctx.newCDPSession(page);
@@ -102,13 +108,17 @@ try {
     await page.waitForTimeout(1100);
     assert.ok(Math.abs(await page.locator('.report-page').evaluate(el => el.scrollTop) - scrollBefore) < 2, 'promotion keeps the report scroll position');
     assert.equal(await page.locator('[data-rank]').textContent(), 'Rank 2');
+    assert.ok((await stage.getAttribute('aria-label')).endsWith(firstWeapon), 'promotion retains the equipped weapon');
     assert.ok(await page.evaluate(() => window.__toneStarts) >= toneStarts + 4);
     assert.equal(await page.evaluate(() => window.__fanfareFinishes), 1);
     const stats = await page.locator('[data-bonus]').allTextContents();
     assert.ok(stats.includes('+10%') || stats.includes('+20%'));
     await page.screenshot({ path: `artifacts/promotion-after-${width}.png` });
     await page.locator('[data-next]').click();
+    assert.ok((await stage.getAttribute('aria-label')).endsWith(secondWeapon), 'tied soldier uses their own loadout');
+    await page.screenshot({ path: `artifacts/promotion-second-${width}.png` });
     await page.locator('[data-prev]').click();
+    assert.ok((await stage.getAttribute('aria-label')).endsWith(firstWeapon));
     // Mute applies to the promotion fanfare as it does the rest of the game.
     await page.locator('.game-audio-floating summary').click();
     await page.getByRole('slider', { name: 'Music volume' }).focus(); await page.keyboard.press('Home');

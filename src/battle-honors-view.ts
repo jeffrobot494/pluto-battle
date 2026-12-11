@@ -3,10 +3,12 @@ import type { BattleHonor } from './battle-honors.ts';
 import type { GameSettings } from './game-settings.ts';
 import { rankCap } from './game-settings.ts';
 import { rankGrants, specialtyOf, statBonus, type SoldierStats } from './progression.ts';
-import { CONFIG, WEAPON_ID } from './config.ts';
+import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS } from './config.ts';
 import { makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierRankMaterial, SOLDIER_BODY_COLORS,
   soldierVisorGeometry, soldierVisorMaterial, soldierExpressionAttribute, SOLDIER_VISOR_COLORS,
-  soldierGunGeometry, soldierGunMaterial, soldierGunColor } from './soldier-model.ts';
+  soldierGunGeometry, soldierGunMaterial, soldierGunColor, usesSniperModel,
+  sniperBodyGeometry, sniperBodyMaterial, sniperLensGeometry, sniperLensMaterial,
+  sniperLaserGeometry, sniperLaserMaterial, sniperLaserPose } from './soldier-model.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { audioPreferences } from './audio-preferences.ts';
 
@@ -44,6 +46,9 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   visor.setColorAt(0, SOLDIER_VISOR_COLORS[0]); group.add(visor);
   const gunMaterial = soldierGunMaterial(); gunMaterial.color.copy(soldierGunColor(WEAPON_ID.rifle));
   const gun = new THREE.Mesh(soldierGunGeometry(), gunMaterial); group.add(gun);
+  const sniper = new THREE.Group(); group.add(sniper);
+  sniper.add(new THREE.Mesh(sniperBodyGeometry(), sniperBodyMaterial()), new THREE.Mesh(sniperLensGeometry(), sniperLensMaterial()));
+  const laser = new THREE.Mesh(sniperLaserGeometry(), sniperLaserMaterial()); group.add(laser);
   const pose = new SoldierPose(), target = new THREE.Object3D(); pose.set(0, 0, 0, 0);
   pose.visor(target, CONFIG.soldier.radius); target.updateMatrix(); visor.setMatrixAt(0, target.matrix);
   pose.gun(gun, CONFIG.soldier.radius, 0); setGunScale(gun.scale, WEAPON_ID.rifle, 1);
@@ -114,7 +119,16 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     }
     shownId = soldier.id; shownLevel = soldier.level; shownStats = nextStats;
     find('[data-name]').textContent = soldier.name;
-    stage.setAttribute('aria-label', `${soldier.name}, Rank ${soldier.level}, Plutonian soldier`);
+    // Match the squad hangar's display priority, with the developer heavy rifle above the basic rifle.
+    const weapon = [WEAPON_ID.sniper, WEAPON_ID.shotgun, WEAPON_ID.rocket, WEAPON_ID.heavy, WEAPON_ID.rifle]
+      .find(id => soldier.inventory & (1 << id)) ?? NO_WEAPON;
+    gun.visible = weapon !== NO_WEAPON && !usesSniperModel(weapon);
+    sniper.visible = laser.visible = usesSniperModel(weapon);
+    gunMaterial.color.copy(soldierGunColor(weapon));
+    setGunScale(gun.scale, weapon, 1); gun.updateMatrix();
+    sniper.position.copy(gun.position); sniper.quaternion.copy(gun.quaternion); sniper.scale.copy(gun.scale);
+    if (laser.visible) sniperLaserPose(gun, laser);
+    stage.setAttribute('aria-label', `${soldier.name}, Rank ${soldier.level}, Plutonian soldier, ${weapon === NO_WEAPON ? 'unarmed' : WEAPONS[weapon].name}`);
     find('[data-rank]').textContent = `Rank ${soldier.level}`;
     find('[data-count]').textContent = `${selected + 1} / ${honors.length}`;
     find('[data-mission]').textContent = String(honor.kills); find('[data-lifetime]').textContent = String(soldier.lifetimeKills ?? 0);
