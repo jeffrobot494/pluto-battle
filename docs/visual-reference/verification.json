@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-11T02:45:26.019Z",
+  "verifiedAt": "2026-12-11T02:48:52.684Z",
   "captureCommit": "a07e77782727c95d3c920897ba8a27e70302de19",
   "workingTreeAtVerification": [
     "M analytics/builds.json",
@@ -18,7 +18,7 @@
     " M src/report.css"
   ],
   "imageCount": 188,
-  "imageBytes": 84511215,
+  "imageBytes": 84514236,
   "levelCoverage": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
@@ -224,11 +224,11 @@
     },
     {
       "file": "src/battle-honors-view.ts",
-      "sha256": "becb81a0c543d2bce2bb7e5d21989c67c44f1a1a901471470591bae4244f71d8"
+      "sha256": "9c4f79f9e8fe87160f0940e811902efd203408c8eae36a47bf4a21e2a6de9fda"
     },
     {
       "file": "src/report.css",
-      "sha256": "743cf8e1b18475643c0996f6ab2eade47fbf237e38a92d54b41c1a292a39c8f9"
+      "sha256": "dc9f1d481c56a13dc3df5d5d11eb322f5ebdee428a72b71d9527005492c0d5cc"
     },
     {
       "file": "src/frontend.ts",
@@ -1046,36 +1046,36 @@
       "file": "screens/results-honors-after-1280.png",
       "width": 1280,
       "height": 844,
-      "bytes": 546705,
-      "sha256": "fbfee023cf5714ce025091e4787fc947b80f4dc696095b094eaf2f30764791f0"
+      "bytes": 546911,
+      "sha256": "c17df30cfe61762ceefeb68a401f084334e3cc3df2ad3ffed0982667cacb459a"
     },
     {
       "file": "screens/results-honors-after-320.png",
       "width": 320,
       "height": 568,
-      "bytes": 63996,
-      "sha256": "4c45918bf465c7a45c9dcc05ab84e4ed5079d569d22f4703d5f95e43880f0318"
+      "bytes": 67679,
+      "sha256": "bddc1d5214287f951852831711ff716626ae79d9c6d748b9edbf55fc97bdd05a"
     },
     {
       "file": "screens/results-honors-after-390.png",
       "width": 390,
       "height": 844,
-      "bytes": 121526,
-      "sha256": "d9b93a66d0e306e9bcbf11d85a695d8d2ae8b19ba90be8eb71a7181db17dc1ad"
+      "bytes": 121396,
+      "sha256": "31d1a077dfab30bb0c5d95a55754865116ca4d9b8280c703944bf6360830d3e7"
     },
     {
       "file": "screens/results-honors-before-390.png",
       "width": 390,
       "height": 844,
-      "bytes": 120854,
-      "sha256": "6931f015182b6397b78032ae925daeb424aa923e8dd528801e75ae15b3cdbc40"
+      "bytes": 120900,
+      "sha256": "a4e2d3f17778a278bcb1d38f1d77b70d720e9f16d0048757e3d3d68ed436a8ca"
     },
     {
       "file": "screens/results-honors-reveal-390.png",
       "width": 390,
       "height": 844,
-      "bytes": 125991,
-      "sha256": "7ce1df962b58a3b28244eb897edbb2cd0c638cc62d40b1703f75380f9b9ae745"
+      "bytes": 125207,
+      "sha256": "dcce2191a015b3c199f1583f19d32d578370467bb2b969a56f493c0e9a46a42d"
     },
     {
       "file": "screens/results-victory-live.png",

@@ -1697,66 +1697,66 @@
     },
     {
       "file": "screens/results-honors-before-390.png",
-      "note": "Implemented live Mission Results Battle Honors before promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts; reveal capture is during the hop. Desktop uses reduced motion.",
+      "note": "Implemented live Mission Results Battle Honors before promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts, looping indefinitely while the promoted honoree is displayed; reveal capture is during the hop. Desktop uses reduced motion.",
       "captureKind": "viewport screenshot",
       "url": "/?frontend=buttons",
       "viewport": {
         "width": 390,
         "height": 844
       },
-      "capturedAt": "2026-12-11T02:45:00.399565+00:00",
+      "capturedAt": "2026-12-11T02:48:20.588688+00:00",
       "procedure": "node scripts/promotion-smoke.mjs",
       "content": "tests/fixtures/campaign-library.json with free deployment"
     },
     {
       "file": "screens/results-honors-after-390.png",
-      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts; reveal capture is during the hop. Desktop uses reduced motion.",
+      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts, looping indefinitely while the promoted honoree is displayed; reveal capture is during the hop. Desktop uses reduced motion.",
       "captureKind": "viewport screenshot",
       "url": "/?frontend=buttons",
       "viewport": {
         "width": 390,
         "height": 844
       },
-      "capturedAt": "2026-12-11T02:45:02.592815+00:00",
+      "capturedAt": "2026-12-11T02:48:23.213271+00:00",
       "procedure": "node scripts/promotion-smoke.mjs",
       "content": "tests/fixtures/campaign-library.json with free deployment"
     },
     {
       "file": "screens/results-honors-reveal-390.png",
-      "note": "Implemented live Mission Results Battle Honors reveal promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts; reveal capture is during the hop. Desktop uses reduced motion.",
+      "note": "Implemented live Mission Results Battle Honors reveal promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts, looping indefinitely while the promoted honoree is displayed; reveal capture is during the hop. Desktop uses reduced motion.",
       "captureKind": "viewport screenshot",
       "url": "/?frontend=buttons",
       "viewport": {
         "width": 390,
         "height": 844
       },
-      "capturedAt": "2026-12-11T02:45:01.068936+00:00",
+      "capturedAt": "2026-12-11T02:48:21.197672+00:00",
       "procedure": "node scripts/promotion-smoke.mjs",
       "content": "tests/fixtures/campaign-library.json with free deployment"
     },
     {
       "file": "screens/results-honors-after-320.png",
-      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts; reveal capture is during the hop. Desktop uses reduced motion.",
+      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts, looping indefinitely while the promoted honoree is displayed; reveal capture is during the hop. Desktop uses reduced motion.",
       "captureKind": "viewport screenshot",
       "url": "/?frontend=buttons",
       "viewport": {
         "width": 320,
         "height": 568
       },
-      "capturedAt": "2026-12-11T02:45:09.990105+00:00",
+      "capturedAt": "2026-12-11T02:48:30.400273+00:00",
       "procedure": "node scripts/promotion-smoke.mjs",
       "content": "tests/fixtures/campaign-library.json with free deployment"
     },
     {
       "file": "screens/results-honors-after-1280.png",
-      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts; reveal capture is during the hop. Desktop uses reduced motion.",
+      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Compact overview fits the viewport, with Battle Honors below Victory, an orbitable soldier on the left, stacked kill counters on the right and one bottom Promote/Continue action. Canonical soldier/rank armor. Local browser evidence only. Refreshed equipped-weapon display: sniper at 390px, laser rifle at 320px, developer heavy laser at 1280px; tied soldiers have distinct loadouts. Refreshed promotion celebration: crouch, hop, armor at takeoff, soft landing and three staggered gold/lime firework bursts, looping indefinitely while the promoted honoree is displayed; reveal capture is during the hop. Desktop uses reduced motion.",
       "captureKind": "viewport screenshot",
       "url": "/?frontend=buttons",
       "viewport": {
         "width": 1280,
         "height": 844
       },
-      "capturedAt": "2026-12-11T02:45:17.766811+00:00",
+      "capturedAt": "2026-12-11T02:48:36.993079+00:00",
       "procedure": "node scripts/promotion-smoke.mjs",
       "content": "tests/fixtures/campaign-library.json with free deployment"
     }

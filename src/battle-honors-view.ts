@@ -94,11 +94,12 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   function resetPose() { group.position.set(0, 0, 0); group.scale.set(1, 1, 1); group.rotation.set(0, 0, 0); }
   function animate(now: number) {
     if (disposed || !animationFrom || !shownStats) return;
-    const t = reduced() ? 1 : Math.min(1, (now - animationStart) / 1250);
-    const ease = 1 - (1 - Math.min(1, t / .8)) ** 3;
+    const elapsed = now - animationStart;
+    const t = reduced() ? 1 : (elapsed % 1250) / 1250;
+    const ease = reduced() ? 1 : 1 - (1 - Math.min(1, elapsed / 1000)) ** 3;
     resetPose();
     if (t < 1) {
-      // Anticipation, a single ballistic hop, then a soft landing. Keep feet planted while squashing.
+      // Repeat anticipation, a ballistic hop and a soft landing, keeping feet planted while squashing.
       const crouch = t < .14 ? Math.sin(t / .14 * Math.PI) : 0;
       const flight = Math.max(0, Math.min(1, (t - .14) / .4));
       const hop = 4 * flight * (1 - flight);
@@ -110,8 +111,8 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     }
     stats({ health: animationFrom.health + (shownStats.health - animationFrom.health) * ease,
       aim: animationFrom.aim + (shownStats.aim - animationFrom.aim) * ease, speed: animationFrom.speed + (shownStats.speed - animationFrom.speed) * ease });
-    model(shownLevel, shownLevel - 1, t >= .14 ? 1 : 0);
-    if (t < 1) frame = requestAnimationFrame(animate); else { animationFrom = undefined; card.classList.remove('celebrating'); }
+    model(shownLevel, shownLevel - 1, reduced() || elapsed >= 175 ? 1 : 0);
+    if (!reduced()) frame = requestAnimationFrame(animate); else { animationFrom = undefined; card.classList.remove('celebrating'); }
   }
   // A short local fanfare uses the shared mute and music volume preferences; no asset download or external service.
   let audio: AudioContext | undefined;
@@ -139,10 +140,12 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     const { soldier } = honor, changed = shownId !== soldier.id, promoted = !changed && soldier.level > shownLevel && honor.promoted;
     const nextStats = rankGrants(settings, soldier.level, specialtyOf(soldier)).stats;
     if (changed) { cancelAnimationFrame(frame); animationFrom = undefined; resetPose(); card.classList.remove('celebrating'); }
-    if (promoted) {
-      animationFrom = shownStats; animationStart = performance.now();
+    const startCelebration = promoted || (changed && honor.promoted);
+    if (startCelebration) {
+      animationFrom = promoted ? shownStats : nextStats;
+      animationStart = performance.now() - (promoted ? 0 : 1250);
       if (!reduced()) card.classList.add('celebrating');
-      celebrateSound();
+      if (promoted) celebrateSound();
     }
     shownId = soldier.id; shownLevel = soldier.level; shownStats = nextStats;
     find('[data-name]').textContent = soldier.name;
@@ -164,7 +167,7 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     find<HTMLButtonElement>('[data-prev]').disabled = busy || selected === 0;
     find<HTMLButtonElement>('[data-next]').disabled = busy || selected === honors.length - 1;
     find('nav').hidden = honors.length === 1;
-    if (promoted) frame = requestAnimationFrame(animate);
+    if (startCelebration) frame = requestAnimationFrame(animate);
     else if (!animationFrom) { stats(nextStats); model(soldier.level); }
   }
   find('[data-prev]').onclick = () => { if (selected > 0) { selected--; render(); } };

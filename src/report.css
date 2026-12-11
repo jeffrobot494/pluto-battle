@@ -118,13 +118,13 @@
 .honor-firework:nth-child(2) { left: 78%; top: 46%; color: #b8ff1a; }
 .honor-firework:nth-child(3) { left: 54%; top: 23%; color: #fff3bb; }
 .honor-firework i { position: absolute; width: 7px; height: 2px; border-radius: 1px; background: currentColor; box-shadow: 0 0 5px currentColor; opacity: 0; }
-.celebrating .honor-firework i { animation: honor-firework 560ms cubic-bezier(.12,.65,.25,1) var(--delay) both; }
+.celebrating .honor-firework i { animation: honor-firework 1250ms cubic-bezier(.12,.65,.25,1) var(--delay) infinite both; }
 .celebrating [data-rank] { animation: honor-rank 700ms ease-out 180ms both; }
 @keyframes honor-firework {
   0% { opacity: 0; transform: translate(0, 0) rotate(var(--angle)) scaleX(.25); }
-  12% { opacity: 1; }
-  65% { opacity: .9; }
-  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 12px)) rotate(var(--angle)) scaleX(.35); }
+  5% { opacity: 1; }
+  29% { opacity: .9; }
+  45%, 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 12px)) rotate(var(--angle)) scaleX(.35); }
 }
 @keyframes honor-rank { 0% { opacity: .4; transform: translateY(3px); } 35% { text-shadow: 0 0 12px #ffd166; } 100% { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .celebrating .honor-firework i, .celebrating [data-rank] { animation: none; } }

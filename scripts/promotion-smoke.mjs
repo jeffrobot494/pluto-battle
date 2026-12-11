@@ -107,8 +107,14 @@ try {
       await page.screenshot({ path: 'artifacts/promotion-reveal-390.png' });
     }
     await page.waitForTimeout(1350);
-    assert.equal(await page.locator('.honor-card').evaluate(el => el.classList.contains('celebrating')), false, 'celebration settles completely');
-    assert.ok(await page.locator('.honor-firework i').evaluateAll(sparks => sparks.every(spark => Number(getComputedStyle(spark).opacity) === 0)), 'fireworks leave no lingering particles');
+    assert.equal(await page.locator('.honor-card').evaluate(el => el.classList.contains('celebrating')), width !== 1280, 'celebration keeps looping unless reduced motion is enabled');
+    if (width !== 1280) {
+      await page.waitForFunction(() => [...document.querySelectorAll('.honor-firework i')].some(spark => Number(getComputedStyle(spark).opacity) > 0));
+      assert.ok(await page.locator('.honor-firework i').evaluateAll(sparks => sparks.every(spark => getComputedStyle(spark).animationIterationCount === 'infinite')), 'fireworks repeat indefinitely');
+      const airborne = await stage.screenshot({ animations: 'allow' });
+      await page.waitForTimeout(250);
+      assert.notDeepEqual(await stage.screenshot({ animations: 'allow' }), airborne, 'soldier and fireworks keep moving after the first celebration');
+    }
     assert.ok(Math.abs(await page.locator('.report-page').evaluate(el => el.scrollTop) - scrollBefore) < 2, 'promotion keeps the report scroll position');
     assert.equal(await page.locator('[data-rank]').textContent(), 'Rank 2');
     assert.ok((await stage.getAttribute('aria-label')).endsWith(firstWeapon), 'promotion retains the equipped weapon');
@@ -118,6 +124,7 @@ try {
     assert.ok(stats.includes('+10%') || stats.includes('+20%'));
     await page.screenshot({ path: `artifacts/promotion-after-${width}.png` });
     await page.locator('[data-next]').click();
+    assert.equal(await page.locator('.honor-card').evaluate(el => el.classList.contains('celebrating')), false, 'switching to an unpromoted soldier stops the loop');
     assert.ok((await stage.getAttribute('aria-label')).endsWith(secondWeapon), 'tied soldier uses their own loadout');
     await page.screenshot({ path: `artifacts/promotion-second-${width}.png` });
     await page.locator('[data-prev]').click();
