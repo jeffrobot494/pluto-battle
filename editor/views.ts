@@ -83,12 +83,13 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           <h3>Battlefield cover</h3>
           <div class="editor-fields">
           ${number('Generated cover density (%)', 'cover-density', Math.round((level.cover?.density ?? 1) * 100), 0, 200)}
+          ${number('Rock density (%)', 'cover-rocks', Math.round((level.cover?.rocks ?? 1) * 100), 0, 200)}
           ${select('Cover style', 'cover-style', [['human', 'Human'], ['sectoid', 'Sectoid']], coverTool.style)}
           ${select('Cover piece', 'cover-kind', COVER_KINDS.map((kind, i) => [kind, COVER_NAMES[coverTool.style][i]]), coverTool.kind)}
           ${select('Authored cover', 'cover-active', [['0', 'New piece'], ...(level.cover?.placements ?? []).map(p => [String(p.id), `C${p.id} · ${COVER_NAMES[p.style][ALL_COVER_KINDS.indexOf(p.kind)]}`] as [string, string])], String(coverTool.id))}
           </div>
           <div class="editor-row">${button('place-cover', placing === 'cover' ? 'Cancel placement' : 'Add cover on map')}${button('move-cover', 'Move selected', coverTool.id ? '' : 'disabled')}${button('rotate-cover', 'Rotate 45°')}${button('delete-cover', 'Delete selected', coverTool.id ? '' : 'disabled')}</div>
-          <p class="editor-muted">Rotation: ${Math.round(coverTool.angle * 180 / Math.PI)}°. Props snap to the ground. Low cover has a gold outline; full-height cover has a white outline. Dots and lines show protected positions and edge peeks. Placement checks support, spacing and routes. Authored cover takes priority over generated cover.</p>
+          <p class="editor-muted">Rotation: ${Math.round(coverTool.angle * 180 / Math.PI)}°. Props snap to the ground. Low cover has a gold outline; full-height cover has a white outline. Dots and lines show protected positions and edge peeks. Placement checks support, spacing and routes. Authored cover takes priority over generated cover. Rock density scales the small rock obstacles the landform scatters (100% = its default, 0% = none).</p>
         </section>
         <section class="editor-panel editor-section">
           <div class="editor-fields">${nameField('Level name', 'level-name', level.name)}

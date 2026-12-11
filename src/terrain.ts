@@ -378,8 +378,8 @@ export function carveRamp(terrain: Terrain, points: ArrayLike<number>, halfWidth
 
 /** Seeded map: archetype layout, modifiers, spawn pads, designed ramps, rocks.
  * `archetypeId` overrides the seed's own choice; `variant` re-rolls the layout for
- * repair while keeping the public seed and archetype. */
-export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?: string, variant = 0) {
+ * repair while keeping the public seed and archetype. `rockDensity` scales the archetype's rock count (CoverSettings.rocks). */
+export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?: string, variant = 0, rockDensity = 1) {
   const start = performance.now(), w = tuning.halfWidth, d = tuning.halfDepth;
   const archetype = (archetypeId ? archetypeById(archetypeId) : undefined) ?? pickArchetype(seed);
   const stream = variant ? (Math.imul((seed >>> 0) ^ 0x27d4eb2f, 2 * variant + 1) >>> 0) : seed >>> 0;
@@ -428,7 +428,7 @@ export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?
   terrain.archetype = archetype.id; terrain.name = archetype.name; terrain.region = archetype.regions[Math.floor(rng() * archetype.regions.length)];
   terrain.palette = archetype.palette; terrain.defender = plan.defender; terrain.relief = relief;
   terrain.rebuild();
-  placeRocks(terrain, plan.rocks, rng, bounds);
+  placeRocks(terrain, { ...plan.rocks, density: plan.rocks.density * rockDensity }, rng, bounds);
   terrain.rebuild(); terrain.generationMs = performance.now() - start;
   return terrain;
 }

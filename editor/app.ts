@@ -3,7 +3,7 @@ import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_L
 import { NEW_PLAYER_CREDITS, newDeployPlan } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
-import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement } from '../src/cover.ts';
+import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement, type CoverSettings } from '../src/cover.ts';
 import { levelTerrain } from '../src/mission.ts';
 import { biomeById } from '../src/biomes.ts';
 import { defaultFormation } from '../src/group-formation.ts';
@@ -317,7 +317,7 @@ export async function mountEditors(root: HTMLElement) {
     else if (key === 'army-walkers') army.walkers = value;
   }
   function editCover(target: Level, placements: CoverPlacement[]) {
-    const settings = { density: target.cover?.density ?? 1, placements };
+    const settings: CoverSettings = { ...target.cover, density: target.cover?.density ?? 1, placements };
     try { levelTerrain({ ...target, cover: settings }); }
     catch (reason) { setStatus(reason instanceof Error ? reason.message : 'Cover placement is not valid.', true); return false; }
     target.cover = settings; changed(); return true;
@@ -352,7 +352,14 @@ export async function mountEditors(root: HTMLElement) {
       } else if (key === 'cover-density') {
         const density = Number(field.value) / 100;
         if (!Number.isFinite(density) || density < 0 || density > 2) return;
-        current.cover = { density, placements: current.cover?.placements ?? [] }; changed();
+        current.cover = { ...current.cover, density, placements: current.cover?.placements ?? [] }; changed();
+      } else if (key === 'cover-rocks') {
+        const rocks = Number(field.value) / 100, settings: CoverSettings = { ...current.cover, density: current.cover?.density ?? 1, placements: current.cover?.placements ?? [], rocks };
+        if (!Number.isFinite(rocks) || rocks < 0 || rocks > 2) return;
+        // More rocks can land on authored cover: validate like a cover edit.
+        try { levelTerrain({ ...current, cover: settings }); }
+        catch (reason) { setStatus(reason instanceof Error ? reason.message : 'Rock density is not valid.', true); field.value = String(Math.round((current.cover?.rocks ?? 1) * 100)); return; }
+        current.cover = settings; changed();
       } else {
         if (key === 'cover-style' && (field.value === 'human' || field.value === 'sectoid')) coverTool.style = field.value;
         if (key === 'cover-kind' && (COVER_KINDS as readonly string[]).includes(field.value)) coverTool.kind = field.value as CoverKind;
