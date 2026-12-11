@@ -48,6 +48,7 @@
     "test:upgrades:browser": "node scripts/upgrade-smoke.mjs",
     "benchmark:explosions": "node scripts/explosion-benchmark.mjs",
     "benchmark:vehicles": "node scripts/vehicle-benchmark.mjs",
+    "benchmark:truck-motion": "node --experimental-strip-types --no-warnings scripts/truck-motion-benchmark.mjs",
     "debug:trucks": "node --experimental-strip-types --no-warnings scripts/truck-trace.mjs",
     "benchmark:simulation": "node --experimental-strip-types --no-warnings scripts/simulation-benchmark.mjs"
   },

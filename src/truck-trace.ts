@@ -32,6 +32,7 @@ export interface RecoveryCheck {
 export interface RouteCheck {
   mode: keyof typeof Maneuver;
   yaw: number;
+  turnRate?: number;
   speed: number;
   targetId: number | null;
   coarseScore: number;

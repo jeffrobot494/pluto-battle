@@ -1,10 +1,12 @@
 import { CONFIG } from './config.ts';
-import { DRIVER, GUNNER, PASSENGER, Maneuver, VEHICLE_TYPES, angleDelta, isGround, type GroundDrive } from './vehicle-types.ts';
+import { DRIVER, GUNNER, PASSENGER, Maneuver, TRUCK_TYPE, VEHICLE_TYPES, angleDelta, isGround, type GroundDrive } from './vehicle-types.ts';
 import type { VehicleFleet } from './vehicles.ts';
 import { maneuverName, type RecoveryCheck, type RouteBlock, type RouteCheck, type RouteTrace } from './truck-trace.ts';
 import type { Navigation } from './navigation.ts';
 
 const SAMPLES = 4, STRIDE = 0.28, SHORTLIST = 3, MAX_ROUTES = 26;
+const BEND_STEP = 0.35;
+const SIDES = [-1, 1];
 const MAX_DECISIONS = 32;
 /** Seconds of queue age an urgent (blocked) re-plan is worth over a routine one. */
 const URGENT_LEAD = 2;
@@ -31,6 +33,9 @@ class Route {
   mode: Maneuver = Maneuver.Hold;
   yaw = 0;
   speed = 0;
+  /** Signed radians per second for a continuous bend, NaN for a fixed heading. */
+  turnRate = NaN;
+  clearSteps = SAMPLES;
   target = -1;
   score = -Infinity;
   /** Aimed along the truck route: scores progress as field distance, not straight-line distance. */
@@ -85,7 +90,7 @@ export class TruckTactics {
   }
 
   /** Reads the truck field at the truck's cell and follows it for one plan. Returns the fallback state, or 0. */
-  private prepareRoute(v: number) {
+  private prepareRoute(v: number, cruise: boolean) {
     const f = this.f, t = f.sim.tuning;
     this.routeNav = this.routeField = null; this.routeYaw = this.escapeYaw = NaN; this.routeStart = Infinity; this.routeUsed = false;
     if (!t.truckPathing) return DISABLED;
@@ -96,7 +101,7 @@ export class TruckTactics {
     if (node < 0 || !Number.isFinite(field[node])) return UNKNOWN_CELL;
     this.routeNav = nav; this.routeField = field; this.routeStart = field[node];
     this.routeYaw = this.follow(v, nav, field, node, -1, true);
-    this.escapeYaw = this.follow(v, nav, field, node, 1, false);
+    if (!cruise) this.escapeYaw = this.follow(v, nav, field, node, 1, false);
     return 0;
   }
 
@@ -277,7 +282,9 @@ export class TruckTactics {
       trace?.decision(v, 'pickup', waiting, 0, [], null);
       return;
     }
-    const fallback = this.prepareRoute(v);
+    // Keep precision steering for recovery and for drivers whose only objective is reaching the route endpoint.
+    const cruise = f.type[v] === TRUCK_TYPE && !recovering && (armed || t.truckRamAggression > 0);
+    const fallback = this.prepareRoute(v, cruise);
     let trafficAhead = 0, firstAim = 0, firstRouted = false;
     for (let n = 0; n < this.groups.length; n++) {
       const i = this.groups[n];
@@ -285,16 +292,19 @@ export class TruckTactics {
       const tx = i < 0 ? sim.centerX[enemy] : sim.x[i], tz = i < 0 ? sim.centerZ[enemy] : sim.z[i];
       const toward = Math.atan2(tx - x, tz - z), distance = Math.hypot(tx - x, tz - z);
       // Approach and both passes open around the route heading once a wall stands in the straight line.
-      const aim = this.aim(v, tx, tz, toward, distance), routed = aim !== toward;
+      const aim = cruise && n > 0 ? toward : this.aim(v, tx, tz, toward, distance), routed = aim !== toward;
       if (n === 0) { firstAim = aim; firstRouted = routed; }
-      if (n === 0) trafficAhead = this.add(v, Maneuver.Approach, aim, speed * 0.75, i, routed);
+      if (cruise) {
+        if (n === 0) this.bends(v, i, tx, tz, aim, distance, armed, standoff, routed);
+      } else if (n === 0) trafficAhead = this.add(v, Maneuver.Approach, aim, speed * 0.75, i, routed);
       else if (distance > standoff + 0.6) this.add(v, Maneuver.Approach, aim, speed * 0.75, i, routed);
-      if (armed) {
+      if (!cruise && armed) {
         const offset = distance > standoff + 3 ? 0.72 : distance > standoff ? 1.12 : distance < standoff - 2.3 ? 2.10 : 1.59;
         this.add(v, Maneuver.Pass, aim + offset, speed * 0.72, i, routed);
         this.add(v, Maneuver.Pass, aim - offset, speed * 0.72, i, routed);
       }
-      if (i >= 0 && t.truckRamAggression > 0 && distance < top * 1.4 + 2) this.add(v, Maneuver.Ram, toward, top, i);
+      if (i >= 0 && t.truckRamAggression > 0 && distance < top * 1.4 + 2 && (!cruise ||
+        f.onFoot(i) && Math.abs(angleDelta(toward, yaw)) < 1.2)) this.add(v, Maneuver.Ram, toward, top, i);
     }
     this.routeState[v] = fallback || (this.routeUsed ? ROUTED : STRAIGHT);
     const m = f.metrics; m.routeQueries++;
@@ -306,18 +316,20 @@ export class TruckTactics {
     const toward = this.groups[0] < 0 ? Math.atan2(sim.centerX[enemy] - x, sim.centerZ[enemy] - z)
       : Math.atan2(sim.x[this.groups[0]] - x, sim.z[this.groups[0]] - z);
     // Recovery searches toward the gap the route leads to, not toward the enemy behind the wall.
-    if (trafficAhead > 0 || f.blocked[v] || f.mode[v] === Maneuver.Detour) {
+    if (!cruise && (trafficAhead > 0 || f.blocked[v] || f.mode[v] === Maneuver.Detour)) {
       for (const angle of DETOUR_ANGLES) this.add(v, Maneuver.Detour, firstAim + angle, speed * 0.66, this.groups[0], firstRouted);
     }
     // Climbing the field retreats along drivable ground rather than straight back into a wall.
-    if (firstRouted && Number.isFinite(this.escapeYaw)) this.add(v, Maneuver.Escape, this.escapeYaw, speed * 0.8, this.groups[0]);
-    this.add(v, Maneuver.Escape, toward + Math.PI, speed * 0.8, this.groups[0]);
-    this.add(v, Maneuver.Escape, yaw, speed * 0.72, this.groups[0]);
-    this.add(v, Maneuver.Escape, yaw + 0.62, speed * 0.66, this.groups[0]);
-    this.add(v, Maneuver.Escape, yaw - 0.62, speed * 0.66, this.groups[0]);
-    this.add(v, Maneuver.Reverse, yaw, -reverse, this.groups[0]);
-    this.add(v, Maneuver.Reverse, yaw + 0.75, -reverse, this.groups[0]);
-    this.add(v, Maneuver.Reverse, yaw - 0.75, -reverse, this.groups[0]);
+    if (!cruise) {
+      if (firstRouted && Number.isFinite(this.escapeYaw)) this.add(v, Maneuver.Escape, this.escapeYaw, speed * 0.8, this.groups[0]);
+      this.add(v, Maneuver.Escape, toward + Math.PI, speed * 0.8, this.groups[0]);
+      this.add(v, Maneuver.Escape, yaw, speed * 0.72, this.groups[0]);
+      this.add(v, Maneuver.Escape, yaw + 0.62, speed * 0.66, this.groups[0]);
+      this.add(v, Maneuver.Escape, yaw - 0.62, speed * 0.66, this.groups[0]);
+      this.add(v, Maneuver.Reverse, yaw, -reverse, this.groups[0]);
+      this.add(v, Maneuver.Reverse, yaw + 0.75, -reverse, this.groups[0]);
+      this.add(v, Maneuver.Reverse, yaw - 0.75, -reverse, this.groups[0]);
+    }
     let best: Route | null = null, score = -Infinity, selectedCheck: number | null = null;
     const checks: RouteCheck[] | undefined = trace ? [] : undefined;
     // Keep some of the global budget for later trucks even if this one has no clear route.
@@ -329,6 +341,7 @@ export class TruckTactics {
       this.detailLeft--; f.metrics.detailedPaths++;
       const check: RouteCheck | undefined = checks && {
         mode: maneuverName(candidate.mode), yaw: candidate.yaw, speed: candidate.speed,
+        turnRate: Number.isFinite(candidate.turnRate) ? candidate.turnRate : undefined,
         targetId: candidate.target < 0 ? null : sim.id[candidate.target], coarseScore: coarse, score: null, blockedBy: null,
       };
       const detail = this.detail(v, candidate, armed, range, check);
@@ -337,9 +350,16 @@ export class TruckTactics {
         checks!.push(check);
       }
       if (coarse + detail > score) { best = candidate; score = coarse + detail; selectedCheck = n; }
+      // The best coarse path is open and has a clear exit. Save the other sweeps for obstructed plans.
+      if (Number.isFinite(candidate.turnRate) && candidate.clearSteps === SAMPLES && detail >= 0.5) break;
     }
     if (best) {
       this.commit(v, best.mode, best.yaw, best.speed);
+      if (Number.isFinite(best.turnRate)) {
+        f.turnRate[v] = best.turnRate;
+        // Revisit a narrowing lane before reaching the last clear sample.
+        this.revisit(v, (best.clearSteps - 1) * BEND_STEP);
+      }
       if (gunner >= 0 && best.target >= 0 && (best.mode === Maneuver.Pass || best.mode === Maneuver.Approach)) sim.target[gunner] = sim.id[best.target];
       if (trace && checks) trace.decision(v, 'route-selected', waiting, this.routeCount, checks, selectedCheck, [], this.routeTrace(v));
       return;
@@ -364,6 +384,14 @@ export class TruckTactics {
       }
       const speed = direction * Math.min(distance === RECOVERY_DISTANCE ? 2 : SHORT_RECOVERY_SPEED, reverse ? back : top);
       this.commit(v, reverse ? Maneuver.Reverse : Maneuver.Escape, yaw, speed);
+      // The short probe only guarantees room for part of an interval. Back all the way out when space permits.
+      if (f.type[v] === TRUCK_TYPE) {
+        const duration = Math.max(t.truckDecisionInterval, t.truckCommitment), run = speed * duration;
+        if (Math.abs(run) > distance && (distance < RECOVERY_DISTANCE ||
+          !f.ground.clear(v, x, z, yaw, x + f.sin[v] * run, z + f.cos[v] * run, yaw, 0, 'all'))) {
+          this.revisit(v, distance / Math.abs(speed));
+        }
+      }
       if (trace && checks) trace.decision(v, reverse ? 'fallback-reverse' : 'fallback-forward', waiting, this.routeCount, checks, null, recovery, this.routeTrace(v));
       return;
     }
@@ -408,16 +436,97 @@ export class TruckTactics {
 
   private commit(v: number, mode: Maneuver, yaw: number, speed: number) {
     const f = this.f;
+    f.turnRate[v] = 0;
     f.mode[v] = mode; f.desiredYaw[v] = yaw; f.desiredSpeed[v] = speed; f.exitLeft[v] = 0; f.blocked[v] = f.stalledTicks[v] = 0;
     f.committedUntil[v] = f.sim.time + (mode === Maneuver.Pickup ? 0.35 : f.sim.tuning.truckCommitment);
+  }
+
+  private revisit(v: number, seconds: number) {
+    const f = this.f, now = f.sim.time;
+    f.due[v] = Math.min(f.due[v], now + seconds);
+    f.committedUntil[v] = Math.min(f.committedUntil[v], now + seconds);
   }
 
   private routeBlock(segment: RouteBlock['segment'], x: number, z: number, tx: number, tz: number): RouteBlock {
     return { segment, from: { x, z }, to: { x: tx, z: tz }, blocker: { ...this.f.ground.lastBlocker } };
   }
 
+  /** One fan per truck, independent of the number of enemies. Include the natural curvature of a firing pass. */
+  private bends(v: number, target: number, tx: number, tz: number, aim: number, distance: number, armed: boolean, stand: number, routed: boolean) {
+    const f = this.f, t = f.sim.tuning, top = t.truckSpeed;
+    const pass = armed && distance < stand + top && (!routed || this.routeStart < stand + top + 3);
+    const full = t.truckTurnRate / (1 + 0.075 * top);
+    const orbit = Math.min(full * 0.8, top / Math.max(1, stand));
+    const add = (rate: number, speed: number) => this.bend(v, target, tx, tz, aim, distance, pass ? stand : 0, routed, rate, speed);
+    add(0, top);
+    if (!pass) this.add(v, Maneuver.Approach, aim, top * 0.8, target, routed);
+    for (const side of SIDES) {
+      add(side * orbit * 0.5, top);
+      add(side * orbit, top);
+      add(side * (orbit + full) * 0.5, top);
+      add(side * full, top);
+      add(side * orbit, top * 0.6);
+      add(side * full, top * 0.6);
+      add(side * t.truckTurnRate, top * 0.53);
+      add(side * t.truckTurnRate, top * 0.28);
+    }
+    add(0, top * 0.48);
+  }
+
+  /** Rank arcs using the shared clearance and traffic grids. Only shortlisted arcs sweep the full footprint. */
+  private bend(v: number, target: number, tx: number, tz: number, aim: number, initial: number, stand: number,
+    routed: boolean, rate: number, speed: number) {
+    const f = this.f, sim = f.sim, t = sim.tuning, nav = t.truckPathing && f.truckNavigation, r = this.routes[this.routeCount++];
+    r.mode = stand ? Maneuver.Pass : Maneuver.Approach;
+    r.target = target; r.speed = speed; r.turnRate = rate; r.yaw = f.yaw[v] + rate * BEND_STEP; r.clearSteps = SAMPLES;
+    let x = f.x[v], z = f.z[v], yaw = f.yaw[v], forward = f.vx[v] * f.sin[v] + f.vz[v] * f.cos[v];
+    let lateral = f.vx[v] * f.cos[v] - f.vz[v] * f.sin[v];
+    const lag = Math.max(0, 1 / t.truckGrip - CONFIG.step);
+    let travel = 0, risk = 0, lane = 0, obstacle = 0;
+    const tangent = Math.sign((tx - x) * f.cos[v] - (tz - z) * f.sin[v]);
+    for (let n = 0; n < SAMPLES; n++) {
+      const after = forward + Math.max(-t.truckBraking * BEND_STEP, Math.min(t.truckAcceleration * BEND_STEP, speed - forward));
+      const velocity = (forward + after) * 0.5, maxTurn = t.truckTurnRate / (1 + 0.075 * Math.abs(velocity));
+      const turn = Math.max(-maxTurn, Math.min(maxTurn, rate)), mid = yaw + turn * BEND_STEP * 0.5;
+      // Grip leaves velocity trailing the nose. Carry the initial slide into the first segment.
+      const slip = -velocity * turn * lag, sideways = slip + (lateral - slip) * Math.min(1, lag / BEND_STEP);
+      const sn = Math.sin(mid), cs = Math.cos(mid);
+      const dx = (velocity * sn + sideways * cs) * BEND_STEP, dz = (velocity * cs - sideways * sn) * BEND_STEP;
+      x += dx; z += dz; yaw += turn * BEND_STEP; forward = after; lateral = slip; travel += velocity * BEND_STEP;
+      r.x[n] = x; r.z[n] = z; r.heading[n] = yaw; r.velocity[n] = Math.abs(after);
+      let room = Math.min(sim.grid.halfWidth - Math.abs(x), sim.grid.halfDepth - Math.abs(z)) - 0.8;
+      if (nav) {
+        for (let k = 0; k < 4; k++) room = Math.min(room, nav.clearance[sim.terrain.cell(x - dx * k / 4, z - dz * k / 4)]);
+      }
+      obstacle += room <= 0 ? (SAMPLES - n) * 3 : Math.max(0, 1.2 - room);
+      const traffic = Math.max(this.count(x, z, TRAFFIC, 0.85, this.truckCells[v]),
+        this.count(x - dx * 0.5, z - dz * 0.5, TRAFFIC, 0.85, this.truckCells[v]));
+      risk += Math.log1p(traffic) * t.truckFriendlyRisk;
+      if (stand) {
+        const radius = Math.hypot(tx - x, tz - z);
+        lane -= Math.abs(radius - stand) * 0.24;
+        // Reward progress around the target, so a tight U-turn cannot beat a flowing pass just by staying in range.
+        lane += tangent * ((tx - x) * dz - (tz - z) * dx) / Math.max(1, radius) * 0.3;
+        if (radius < sim.rifle.range) risk += t.truckCrowdRisk * Math.log1p(this.enemiesNear(x, z, f.team[v], sim.rifle.range * 0.76)) * 0.4;
+      }
+    }
+    const finish = Math.hypot(tx - x, tz - z);
+    let score = travel * 0.34 - obstacle - risk - 0.35 * Math.abs(rate - f.turnRate[v]);
+    if (stand) {
+      // Keep the target abeam at standoff. Either direction works, so momentum decides which side to take.
+      const radial = ((tx - x) * Math.sin(yaw) + (tz - z) * Math.cos(yaw)) / Math.max(0.01, finish);
+      score += 3 + lane - 2.5 * Math.abs(radial - Math.max(-0.8, Math.min(0.8, (finish - stand) * 0.14)));
+    } else {
+      const end = routed && this.routeField ? this.routeField[sim.terrain.cell(x, z)] : Infinity;
+      const advance = Number.isFinite(end) ? this.routeStart - end : initial - finish;
+      score += advance * 0.7 + 2.5 * Math.cos(yaw - aim);
+    }
+    r.score = score;
+  }
+
   private add(v: number, mode: Maneuver, heading: number, targetSpeed: number, target: number, routed = false) {
     const f = this.f, sim = f.sim, t = sim.tuning, route = this.routes[this.routeCount++];
+    route.turnRate = NaN; route.clearSteps = SAMPLES;
     route.mode = mode; route.yaw = heading; route.speed = targetSpeed; route.target = target; route.routed = routed;
     let x = f.x[v], z = f.z[v], yaw = f.yaw[v], speed = f.vx[v] * f.sin[v] + f.vz[v] * f.cos[v];
     const team = f.team[v], range = f.range ?? 0, rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
@@ -539,6 +648,10 @@ export class TruckTactics {
       const ramming = route.mode === Maneuver.Ram && Math.min(startSpeed, route.velocity[n]) > this.stat(v, 'ramSpeed');
       if (!f.ground.clear(v, x, z, yaw, tx, tz, a, 0.02, ramming ? 'allies' : 'all')) {
         if (check) check.blockedBy = this.routeBlock(n + 1, x, z, tx, tz);
+        if (Number.isFinite(route.turnRate) && n >= 2) {
+          route.clearSteps = n;
+          return -4 * (SAMPLES - n);
+        }
         return -Infinity;
       }
       x = tx; z = tz; yaw = a;

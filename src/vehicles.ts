@@ -104,6 +104,7 @@ export class VehicleFleet {
   readonly vx: Float64Array;
   readonly vz: Float64Array;
   readonly desiredYaw: Float64Array;
+  readonly turnRate: Float64Array;
   readonly desiredSpeed: Float64Array;
   readonly mode: Uint8Array;
   readonly exitLeft: Float64Array;
@@ -186,7 +187,8 @@ export class VehicleFleet {
     this.previousX = new Float64Array(n); this.previousY = new Float64Array(n); this.previousZ = new Float64Array(n);
     this.yaw = new Float64Array(n); this.previousYaw = new Float64Array(n); this.sin = new Float64Array(n); this.cos = new Float64Array(n);
     this.vx = new Float64Array(n); this.vz = new Float64Array(n);
-    this.desiredYaw = new Float64Array(n); this.desiredSpeed = new Float64Array(n); this.mode = new Uint8Array(n);
+    this.desiredYaw = new Float64Array(n); this.turnRate = new Float64Array(n);
+    this.desiredSpeed = new Float64Array(n); this.mode = new Uint8Array(n);
     this.exitLeft = new Float64Array(n); this.due = new Float64Array(n); this.committedUntil = new Float64Array(n);
     this.blocked = new Uint8Array(n); this.stalledTicks = new Uint8Array(n); this.urgent = new Uint8Array(n); this.recoverAt = new Float64Array(n);
     this.turretYaw = new Float64Array(n); this.previousTurretYaw = new Float64Array(n); this.turretPitch = new Float64Array(n);
@@ -317,7 +319,7 @@ export class VehicleFleet {
     this.totalDeployed++;
     this.metrics.peakTrucks = Math.max(this.metrics.peakTrucks, this.count);
     this.turretYaw[v] = this.previousTurretYaw[v] = this.previousYaw[v] = this.desiredYaw[v] = yaw; this.turretPitch[v] = 0;
-    this.desiredSpeed[v] = 2.25; this.exitLeft[v] = PULL_AWAY; this.mode[v] = Maneuver.Exit;
+    this.turnRate[v] = 0; this.desiredSpeed[v] = 2.25; this.exitLeft[v] = PULL_AWAY; this.mode[v] = Maneuver.Exit;
     const phase = (Math.imul(id, 0x9e3779b1) >>> 0) / 0x100000000;
     this.due[v] = sim.time + (0.15 + 0.85 * phase) * t.truckDecisionInterval;
     this.nextTurretShot[v] = sim.time + phase * t.turretInterval; this.committedUntil[v] = this.recoverAt[v] = sim.time;

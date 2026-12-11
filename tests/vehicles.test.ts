@@ -6,7 +6,7 @@ import { BattleSimulation } from '../src/simulation.ts';
 import { Terrain } from '../src/terrain.ts';
 import { DEFAULT_TUNING, effectiveTurretRange, loadTuning, type TuningValues } from '../src/tuning.ts';
 import { writeSetting } from '../src/settings-store.ts';
-import { DRIVER, GUNNER, Maneuver, PASSENGER, SEAT_COUNT, TRUCK } from '../src/vehicle-types.ts';
+import { DRIVER, GUNNER, Maneuver, PASSENGER, SEAT_COUNT, TRUCK, angleDelta } from '../src/vehicle-types.ts';
 import { ROUTE_STATES } from '../src/truck-tactics.ts';
 
 function battle(changes: Partial<TuningValues> = {}, terrain?: Terrain) {
@@ -286,6 +286,49 @@ test('drivers take a firing pass around scattered groups and can choose a ram wi
   assert.ok(pass.modes.has(Maneuver.Pass)); assert.ok(pass.traveled > 3); assert.equal(pass.rams, 0);
   const charge = encounter(3.4, 7, false);
   assert.ok(charge.modes.has(Maneuver.Ram)); assert.ok(charge.rams > 0);
+});
+
+/** Long-lived, slow opponent so a firing pass has time to turn into several laps. Measure actual travel after launch. */
+function sustainedPass(rocks: number[][]) {
+  const terrain = new Terrain(28, 34, 0, rocks.map(([x, z, radius]) => ({ x, z, radius, base: 0, height: 3, angle: 0 })));
+  terrain.rebuild();
+  const sim = battle({}, terrain), f = sim.vehicles;
+  for (const x of [-0.8, 0, 0.8]) spawn(sim, 0, x, -22);
+  const enemy = spawn(sim, 1, 0, 0);
+  sim.inventory[enemy] = 0; sim.hp[enemy] = 1e6; sim.weaponsEnabled = true;
+  paint(sim, 0, -22);
+  assert.equal(f.count, 1);
+  const v = f.active[0];
+  let previous = 0, rotation = 0, fast = 0, longest = 0, slow = 0;
+  for (let n = 0; n < 24 * 60; n++) {
+    tick(sim);
+    const bearing = Math.atan2(f.x[v] - sim.x[enemy], f.z[v] - sim.z[enemy]);
+    if (n >= 120) {
+      rotation += angleDelta(bearing, previous);
+      const speed = Math.hypot(f.x[v] - f.previousX[v], f.z[v] - f.previousZ[v]) / CONFIG.step;
+      fast = speed >= 7 ? fast + 1 : 0;
+      longest = Math.max(longest, fast);
+      if (speed < 2) slow++;
+    }
+    previous = bearing;
+  }
+  assert.equal(f.metrics.contacts, 0);
+  assert.ok(f.metrics.shots > 20, 'kept firing on the move');
+  assert.ok(f.metrics.detailedPaths <= 3 * f.metrics.decisions);
+  return { laps: Math.abs(rotation) / (2 * Math.PI), longest: longest * CONFIG.step, slow };
+}
+
+test('an open firing pass sustains full laps without stopping or reversing', () => {
+  const run = sustainedPass([]);
+  assert.ok(run.laps > 2, `net laps around the enemy: ${run.laps}`);
+  assert.ok(run.longest >= 18, `uninterrupted fast driving: ${run.longest}s`);
+  assert.equal(run.slow, 0);
+});
+
+test('a truck bends around rocks across the approach and firing lane without hitting them', () => {
+  const run = sustainedPass([[0, -12, 2.2], [12, 4, 2], [-11, 5, 2.1], [0, 14, 2]]);
+  assert.ok(run.longest >= 6, `uninterrupted fast driving: ${run.longest}s`);
+  assert.equal(run.slow, 0);
 });
 
 test('drivers go around a friendly firing line, including when terrain closes one flank', () => {

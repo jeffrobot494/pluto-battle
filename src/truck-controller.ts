@@ -146,6 +146,8 @@ export class TruckController {
   private slidesPast(other: number, x: number, z: number, yaw: number, tx: number, tz: number, tyaw: number, contact: number, fraction: number,
     spine: number, otherSpine: number) {
     const f = this.fleet, ox = f.x[other], oz = f.z[other], os = f.sin[other], oc = f.cos[other];
+    // Most neighbours of a long sweep are too far away to be touching at the start.
+    if ((ox - x) ** 2 + (oz - z) ** 2 > (contact + spine + otherSpine) ** 2) return false;
     const start = contact - spineGap(x, z, Math.sin(yaw), Math.cos(yaw), spine, ox, oz, os, oc, otherSpine);
     if (start <= 0 || start > SPINE_DEEP) return false;
     const limit = Math.max(TOUCH_SOFT, start) + 1e-9, turn = angleDelta(tyaw, yaw);
@@ -320,6 +322,10 @@ export class TruckController {
     const x = f.x[v], z = f.z[v], yaw = f.yaw[v], vx = f.vx[v], vz = f.vz[v];
     if (wanted === 0 && Math.abs(vx) + Math.abs(vz) < 1e-6) return;
     const speed = Math.hypot(vx, vz);
+    // Follow a bend continuously. A distant heading would trigger braking for the entire remaining angle.
+    if (f.turnRate[v] && (f.mode[v] === Maneuver.Pass || f.mode[v] === Maneuver.Approach)) {
+      f.desiredYaw[v] = yaw + f.turnRate[v] * dt;
+    }
     const { yaw: nextYaw, vx: sx, vz: sz } = this.nextMotion(yaw, vx, vz, speed, f.desiredYaw[v], wanted, f.type[v]);
     const dx = sx * dt, dz = sz * dt;
     const fraction = this.sweep(v, x, z, yaw, x + dx, z + dz, nextYaw, 0, 'all', undefined, true);

@@ -9,6 +9,8 @@ import { CoverWorld, type Footprint } from './cover.ts';
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
 export interface Rock { x: number; z: number; radius: number; base: number; height: number; angle: number }
 export const MAX_SLOPE = 1.1;
+/** Conservative grade for the vehicle broad phase. Stricter live limits still use the sampled test. */
+const EASY_DRIVE_SLOPE = 0.65;
 /** Share of mirrored maps that get a few tall, unclimbable spires (more on maps taller than relief 1). */
 const spireChance = (relief: number) => relief > 1 ? 0.4 : 0.3;
 const SIDES = 8, APOTHEM = Math.cos(Math.PI / SIDES);
@@ -30,6 +32,7 @@ export class Terrain {
   readonly rockStamp: Uint32Array;
   /** Summed-area table of "hard" cells (a triangle steeper than MAX_SLOPE, or a rock bucket); built by rebuild(). */
   private readonly hardSum: Int32Array;
+  private readonly driveHardSum: Int32Array;
   private stamp = 0;
   rayQueries = 0;
   rayCells = 0;
@@ -72,6 +75,7 @@ export class Terrain {
     this.maximum = new Float32Array(this.columns * this.rows);
     this.buckets = Array.from({ length: this.columns * this.rows }, () => []);
     this.hardSum = new Int32Array((this.columns + 1) * (this.rows + 1));
+    this.driveHardSum = new Int32Array(this.hardSum.length);
     this.rockStamp = new Uint32Array(256);
     this.cover = new CoverWorld(this);
   }
@@ -114,15 +118,17 @@ export class Terrain {
       for (let r = this.row(rock.z - rock.radius); r <= this.row(rock.z + rock.radius); r++)
         for (let c = this.column(rock.x - rock.radius); c <= this.column(rock.x + rock.radius); c++) this.buckets[r * this.columns + c].push(i);
     }
-    const stride = this.columns + 1, sum = this.hardSum;
+    const stride = this.columns + 1, sum = this.hardSum, drive = this.driveHardSum;
     for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.columns; c++) {
-      const cell = r * this.columns + c, hard = this.slope[cell * 2] > MAX_SLOPE || this.slope[cell * 2 + 1] > MAX_SLOPE || this.buckets[cell].length > 0 ? 1 : 0;
-      sum[(r + 1) * stride + c + 1] = hard + sum[r * stride + c + 1] + sum[(r + 1) * stride + c] - sum[r * stride + c];
+      const cell = r * this.columns + c, i = (r + 1) * stride + c + 1;
+      const grade = this.buckets[cell].length ? Infinity : Math.max(this.slope[cell * 2], this.slope[cell * 2 + 1]);
+      sum[i] = +(grade > MAX_SLOPE) + sum[i - stride] + sum[i - 1] - sum[i - stride - 1];
+      drive[i] = +(grade > EASY_DRIVE_SLOPE) + drive[i - stride] + drive[i - 1] - drive[i - stride - 1];
     }
   }
   /** True when every cell touching the box is gentle and rock-free, so canStand holds at every point whose disk lies inside it. */
-  private gentle(left: number, near: number, right: number, far: number) {
-    const c0 = this.column(left), c1 = this.column(right) + 1, r0 = this.row(near), r1 = this.row(far) + 1, stride = this.columns + 1, s = this.hardSum;
+  private gentle(left: number, near: number, right: number, far: number, s = this.hardSum) {
+    const c0 = this.column(left), c1 = this.column(right) + 1, r0 = this.row(near), r1 = this.row(far) + 1, stride = this.columns + 1;
     return s[r1 * stride + c1] - s[r0 * stride + c1] - s[r1 * stride + c0] + s[r0 * stride + c0] === 0;
   }
   private supports(x: number, z: number, radius: number, slope: number) {
@@ -168,6 +174,8 @@ export class Terrain {
       return false;
     }
     if (this.maxHeight === this.minHeight && !this.rocks.length) return true;
+    // The entire swept box passed both triangle slopes and contains no rock buckets. Cover was swept above.
+    if (slope >= EASY_DRIVE_SLOPE && this.gentle(left, near, right, far, this.driveHardSum)) return true;
     const dx = tx - x, dz = tz - z;
     const samples = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.22));
     for (let s = 1; s <= samples; s++) {

@@ -57,6 +57,24 @@ test('policy matrix answers every category for every query purpose', () => {
   assert.equal(POLICY_MATRIX['rocket-limit'].cover, 'ignored');
 });
 
+test('vehicle clearance respects live slope limits, terrain rebuilds and cover on gentle ground', () => {
+  const terrain = Terrain.flat(8, 8), view = staticWorld(terrain);
+  function ramp(grade: number) {
+    for (let i = 0; i < terrain.heights.length; i++) terrain.heights[i] = (i % (terrain.columns + 1)) * terrain.dx * grade;
+    terrain.rebuild();
+  }
+  const clear = (slope: number) => view.checkDrive(-5, 0, 5, 0, 0.52, slope);
+  ramp(0.55);
+  assert.equal(clear(0.68), true);
+  assert.equal(clear(0.5), false);
+  ramp(0.8);
+  assert.equal(clear(0.68), false);
+  assert.equal(clear(0.9), true);
+  ramp(0.1);
+  terrain.cover.add({ id: 41, kind: 'barricade', style: 'human', x: 0, z: 0, angle: 0, version: 1 });
+  assert.equal(clear(0.68), false);
+});
+
 test('static view: ground, rock and cover under support, occupancy, movement, sight and traces', () => {
   const sim = world(), view = sim.collision.static;
   assert.equal(view, staticWorld(sim.terrain), 'one view per terrain');
