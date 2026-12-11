@@ -97,7 +97,6 @@
   display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 6px; }
 .mission-equipment { flex: none; align-self: stretch; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
 .mission-equipment > * { pointer-events: auto; }
-.deploying .mission-equipment .upgrade-button:is([data-upgrade=truck], [data-upgrade=walker]) { display: none; } /* vehicles are bought in battle */
 .mission-battle .upgrade-button[hidden] { display: none; }
 .mission-battle .upgrade-button[aria-disabled=true] { opacity: .54; cursor: default; } /* still tappable, for the denied sound */
 .mission-equipment:not(:has(.upgrade-button:not([hidden]))), .mission-abilities:not(:has(.upgrade-button:not([hidden]))) { display: none; }

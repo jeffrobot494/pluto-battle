@@ -7,12 +7,14 @@ import type { ArmyPreview, MissionArmy, MissionSoldier } from './mission.ts';
 import type { GroundRing } from './renderer.ts';
 import type { BattleSimulation } from './simulation.ts';
 import { iconSvg } from './ui-icons.ts';
+import { ownedVehicles } from './owned-vehicles.ts';
+import { VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
 import { UPGRADES, type AbilityUpgrade, type InfantryUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
 
 /** One soldier's equipment bought on the deploy screen. */
 interface Purchase { soldier: number; upgrade: InfantryUpgrade; cost: number }
-/** A command ability targeted on the deploy screen, cast when the battle starts. `aim` is what the battle's issue takes. */
-interface Queued { upgrade: AbilityUpgrade; point: GroundPoint; aim: number | 'just-tap'; radius: number; cost: number; marker: HTMLElement }
+/** An ability or crew order targeted before battle. Vehicle crews contain persistent roster IDs. */
+interface Queued { upgrade: AbilityUpgrade | Extract<Upgrade, { kind: 'vehicle' }>; point: GroundPoint; aim: number | 'just-tap'; radius: number; cost: number; marker: HTMLElement; crews?: number[][] }
 /** A charge to show: its cost and where (the soldier it equipped). */
 export interface Spend { cost: number; at: GroundPoint }
 
@@ -25,7 +27,7 @@ export interface Spend { cost: number; at: GroundPoint }
  * - a purchase belongs to one soldier (by army record id) and is refunded if that soldier stops being placed
  *   (their group is removed, Clear All), see `reconcile`;
  * - leaving the deploy screen discards everything, so nothing is spent;
- * - vehicles stay battle-only.
+ * - vehicle orders reserve specific crews and credits until mission start; removing their soldiers refunds the order.
  *
  * Command abilities can be targeted too, and are queued for mission start:
  * - one queued order per ability (the battle's cooldown would refuse a second cast at the start anyway); its tile reads
@@ -64,7 +66,9 @@ export class DeployOrders {
   /** Why `upgrade` cannot be used now ('' = it can), as the battle's MissionAttempt.status. */
   status(upgrade: Upgrade, radius = .6) {
     if (!this.allowed.has(upgrade.id)) return 'Locked';
-    if (upgrade.kind === 'vehicle') return 'In battle';
+    if (upgrade.kind === 'vehicle') {
+      if (VEHICLE_TYPES[vehicleTypeOf(upgrade.id)].turret?.range === 'turret' && this.sim.vehicles.range === null) return 'Unavailable';
+    }
     if (upgrade.kind === 'ability') {
       if (this.queued.some(q => q.upgrade === upgrade)) return 'Queued';
       if (upgrade.ability === 'reinforce' && !this.reserve) return 'No reserves';
@@ -76,7 +80,7 @@ export class DeployOrders {
 
   /** Buys `upgrade` for placed soldiers, picked as in battle (nearest few for Just Tap, else everyone in the zone). */
   issue(upgrade: Upgrade, point: GroundPoint, aim: number | 'just-tap'): Spend[] {
-    if (upgrade.kind === 'ability') { this.queue(upgrade, point, aim); return []; }
+    if (upgrade.kind === 'ability' || upgrade.kind === 'vehicle') { this.queue(upgrade, point, aim); return []; }
     if (upgrade.kind !== 'weapon' && upgrade.kind !== 'gear' || this.status(upgrade)) return [];
     const { sim, preview } = this, price = this.quote(upgrade, 0), limit = Math.floor(this.available / price);
     const eligible = (slot: number) => preview.records.has(sim.id[slot]) && sim.canUpgrade(slot, upgrade.weapon);
@@ -100,10 +104,29 @@ export class DeployOrders {
   }
 
   /** Queues `upgrade` at `point`, checked as the battle would check a cast there. */
-  private queue(upgrade: AbilityUpgrade, point: GroundPoint, aim: number | 'just-tap') {
-    const { sim } = this, radius = aim === 'just-tap' ? justTapAbilityRadius(upgrade.ability, this.justTapAbilities) : aim;
+  private queue(upgrade: Queued['upgrade'], point: GroundPoint, aim: number | 'just-tap') {
+    const { sim } = this, radius = aim === 'just-tap' ? (upgrade.kind === 'ability' ? justTapAbilityRadius(upgrade.ability, this.justTapAbilities) : .6) : aim;
     if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(point.x) || !Number.isFinite(point.z)
       || Math.abs(point.x) > sim.grid.halfWidth || Math.abs(point.z) > sim.grid.halfDepth || this.status(upgrade, radius)) return;
+    let crews: number[][] | undefined;
+    if (upgrade.kind === 'vehicle') {
+      const type = vehicleTypeOf(upgrade.id), kind = VEHICLE_TYPES[type], size = kind.seats.length;
+      const reserved = new Set([...ownedVehicles(this.army).flatMap(v => v.crew), ...this.queued.flatMap(q => q.crews?.flat() ?? [])]);
+      const eligible = (slot: number) => {
+        const record = this.preview.records.get(sim.id[slot]);
+        return !!record && !reserved.has(record.id) && sim.vehicles.canAssignVehicle(slot, type);
+      };
+      const limit = Math.floor(this.available / this.quote(upgrade, radius));
+      const ids = nearestEligible(sim, point, aim === 'just-tap' ? size : limit * size,
+        slot => eligible(slot) && (aim === 'just-tap' || (sim.x[slot] - point.x) ** 2 + (sim.z[slot] - point.z) ** 2 <= radius ** 2));
+      crews = [];
+      for (let n = 0; n < ids.length && crews.length < limit; n += size) {
+        const crew = ids.slice(n, n + size);
+        if (kind.crew.full && crew.length !== size) break;
+        crews.push(crew.map(id => this.preview.records.get(id)!.id));
+      }
+      if (!crews.length) return;
+    }
     const marker = document.createElement('button');
     marker.type = 'button';
     marker.className = 'deploy-order';
@@ -111,7 +134,7 @@ export class DeployOrders {
     marker.setAttribute('aria-label', `Cancel queued ${upgrade.name}`);
     marker.title = `${upgrade.name} at mission start · tap to cancel`;
     marker.innerHTML = `${iconSvg(upgrade.icon)}<span aria-hidden="true">×</span>`;
-    const order: Queued = { upgrade, point: { ...point }, aim, radius, cost: this.quote(upgrade, radius), marker };
+    const order: Queued = { upgrade, point: { ...point }, aim, radius, cost: this.quote(upgrade, radius) * (crews?.length ?? 1), marker, crews };
     marker.addEventListener('click', () => this.cancel(order));
     this.layer.append(marker);
     this.queued.push(order);
@@ -142,10 +165,15 @@ export class DeployOrders {
    * still placed and drops (refunds) the purchases of soldiers who are not. Returns the credits refunded.
    */
   reconcile() {
-    if (!this.purchases.length) return 0;
+    if (!this.purchases.length && !this.queued.some(order => order.crews)) return 0;
     const { sim } = this, slots = new Map<number, number>();
     for (const [id, record] of this.preview.records) { const slot = sim.byId.get(id); if (slot !== undefined) slots.set(record.id, slot); }
     let refunded = 0;
+    for (const order of [...this.queued]) if (order.crews?.some(crew => crew.some(id => !slots.has(id)))) {
+      refunded += order.cost;
+      this.queued = this.queued.filter(q => q !== order);
+      order.marker.remove();
+    }
     this.purchases = this.purchases.filter(purchase => {
       const slot = slots.get(purchase.soldier);
       if (slot === undefined) { refunded += purchase.cost; return false; }
@@ -177,7 +205,16 @@ export class DeployOrders {
     }
     if (queued) sim.flushCommands();
     this.purchases = [];
-    for (const { upgrade, point, aim } of this.queued) attempt?.issue(upgrade, point, aim);
+    // Vehicle crews use roster IDs while planning; remap them into this freshly built battle.
+    for (const { upgrade, crews } of this.queued) if (upgrade.kind === 'vehicle' && crews) {
+      for (const crew of crews) {
+        const ids = crew.map(id => battleIds.get(id));
+        if (ids.some(id => id === undefined)) continue;
+        sim.queue({ type: 'deployVehicleCrew', vehicle: vehicleTypeOf(upgrade.id), ids: ids as number[] });
+        sim.flushCommands();
+      }
+    }
+    for (const { upgrade, point, aim } of this.queued) if (upgrade.kind === 'ability') attempt?.issue(upgrade, point, aim);
     this.dispose();
   }
   dispose() { this.queued = []; this.layer.remove(); }

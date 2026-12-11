@@ -169,6 +169,7 @@ export class DeployPhase {
     if (rebuild) this.preview.show(this.spawn());
     this.renderer.setSoldierRanks(this.mission.sim, id => {
       const soldier = this.preview.records.get(id);
+      if (soldier) this.mission.sim.vehicles.crewRank[this.mission.sim.byId.get(id)!] = clampRank(this.settings, soldier.level);
       return soldier ? clampRank(this.settings, soldier.level) : 0;
     });
     this.drawEnemyInfo();

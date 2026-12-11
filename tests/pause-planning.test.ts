@@ -17,6 +17,20 @@ const upgrade = (id: string) => UPGRADES.find(u => u.id === id)!;
 const sniper = upgrade('sniper'), smoke = upgrade('smoke') as AbilityUpgrade, reinforce = upgrade('reinforce') as AbilityUpgrade;
 const beam = upgrade('teleport') as AbilityUpgrade;
 
+test('vehicles can be bought while paused and replayed without advancing the clock', () => {
+  const live = battle(500), recorder = new ReplayRecorder({}, live.sim), tick = live.sim.tick;
+  assert.equal(live.attempt.status(upgrade('truck')), '');
+  assert.equal(live.attempt.issue(upgrade('truck'), point(0, 0), 'just-tap'), true);
+  assert.equal(live.sim.tick, tick);
+  assert.equal(live.attempt.available, 500 - CAMPAIGN_PRICES.truck);
+  assert.ok(live.sim.vehicles.count + live.sim.vehicles.pendingCrews > 0);
+  const playback = battle(500), player = new ReplayPlayer(recorder.finish(), playback.sim, () => {});
+  player.feed();
+  assert.equal(player.desyncTick, null);
+  assert.equal(playback.attempt.available, live.attempt.available);
+  assert.equal(playback.sim.vehicles.count, live.sim.vehicles.count);
+});
+
 function battle(credits: number, reserves = 0) {
   const sim = new BattleSimulation(0, 41, 120, { ...DEFAULT_TUNING, reinforceDelay: 0, teleportDelay: 0, speed: 0 });
   sim.setSkillTeams(1);

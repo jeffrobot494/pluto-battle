@@ -279,8 +279,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const shop = buyer();
     if (!shop || player) return;
     for (const { upgrade, button, fixedQuote, fixedRadius } of tiles) {
-      // While paused only soldier equipment and command abilities can be planned; vehicles wait for the battle.
-      const status = !deploy && paused && upgrade.kind === 'vehicle' ? 'Paused' : shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
+      const status = shop.status(upgrade, justTap ? fixedRadius : undefined), chosen = menu.selected === upgrade;
       // Soft-disabled, so a tap on a tile that cannot be used still arrives and is answered with the denied sound.
       button.setAttribute('aria-disabled', String(!!status && !chosen));
       const label = status || (chosen ? upgrade.kind === 'ability' ? 'Aiming' : 'Give' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
@@ -315,19 +314,20 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     let ordered = false;
     if (deploy) {
       if (!orders) return;
+      const before = orders.spent;
       const spends = orders.issue(upgrade, point, size);
       showSpends(spends);
       deploy.setMarkers(orders.rings());
       // One order per ability: once queued, its tile reads "Queued" until the marker is tapped.
       const queued = upgrade.kind === 'ability' && orders.status(upgrade) === 'Queued';
       if (queued) menu.select(null);
-      ordered = queued || spends.length > 0;
+      ordered = queued || orders.spent > before || spends.length > 0;
     }
     else if (attempt && paused) {
       if (upgrade.kind === 'ability') {
         // One pending order per ability: the tile reads "Queued" until the marker is tapped or the battle resumes.
         if (attempt.plan(upgrade, point, size)) { showPlans(); menu.select(null); ordered = true; }
-      } else if (upgrade.kind !== 'vehicle') ordered = attempt.issue(upgrade, point, size);
+      } else ordered = attempt.issue(upgrade, point, size);
     }
     else if (attempt) ordered = attempt.issue(upgrade, point, size);
     if (!ordered) playDeniedSound();
@@ -337,7 +337,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (point) applyAim(point, 'just-tap');
   }
   /** A purchase is armed and can be aimed now: on the deploy screen, or in a running battle. */
-  const buying = () => !!menu.selected && !player && !dialog.open && (deploy ? !!orders : sim.result === 'running' && !result && !(paused && menu.selected.kind === 'vehicle'));
+  const buying = () => !!menu.selected && !player && !dialog.open && (deploy ? !!orders : sim.result === 'running' && !result);
   function canScale() {
     return tapToScale && buying();
   }
@@ -396,8 +396,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         if (!scale && !menu.selected && deploy?.tap?.(point)) { inspect(0); return; }
         if (scaling) { tapScale(x, y, point); return; }
       }
-      // Tap to Hold: a quick click or tap still casts an ability at the Just Tap size; holding draws a custom size.
-      if ((justTap || menu.selected?.kind === 'ability') && buying()) {
+      // Quick taps cast abilities or deploy one vehicle; holding still targets a custom area.
+      if ((justTap || menu.selected?.kind === 'ability' || menu.selected?.kind === 'vehicle') && buying()) {
         tapAim(renderer.pickGround(x, y, sim));
         return;
       }
@@ -642,7 +642,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       deploy.frame(now);
       // Placement changes rebuild the preview soldiers: keep their purchases on them, refunding any no longer placed.
       const refunded = orders?.reconcile();
-      if (refunded) { updateHud(); floats.below(refunded, credits.amount); }
+      if (refunded) { deploy.setMarkers(orders!.rings()); updateHud(); floats.below(refunded, credits.amount); }
       renderer.update(sim, 1, sim.time);
       drawAim(now);
       floats.frame(project);

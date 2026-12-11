@@ -60,7 +60,6 @@ export class MissionAttempt {
   private defeated = 0;
   private casualtyCursor = 0;
   private balance: number;
-  private reservedTrucks = false;
   private completed?: MissionResult;
   private planned: PlannedOrder[] = [];
   private readonly battle: ReturnType<typeof deployArmy>;
@@ -69,7 +68,7 @@ export class MissionAttempt {
   private readonly justTapAbilities?: JustTapAbilitySettings;
   readonly allowed: ReadonlySet<UpgradeId>;
   get sim() { return this.battle.sim; }
-  get available() { return this.balance - (this.reservedTrucks ? this.sim.vehicles.pendingCrews * CAMPAIGN_PRICES.truck : 0) - this.reserved; }
+  get available() { return this.balance - this.sim.vehicles.pendingPurchases.reduce((sum, type) => sum + CAMPAIGN_PRICES[vehicleKeyOf(type)], 0) - this.reserved; }
   /** Credits held for the abilities queued while paused: not spendable, not charged. */
   get reserved() { return this.planned.reduce((sum, order) => sum + order.cost, 0); }
   /** Abilities queued while paused, in the order they will be cast. */
@@ -165,9 +164,8 @@ export class MissionAttempt {
       const ids = justTap ? nearestEligible(sim, point, full ? kind.seats.length : Math.min(JUST_TAP.upgradeTargetCount, kind.seats.length),
         slot => sim.vehicles.canAssignVehicle(slot, vehicle)) : undefined;
       if (ids && (!ids.length || full && ids.length !== kind.seats.length)) return false;
-      this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployVehicleCrew', vehicle, ids }
-        : { type: 'deployVehicles', vehicle, teams: 1, x: point.x, z: point.z, radius, limit: Math.floor((full ? this.balance : this.available) / price) });
+        : { type: 'deployVehicles', vehicle, teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.available / price) });
       sim.flushCommands(); this.settle(); return true;
     }
     const settings = justTap ? this.justTapAbilities : undefined;
@@ -223,7 +221,6 @@ export class MissionAttempt {
       this.defeated++;
       this.balance += ENEMY_REWARD;
     }
-    if (!sim.vehicles.pendingCrews) this.reservedTrucks = false;
     for (const [id, { receipt, passengers }] of this.casts) {
       const outcome = sim.abilities.results.get(id);
       if (!outcome) continue;

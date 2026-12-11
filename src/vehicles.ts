@@ -226,6 +226,11 @@ export class VehicleFleet {
     for (let i = 0; i < this.sim.used; i++) { mix(this.paintFor[i]); mix(this.reservedVehicle[i]); mix(this.reservedRole[i]); }
   }
   get pendingCrews() { return this.placement.length - this.placementHead; }
+  /** Unbought player chassis still waiting for placement (carried vehicles are already owned). */
+  get pendingPurchases() {
+    return this.placement.slice(this.placementHead).filter(crew => crew.carriedId === undefined
+      && this.sim.team[this.sim.byId.get(crew.ids[0])!] === 0).map(crew => crew.type ?? TRUCK_TYPE);
+  }
   /** Prebattle walker pairs either commit before the clock or release their reservations. */
   prepareFullCrews() {
     const keep: Crew[] = [];
