@@ -67,7 +67,7 @@ export interface Library { version: 1; levels: Level[]; campaigns: Campaign[] }
 
 export const makeId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 export function makeArmy(): ArmySetup {
-  return { count: 100, level: 1, credits: 120, equipment: defaultEquipment()[0], trucks: 0 };
+  return { count: 100, level: 1, credits: 5000, equipment: defaultEquipment()[0], trucks: 0 };
 }
 export function makeGroup(index: number): EnemyGroup {
   return { id: makeId(), name: `Enemy group ${index+1}`, count: 25, position: { x: 36 + index % 4 * 10, z: 30 }, equipment: defaultEquipment()[1], trucks: 0 };
