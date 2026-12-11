@@ -478,7 +478,7 @@ export async function mountEditors(root: HTMLElement) {
         pendingDelete = false; placing = ''; showEditor(`[data-action=${action}]`); return;
       case 'save': void save(); return;
       case 'new-level': {
-        const fresh = makeLevel(); library.levels.push(fresh); chooseLevel(fresh.id);
+        const fresh: Level = { ...makeLevel(), spawnMode: 'free', zones: [] }; library.levels.push(fresh); chooseLevel(fresh.id);
         pendingDelete = false; focus = '[data-field=level-name]'; changed(); break;
       }
       case 'new-campaign': {
