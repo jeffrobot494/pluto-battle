@@ -1,6 +1,7 @@
-// Convert the Forma armour GLB (doors + gunner shields) into flat-shaded game buffers.
-// Source of truth: scout-jeep-armor.forma. Output: src/assets/scout-jeep-armor.json, merged into the
-// chassis by src/truck-model.ts, so a Blender rebuild of scout-jeep.json keeps the armour.
+// Convert the Forma armour GLBs into flat-shaded game buffers, merged in by src/truck-model.ts so a
+// Blender rebuild of scout-jeep.json keeps them:
+//   scout-jeep-armor.forma (doors + gunner side shields) -> src/assets/scout-jeep-armor.json (chassis)
+//   turret-shield.forma (gun shields by the barrel)      -> src/assets/scout-jeep-turret-shield.json (turret)
 // Colours match the chassis palette in scripts/build-scout-jeep.py (linear sRGB), keyed by material name.
 import { NodeIO } from '@gltf-transform/core';
 import { writeFileSync } from 'node:fs';
@@ -10,7 +11,8 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const linear = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const COLORS = { plum: linear('#51394c'), edge: linear('#78566d'), dark: linear('#28232b'), lime: linear('#c6ef08') };
 
-const doc = await new NodeIO().read(here('./scout-jeep-armor.glb'));
+async function convert(glb, json) {
+const doc = await new NodeIO().read(here(glb));
 const out = { position: [], normal: [], color: [] };
 const r = (v) => Math.round(v * 1e6) / 1e6;
 for (const node of doc.getRoot().listNodes()) {
@@ -34,5 +36,9 @@ for (const node of doc.getRoot().listNodes()) {
     }
   }
 }
-writeFileSync(here('../../../src/assets/scout-jeep-armor.json'), JSON.stringify(out) + '\n');
-console.log(`armour triangles: ${out.position.length / 9}`);
+writeFileSync(here(`../../../src/assets/${json}`), JSON.stringify(out) + '\n');
+console.log(`${json} triangles: ${out.position.length / 9}`);
+}
+
+await convert('./scout-jeep-armor.glb', 'scout-jeep-armor.json');
+await convert('./turret-shield.glb', 'scout-jeep-turret-shield.json');

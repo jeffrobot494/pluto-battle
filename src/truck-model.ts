@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import scout from './assets/scout-jeep.json';
 import armor from './assets/scout-jeep-armor.json';
+import gunShield from './assets/scout-jeep-turret-shield.json';
 
 /** Flat-shaded, linear vertex colors exported by scripts/build-scout-jeep.py.
  * Separate meshes preserve the existing two instanced draw calls and live crew.
@@ -26,4 +27,11 @@ const chassis = {
 /** One mesh for the wheeled chassis and one for the rotating turret, including their trim. */
 export function truckGeometry() { return geometry(chassis); }
 
-export function turretGeometry() { return geometry(scout.turret); }
+/** Turret plus the Forma-built gun shields beside the barrel (art/robotic-scout-jeep/armor/turret-shield.forma). */
+const turret = {
+  position: [...scout.turret.position, ...gunShield.position],
+  normal: [...scout.turret.normal, ...gunShield.normal],
+  color: [...scout.turret.color, ...gunShield.color],
+};
+
+export function turretGeometry() { return geometry(turret); }
