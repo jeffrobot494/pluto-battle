@@ -1,0 +1,1701 @@
+{
+  "capturedAt": "2026-12-11T01:10:09.248Z",
+  "commit": "a07e77782727c95d3c920897ba8a27e70302de19",
+  "mode": "isolated standalone browser-test bundle with DEV enabled; no gameplay source edits",
+  "captures": [
+    {
+      "file": "battlefields/levels/1403785823-667967081-513658031-2602943539.png",
+      "note": "Epsilon IV",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "1403785823-667967081-513658031-2602943539",
+      "biome": "canyon",
+      "terrain": "terraces",
+      "seed": 74319
+    },
+    {
+      "file": "battlefields/levels/3108361068-487241329-1908014164-1547061481.png",
+      "note": "Zenobia Landing",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "3108361068-487241329-1908014164-1547061481",
+      "biome": "countryside",
+      "terrain": "canyon",
+      "seed": 74319
+    },
+    {
+      "file": "battlefields/levels/2737476619-4249550674-1239685841-1308190872.png",
+      "note": "The Cliffs of Zenobia",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "2737476619-4249550674-1239685841-1308190872",
+      "biome": "countryside",
+      "terrain": "fortress",
+      "seed": 1970439572
+    },
+    {
+      "file": "battlefields/levels/424218804-2315258865-837262644-2494022593.png",
+      "note": "Zoro Canyon Stand",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "424218804-2315258865-837262644-2494022593",
+      "biome": "countryside",
+      "terrain": "canyon",
+      "seed": 2823943730
+    },
+    {
+      "file": "battlefields/levels/3418417033-4214368300-4049490687-2155801458.png",
+      "note": "Sectoid Prime I",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "3418417033-4214368300-4049490687-2155801458",
+      "biome": "blasted",
+      "terrain": "craters",
+      "seed": 3060153373
+    },
+    {
+      "file": "battlefields/levels/1899484500-413750389-2068517844-2623500416.png",
+      "note": "Sectoid Prime II",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "1899484500-413750389-2068517844-2623500416",
+      "biome": "jungle",
+      "terrain": "craters",
+      "seed": 74319
+    },
+    {
+      "file": "battlefields/levels/1403389159-2222388689-116399625-4196556107.png",
+      "note": "Sectoid Prime Alpha",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "1403389159-2222388689-116399625-4196556107",
+      "biome": "blasted",
+      "terrain": "terraces",
+      "seed": 74319
+    },
+    {
+      "file": "battlefields/levels/1870018698-1351552411-1748386995-532202609.png",
+      "note": "Ancient Jericho",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "levelId": "1870018698-1351552411-1748386995-532202609",
+      "biome": "jungle",
+      "terrain": "escarpment",
+      "seed": 74319
+    },
+    {
+      "file": "screens/simulator-ready.png",
+      "note": "Player-facing simulator opened from Settings, before Start simulation.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/simulator-running.png",
+      "note": "Player-facing simulator running with unlocked equipment.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-add.png",
+      "note": "Actual squad Add subpage; cancelled after capture.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-remove.png",
+      "note": "Actual squad Remove subpage; cancelled after capture.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-leader.png",
+      "note": "Actual squad Leader subpage; cancelled after capture.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-duplicate.png",
+      "note": "Actual squad Duplicate subpage; cancelled after capture.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "ui-components/squad-rename.png",
+      "note": "Actual squad rename input; cancelled.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/battle-retreat-warning.png",
+      "note": "Live battle menu with permanent-loss retreat warning.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/results-victory-live.png",
+      "note": "Live victory and campaign reward, produced with dev win.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/campaign-victory.png",
+      "note": "Accepted live victory in one-mission Epsilon campaign.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/sandbox-desktop.png",
+      "note": "Unrestricted development sandbox, paused.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/sandbox-tuning.png",
+      "note": "Actual sandbox tuning panel.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/sandbox-audio.png",
+      "note": "Actual sandbox audio panel.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-00.png",
+      "note": "Physics & explosions",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-01.png",
+      "note": "Deployment",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-02.png",
+      "note": "Soldiers & weapons",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-03.png",
+      "note": "Rocket launcher",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-04.png",
+      "note": "Formation",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-05.png",
+      "note": "Targeting",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-06.png",
+      "note": "Crowd steering",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-07.png",
+      "note": "Hit feedback",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-08.png",
+      "note": "Camera",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-09.png",
+      "note": "Controls",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-10.png",
+      "note": "Vehicles",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-11.png",
+      "note": "Abilities",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-12.png",
+      "note": "Army equipment",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-13.png",
+      "note": "Soldier roster",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/tuning-14.png",
+      "note": "Soldier AI",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-01.png",
+      "note": "Actual canonical rank geometry, rank 1; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-02.png",
+      "note": "Actual canonical rank geometry, rank 2; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-03.png",
+      "note": "Actual canonical rank geometry, rank 3; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-04.png",
+      "note": "Actual canonical rank geometry, rank 4; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-05.png",
+      "note": "Actual canonical rank geometry, rank 5; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-06.png",
+      "note": "Actual canonical rank geometry, rank 6; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-07.png",
+      "note": "Actual canonical rank geometry, rank 7; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-08.png",
+      "note": "Actual canonical rank geometry, rank 8; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-09.png",
+      "note": "Actual canonical rank geometry, rank 9; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/plutonian-rank-10.png",
+      "note": "Actual canonical rank geometry, rank 10; renderer prepared for documentation.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/boulder.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/spire.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/barricade.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/cargo.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/wall.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/wreck.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/alien-tree.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/mushrooms.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/radio-outpost.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/ice-crystal.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/ice-lattice.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/crashed-ship.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/hoodoo.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/mining-rig.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/creature-bones.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/smoking-crater.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/fungal-spires.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/dead-creature.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/dome-house.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/dome-hut.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/meadow-tree.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/greenhouse.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/watch-post.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/meadow-rocks.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/mining-hall.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/prefab-hut.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/drill-rig.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/ore-hauler.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/ore-heap.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/mine-shaft.png",
+      "note": "Actual shared/biome prop isolated on flat development terrain.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/sectoid-boulder.png",
+      "note": "Actual Sectoid shared cover variant.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/sectoid-spire.png",
+      "note": "Actual Sectoid shared cover variant.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/sectoid-barricade.png",
+      "note": "Actual Sectoid shared cover variant.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/sectoid-cargo.png",
+      "note": "Actual Sectoid shared cover variant.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/sectoid-wall.png",
+      "note": "Actual Sectoid shared cover variant.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/structures/sectoid-wreck.png",
+      "note": "Actual Sectoid shared cover variant.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/canyon.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=canyon&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/terraces.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=terraces&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/craters.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=craters&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/massif.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=massif&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/valley.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=valley&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/mesas.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=mesas&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/blades.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=blades&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/ice.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=ice&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/badlands.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=badlands&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/fortress.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=fortress&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/terrain/escarpment.png",
+      "note": "Sandbox archetype; fixed seed 74319, 25 per side.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=escarpment&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/biomes/blasted.png",
+      "note": "Sandbox biome dressing and enemy variant; compatible archetype, seed 74319.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=craters&biome=blasted&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/biomes/canyon.png",
+      "note": "Sandbox biome dressing and enemy variant; compatible archetype, seed 74319.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=canyon&biome=canyon&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/biomes/snow.png",
+      "note": "Sandbox biome dressing and enemy variant; compatible archetype, seed 74319.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=ice&biome=snow&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/biomes/jungle.png",
+      "note": "Sandbox biome dressing and enemy variant; compatible archetype, seed 74319.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=craters&biome=jungle&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "battlefields/biomes/countryside.png",
+      "note": "Sandbox biome dressing and enemy variant; compatible archetype, seed 74319.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&map=craters&biome=countryside&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "weapons/rifle.png",
+      "note": "Actual rifle attachment; isolated soldier, front oblique camera. ",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "weapons/heavy-laser.png",
+      "note": "Actual heavy-laser attachment; isolated soldier, front oblique camera. Developer-only slot.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "weapons/sniper.png",
+      "note": "Actual sniper attachment; isolated soldier, front oblique camera. ",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "weapons/shotgun.png",
+      "note": "Actual shotgun attachment; isolated soldier, front oblique camera. ",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "weapons/rocket.png",
+      "note": "Actual rocket attachment; isolated soldier, front oblique camera. ",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "weapons/jumpjets.png",
+      "note": "Actual jumpjets attachment; isolated soldier, rear camera. ",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/plasma-target.png",
+      "note": "Actual pending plasma targeting state.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/plasma-active.png",
+      "note": "Actual plasma after configured resolution delay; smoke sampled at +1 sec, other abilities +0.1 sec.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      },
+      "simulation": {
+        "tick": 247,
+        "time": 4.116666666666657,
+        "zoneState": [
+          2
+        ]
+      }
+    },
+    {
+      "file": "effects/smoke-target.png",
+      "note": "Actual pending smoke targeting state.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/smoke-active.png",
+      "note": "Actual smoke after configured resolution delay; smoke sampled at +1 sec, other abilities +0.1 sec.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      },
+      "simulation": {
+        "tick": 181,
+        "time": 3.016666666666661,
+        "zoneState": [
+          2
+        ]
+      }
+    },
+    {
+      "file": "effects/teleport-target.png",
+      "note": "Actual pending teleport targeting state.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/teleport-active.png",
+      "note": "Actual teleport after configured resolution delay; smoke sampled at +1 sec, other abilities +0.1 sec.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      },
+      "simulation": {
+        "tick": 127,
+        "time": 2.116666666666664,
+        "zoneState": [
+          2
+        ]
+      }
+    },
+    {
+      "file": "effects/reinforce-target.png",
+      "note": "Actual pending reinforce targeting state.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/reinforce-active.png",
+      "note": "Actual reinforce after configured resolution delay; smoke sampled at +1 sec, other abilities +0.1 sec.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      },
+      "simulation": {
+        "tick": 157,
+        "time": 2.6166666666666623,
+        "zoneState": [
+          2
+        ]
+      }
+    },
+    {
+      "file": "effects/hit-expression.png",
+      "note": "Actual damage feedback shortly after a nonlethal hit.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/death-corpse.png",
+      "note": "Actual lethal damage and corpse pose, 40 ticks later.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/laser-projectiles.png",
+      "note": "Actual fired laser-projectiles in a staged two-army encounter.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/rocket-flight.png",
+      "note": "Actual fired rocket-flight in a staged two-army encounter.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "screens/replay.png",
+      "note": "Actual standalone sandbox replay controls.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "screens/buttons/main-menu.png",
+      "note": "Actual alternate plain button frontend, intended for automated checks.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/buttons/campaigns.png",
+      "note": "Plain button frontend campaign list.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/buttons/armory.png",
+      "note": "Plain button frontend Armory.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "ui-components/sandbox-diagnostics.png",
+      "note": "Actual developer diagnostics opened by its supported D shortcut.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&terrain=74319",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/soldier-list.png",
+      "note": "Actual sandbox soldier list.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&terrain=74319",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      }
+    },
+    {
+      "file": "ui-components/soldier-card.png",
+      "note": "Actual soldier inspection card.",
+      "captureKind": "viewport screenshot",
+      "url": "/?sandbox=1&terrain=74319",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      }
+    },
+    {
+      "file": "screens/title.png",
+      "note": "Current ship title; portrait standalone.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/main-menu.png",
+      "note": "Command and Control main menu.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/settings.png",
+      "note": "Audio controls and simulator entry. Host-only install action absent.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "ui-components/reset-confirmation.png",
+      "note": "Actual reset confirmation; cancelled after capture.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/armory-new-player.png",
+      "note": "Fresh profile; credit packs unavailable standalone.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/armory-abilities.png",
+      "note": "Scrolled Armory ability offers, icons and disabled prices.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/campaigns-locked.png",
+      "note": "Initial campaign list with progression gates.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/campaigns-completed.png",
+      "note": "Dev-prepared completed planets; actual completed-state UI.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/campaigns-unlocked.png",
+      "note": "Starter completed through dev preparation; later planets available.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/mission-select.png",
+      "note": "Mission list with its automatically selected first ready mission.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/mission-details.png",
+      "note": "Selected mission map, briefing, Simulate and Live actions.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/deployment-empty.png",
+      "note": "Actual starter level; no troops placed.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/deployment-placed.png",
+      "note": "Placed troop groups, remove controls and category tiles.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/battle-hud.png",
+      "note": "Simulated mission running with ability rail.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/battle-paused.png",
+      "note": "Paused battlefield.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/battle-menu.png",
+      "note": "Paused mission menu and control-style selector.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/results-victory-simulated.png",
+      "note": "Real results UI after dev win; simulated battle.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/results-defeat-simulated.png",
+      "note": "Real defeat UI after dev loss.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-unassigned.png",
+      "note": "Max-rank dev army in the actual hangar.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-choose-leader.png",
+      "note": "New squad leader selection.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-recruit.png",
+      "note": "Assembling a squad by direct soldier selection.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-selected.png",
+      "note": "Selected squad, compact bottom menu.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-equipment.png",
+      "note": "Unlocked equipment and vehicles.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-equipped.png",
+      "note": "Actual squad carrying a sniper rifle; direct recipient selection.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/squads-manage.png",
+      "note": "Squad management actions.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "ui-components/squad-delete-confirmation.png",
+      "note": "Squad delete confirmation, cancelled.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/main-menu-desktop.png",
+      "note": "Desktop main menu with centered portrait UI.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/explosion-airborne.png",
+      "note": "Actual accepted fireball/impulse, tick 4; valid 3D blast point.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "effects/casualties.png",
+      "note": "Actual explosion aftermath at tick 84 (35 damage is nonlethal to a full-health soldier).",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/truck-front.png",
+      "note": "Actual truck, front oblique relative to hull yaw; staged crew.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/truck-rear.png",
+      "note": "Actual truck, rear oblique relative to hull yaw; staged crew.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/walker-front.png",
+      "note": "Actual walker, front oblique relative to hull yaw; staged crew.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/walker-rear.png",
+      "note": "Actual walker, rear oblique relative to hull yaw; staged crew.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/dozer-front.png",
+      "note": "Actual dozer, front oblique relative to hull yaw; staged crew.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/dozer-rear.png",
+      "note": "Actual dozer, rear oblique relative to hull yaw; staged crew.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/enemy-default.png",
+      "note": "Actual default enemy; flat documentation stage with canonical biome enemy dressing applied by the game renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/enemy-blasted.png",
+      "note": "Actual blasted enemy; flat documentation stage with canonical biome enemy dressing applied by the game renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/enemy-canyon.png",
+      "note": "Actual canyon enemy; flat documentation stage with canonical biome enemy dressing applied by the game renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/enemy-snow.png",
+      "note": "Actual snow enemy; flat documentation stage with canonical biome enemy dressing applied by the game renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/enemy-jungle.png",
+      "note": "Actual jungle enemy; flat documentation stage with canonical biome enemy dressing applied by the game renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "units/enemy-countryside.png",
+      "note": "Actual countryside enemy; flat documentation stage with canonical biome enemy dressing applied by the game renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    }
+  ],
+  "failures": [],
+  "errors": []
+}

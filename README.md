@@ -19,6 +19,8 @@ Before recommending analytics, architecture, tools, or product changes, inspect 
 
 For engineering context, explicitly read the relevant notes in [CLAUDE.md](CLAUDE.md), including the shared collision API, canonical soldier model/pose, and [3D modeling guide](art/MODELING.md). Codex guidance starts in [AGENTS.md](AGENTS.md), which preserves the mandatory visual-reference workflow; do not rely on automatic loading of `CLAUDE.md`.
 
+For current implemented appearance, start with the [visual reference library](docs/visual-reference/README.md): indexed screenshots, unit/equipment/prop closeups, observed style, coverage gaps and repeatable capture instructions. Open the relevant images before visual work; historical references and concept art are labeled separately.
+
 ## Local development
 
 Requires Node 22.14 or newer.

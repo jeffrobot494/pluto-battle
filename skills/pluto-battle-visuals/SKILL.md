@@ -5,6 +5,12 @@ description: Ground Pluto Battle / Plutonian Tactics game art, UI mockups, chara
 
 # Pluto Battle visual identity
 
+## Current implementation library (consult first)
+
+Repository-relative [docs/visual-reference/README.md](../../docs/visual-reference/README.md) indexes current local captures, the observed style guide, coverage/gaps, canonical asset links and a repeatable capture procedure. Read it and open relevant current images before relying on the historical sources below. Full viewport screenshots, staged game-renderer exports and source-derived icon sheets are labeled separately. Current source and user direction govern.
+
+The current ship/mission/squad UI uses lime holographic tokens from `src/holo-theme.css`; the teal tokens and older squad brief below are historical context. `src/biomes.ts` now defines cream/violet countryside enemies, magenta/yellow jungle enemies, spiked mustard/magenta blasted enemies, stocky teal/amber canyon enemies and boxy orange/cyan snow enemies. The default brown/red capsule remains valid for undressed sandbox enemies. Do not flatten current biome variants into the old default identity. Deployment's squad panel is currently hidden; equipment recipient interaction has evolved. Inspect implementation and current captures before implementing old layout directions.
+
 Read this before visual work in this repository. Paths below are relative to this skill folder unless explicitly repository-relative. Open the relevant images with the available image-viewing tool; reading filenames or this description alone is insufficient visual grounding.
 
 The maintained project copy is `skills/pluto-battle-visuals/SKILL.md` at the repository root. When using an installed personal copy while working in this repository, prefer the maintained project copy if it has newer guidance.

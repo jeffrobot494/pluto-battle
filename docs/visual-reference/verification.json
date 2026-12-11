@@ -1,0 +1,1505 @@
+{
+  "verifiedAt": "2026-12-11T01:10:19.303Z",
+  "captureCommit": "a07e77782727c95d3c920897ba8a27e70302de19",
+  "workingTreeAtVerification": [
+    "M AGENTS.md",
+    " M README.md",
+    " M analytics/builds.json",
+    " M content/library.json",
+    " M skills/pluto-battle-visuals/SKILL.md",
+    "?? docs/",
+    "?? scripts/capture-visual-reference-editor.mjs",
+    "?? scripts/capture-visual-reference.mjs",
+    "?? scripts/index-visual-reference.mjs",
+    "?? scripts/review-visual-reference.py"
+  ],
+  "imageCount": 183,
+  "imageBytes": 83532143,
+  "levelCoverage": [
+    {
+      "id": "424218804-2315258865-837262644-2494022593",
+      "name": "Zoro Canyon Stand",
+      "biome": "countryside",
+      "terrain": "canyon",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "3108361068-487241329-1908014164-1547061481",
+      "name": "Zenobia Landing",
+      "biome": "countryside",
+      "terrain": "canyon",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "2737476619-4249550674-1239685841-1308190872",
+      "name": "The Cliffs of Zenobia",
+      "biome": "countryside",
+      "terrain": "fortress",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "3310739367-537510091-1427952054-1613781390",
+      "name": "Zenobia's Last Stand",
+      "biome": "countryside",
+      "terrain": "canyon",
+      "published": false,
+      "captured": true
+    },
+    {
+      "id": "vesper-crater-field",
+      "name": "Crater Field",
+      "biome": "blasted",
+      "terrain": "craters",
+      "published": false,
+      "captured": true
+    },
+    {
+      "id": "vesper-broken-ridge",
+      "name": "Broken Ridge",
+      "biome": "blasted",
+      "terrain": "terraces",
+      "published": false,
+      "captured": true
+    },
+    {
+      "id": "balboo-first-landing",
+      "name": "Landing Zone",
+      "biome": "canyon",
+      "terrain": "mesas",
+      "published": false,
+      "captured": true
+    },
+    {
+      "id": "balboo-high-ground",
+      "name": "High Ground",
+      "biome": "blasted",
+      "terrain": "terraces",
+      "published": false,
+      "captured": true
+    },
+    {
+      "id": "3418417033-4214368300-4049490687-2155801458",
+      "name": "Sectoid Prime I",
+      "biome": "blasted",
+      "terrain": "craters",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "1899484500-413750389-2068517844-2623500416",
+      "name": "Sectoid Prime II",
+      "biome": "jungle",
+      "terrain": "craters",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "1403389159-2222388689-116399625-4196556107",
+      "name": "Sectoid Prime Alpha",
+      "biome": "blasted",
+      "terrain": "terraces",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "1024374036-1624170414-229889577-87202256",
+      "name": "Editor-Test-11-23",
+      "biome": "canyon",
+      "terrain": "canyon",
+      "published": false,
+      "captured": true
+    },
+    {
+      "id": "1403785823-667967081-513658031-2602943539",
+      "name": "Epsilon IV",
+      "biome": "canyon",
+      "terrain": "terraces",
+      "published": true,
+      "captured": true
+    },
+    {
+      "id": "1870018698-1351552411-1748386995-532202609",
+      "name": "Ancient Jericho",
+      "biome": "jungle",
+      "terrain": "escarpment",
+      "published": true,
+      "captured": true
+    }
+  ],
+  "sources": [
+    {
+      "file": "package.json",
+      "sha256": "f23342ffef0235f23bd4dcf957f140033cc94964f0e962a2f6ff98b5ba54e0a5"
+    },
+    {
+      "file": "content/library.json",
+      "sha256": "2a4d55fbeef424f73dd0bed6f091a8b80d0d958447f976a19a829ed219ec6cdc"
+    },
+    {
+      "file": "content/game-settings.json",
+      "sha256": "274e48dfb92e502bf78cf1c68453140b21ada35c4b359b45307d00dfcd5f027f"
+    },
+    {
+      "file": "content/tuning-defaults.json",
+      "sha256": "a8a10cc0ad8ca883013f7f27722ad0defb5af04c788bed22d895b65dda8f04b9"
+    },
+    {
+      "file": "src/biomes.ts",
+      "sha256": "b671ed273ea88811afd40dad91ef654cb8809ca7d22e172bbf07aa5760b8e637"
+    },
+    {
+      "file": "src/terrain-archetypes.ts",
+      "sha256": "70e938da7e8f3f9c13091e2d57fbd05de896d98f0b73cd3d5aed51ba0ad18ed8"
+    },
+    {
+      "file": "src/soldier-model.ts",
+      "sha256": "6e35cd38456d6cff3eb32bd83d76eb121dbf93778ff312b55c3ec4c69dc30625"
+    },
+    {
+      "file": "src/soldier-pose.ts",
+      "sha256": "83192ff4544c39199f4aad548abb7f7de1a5817daf316555933c9c4e9d03afe4"
+    },
+    {
+      "file": "src/rank-armor.ts",
+      "sha256": "30892e44b4c03a7ad9d9f4fd651c23d46fb51f9dd7c22e4f45f1daa871bca205"
+    },
+    {
+      "file": "src/vehicle-types.ts",
+      "sha256": "f7d5d14482a6dc803591be13de3f78fdfe5ddb10de7aa0bc24953c7850fe41c8"
+    },
+    {
+      "file": "src/vehicle-models.ts",
+      "sha256": "8bb5bfdc7b7c57ef63ff5f2b0e4e0b545425676aa24bc234451ae66d76588b8e"
+    },
+    {
+      "file": "src/upgrades.ts",
+      "sha256": "979d2000e55a00d7bf274570a276a4da0e6ba1eb9d50cf9c713528c17f261657"
+    },
+    {
+      "file": "src/ui-icons.ts",
+      "sha256": "8a7e1cc7f11f95190ecdfd01cbc16935310ef305202d87e3b195f8e5dd38c5cf"
+    },
+    {
+      "file": "src/holo-theme.css",
+      "sha256": "5196a2e92ed35d5c984736a9acab6c6e54e1bf068ea74d949784de4196235984"
+    },
+    {
+      "file": "src/mission.css",
+      "sha256": "18a4569f7140fc55fd0aa6b4603660a26c21ab91c38dec49fb7410a0ef18b110"
+    },
+    {
+      "file": "src/menu-ship-frontend.ts",
+      "sha256": "c9b57619aea8d983a31b6f9c4ff1cd6bfcf46272ecf4cfa684fe1113183fc0df"
+    },
+    {
+      "file": "src/mission-deploy.ts",
+      "sha256": "4556046edb293465f72c8045625390a7e0187b3c09172d4f819438cd680d6ddc"
+    },
+    {
+      "file": "src/mission-battle.ts",
+      "sha256": "d9def16285535ed840cdd14ec05e421849fa661b2213636ffb4cb1c0b25a8669"
+    },
+    {
+      "file": "src/biome-props.ts",
+      "sha256": "aaf641eafcbd5dc6648bb724e961a850f29840b322f6a7f49326edd3c517ca26"
+    },
+    {
+      "file": "src/cover.ts",
+      "sha256": "452636bc06a7320693112b13433079ab36ea8709a90cab1f89627d73e3a37e97"
+    },
+    {
+      "file": "src/renderer.ts",
+      "sha256": "36e110e57bd96db9b96e200997c658f109deb72083efd370afae6c5d68a2d225"
+    }
+  ],
+  "images": [
+    {
+      "file": "battlefields/biomes/blasted.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 661968,
+      "sha256": "930206b15adffefbb16ad262cfe4895a9081874818c9426cafe5ada03607d864"
+    },
+    {
+      "file": "battlefields/biomes/canyon.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 772015,
+      "sha256": "a1beb69eef6c87c92feee25a525be438c71bc50543766f54163bff64a58e93bc"
+    },
+    {
+      "file": "battlefields/biomes/countryside.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 725073,
+      "sha256": "fe9386ee3488cbbef21a041004671b747e775dfdc3d728d678cff58419a8bf15"
+    },
+    {
+      "file": "battlefields/biomes/jungle.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 641684,
+      "sha256": "38ab3da6c4985c144f442b4a94297ef49ae240744a38d7057daf7249976a2e75"
+    },
+    {
+      "file": "battlefields/biomes/snow.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 597848,
+      "sha256": "a0a80d03a6cf5ca19f112af784cdb6da8071632744a636e573287d0f8e4858ce"
+    },
+    {
+      "file": "battlefields/levels/1024374036-1624170414-229889577-87202256.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 1273490,
+      "sha256": "978515ed56cf239b3cc11aa0c99cf5b57fd0c66e94190fbb9c1a26bb59634fcf"
+    },
+    {
+      "file": "battlefields/levels/1403389159-2222388689-116399625-4196556107.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 279351,
+      "sha256": "7787ca0f072ec74dd49d58804c1f2bf1a6bd421e42bd5e517096723b8efc58cc"
+    },
+    {
+      "file": "battlefields/levels/1403785823-667967081-513658031-2602943539.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 380738,
+      "sha256": "553ab962ef968402b0d0fc44e2f3db1bf168ea504e147532d2fdd2167b33ee0b"
+    },
+    {
+      "file": "battlefields/levels/1870018698-1351552411-1748386995-532202609.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 276133,
+      "sha256": "6fe1dc227a6e6f41f4f4e3071aa25ee2b1ab9fff52b0e02901f19dbe63a9a5a1"
+    },
+    {
+      "file": "battlefields/levels/1899484500-413750389-2068517844-2623500416.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 251736,
+      "sha256": "b46644697b1f0b7af15667e675eeac823a450b93010976b98d885c9240759b05"
+    },
+    {
+      "file": "battlefields/levels/2737476619-4249550674-1239685841-1308190872.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 251539,
+      "sha256": "aeee2279bfa829ba20b031426ddbe417ecd7ab03f06c0bb900e75d117dd0d173"
+    },
+    {
+      "file": "battlefields/levels/3108361068-487241329-1908014164-1547061481.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 265290,
+      "sha256": "0a78a28d860c867a9cb47a09e9c35a91c248daefa11ef4511c7b7ca3a89da38d"
+    },
+    {
+      "file": "battlefields/levels/3310739367-537510091-1427952054-1613781390.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 663213,
+      "sha256": "4e5307602eb187c82e78566b52cd3e0441e1e766f8555702b1f056dadf8ee448"
+    },
+    {
+      "file": "battlefields/levels/3418417033-4214368300-4049490687-2155801458.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 260536,
+      "sha256": "b35b690d43db07c1141eababd78582a95f003f32562207cb2bda96830a0a18f9"
+    },
+    {
+      "file": "battlefields/levels/424218804-2315258865-837262644-2494022593.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 268062,
+      "sha256": "283a0f9863d4dfc53d886cd656304835e5f02082ebec5cefa0d6b294ce2218cf"
+    },
+    {
+      "file": "battlefields/levels/balboo-first-landing.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 576002,
+      "sha256": "b3f2c8cc7c26befd9e75f72eaa05ff95488de3d7ed0629331e589d71587a6aaf"
+    },
+    {
+      "file": "battlefields/levels/balboo-high-ground.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 604662,
+      "sha256": "187d3f688b850a2f88ac23d0b7253ac1758b06d67e9b72575d64f28cb691c42d"
+    },
+    {
+      "file": "battlefields/levels/vesper-broken-ridge.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 598377,
+      "sha256": "e35ccca977deff5bc7e9499c2157758f79c3a4ddf2b699ae39e66844f3cc461a"
+    },
+    {
+      "file": "battlefields/levels/vesper-crater-field.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 663743,
+      "sha256": "cc3c9cbddfbd9eea71c4cba39dd141cc5c8c08a385f2d5c7659cc3a2dfb4f95a"
+    },
+    {
+      "file": "battlefields/structures/alien-tree.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 570321,
+      "sha256": "a3e95f0b23b4e22710eebc46ba1bb77d7d5037c245c18d0b9bfb682b71a3033e"
+    },
+    {
+      "file": "battlefields/structures/barricade.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 578143,
+      "sha256": "4f48c3f04468edc4a6d7fd80bea3f5d1d883fdff20b34cf623c26f427781435a"
+    },
+    {
+      "file": "battlefields/structures/boulder.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 582575,
+      "sha256": "81d4ef12fa197783be0645766f47fa960bab3a91516c1876aea9710aa3afd6a6"
+    },
+    {
+      "file": "battlefields/structures/cargo.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 574667,
+      "sha256": "61b61ebf4f0315a8da27be965d2486c0475ccf683d06c1fa54b2304e51d161cc"
+    },
+    {
+      "file": "battlefields/structures/crashed-ship.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 554737,
+      "sha256": "9b8f99d715b6d5653f2c28240ec641320771e342f8c38ad5f09ed8b9ad8b6087"
+    },
+    {
+      "file": "battlefields/structures/creature-bones.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 578263,
+      "sha256": "09d747e68bf9fc4b1ad2f3fddbb34854780af870a08f3524d12c0b60d4cbd6ec"
+    },
+    {
+      "file": "battlefields/structures/dead-creature.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 546407,
+      "sha256": "cacdf95c1f36f2a7bf89d8409d65bc93f0022f19ace9b4fb812151b61f1eedab"
+    },
+    {
+      "file": "battlefields/structures/dome-house.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 562743,
+      "sha256": "204493459ee3df48587658a567e3e99812f0e3ce918e3f33ccf767f51eda3c22"
+    },
+    {
+      "file": "battlefields/structures/dome-hut.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 580652,
+      "sha256": "1b892f403ae9fe9a24f7a651fa0ab346d75a8a5c1fdc7c85a799a33b5baf11d0"
+    },
+    {
+      "file": "battlefields/structures/drill-rig.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 553131,
+      "sha256": "87f2ade54fa114bb416ab983f1c9060c4068212b17804a91d093c2d45fdd2073"
+    },
+    {
+      "file": "battlefields/structures/fungal-spires.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 587356,
+      "sha256": "9bc8a64f64176839987f8e37d594660ab0d6de376173f6e8d75faac45f7f917a"
+    },
+    {
+      "file": "battlefields/structures/greenhouse.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 571856,
+      "sha256": "ad51e5feaabd9ef0737a69930dbf0df479c3346eea4d235eded2f4746a03b104"
+    },
+    {
+      "file": "battlefields/structures/hoodoo.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 570534,
+      "sha256": "628a08ddd632bded2ba54a278c2081758c6d4ee1d07d10e2096426a801275874"
+    },
+    {
+      "file": "battlefields/structures/ice-crystal.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 584383,
+      "sha256": "e88fac1d284b01f2ee327af4b2e57bd17050ecbb69ee7cae3144b6ab9cf3ce08"
+    },
+    {
+      "file": "battlefields/structures/ice-lattice.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 566302,
+      "sha256": "f539d5de537f9a2db14b165f13049a73eb255ba23fb8b6810bd6e6ddae6044ab"
+    },
+    {
+      "file": "battlefields/structures/meadow-rocks.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 586278,
+      "sha256": "6847e6ce47fc91980f4a38f949871cd50d103fc83a70473fd311e3cd7512d565"
+    },
+    {
+      "file": "battlefields/structures/meadow-tree.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 574170,
+      "sha256": "388a3ebd40818d3a24b1ca0aa4f713a71611d5da533bd80ba8716e55d59cfcf0"
+    },
+    {
+      "file": "battlefields/structures/mine-shaft.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 488067,
+      "sha256": "52c5f7a0630a3a326140dbb0ee3b1fc8e474fb22b2dcfccb4c1fb674a21f5a4c"
+    },
+    {
+      "file": "battlefields/structures/mining-hall.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 545754,
+      "sha256": "1fc9ed7cdb6fabf74fd5bed57ee2eefba120b40e7ed850e558d2dbbfa39b19b1"
+    },
+    {
+      "file": "battlefields/structures/mining-rig.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 569615,
+      "sha256": "40342a0eecad5b03b6f6113d93402058c57f7f7fbd90d915ba30d8f5af8edd8c"
+    },
+    {
+      "file": "battlefields/structures/mushrooms.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 585255,
+      "sha256": "f62eca994d0acbdb330c10bc16cd1150c4558d691dac42278c8684c8047ad0fa"
+    },
+    {
+      "file": "battlefields/structures/ore-hauler.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 551272,
+      "sha256": "3af6d027fdf7c20a982925b0af028d37827b96509d905e4770b9c01605182660"
+    },
+    {
+      "file": "battlefields/structures/ore-heap.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 577869,
+      "sha256": "909c7a8694e5ddaf48c53077c410499e52dbc3dbb48c47659a1a6658e7c2afbe"
+    },
+    {
+      "file": "battlefields/structures/prefab-hut.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 564552,
+      "sha256": "9df0fae3df2c4e1b5c7977608f3692bf83f7061cbd2d24b8d0b8245b80dc799c"
+    },
+    {
+      "file": "battlefields/structures/radio-outpost.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 565193,
+      "sha256": "3f650c5aabae6752376d6bb08d58c89485b385afde1e991b3f1e825a375b0269"
+    },
+    {
+      "file": "battlefields/structures/sectoid-barricade.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 586010,
+      "sha256": "a66f33af0ae57c31e84dde4bee7169f7917204384fc6b1acb9a036e9c10f269e"
+    },
+    {
+      "file": "battlefields/structures/sectoid-boulder.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 584274,
+      "sha256": "4d005708fbc7dc460d1ceaf12953656a9d632706988b08bb2a27abc5991d94a0"
+    },
+    {
+      "file": "battlefields/structures/sectoid-cargo.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 577353,
+      "sha256": "6bead5bec9b6f2712b61fbcf919278134466d6ccf8250827d48a47e1b78e1ca6"
+    },
+    {
+      "file": "battlefields/structures/sectoid-spire.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 590502,
+      "sha256": "d66849934c87b81c4c0597c994f2a7dced71f8c45402be0e1483246dfcc5ff71"
+    },
+    {
+      "file": "battlefields/structures/sectoid-wall.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 580801,
+      "sha256": "7b4b1213770d826528a2745215a69a632a8f2c608370f1373f40feb7762ac047"
+    },
+    {
+      "file": "battlefields/structures/sectoid-wreck.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 556500,
+      "sha256": "24d8b617b238209cfa63918a1dd6a4b302ec6aa9a787d8bf15b8eb6ad61fe149"
+    },
+    {
+      "file": "battlefields/structures/smoking-crater.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 577098,
+      "sha256": "5c9a5821bc7a893115c53a525f88dffafcb95c68210fa2d6a8d0842141b4637b"
+    },
+    {
+      "file": "battlefields/structures/spire.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 588254,
+      "sha256": "1f46c28d1e5b6a5166fbc6dc29353b7fac957ed997aff2e40944e07e8bb00f92"
+    },
+    {
+      "file": "battlefields/structures/wall.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 579788,
+      "sha256": "c5a095677c2adc66f7b56753d8ff54b4a65589bd90181790f6c386e04a18418c"
+    },
+    {
+      "file": "battlefields/structures/watch-post.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 560127,
+      "sha256": "42bd3306bb6c98311cccee4eeb1ac36e4345f719b2e9b470f546cfe5e9a89163"
+    },
+    {
+      "file": "battlefields/structures/wreck.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 554836,
+      "sha256": "7fd6d3bdb716323a20793c3fb626e33441c7d0e071406b36638e75f08c8aabdd"
+    },
+    {
+      "file": "battlefields/terrain/badlands.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 624730,
+      "sha256": "7760ab6ebf2ff07d5d9df54065140e112dd9517fa0ffa7551775fba451905fd0"
+    },
+    {
+      "file": "battlefields/terrain/blades.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 609876,
+      "sha256": "01ee067a48bf89af8b7ba8e69558f100fda6741a4396d6716fbbe8c42a65bfe8"
+    },
+    {
+      "file": "battlefields/terrain/canyon.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 772849,
+      "sha256": "e2e4e03e83e9b422b59b898da3ca1acbf39d53018d647e1ffe03268a5de0a94b"
+    },
+    {
+      "file": "battlefields/terrain/craters.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 657760,
+      "sha256": "40c3b3f30916b69e0a69f1cf91fbef851466991b9b965108fc275758d304806f"
+    },
+    {
+      "file": "battlefields/terrain/escarpment.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 530450,
+      "sha256": "bbce88aeff6fa6f56c5db6ec347d21b1ec8edaa360efc0dfbb05c6ee86881aae"
+    },
+    {
+      "file": "battlefields/terrain/fortress.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 834891,
+      "sha256": "59dd2b72da73a1d66d204812de3c6fdd0a53d5a11eb5ddc80b155d6d49523f17"
+    },
+    {
+      "file": "battlefields/terrain/ice.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 598471,
+      "sha256": "ed7367acf46e21f0099ce90fd851c29cc6f9a721676e1e63c57cc836f52964db"
+    },
+    {
+      "file": "battlefields/terrain/massif.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 503059,
+      "sha256": "86a3ec13b2a1afebc9f4e5c55ffee85e45c6706596cc30ff3227310a550ff1fa"
+    },
+    {
+      "file": "battlefields/terrain/mesas.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 528550,
+      "sha256": "05f208385ea6cbcea8be6f1adb99bc1b8eea3f5b7e558304d482433384d102bd"
+    },
+    {
+      "file": "battlefields/terrain/terraces.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 577369,
+      "sha256": "1709b40355d9e15b32aa74ee1afc8e7cb5ec112a9a9c0f8e5003f4fd48503942"
+    },
+    {
+      "file": "battlefields/terrain/valley.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 583870,
+      "sha256": "7cf9c160d163a8b1c04ec861840aeeafbc070594ebf62cc2e21e6950571ede84"
+    },
+    {
+      "file": "effects/casualties.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 655772,
+      "sha256": "825a3141f83c3e0f88ee02f5dd461890563d9255bb05c09199c876937d601cda"
+    },
+    {
+      "file": "effects/death-corpse.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 596310,
+      "sha256": "f7d36dc690659cd1904bf16440f018e00d5d9f867c15a335110536c3fb45c6da"
+    },
+    {
+      "file": "effects/explosion-airborne.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 623944,
+      "sha256": "a9e296799b30283d73dd0bee36917d5c189428bd8c958717ea9cdea88d0d626a"
+    },
+    {
+      "file": "effects/hit-expression.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 587021,
+      "sha256": "cc516579233c2e1acc2880bcaad384b9c2c9d97fd26e2ff93868e90c6b3c3337"
+    },
+    {
+      "file": "effects/laser-projectiles.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 594357,
+      "sha256": "948da762e0c0183af7b7405a3ddd8ebf5dda25066e2ae551a296cac9b752b2a9"
+    },
+    {
+      "file": "effects/plasma-active.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 535490,
+      "sha256": "fd2fa9e7dcd53f991db500cff3c20130392739397fd2ea9a4941f634193faeb5"
+    },
+    {
+      "file": "effects/plasma-target.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 607189,
+      "sha256": "abe3900754ba40fc3a401cf943646423917c87a80c709dc9bced7e807a275e19"
+    },
+    {
+      "file": "effects/reinforce-active.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 604081,
+      "sha256": "4b751f70f7acaaa883dea0e8fa9df7f1da9be04e75f9dd9c2952a3bb7e59056e"
+    },
+    {
+      "file": "effects/reinforce-target.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 607660,
+      "sha256": "4aa2ea549b49c831d44061b0075734bb495b59646b18aa93b07177ebf53b000a"
+    },
+    {
+      "file": "effects/rocket-flight.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 594342,
+      "sha256": "34ee5c9960cdfbe9d3c8db765a62e958fd1476070fce07fd11e39e40821fbd89"
+    },
+    {
+      "file": "effects/smoke-active.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 617967,
+      "sha256": "80edb1257d1b9f7382230eaaa12ad7256fb2dd5882cd34c74c8289a3392c4982"
+    },
+    {
+      "file": "effects/smoke-target.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 608351,
+      "sha256": "cbb1fc8a3488a5bdaa2366a4a48a07787fb27b196e6878d3124863776d730b9a"
+    },
+    {
+      "file": "effects/teleport-active.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 456295,
+      "sha256": "1d8ff866a5f8976a4e165c27e343b24e3f19bd00745e998ce40c0cf2fc08b878"
+    },
+    {
+      "file": "effects/teleport-target.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 603739,
+      "sha256": "3763a885ccbb70148050247c1aaf07488d25f5fbf24bc6cabeea6233ebb07952"
+    },
+    {
+      "file": "icons/canonical-glyphs.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 36894,
+      "sha256": "f4a4ba0971c6860ffb34d798d51c6e4912cf53a9c318841efddf5ab9e7da79a3"
+    },
+    {
+      "file": "screens/armory-abilities.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 172909,
+      "sha256": "a91472e8e6d2e57189199467668944757e74cddd89430209d718f5ea7049b654"
+    },
+    {
+      "file": "screens/armory-new-player.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 173207,
+      "sha256": "b8cb21d751fbe6663d5b2cb85238133b638066fdbe2a5c230c756f1007863118"
+    },
+    {
+      "file": "screens/battle-hud.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 374842,
+      "sha256": "124b8603a2a9ba07e2b5c92a16a79a85fef49651ac2cde267cdb0a7c267ceeeb"
+    },
+    {
+      "file": "screens/battle-menu.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 223365,
+      "sha256": "cb7c2a8db46ddb1e81d76fe57b776aaee72a11c9bcaa2866cd34a9d1f52043ba"
+    },
+    {
+      "file": "screens/battle-paused.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 380152,
+      "sha256": "1b6201a14712d690c72595eb173e7306148f9df24cd723f1f09dc5d5cb6b2b3b"
+    },
+    {
+      "file": "screens/battle-retreat-warning.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 211742,
+      "sha256": "82d272282c4689e2ec8660db9a1c259866f0430ad44e34908d9646bb97de0d3d"
+    },
+    {
+      "file": "screens/buttons/armory.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 56293,
+      "sha256": "de326ef9642bc9bc6dc3e1db122ba883f94af5358e1a49e8459d7e3f8e1b8934"
+    },
+    {
+      "file": "screens/buttons/campaigns.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 129502,
+      "sha256": "8927aa35448a1deb0ac9e65f28211b57c8ca65a79c393d35921682a7067431d2"
+    },
+    {
+      "file": "screens/buttons/main-menu.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 21277,
+      "sha256": "93e92f85f48adf5fa082073802222765d7d2910e0fc6331a0a9970b13285ca1c"
+    },
+    {
+      "file": "screens/campaign-victory.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 243762,
+      "sha256": "f845fe3bb55ee96740171036f7ad52633f945041c1891ec3a8514821db8090e8"
+    },
+    {
+      "file": "screens/campaigns-completed.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 238294,
+      "sha256": "d86910daddda9ca130ac0c621d100f569902e1e2168dfbff0bba4413aa0b5bf0"
+    },
+    {
+      "file": "screens/campaigns-locked.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 237666,
+      "sha256": "84ab9470f6073607da74355b43a4b371d9f908644dca6171da1659defb611723"
+    },
+    {
+      "file": "screens/campaigns-unlocked.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 238112,
+      "sha256": "9bd616641b5b9d86303728cbc9968b4691306dc711cd28e1c5b39789c7c2aa10"
+    },
+    {
+      "file": "screens/deployment-empty.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 380773,
+      "sha256": "05ae9508ab42b7ba0ce8956c8e18598ea169e39250e04cb068c0d9b84b372378"
+    },
+    {
+      "file": "screens/deployment-placed.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 384358,
+      "sha256": "ddc237b5f0c1f92a62b8cec9709a8dbcd1577467b40f6c4dd1df8178714f12cd"
+    },
+    {
+      "file": "screens/editor/campaign-editor.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 148786,
+      "sha256": "a226a78a4195d0fe26001a8c1774ce852e91f4ce364a10763fdab82338ac3ce1"
+    },
+    {
+      "file": "screens/editor/game-settings.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 15741,
+      "sha256": "1b31c3f1354f759594140510768b7c7402819c02a76d6ec11e52ef714971246d"
+    },
+    {
+      "file": "screens/editor/level-editor.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 248959,
+      "sha256": "50631181eec183c3b7a7278a3e177f714fdfa3ca4a6ea92db6f51b81da2b14a6"
+    },
+    {
+      "file": "screens/editor/levels/1024374036-1624170414-229889577-87202256.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 270192,
+      "sha256": "3436ad70f6ccd729bbe69ff2b8f9dfc6500b1c42a58d35acaf9921916ea69288"
+    },
+    {
+      "file": "screens/editor/levels/3310739367-537510091-1427952054-1613781390.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 311508,
+      "sha256": "25ae81c80f36bec1c8e94f786a57409f008a842fa7f326a439ced420c7b958c7"
+    },
+    {
+      "file": "screens/editor/levels/balboo-first-landing.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 347340,
+      "sha256": "1afbaab65a60a00c66b25aec1e2b643ff53dad61c09d0d940518d6a65ce43f20"
+    },
+    {
+      "file": "screens/editor/levels/balboo-high-ground.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 262714,
+      "sha256": "8a7600923628338435a16f321076f1b6ac384dc5130b308c9e1a65cf0f635771"
+    },
+    {
+      "file": "screens/editor/levels/vesper-broken-ridge.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 284810,
+      "sha256": "7b9593295983334a37ec1a9b7d6837401bb93fb2bafdb1f7121e4a45525bdc2b"
+    },
+    {
+      "file": "screens/editor/levels/vesper-crater-field.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 355864,
+      "sha256": "950d83a1e369962c947d9214cda81a17234f98ea1e36e7e46e544c8ecc5f38dc"
+    },
+    {
+      "file": "screens/editor/settings-abilities.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 19939,
+      "sha256": "3d4a186ca539ac18b963452c0f57113155ac7629b452413b264adeaf68c3477d"
+    },
+    {
+      "file": "screens/editor/settings-profiles.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 16031,
+      "sha256": "7122716aba6ae3c32240ed503d9dd8c1abc3b52107f7383f34fca87bd7d9adec"
+    },
+    {
+      "file": "screens/editor/settings-ranks.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 26342,
+      "sha256": "2778723fd8c5ea1526556c606ea2f11981c31be338a755b582e5e6bad1713062"
+    },
+    {
+      "file": "screens/main-menu-desktop.png",
+      "width": 1280,
+      "height": 800,
+      "bytes": 561124,
+      "sha256": "a5308d7235425b14436bcb89f2db46dd99b4b352b20b787ca32a3dcdb2bbe3fb"
+    },
+    {
+      "file": "screens/main-menu.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 268430,
+      "sha256": "e8f51448f3ef4af7c1909786a28ec1c8979e15814a9033dc40eba902fded4fc9"
+    },
+    {
+      "file": "screens/mission-details.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 174539,
+      "sha256": "ec76e7debd6e54feb0b9511525bd8eedeef821356bd4c0f4f325df777ab433b2"
+    },
+    {
+      "file": "screens/mission-select.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 167265,
+      "sha256": "221c1fe4f28673d077f18719a6d7e920a4801859d17d113c4df890b1aee3dbe5"
+    },
+    {
+      "file": "screens/replay.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 644848,
+      "sha256": "9a6798bae6295503ada1fb69a674eedce1566ca8b2781fe9ab4124045e96a80f"
+    },
+    {
+      "file": "screens/results-defeat-simulated.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 300330,
+      "sha256": "12b15a84b6fd8cb707b136c049629a675ab582c41c9d4adb7003713fce8d48e3"
+    },
+    {
+      "file": "screens/results-victory-live.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 298193,
+      "sha256": "05b8ca0b92861d6d22e31c4d551f9bb73cd7ac2c8f5f02b461d13eda6499d816"
+    },
+    {
+      "file": "screens/results-victory-simulated.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 288511,
+      "sha256": "735927880a7b9f4711bd5b3dc02cffdc2e1ac772cd5014a7e52b76e6abc28387"
+    },
+    {
+      "file": "screens/sandbox-desktop.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 653055,
+      "sha256": "caeea66c1c6a55d72d6524a6bb8d15560745f28a4372dc300a3f0b36de7ae414"
+    },
+    {
+      "file": "screens/settings.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 163951,
+      "sha256": "2bf89403f27832491d410c839b8059b22c3ad820880d04c412570baaed2e564b"
+    },
+    {
+      "file": "screens/simulator-ready.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 214698,
+      "sha256": "670449b806ece154d7682ec9b47240e6834c1c68fa6744fa54f46d35f6a6c434"
+    },
+    {
+      "file": "screens/simulator-running.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 213835,
+      "sha256": "a13b58a662c064443c0fd4f3c6a0cde87096832dd182967da04016f7d67c96c7"
+    },
+    {
+      "file": "screens/squads-add.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 121711,
+      "sha256": "324677292beb930c30e2043de28ca851169302848db9f8d31441a6f4dab3e466"
+    },
+    {
+      "file": "screens/squads-choose-leader.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 125900,
+      "sha256": "f8aba6c7dbbf4ed00315a11ded359ce86e7dc1aac10530ae499313bff83631ec"
+    },
+    {
+      "file": "screens/squads-duplicate.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 50927,
+      "sha256": "caf14648ebc60bd98c304e77c54f71f4759b64b84fa2a4720a56505af219e7c2"
+    },
+    {
+      "file": "screens/squads-equipment.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 73593,
+      "sha256": "89b9c49b161467354c7f4d8c8ff31ee7c1e19b928bbc750671eb353fa61724aa"
+    },
+    {
+      "file": "screens/squads-equipped.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 78127,
+      "sha256": "13592db8ab37f2776db6a5fe59dafc91db54629dec88d33982495aba689494c5"
+    },
+    {
+      "file": "screens/squads-leader.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 46368,
+      "sha256": "07075af69ced7e0c4197beaee133e435ed76aa79e84eb8e15d9aa1c0ce384ee8"
+    },
+    {
+      "file": "screens/squads-manage.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 65532,
+      "sha256": "96c00908a80a2596ae219415120974ba7b506cdf2945b700c581751b0944229d"
+    },
+    {
+      "file": "screens/squads-recruit.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 118429,
+      "sha256": "deb486c04925ca5c2a5d56f1c63c37ecdee33e1227d923ac26d7d279837591cf"
+    },
+    {
+      "file": "screens/squads-remove.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 54465,
+      "sha256": "a6dc1443f3deff042db2d20172353537da5599b6463b7601da3bcf34402753fb"
+    },
+    {
+      "file": "screens/squads-selected.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 59859,
+      "sha256": "4b769eeeed20634e75e023dcf6afb9469d7df0d0b41668da903472851a9dc5f9"
+    },
+    {
+      "file": "screens/squads-unassigned.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 121065,
+      "sha256": "4226f63398bbb10405eb1320d5c998586dc2573db5bc60ea1f62f365c641d6a0"
+    },
+    {
+      "file": "screens/title.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 168268,
+      "sha256": "607eb38a432669694a530450fed377b1c7f06893e6666f61c62afb5371d628ab"
+    },
+    {
+      "file": "ui-components/reset-confirmation.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 91351,
+      "sha256": "ec5fc2b0aea826ccfcd809d844fc8434d621c6a8298b01316d8e8a6ab0b21399"
+    },
+    {
+      "file": "ui-components/sandbox-audio.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 518990,
+      "sha256": "2dfc6d94a0cf1df9579c441b8bc55f1e7d4ef1dbb738128f082c1bad3f792226"
+    },
+    {
+      "file": "ui-components/sandbox-diagnostics.png",
+      "width": 1280,
+      "height": 800,
+      "bytes": 666301,
+      "sha256": "d3c9f6c92796cf9a2f1d914e2809945ceea3cb6abc3db150c1a11e276e3b6559"
+    },
+    {
+      "file": "ui-components/sandbox-tuning.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 561882,
+      "sha256": "2887fcf3d62df708911dfb6d5d47d0fdde7b9e8164103a4ca58667bf07f421ab"
+    },
+    {
+      "file": "ui-components/soldier-card.png",
+      "width": 1280,
+      "height": 800,
+      "bytes": 703178,
+      "sha256": "c544d10fd2bdf1773617710b6921b96d6382ba3d67b2ebfca0e5c00b47b2d5a3"
+    },
+    {
+      "file": "ui-components/soldier-list.png",
+      "width": 1280,
+      "height": 800,
+      "bytes": 67630,
+      "sha256": "9f5e4fd6f6188061d742369af7be33e2094540c3409e439949f984f3a898b346"
+    },
+    {
+      "file": "ui-components/squad-delete-confirmation.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 56782,
+      "sha256": "b278336bcd7fc0a1c0ff7b581e27fefba837375c2b234540fdb80c8dd69c390a"
+    },
+    {
+      "file": "ui-components/squad-rename.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 49547,
+      "sha256": "71c47009b07258884a33b900fa6fdd4cc4931c95942b62c09d7d0f18fdd45901"
+    },
+    {
+      "file": "ui-components/tuning-00.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 561928,
+      "sha256": "ee1dec5f42eecd6e8e919d17fc4c060b62a7c9f4536c368fd648d9e245282af0"
+    },
+    {
+      "file": "ui-components/tuning-01.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 551076,
+      "sha256": "9840c290408ce33212955a8e644cdaa85c97aaa8693870e5c8d2831013a7fbb9"
+    },
+    {
+      "file": "ui-components/tuning-02.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 551255,
+      "sha256": "208cdacb866cac390a149986951cf80f1e1e8b9a60dd39c4750680d06105de87"
+    },
+    {
+      "file": "ui-components/tuning-03.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 551282,
+      "sha256": "78e9bc0685f48dbe7424d40be490674ba402ff5cd0196db8b72f7da2d19fe25d"
+    },
+    {
+      "file": "ui-components/tuning-04.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 551634,
+      "sha256": "da25b83ba54aedc6c3bf95b1cd83496f5e5174703dff86327f262558f3652a1c"
+    },
+    {
+      "file": "ui-components/tuning-05.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 570737,
+      "sha256": "ec6d47c6a0dfb4fcf779c9dc0c1266796cb38062a7580dd3e9cf8771a6104265"
+    },
+    {
+      "file": "ui-components/tuning-06.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 539191,
+      "sha256": "71150845d74f9dd0d2658e08782ecc1c6f86e351508b6ec1eb3735535b786a4f"
+    },
+    {
+      "file": "ui-components/tuning-07.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 589441,
+      "sha256": "5aebb3e9168226c143d8e2d4e6c5ce113f626e04590f51a948701a0f67087c18"
+    },
+    {
+      "file": "ui-components/tuning-08.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 589473,
+      "sha256": "90592e8e3e56e41aacb1ad88c356c342e0ab81236da58aaac5063d73acf69a67"
+    },
+    {
+      "file": "ui-components/tuning-09.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 597855,
+      "sha256": "995a5da57f6a7cd1476a75cb811d0053e9406c14ff2193003c22b7cd038544c3"
+    },
+    {
+      "file": "ui-components/tuning-10.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 538962,
+      "sha256": "b274742e08a3b517f90360c49b5a8cdd276d065b6775ab9a7ff71fa907deaf20"
+    },
+    {
+      "file": "ui-components/tuning-11.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 538577,
+      "sha256": "163c06b54f2921fd63b84d3611737d5f4758b0bb9c12a6a24a988382773d0791"
+    },
+    {
+      "file": "ui-components/tuning-12.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 538199,
+      "sha256": "9dfad78e26ed41b2a9c355159ae1244a2206eef89d7c96d55a6a5276107878b4"
+    },
+    {
+      "file": "ui-components/tuning-13.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 569935,
+      "sha256": "a24413a288a46496138642bcf6ed06a600de3aeb890f7a5828f83a88a5fe5671"
+    },
+    {
+      "file": "ui-components/tuning-14.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 538849,
+      "sha256": "57f3bcaaabfe2b27b5782f9b1948035d1f25ab3e4c56a9284751e74f3656f83d"
+    },
+    {
+      "file": "units/enemy-blasted.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 547148,
+      "sha256": "9adbd8063b218964f28f4907058b088ec62a1e93b0aae8ba9d8d320c82e82dc0"
+    },
+    {
+      "file": "units/enemy-canyon.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 541569,
+      "sha256": "d4cd0fc731daa9b581cf2e1d82a62ef65825040af2c7f1959eef7990a872eecc"
+    },
+    {
+      "file": "units/enemy-countryside.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 563886,
+      "sha256": "7347496dcd9234f5d3a703cb6ff7481a6b8e778c1519fdd9d4795a68e406b9dd"
+    },
+    {
+      "file": "units/enemy-default.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 542964,
+      "sha256": "9675a5f450c1c36af973be1ae8a00362f4e2ec0b086430c54cd2048a776212c2"
+    },
+    {
+      "file": "units/enemy-jungle.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 544914,
+      "sha256": "301f0f4df1c74a5b19bae123a3ef33acbb6cc3af780b4d319c046e3cf26548df"
+    },
+    {
+      "file": "units/enemy-snow.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 521146,
+      "sha256": "5c15283621e0d901a878ccaea33e1096afbf40dd783fdf8dd853eddfa0bd2c8c"
+    },
+    {
+      "file": "units/plutonian-rank-01.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 576760,
+      "sha256": "64b7101b391c7c632e75a645c2a1bc973ab61330072bd465a4376865d9392760"
+    },
+    {
+      "file": "units/plutonian-rank-02.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 579113,
+      "sha256": "ec92885099f888d4d1efac9daeb4d064ae97914016036ba73ab7180c78752581"
+    },
+    {
+      "file": "units/plutonian-rank-03.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 579121,
+      "sha256": "930657bf415c88108a2c18ead4d001e93cbc148874a0645f1511666dcbee0ed9"
+    },
+    {
+      "file": "units/plutonian-rank-04.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 580385,
+      "sha256": "db24569fa1f67058e7f4cf3d2a193ed2ebfe4b98d1abb9c650a0287527da73af"
+    },
+    {
+      "file": "units/plutonian-rank-05.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 583350,
+      "sha256": "ba512a3697f72fceaa21016507e513356c148938d5567be50e44a11bc978a9c7"
+    },
+    {
+      "file": "units/plutonian-rank-06.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 585131,
+      "sha256": "0dfc5eb91865165fa01db288e234bfc321305fb1b21e1e328540984296267e72"
+    },
+    {
+      "file": "units/plutonian-rank-07.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 586563,
+      "sha256": "88fb1e77e3ba65255329f7ba4b47533991dc6f40f443fbc03bece5a8714784f9"
+    },
+    {
+      "file": "units/plutonian-rank-08.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 599326,
+      "sha256": "bc9d4560e7e59130cee90a9257958c6ff7492bcbfe460acb1d2d206ab9847dac"
+    },
+    {
+      "file": "units/plutonian-rank-09.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 599473,
+      "sha256": "e88ec4b4008f0697dac2afde51e55c3ca3b301e4f05a86457d8c10b26e97dd6f"
+    },
+    {
+      "file": "units/plutonian-rank-10.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 599544,
+      "sha256": "3d58f71618e97d9d8a83aa9117542aa37880b89ef24066c2cf68b840a383b07d"
+    },
+    {
+      "file": "vehicles/dozer-front.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 509573,
+      "sha256": "dd6423099d45e015cc3c8e02620ab568901cb8833cdd7b150d57e5799a633054"
+    },
+    {
+      "file": "vehicles/dozer-rear.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 547700,
+      "sha256": "9583d3af132c48a7dac016678b1cd540e276f4658ec319d26d6c5cc9f98f630a"
+    },
+    {
+      "file": "vehicles/truck-front.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 585502,
+      "sha256": "e1f41be74569797768313aec5032241190fdfd6bbe11396df01db594a068ae47"
+    },
+    {
+      "file": "vehicles/truck-rear.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 607821,
+      "sha256": "51231139cc0fae30a96d1cebc37fba45e938261c40281a7888ddcb8fdcf9bc11"
+    },
+    {
+      "file": "vehicles/walker-front.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 540973,
+      "sha256": "47b06a79767c9a04f9fe0f08c3638920c7a7f72d98cd5cd2909d099e06b61ecc"
+    },
+    {
+      "file": "vehicles/walker-rear.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 572133,
+      "sha256": "72c2daf88011781aacea5523e5d8cfcc2da797d3eb1e33e72be39d39acf5e1ae"
+    },
+    {
+      "file": "weapons/heavy-laser.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 575155,
+      "sha256": "37d14ab2a451fd53a489acc9f87297b9e60a5f6ba538e66dc5877e4d685c35f5"
+    },
+    {
+      "file": "weapons/jumpjets.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 589641,
+      "sha256": "243692a563b567d984c106af5a5f021d2e7b47891ab788b0f1bfd64ee462dd8a"
+    },
+    {
+      "file": "weapons/rifle.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 575155,
+      "sha256": "37d14ab2a451fd53a489acc9f87297b9e60a5f6ba538e66dc5877e4d685c35f5"
+    },
+    {
+      "file": "weapons/rocket.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 572968,
+      "sha256": "654440e6711e9c239531917828d261ce7cac3f9f9cade9b91b7835a1ff92b3eb"
+    },
+    {
+      "file": "weapons/shotgun.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 576083,
+      "sha256": "fc0ef61851fd8a402823168caaa46aa9511bbb5664ee85563ce8f8859dada957"
+    },
+    {
+      "file": "weapons/sniper.png",
+      "width": 1000,
+      "height": 800,
+      "bytes": 579103,
+      "sha256": "73deed3aba2f93a43ae95efdfd506ee927fe5ddba3fcead7358ddd45c741839b"
+    }
+  ],
+  "captureFailures": [],
+  "editorFailures": [],
+  "pageErrors": [],
+  "issues": []
+}

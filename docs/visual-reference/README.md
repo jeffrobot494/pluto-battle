@@ -1,0 +1,43 @@
+# Pluto Battle visual reference library
+
+Current implementation evidence, captured locally on **2026-12-10 (America/Chicago)**. Start here before visual work, then **open the relevant images**. Current source and user direction take precedence when a capture becomes stale.
+
+These are actual game renders and screenshots, not generated concepts. This is a standalone Windows Chromium capture, not evidence of deployment, hosted RUN support, or physical-phone rendering/performance. Capture builds include existing developer tools solely to prepare progression, ranks, loadouts and outcomes; they must never be deployed.
+
+## Find a reference
+
+| Need | Start with | Source of truth |
+| --- | --- | --- |
+| Ship, title, current UI | [Title](screens/title.png), [main menu](screens/main-menu.png), [desktop](screens/main-menu-desktop.png), [Settings](screens/settings.png) | `src/menu-ship-frontend.ts`, `src/menu-ship/`, `src/holo-theme.css` |
+| Campaign and missions | [Locked planets](screens/campaigns-locked.png), [completed](screens/campaigns-completed.png), [mission details](screens/mission-details.png) | `src/frontend-menu.ts`, `content/library.json` |
+| Deployment and battle | [Empty](screens/deployment-empty.png), [placed](screens/deployment-placed.png), [battle HUD](screens/battle-hud.png), [menu](screens/battle-menu.png), [live retreat](screens/battle-retreat-warning.png) | `src/mission-deploy.ts`, `src/mission-battle.ts` |
+| Squads | [Unassigned](screens/squads-unassigned.png), [assembly](screens/squads-recruit.png), [equipment](screens/squads-equipment.png), [manage](screens/squads-manage.png) | `src/squad-hangar.ts`, `src/squad-hangar-scene.ts` |
+| Results | [Simulated victory](screens/results-victory-simulated.png), [defeat](screens/results-defeat-simulated.png) | `src/campaign-views.ts`, `src/report.css` |
+| Level layouts | [All level captures](catalog.md#battlefieldslevels) (published campaign missions and editor-only playtests) | `content/library.json`; existing `public/level-maps/` images are linked in the asset index |
+| Biomes and landforms | [Biome captures](catalog.md#battlefieldsbiomes), [11 terrain archetypes](catalog.md#battlefieldsterrain) | `src/biomes.ts`, `src/terrain-archetypes.ts` |
+| Infantry and rank armor | [Unit captures](catalog.md#units), [plain Plutonian](units/plutonian-rank-01.png), [rank 10](units/plutonian-rank-10.png), [default enemy](units/enemy-default.png) | `src/soldier-model.ts`, `src/soldier-pose.ts`, `src/rank-armor.ts` |
+| Guns and gear | [Weapon captures](catalog.md#weapons), [sniper](weapons/sniper.png), [jumpjets](weapons/jumpjets.png) | `src/soldier-model.ts`, `src/equipment.ts`, `src/config.ts` |
+| Vehicles | [Truck](vehicles/truck-front.png), [walker](vehicles/walker-front.png), [dozer](vehicles/dozer-front.png), [all angles](catalog.md#vehicles) | `src/vehicle-models.ts`, `src/vehicle-types.ts` |
+| Cover and structures | [Prop captures](catalog.md#battlefieldsstructures) including both shared cover styles and the mining kit | `src/cover.ts`, `src/biome-props.ts`, `src/cover-renderer.ts` |
+| Effects | [Effect captures](catalog.md#effects) | `src/ability-renderer.ts`, `src/renderer.ts`, `src/simulation.ts` |
+| Icons | [Canonical glyph sheet](icons/canonical-glyphs.png) and their in-context deployment/Armory/rail captures | `src/ui-icons.ts`, `src/upgrades.ts`; reuse exact SVGs |
+| Components and development UI | [Component captures](catalog.md#ui-components), [level editor](screens/editor/level-editor.png), [campaign editor](screens/editor/campaign-editor.png), [game settings](screens/editor/game-settings.png) | `editor/`, `src/tuning-panel.ts` |
+
+## Read before using
+
+- [Observed style guide](style-guide.md): implemented appearance, including changes from historical references.
+- [Full screenshot catalog](catalog.md): every retained image with its purpose and capture conditions.
+- [Asset index](asset-index.md): links to existing source assets; no copied GLBs, textures, maps or marketing art.
+- [Coverage and gaps](coverage.md): actual scope and limitations, not a claim to capture every possible frame.
+- [Capture procedure](capture-procedure.md): repeatable local build, browser capture, review and refresh.
+- [Capture manifest](capture-manifest.json), [editor manifest](editor-capture-manifest.json), [verification](verification.json): provenance, dimensions, hashes and recorded failures.
+
+## Evidence classes
+
+**Viewport screenshot:** the actual mounted game/editor UI. Portrait is 390×844, desktop 1280×800 or 1280×900; terrain inspection uses 1000×800. These are browser viewports, not physical-device captures.
+
+**Renderer canvas export:** the same running game's unmodified WebGL canvas rendered at the selected camera. HTML HUD is excluded so models, props and effects remain visible. These staged closeups are not separate player screens. Their manifest entries identify this explicitly.
+
+**Icon sheet:** exact source SVG paths rendered into a labeled documentation layout. It is not a screenshot of an implemented icon-browser screen.
+
+**Historical / concept:** existing material under `skills/pluto-battle-visuals/references/`, `art/`, `images/` and `prototypes/` retains its prior status. Do not present concept art as shipped gameplay or use old UI over the current lime hologram implementation.

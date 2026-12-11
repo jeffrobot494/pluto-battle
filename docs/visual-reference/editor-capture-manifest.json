@@ -1,0 +1,178 @@
+{
+  "capturedAt": "2026-12-11T01:08:29.120Z",
+  "captures": [
+    {
+      "file": "screens/editor/level-editor.png",
+      "note": "Actual development level editor; read-only file API.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/levels/3310739367-537510091-1427952054-1613781390.png",
+      "note": "Editor-only authored level overview: Zenobia's Last Stand",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "battlefields/levels/3310739367-537510091-1427952054-1613781390.png",
+      "note": "Editor playtest of unpublished/unassigned level: Zenobia's Last Stand",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/levels/vesper-crater-field.png",
+      "note": "Editor-only authored level overview: Crater Field",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "battlefields/levels/vesper-crater-field.png",
+      "note": "Editor playtest of unpublished/unassigned level: Crater Field",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/levels/vesper-broken-ridge.png",
+      "note": "Editor-only authored level overview: Broken Ridge",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "battlefields/levels/vesper-broken-ridge.png",
+      "note": "Editor playtest of unpublished/unassigned level: Broken Ridge",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/levels/balboo-first-landing.png",
+      "note": "Editor-only authored level overview: Landing Zone",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "battlefields/levels/balboo-first-landing.png",
+      "note": "Editor playtest of unpublished/unassigned level: Landing Zone",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/levels/balboo-high-ground.png",
+      "note": "Editor-only authored level overview: High Ground",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "battlefields/levels/balboo-high-ground.png",
+      "note": "Editor playtest of unpublished/unassigned level: High Ground",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/levels/1024374036-1624170414-229889577-87202256.png",
+      "note": "Editor-only authored level overview: Editor-Test-11-23",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "battlefields/levels/1024374036-1624170414-229889577-87202256.png",
+      "note": "Editor playtest of unpublished/unassigned level: Editor-Test-11-23",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/campaign-editor.png",
+      "note": "Development-only Campaign editor.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/game-settings.png",
+      "note": "Development-only Game settings.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/settings-profiles.png",
+      "note": "Actual editor game-settings profiles page.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/settings-ranks.png",
+      "note": "Actual editor game-settings ranks page.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "screens/editor/settings-abilities.png",
+      "note": "Actual editor game-settings abilities page.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    },
+    {
+      "file": "icons/canonical-glyphs.png",
+      "note": "Exact canonical SVGs rendered as a labeled documentation sheet, not game UI.",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    }
+  ],
+  "failures": [],
+  "errors": []
+}
