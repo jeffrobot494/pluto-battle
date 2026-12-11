@@ -4,9 +4,9 @@
 # Paste whole into forma__eval (scene=true, out=[...\art\robotic-scout-jeep\armor\turret-shield.glb]), then run
 # node art/robotic-scout-jeep/armor/build-armor.mjs to write src/assets/scout-jeep-turret-shield.json.
 # Reference turret (local game coords): receiver x +-.10, y -.085...055, front face z .185; barrel x +-.0575.
-# Plates: .11 wide x .13 tall, just ahead of the receiver face, outer edge swept back 20 deg toward the gunner;
+# Plates: .165 wide x .195 tall (1.5x the first pass), just ahead of the receiver face, outer edge swept back 20 deg toward the gunner;
 # bottom at game y -.055 (world .915), above the chassis side shields (top .87) so turret yaw never clips them.
-jtsh_plum = box(.11,.02,.13, at=(.055,0,0)) | rot(0,0,20) | move(.072,-.2,.01) | mirror(x) | mat("plum", color=(0.32,0.22,0.30))
-jtsh_edge = box(.12,.028,.018, at=(.058,0,0)) | rot(0,0,20) | move(.07,-.2,.081) | mirror(x) | mat("edge", color=(0.47,0.34,0.43))
+jtsh_plum = box(.165,.02,.195, at=(.0825,0,0)) | rot(0,0,20) | move(.072,-.2,.0425) | mirror(x) | mat("plum", color=(0.32,0.22,0.30))
+jtsh_edge = box(.175,.028,.018, at=(.0855,0,0)) | rot(0,0,20) | move(.07,-.2,.146) | mirror(x) | mat("edge", color=(0.47,0.34,0.43))
 jtsh_dark = box(.03,.03,.045, at=(.082,-.18,-.02)) | mirror(x) | mat("dark", color=(0.16,0.14,0.17))
-jtsh_lime = box(.045,.006,.01, at=(.04,0,0)) | rot(0,0,20) | move(.085,-.214,.035) | mirror(x) | mat("lime", color=(0.78,0.94,0.03))
+jtsh_lime = box(.07,.006,.01, at=(.06,0,0)) | rot(0,0,20) | move(.085,-.214,.0675) | mirror(x) | mat("lime", color=(0.78,0.94,0.03))
