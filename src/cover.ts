@@ -15,7 +15,7 @@ export interface CoverPlacement { id: number; kind: CoverKind; style: CoverStyle
  * landform's own rock density (absent = 1, 0 = none). `hills`: Rolling Hills magnitude, a fraction of the map's
  * height budget (absent = ROLLING_HILLS_MAGNITUDE; other landforms ignore it). */
 export interface CoverSettings { density: number; placements: CoverPlacement[]; rocks?: number; hills?: number }
-export const MAX_HILLS_MAGNITUDE = 0.5;
+export const MAX_HILLS_MAGNITUDE = 0.75;
 /** Indexed like ALL_COVER_KINDS. */
 export const COVER_NAMES: Record<CoverStyle, readonly string[]> = {
   human: ['Low boulder', 'Tall rock shard', 'Armored barricade', 'Cargo crates', 'Broken wall', 'Truck wreck', ...BIOME_COVER_KINDS.map(k => BIOME_COVER_NAMES[k])],
