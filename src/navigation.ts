@@ -708,10 +708,10 @@ function connectIslands(terrain: Terrain, navigation: Navigation, points: [numbe
 /** Connectivity repair that keeps relief: carve graded ramps where the map is cut off,
  * then re-roll the layout (same seed and archetype) and only flatten as a last resort.
  * Once the requirements hold, other cut-off ground gets ramps too (connectIslands). */
-function prepareBareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, rockDensity = 1) {
+function prepareBareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, rockDensity = 1, hills?: number) {
   const halfWidth = Math.max(1.6, tuning.radius * 5), attempts = 6, bounds = deploymentBounds(tuning), guard = padGuard(bounds);
   for (let variant = 0; variant < 4; variant++) {
-    const terrain = generateTerrain(tuning, seed, archetypeId, variant, rockDensity), points = requirements(terrain, tuning);
+    const terrain = generateTerrain(tuning, seed, archetypeId, variant, rockDensity, hills), points = requirements(terrain, tuning);
     terrain.repairs = variant;
     for (let attempt = 0; ; attempt++) {
       const navigation = new Navigation(terrain, tuning.radius), state = missing(navigation, points);
@@ -779,7 +779,7 @@ const COVER_GAP = 1.2;
  * random stream is exactly what it was before biomes, so existing maps keep their cover. */
 export function prepareTerrain(tuning: TuningValues, seed: number, archetypeId?: string, settings?: CoverSettings, exclusions: readonly CoverExclusion[] = [], biomeKinds: readonly CoverKind[] = [], maxPerKind: Partial<Record<CoverKind, number>> = {}, sharedKinds: readonly CoverKind[] = COVER_KINDS) {
   const kinds: readonly CoverKind[] = biomeKinds.length ? [...sharedKinds, ...biomeKinds] : COVER_KINDS;
-  const prepared = prepareBareTerrain(tuning, seed, archetypeId, settings?.rocks ?? 1), { terrain } = prepared;
+  const prepared = prepareBareTerrain(tuning, seed, archetypeId, settings?.rocks ?? 1, settings?.hills), { terrain } = prepared;
   let navigation = prepared.navigation;
   const authored = settings?.placements ?? [], density = settings?.density ?? 1, bounds = deploymentBounds(tuning);
   const points = requirements(terrain, tuning);

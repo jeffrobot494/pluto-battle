@@ -30,6 +30,8 @@ export interface GenerationContext {
   spawnX: number; spawnNear: number; spawnFar: number; radius: number;
   /** Mirror fair (non-defender) maps point-symmetrically; otherwise each half rolls its own features. */
   symmetric: boolean;
+  /** Rolling Hills magnitude for this level (CoverSettings.hills); absent = ROLLING_HILLS_MAGNITUDE. */
+  hills?: number;
 }
 export interface Archetype {
   id: string; name: string; weight: number; regions: readonly string[]; palette: TerrainPalette;
@@ -400,7 +402,7 @@ const escarpment: Archetype = {
   },
 };
 
-/** Rolling Hills: hill height as a fraction of the map's height budget H (H already includes Terrain relief).
+/** Rolling Hills: default hill height (levels can override it: CoverSettings.hills) as a fraction of the map's height budget H (H already includes Terrain relief).
  * Peak-to-trough is roughly 2 × this × H: 0.1 gives hills about 4-5 m tall at play relief (1.8), with every slope
  * walkable. Above ~0.15 the steepest sides start passing the walkable limit (MAX_SLOPE); 0 is flat. */
 export const ROLLING_HILLS_MAGNITUDE = 0.1;
@@ -412,7 +414,7 @@ const hills: Archetype = {
   id: 'hills', name: 'Rolling Hills', weight: 0, regions: ['Sputnik Downs', 'Tombaugh Swells', 'Cthulhu Rolls', 'Charon Dunes'],
   palette: { low: '#6a5058', high: '#b8a2a4', cliff: '#7a6068', ramp: '#c2aca6', rocks: ['#75606a', '#8c7680', '#60505a', '#a08c92'], sky: '#9a8ea8', hemiSky: '#ece4f6', hemiGround: '#4e3c46', sun: '#ffe6cc', sunIntensity: 3.1, skirt: '#46363f', backdrop: '#6e5c66', strata: 0.1 },
   build(ctx) {
-    const { H, noise } = ctx, amp = H * ROLLING_HILLS_MAGNITUDE, f = 1 / ROLLING_HILLS_SPACING;
+    const { H, noise } = ctx, amp = H * (ctx.hills ?? ROLLING_HILLS_MAGNITUDE), f = 1 / ROLLING_HILLS_SPACING;
     // Wide pad blend: a short blend leaves a steep seam where the hills meet the deployment pads.
     // Two low octaves only: broad swells with a softer secondary roll, no sharp detail.
     const height = (x: number, z: number) => amp * (1 + pairedFbm(ctx, noise, x * f, z * f, 2));

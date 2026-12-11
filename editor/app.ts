@@ -3,7 +3,8 @@ import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_L
 import { NEW_PLAYER_CREDITS, newDeployPlan } from '../src/campaign.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
-import { COVER_KINDS, type CoverKind, type CoverStyle, type CoverPlacement, type CoverSettings } from '../src/cover.ts';
+import { COVER_KINDS, MAX_HILLS_MAGNITUDE, type CoverKind, type CoverStyle, type CoverPlacement, type CoverSettings } from '../src/cover.ts';
+import { ROLLING_HILLS_MAGNITUDE } from '../src/terrain-archetypes.ts';
 import { levelTerrain } from '../src/mission.ts';
 import { biomeById } from '../src/biomes.ts';
 import { defaultFormation } from '../src/group-formation.ts';
@@ -353,12 +354,16 @@ export async function mountEditors(root: HTMLElement) {
         const density = Number(field.value) / 100;
         if (!Number.isFinite(density) || density < 0 || density > 2) return;
         current.cover = { ...current.cover, density, placements: current.cover?.placements ?? [] }; changed();
-      } else if (key === 'cover-rocks') {
-        const rocks = Number(field.value) / 100, settings: CoverSettings = { ...current.cover, density: current.cover?.density ?? 1, placements: current.cover?.placements ?? [], rocks };
-        if (!Number.isFinite(rocks) || rocks < 0 || rocks > 2) return;
-        // More rocks can land on authored cover: validate like a cover edit.
+      } else if (key === 'cover-rocks' || key === 'cover-hills') {
+        const hills = key === 'cover-hills', value = Number(field.value) / 100, max = hills ? MAX_HILLS_MAGNITUDE : 2;
+        if (!Number.isFinite(value) || value < 0 || value > max) return;
+        const settings: CoverSettings = { ...current.cover, density: current.cover?.density ?? 1, placements: current.cover?.placements ?? [], [hills ? 'hills' : 'rocks']: value };
+        // More rocks, or reshaped ground, can upset authored cover: validate like a cover edit.
         try { levelTerrain({ ...current, cover: settings }); }
-        catch (reason) { setStatus(reason instanceof Error ? reason.message : 'Rock density is not valid.', true); field.value = String(Math.round((current.cover?.rocks ?? 1) * 100)); return; }
+        catch (reason) {
+          setStatus(reason instanceof Error ? reason.message : `${hills ? 'Hill magnitude' : 'Rock density'} is not valid.`, true);
+          field.value = String(Math.round((hills ? current.cover?.hills ?? ROLLING_HILLS_MAGNITUDE : current.cover?.rocks ?? 1) * 100)); return;
+        }
         current.cover = settings; changed();
       } else {
         if (key === 'cover-style' && (field.value === 'human' || field.value === 'sectoid')) coverTool.style = field.value;

@@ -378,15 +378,15 @@ export function carveRamp(terrain: Terrain, points: ArrayLike<number>, halfWidth
 
 /** Seeded map: archetype layout, modifiers, spawn pads, designed ramps, rocks.
  * `archetypeId` overrides the seed's own choice; `variant` re-rolls the layout for
- * repair while keeping the public seed and archetype. `rockDensity` scales the archetype's rock count (CoverSettings.rocks). */
-export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?: string, variant = 0, rockDensity = 1) {
+ * repair while keeping the public seed and archetype. `rockDensity` scales the archetype's rock count (CoverSettings.rocks); `hills` sets the Rolling Hills magnitude (CoverSettings.hills). */
+export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?: string, variant = 0, rockDensity = 1, hills?: number) {
   const start = performance.now(), w = tuning.halfWidth, d = tuning.halfDepth;
   const archetype = (archetypeId ? archetypeById(archetypeId) : undefined) ?? pickArchetype(seed);
   const stream = variant ? (Math.imul((seed >>> 0) ^ 0x27d4eb2f, 2 * variant + 1) >>> 0) : seed >>> 0;
   const rng = random(stream), terrain = new Terrain(w, d, seed >>> 0), bounds = deploymentBounds(tuning);
   // Old replays and fixtures carry no relief: they were made at 1.
   const relief = clamp(tuning.terrainRelief ?? 1, 0.25, 3);
-  const ctx: GenerationContext = { w, d, H: clamp(Math.min(w, d) * 0.45, 3, 13) * relief, relief, rng, noise: new Noise(rng), detail: new Noise(random(stream ^ 0x5bd1e995)), ...bounds, radius: tuning.radius, symmetric: !!tuning.symmetricTerrain };
+  const ctx: GenerationContext = { w, d, H: clamp(Math.min(w, d) * 0.45, 3, 13) * relief, relief, rng, noise: new Noise(rng), detail: new Noise(random(stream ^ 0x5bd1e995)), ...bounds, radius: tuning.radius, symmetric: !!tuning.symmetricTerrain, hills };
   const plan = archetype.build(ctx);
   const spire = plan.defender < 0 && plan.spires !== false && archetype.id !== 'ice' && rng() < spireChance(relief) ? spires(ctx, 1 + Math.floor(rng() * 3)) : null;
   const base = plan.defender < 0 && ctx.symmetric ? mirrored(ctx, plan.height) : plan.height;

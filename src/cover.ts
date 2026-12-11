@@ -12,8 +12,10 @@ export const COVER_PREFAB_VERSION = 1;
 export const MAX_COVER = 2048;
 export interface CoverPlacement { id: number; kind: CoverKind; style: CoverStyle; x: number; z: number; angle: number; version: 1 }
 /** `density`: generated cover, 1 = the default count. `rocks`: the terrain's small rock obstacles, a multiplier on the
- * landform's own rock density (absent = 1, 0 = none). */
-export interface CoverSettings { density: number; placements: CoverPlacement[]; rocks?: number }
+ * landform's own rock density (absent = 1, 0 = none). `hills`: Rolling Hills magnitude, a fraction of the map's
+ * height budget (absent = ROLLING_HILLS_MAGNITUDE; other landforms ignore it). */
+export interface CoverSettings { density: number; placements: CoverPlacement[]; rocks?: number; hills?: number }
+export const MAX_HILLS_MAGNITUDE = 0.5;
 /** Indexed like ALL_COVER_KINDS. */
 export const COVER_NAMES: Record<CoverStyle, readonly string[]> = {
   human: ['Low boulder', 'Tall rock shard', 'Armored barricade', 'Cargo crates', 'Broken wall', 'Truck wreck', ...BIOME_COVER_KINDS.map(k => BIOME_COVER_NAMES[k])],
@@ -49,7 +51,8 @@ export const validCoverSettings = (value: unknown): value is CoverSettings => {
   if (!value || typeof value !== 'object') return false;
   const v = value as CoverSettings;
   return Number.isFinite(v.density) && v.density >= 0 && v.density <= 2
-    && (v.rocks === undefined || Number.isFinite(v.rocks) && v.rocks >= 0 && v.rocks <= 2) && Array.isArray(v.placements) && v.placements.length <= MAX_COVER
+    && (v.rocks === undefined || Number.isFinite(v.rocks) && v.rocks >= 0 && v.rocks <= 2)
+    && (v.hills === undefined || Number.isFinite(v.hills) && v.hills >= 0 && v.hills <= MAX_HILLS_MAGNITUDE) && Array.isArray(v.placements) && v.placements.length <= MAX_COVER
     && new Set(v.placements.map(p => p?.id)).size === v.placements.length && v.placements.every(p => p && Number.isInteger(p.id) && p.id > 0 && p.id <= 0xffffffff
       && (ALL_COVER_KINDS as readonly string[]).includes(p.kind) && ['human', 'sectoid'].includes(p.style) && p.version === COVER_PREFAB_VERSION
       && Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.angle) && Math.abs(p.x) <= 256 && Math.abs(p.z) <= 256 && Math.abs(p.angle) <= Math.PI * 2);
