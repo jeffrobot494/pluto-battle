@@ -1,3 +1,4 @@
+import { crewSizeOk } from './vehicle-crew.ts';
 import { CAMPAIGN_PRICES } from './content.ts';
 import { ownedVehicles, withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
 import { VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
@@ -53,7 +54,7 @@ export function reconcileSquadVehicles(army: MissionArmy, squads: readonly Squad
     const squad = v.squadId === undefined ? undefined : members.get(v.squadId);
     let crew = v.crew.filter(id => living.has(id) && !seen.has(id));
     if (squad && dropStrangers) crew = crew.filter(id => squad.has(id));
-    const valid = !!squad && crew.length > 0 && (v.type !== 'walker' || crew.length === 2)
+    const valid = !!squad && crew.length > 0 && crewSizeOk(vehicleTypeOf(v.type), crew.length)
       && crew.every(id => squad.has(id)) && (dropStrangers || crew.length === v.crew.length);
     if (valid) { crew.forEach(id => seen.add(id)); return { ...v, crew }; }
     const { squadId: _dropped, ...idle } = v;

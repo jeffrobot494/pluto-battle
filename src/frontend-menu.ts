@@ -1,3 +1,4 @@
+import { VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
 import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
 import { campaignStatus, missionStatus, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
@@ -82,7 +83,7 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
   const walker = `<section class="campaign-block"><h2>Assault walkers</h2><p>Driver and gunner · minimum rank ${minimum} each</p>
     <label>Driver<select data-walker-driver>${options}</select></label><label>Gunner<select data-walker-gunner>${eligible.map((s, index) => `<option value="${s.id}" ${index === 1 ? 'selected' : ''}>${safe(s.name)} · Rank ${s.level}</option>`).join('')}</select></label>
     <label>Chassis<select data-walker-chassis><option value="">New · ${credits(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
-    <button data-assign-walker ${eligible.length < 2 ? 'disabled' : ''}>Assign pair</button>
+    <button data-assign-walker ${eligible.length < VEHICLE_TYPES[WALKER_TYPE].seats.length ? 'disabled' : ''}>Assign pair</button>
     ${vehicles.filter(v => v.type === 'walker' && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
   return (SHOW_WALKER_ARMORY ? walker : '') + `<div class="armory-list">${creditShop}${recruitment}${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);

@@ -1,3 +1,4 @@
+import { crewSizeOk } from './vehicle-crew.ts';
 import { ABILITY, abilityCost, castRadius, reinforcementCount } from './abilities.ts';
 import type { GroundPoint } from './battle-input.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
@@ -157,9 +158,9 @@ export class MissionAttempt {
       return true;
     }
     if (upgrade.kind === 'vehicle') {
-      const vehicle = vehicleTypeOf(upgrade.id), kind = VEHICLE_TYPES[vehicle], full = kind.controller === 'walker';
+      const vehicle = vehicleTypeOf(upgrade.id), kind = VEHICLE_TYPES[vehicle], full = kind.crew.full;
       const ids = justTap ? nearestEligible(sim, point, full ? kind.seats.length : Math.min(JUST_TAP.upgradeTargetCount, kind.seats.length),
-        slot => full ? sim.vehicles.canAssignWalker(slot) : sim.vehicles.canAssignTruck(slot)) : undefined;
+        slot => sim.vehicles.canAssignVehicle(slot, vehicle)) : undefined;
       if (ids && (!ids.length || full && ids.length !== kind.seats.length)) return false;
       this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployVehicleCrew', vehicle, ids }
@@ -314,7 +315,7 @@ export class MissionAttempt {
     }
     for (const truck of carried) if (!deployed.has(truck.id)) {
       const crew = truck.crew.filter(id => surviving.has(id) && !riding.has(id));
-      inventory.push({ ...truck, crew: truck.type === 'walker' && crew.length !== 2 ? [] : crew });
+      inventory.push({ ...truck, crew: !crewSizeOk(vehicleTypeOf(truck.type), crew.length) ? [] : crew });
     }
     // One report row per vehicle kind; a kind only appears once it has been carried, bought or retained.
     const vehicleRows = VEHICLE_KEYS.map(key => {

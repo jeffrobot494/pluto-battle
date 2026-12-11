@@ -342,21 +342,22 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     }
     const upgrade = upgradeMenu.selected;
     if (upgrade) {
-      if (upgrade.id === 'walker') {
+      if (upgrade.kind === 'vehicle' && VEHICLE_TYPES[vehicleTypeOf(upgrade.id)].crew.full) {
+        const vehicle = vehicleTypeOf(upgrade.id), kind = VEHICLE_TYPES[vehicle];
         const picked = renderer.pickSoldier(clientX, clientY, sim);
         const point = picked >= 0 ? { x: sim.x[picked], z: sim.z[picked] } : renderer.pickGround(clientX, clientY, sim);
-        if (!point || !allowed('walker') || sim.result !== 'running') return;
+        if (!point || !allowed(upgrade.id) || sim.result !== 'running') return;
         const candidates: number[] = [], teams = teamMask(upgradeMenu.target);
         for (let i = 0; i < sim.used; i++) {
-          if ((teams & (1 << sim.team[i])) && sim.vehicles.canAssignWalker(i)
+          if ((teams & (1 << sim.team[i])) && sim.vehicles.canAssignVehicle(i, vehicle)
             && (sim.x[i] - point.x) ** 2 + (sim.z[i] - point.z) ** 2 <= 3 ** 2) candidates.push(i);
         }
         candidates.sort((a, b) => (a === picked ? -1 : b === picked ? 1 :
           (sim.x[a] - point.x) ** 2 + (sim.z[a] - point.z) ** 2 - (sim.x[b] - point.x) ** 2 - (sim.z[b] - point.z) ** 2) || sim.id[a] - sim.id[b]);
         const first = candidates[0];
         if (first === undefined) return;
-        const ids = candidates.filter(i => sim.team[i] === sim.team[first]).slice(0, 2).map(i => sim.id[i]);
-        if (ids.length !== 2) return;
+        const ids = candidates.filter(i => sim.team[i] === sim.team[first]).slice(0, kind.seats.length).map(i => sim.id[i]);
+        if (ids.length !== kind.seats.length) return;
         sim.queue({ type: 'deployVehicleCrew', vehicle: vehicleTypeOf(upgrade.id), ids });
         sim.flushCommands();
         return;

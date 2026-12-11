@@ -1,6 +1,6 @@
 import { isWalker } from './vehicle-types.ts';
 import { WalkerController } from './walker-controller.ts';
-import { walkerRankEligible } from './walker-crew.ts';
+import { crewSizeOk, crewRankOk } from './vehicle-crew.ts';
 import { CONFIG } from './config.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import type { BattleSimulation } from './simulation.ts';
@@ -226,22 +226,27 @@ export class VehicleFleet {
   }
   get pendingCrews() { return this.placement.length - this.placementHead; }
   /** Prebattle walker pairs either commit before the clock or release their reservations. */
-  prepareWalkers() {
+  prepareFullCrews() {
     const keep: Crew[] = [];
     for (let n = this.placementHead; n < this.placement.length; n++) {
       const crew = this.placement[n];
-      if (!isWalker(crew.type)) { keep.push(crew); continue; }
+      if (!VEHICLE_TYPES[crew.type ?? TRUCK_TYPE].crew.full) { keep.push(crew); continue; }
       for (let attempt = 0; attempt < 32; attempt++) if (this.placeCrew(crew)) break;
       this.finishCrew(crew);
     }
     this.placement.length = 0; this.placement.push(...keep); this.placementHead = 0;
   }
+  /** Compatibility for tools using the previous fleet API. */
+  prepareWalkers() { this.prepareFullCrews(); }
   get pendingDestructions() { return this.wrecks.length - this.wreckHead; }
   onFoot(i: number) { return this.ride[i] < 0 && !this.awaitingEjection[i]; }
   canAssignTruck(i: number) { return this.sim.hp[i] > 0 && this.onFoot(i) && !this.paintFor[i] && this.reservedVehicle[i] < 0; }
   seatCount(v: number) { return VEHICLE_TYPES[this.type[v]].seats.length; }
   maxHealth(v: number) { return this.sim.tuning[VEHICLE_TYPES[this.type[v]].health]; }
-  canAssignWalker(i: number) { return this.canAssignTruck(i) && walkerRankEligible(this.crewRank[i], this.walkerMinCrewRank); }
+  canAssignVehicle(i: number, type: number) {
+    return this.canAssignTruck(i) && crewRankOk(type, this.crewRank[i], { ...this.sim.tuning, walkerMinCrewRank: this.walkerMinCrewRank });
+  }
+  canAssignWalker(i: number) { return this.canAssignVehicle(i, WALKER_TYPE); }
   seat(v: number, role: number) { return this.seatSlots[v * SEAT_COUNT + role]; }
   reservation(v: number, role: number) { return this.reservedSlots[v * SEAT_COUNT + role]; }
   hasReservation(v: number) { return this.reservation(v, DRIVER) >= 0 || this.reservation(v, GUNNER) >= 0 || this.reservation(v, PASSENGER) >= 0; }
@@ -415,7 +420,7 @@ export class VehicleFleet {
       const slots = ids.map(id => this.sim.byId.get(id)).filter((slot): slot is number => slot !== undefined);
       if (!slots.length || slots.length !== ids.length || slots.length > VEHICLE_TYPES[type].seats.length) continue;
       if (new Set(ids).size !== ids.length) continue;
-      if (isWalker(type) && (slots.length !== 2 || slots.some(i => !this.canAssignWalker(i)))) continue;
+      if (!crewSizeOk(type, slots.length) || slots.some(i => !this.canAssignVehicle(i, type))) continue;
       const team = this.sim.team[slots[0]];
       if (slots.some(slot => this.sim.team[slot] !== team || this.paintFor[slot] || this.sim.hp[slot] <= 0 || !this.onFoot(slot))) continue;
       for (const slot of slots) this.paintFor[slot] = job.id;
@@ -473,7 +478,7 @@ export class VehicleFleet {
       if (i === undefined || sim.hp[i] <= 0 || !this.onFoot(i) || this.paintFor[i] !== crew.job.id) continue;
       slots.push(i); x += sim.x[i]; z += sim.z[i];
     }
-    if (isWalker(crew.type) && (slots.length !== 2 || slots.some(i => !walkerRankEligible(this.crewRank[i], this.walkerMinCrewRank)))) return true;
+    if (!crewSizeOk(crew.type ?? TRUCK_TYPE, slots.length) || slots.some(i => !crewRankOk(crew.type ?? TRUCK_TYPE, this.crewRank[i], { ...t, walkerMinCrewRank: this.walkerMinCrewRank }))) return true;
     if (!slots.length) return true;
     if (slots.some(i => !sim.grounded[i])) return false;
     x /= slots.length; z /= slots.length;

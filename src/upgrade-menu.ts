@@ -7,7 +7,7 @@ import { TARGET_KEY, UPGRADE_TARGETS, UPGRADES, type AbilityUpgrade, type Upgrad
 /** A vehicle tile's crew readout: a walker needs every seat filled, a ground vehicle takes one soldier or more. */
 function crewLabel(id: string) {
   const type = VEHICLE_TYPES[vehicleTypeOf(id as VehicleKey)], seats = type.seats.length;
-  return type.controller === 'walker' || seats === 1 ? `CREW ${seats}` : `CREW 1–${seats}`;
+  return type.crew.full || seats === 1 ? `CREW ${seats}` : `CREW 1–${seats}`;
 }
 
 /**

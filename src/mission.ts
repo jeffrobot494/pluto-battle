@@ -1,4 +1,5 @@
-import { ownedVehicles, withVehicles, vehicleTypeId, walkerAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
+import { crewSizeOk } from './vehicle-crew.ts';
+import { ownedVehicles, withVehicles, vehicleTypeId, crewAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
 import { PULL_AWAY, TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE, vehicleKeyOf } from './vehicle-types.ts';
 import type { CrewStart } from './vehicles.ts';
 import { levelBiome, levelPalette } from './biomes.ts';
@@ -415,7 +416,7 @@ function settleTrucks(sim: BattleSimulation) {
     pending = sim.vehicles.pendingCrews;
     sim.vehicles.place(true);
   }
-  sim.vehicles.prepareWalkers();
+  sim.vehicles.prepareFullCrews();
 }
 
 /**
@@ -542,8 +543,8 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   const reserve: Reserve = { soldiers: held, crews: army.crews.filter(crew => crew.length && crew.every(id => heldIds.has(id))) };
   const carried = ownedVehicles(army), assignmentIssues: string[] = [];
   applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
-  for (const vehicle of carried) if (vehicle.type === 'walker' && vehicle.crew.length) {
-    const issue = walkerAssignmentIssue(army, vehicle, vehicle.crew, sim.vehicles.walkerMinCrewRank);
+  for (const vehicle of carried) if (VEHICLE_TYPES[vehicleTypeId(vehicle)].crew.full && vehicle.crew.length) {
+    const issue = crewAssignmentIssue(army, vehicle, vehicle.crew, { ...sim.tuning, walkerMinCrewRank: sim.vehicles.walkerMinCrewRank });
     if (issue) { assignmentIssues.push(`Walker #${vehicle.id}: ${issue} Chassis retained unassigned.`); vehicle.crew = []; }
   }
   const trucks = new Map<number, number>();
@@ -556,7 +557,7 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
     const crew = vehicle.crew;
     if (!crew.length) continue;
     // Partial deployments cannot recruit a different operator or field half a pair.
-    if (vehicle.type === 'walker' && (crew.length !== 2 || crew.some(id => !byRecord.has(id)))) continue;
+    if (VEHICLE_TYPES[vehicleTypeId(vehicle)].crew.full && (!crewSizeOk(vehicleTypeId(vehicle), crew.length) || crew.some(id => !byRecord.has(id)))) continue;
     sim.vehicles.deployCrews([crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)], [vehicle.id], vehicleTypeId(vehicle));
   }
   settleTrucks(sim);
