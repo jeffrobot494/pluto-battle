@@ -8,8 +8,8 @@
  */
 export type GroupFormation = { shape: 'circle'; radius: number } | { shape: 'rect'; width: number; depth: number; angle: number };
 export const FORMATION_SHAPES = ['circle', 'rect'] as const;
-/** Largest radius, width or depth (world units); the biggest battlefield is 100 × 130. */
-export const MAX_FORMATION_SIZE = 130;
+/** Largest radius, width or depth (world units); the biggest battlefield is 200 × 260. */
+export const MAX_FORMATION_SIZE = 260;
 
 const integer = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 export function validFormation(value: unknown): value is GroupFormation {

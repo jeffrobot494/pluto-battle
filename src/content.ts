@@ -6,6 +6,8 @@ import { validCoverSettings, type CoverSettings } from './cover.ts';
 import { validFormation, type GroupFormation } from './group-formation.ts';
 
 export const MAX_ARMY = 500;
+/** Battlefield size limits (world units). */
+export const MIN_LEVEL_WIDTH = 12, MAX_LEVEL_WIDTH = 200, MIN_LEVEL_LENGTH = 16, MAX_LEVEL_LENGTH = 260;
 // Walker rollout temporarily shares the existing chassis price; independent pricing remains a content decision.
 const CHASSIS_PRICE = 80;
 export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: CHASSIS_PRICE, walker: CHASSIS_PRICE, dozer: CHASSIS_PRICE, jumpjets: 25 };
@@ -107,7 +109,7 @@ const preview = (value: unknown) => isRecord(value) && (value.image === undefine
 const appearance = (value: unknown) => isRecord(value) && color(value.ground) && color(value.rock) && color(value.sky);
 function level(value: unknown): value is Level {
   return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
-    && integer(value.seed, 0, 0xffffffff) && integer(value.width, 12, 100) && integer(value.length, 16, 130)
+    && integer(value.seed, 0, 0xffffffff) && integer(value.width, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH) && integer(value.length, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH)
     && SPAWN_MODES.includes(value.spawnMode as SpawnMode) && point(value.spawn)
     && Array.isArray(value.zones) && value.zones.length <= 8 && value.zones.every(point)
     && (value.spawnMode !== 'choice' || value.zones.length > 0)

@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, MAX_LEVEL_DESCRIPTION, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, MAX_LEVEL_DESCRIPTION, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -66,8 +66,8 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           <div class="editor-fields terrain-fields">
             ${select('Landform', 'terrain', ARCHETYPES.map(item => [item.id, item.name]), level.terrain)}
             ${select('Biome', 'biome', BIOMES.map(item => [item.id, item.name]), levelBiome(level).id)}
-            ${number('Width (u)', 'width', level.width, 12, 100)}
-            ${number('Length (u)', 'length', level.length, 16, 130)}
+            ${number('Width (u)', 'width', level.width, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH)}
+            ${number('Length (u)', 'length', level.length, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH)}
             ${number('Seed', 'seed', level.seed, 0, 0xffffffff)}
           </div>
         </div><div data-map></div>
