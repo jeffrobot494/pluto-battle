@@ -119,7 +119,10 @@ export class MissionAttempt {
       if (left > 0) return `${Math.ceil(left)}s`;
       if (upgrade.ability === 'reinforce' && !this.battle.reserve.soldiers.length) return 'No reserves';
     }
-    if (upgrade.kind === 'vehicle' && (VEHICLE_TYPES[vehicleTypeOf(upgrade.id)].turret?.range === 'turret' && this.sim.vehicles.range === null || this.sim.vehicles.pendingCrews)) return 'Unavailable';
+    if (upgrade.kind === 'vehicle') {
+      if (VEHICLE_TYPES[vehicleTypeOf(upgrade.id)].turret?.range === 'turret' && this.sim.vehicles.range === null) return 'Unavailable';
+      if (this.sim.vehicles.pendingCrews) return 'Deploying';
+    }
     if (this.quote(upgrade, radius) > this.available) return 'Need credits';
     return '';
   }

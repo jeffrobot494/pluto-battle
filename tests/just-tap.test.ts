@@ -90,6 +90,9 @@ test('a Truck tap buys one hull for its three nearest eligible soldiers and reco
   }
   const live = setup(), recorder = new ReplayRecorder({}, live.sim);
   live.attempt.issue(truck, point(0, 0), 'just-tap');
+  assert.equal(live.sim.tick, 0);
+  assert.equal(live.sim.vehicles.count, 1, 'a paused tap searches beyond the occupied crew center');
+  assert.equal(live.sim.vehicles.pendingCrews, 0);
   assert.deepEqual(recorder.events[0], { at: 0, kind: 'command', command: { type: 'deployVehicleCrew', vehicle: 0, ids: live.crew } });
   const playback = setup(), player = new ReplayPlayer(recorder.finish(), playback.sim, () => {});
   player.feed();
@@ -99,6 +102,36 @@ test('a Truck tap buys one hull for its three nearest eligible soldiers and reco
     assert.deepEqual([0, 1, 2].map(seat => sim.id[sim.vehicles.seat(0, seat)]), crew);
     assert.equal(attempt.available, 0);
   }
+});
+
+for (const aim of ['just-tap', 1.1] as const) test(`a paused Truck order searches outside a crowded squad (${aim})`, () => {
+  const { sim, attempt, spawn } = battle(1_000_000);
+  spawn(20, 20, 1);
+  for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) spawn(x, z);
+  assert.equal(attempt.issue(truck, point(0, 0), aim), true);
+  assert.equal(sim.tick, 0);
+  assert.ok(sim.vehicles.count > 0, 'open ground outside the formation is searched before resuming');
+  assert.equal(sim.vehicles.pendingCrews, 0);
+  for (const upgrade of UPGRADES.filter(u => u.kind === 'vehicle')) assert.equal(attempt.status(upgrade), '');
+  assert.equal(attempt.available, 1_000_000 - sim.vehicles.count * CAMPAIGN_PRICES.truck);
+});
+
+test('a blocked Truck order reports deployment in progress and releases credits when it expires', () => {
+  const { sim, attempt, spawn } = battle(1_000_000);
+  sim.applyLiveTuning({ ...sim.tuning, truckPlacementDistance: .5, truckPlacementRetry: .5 });
+  sim.weaponsEnabled = false;
+  spawn(0, 0);
+  for (let n = 0; n < 10; n++) spawn(Math.sin(n * Math.PI / 5) * 1.1, Math.cos(n * Math.PI / 5) * 1.1, 1);
+  assert.equal(attempt.issue(truck, point(0, 0), 'just-tap'), true);
+  assert.equal(sim.vehicles.count, 0);
+  assert.equal(sim.vehicles.pendingCrews, 1);
+  for (const upgrade of UPGRADES.filter(u => u.kind === 'vehicle')) assert.equal(attempt.status(upgrade), 'Deploying');
+  assert.equal(attempt.available, 1_000_000 - CAMPAIGN_PRICES.truck);
+  for (let tick = 0; tick < 40; tick++) sim.step();
+  attempt.settle();
+  assert.equal(sim.vehicles.pendingCrews, 0);
+  assert.equal(attempt.available, 1_000_000);
+  for (const upgrade of UPGRADES.filter(u => u.kind === 'vehicle')) assert.equal(attempt.status(upgrade), '');
 });
 
 for (const reserves of [17, 40]) test(`reinforcement taps request up to 25 of ${reserves} reserves at radius five`, () => {

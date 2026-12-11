@@ -459,7 +459,7 @@ export class VehicleFleet {
     if (--crew.job.left === 0) this.reportDeployment(crew.job);
   }
 
-  place(resetBudget = false) {
+  place(resetBudget = false, searchOnAssignment = false) {
     if (resetBudget) this.placedThisTick = 0;
     if (!this.pendingCrews) return;
     const start = performance.now(), end = this.placement.length, sim = this.sim;
@@ -471,7 +471,7 @@ export class VehicleFleet {
         // Deadlines still advance in simulation time even if a placement queue is saturated.
       } else {
         this.placedThisTick++;
-        if (this.placeCrew(crew)) this.finishCrew(crew);
+        if (this.placeCrew(crew, searchOnAssignment)) this.finishCrew(crew);
         else { crew.retry = sim.tick + 5; this.placement.push(crew); }
       }
     }
@@ -479,7 +479,7 @@ export class VehicleFleet {
     this.metrics.placementMs += performance.now() - start;
   }
 
-  private placeCrew(crew: Crew) {
+  private placeCrew(crew: Crew, searchOnAssignment = false) {
     const sim = this.sim, t = sim.tuning, slots = this.crewScratch;
     slots.length = 0;
     let x = 0, z = 0;
@@ -494,9 +494,9 @@ export class VehicleFleet {
     x /= slots.length; z /= slots.length;
     if (crew.at) ({ x, z } = crew.at);
     const rings = Math.ceil(t.truckPlacementDistance / (isWalker(crew.type) ? 1.2 : 0.65)), poses = RING_ANGLES.length * (rings + 1);
-    // A paused walker assignment must search beyond the crew's occupied center on its first flush.
-    // Eight poses only try that same center at different angles; the next ring starts at pose twelve.
-    const poseBudget = isWalker(crew.type) ? 32 : POSES_PER_CREW;
+    // Explicit orders search every ring once so a paused tap can find ground outside a crowded squad.
+    // Prebattle crews and later retries keep their normal budget and deployment timing.
+    const poseBudget = searchOnAssignment && crew.pose === 0 ? poses : isWalker(crew.type) ? 32 : POSES_PER_CREW;
     for (let n = 0; n < poseBudget; n++) {
       const pose = crew.pose++ % poses, ring = Math.floor(pose / RING_ANGLES.length), k = pose % RING_ANGLES.length;
       const distance = ring * t.truckPlacementDistance / rings, direction = crew.outward + RING_ANGLES[k];

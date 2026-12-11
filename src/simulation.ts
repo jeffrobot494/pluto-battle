@@ -556,7 +556,7 @@ export class BattleSimulation {
   flushCommands() {
     const paints = this.vehicles.metrics.paints, pending = this.vehicles.pendingCrews;
     this.applyCommands(false);
-    if (this.vehicles.metrics.paints !== paints || this.vehicles.pendingCrews > pending) this.vehicles.place(true);
+    if (this.vehicles.metrics.paints !== paints || this.vehicles.pendingCrews > pending) this.vehicles.place(true, true);
   }
 
   /** Living soldiers of `team` inside the zone who do not yet carry `weapon`. */
