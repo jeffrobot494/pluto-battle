@@ -388,7 +388,7 @@ export function generateTerrain(tuning: TuningValues, seed: number, archetypeId?
   const relief = clamp(tuning.terrainRelief ?? 1, 0.25, 3);
   const ctx: GenerationContext = { w, d, H: clamp(Math.min(w, d) * 0.45, 3, 13) * relief, relief, rng, noise: new Noise(rng), detail: new Noise(random(stream ^ 0x5bd1e995)), ...bounds, radius: tuning.radius, symmetric: !!tuning.symmetricTerrain };
   const plan = archetype.build(ctx);
-  const spire = plan.defender < 0 && archetype.id !== 'ice' && rng() < spireChance(relief) ? spires(ctx, 1 + Math.floor(rng() * 3)) : null;
+  const spire = plan.defender < 0 && plan.spires !== false && archetype.id !== 'ice' && rng() < spireChance(relief) ? spires(ctx, 1 + Math.floor(rng() * 3)) : null;
   const base = plan.defender < 0 && ctx.symmetric ? mirrored(ctx, plan.height) : plan.height;
   const surface = spire ? (x: number, z: number) => base(x, z) + spire(x, z) : base, stride = terrain.columns + 1;
   for (let r = 0; r <= terrain.rows; r++) for (let c = 0; c <= terrain.columns; c++) terrain.heights[r * stride + c] = surface(-w + c * terrain.dx, -d + r * terrain.dz);

@@ -21,6 +21,8 @@ export interface MapPlan {
   rocks: RockStyle;
   /** −1 for mirrored, fair maps; otherwise the defending team. */
   defender: -1 | 0 | 1;
+  /** False: never scatter the optional spires over this map (absent = allowed). */
+  spires?: boolean;
 }
 export interface GenerationContext {
   /** H: the height budget, already multiplied by `relief` (the Terrain relief tuning). */
@@ -398,7 +400,27 @@ const escarpment: Archetype = {
   },
 };
 
-export const ARCHETYPES: readonly Archetype[] = [canyon, terraces, craters, massif, valley, mesas, blades, ice, badlands, fortress, escarpment];
+/** Rolling Hills: hill height as a fraction of the map's height budget H (H already includes Terrain relief).
+ * Peak-to-trough is roughly 2 × this × H: 0.1 gives hills about 4-5 m tall at play relief (1.8), with every slope
+ * walkable. Above ~0.15 the steepest sides start passing the walkable limit (MAX_SLOPE); 0 is flat. */
+export const ROLLING_HILLS_MAGNITUDE = 0.1;
+/** Rolling Hills: typical distance between hilltops, in metres. Larger = broader, gentler hills. */
+export const ROLLING_HILLS_SPACING = 22;
+
+const hills: Archetype = {
+  // Weight 0: only chosen in the level editor (or ?map=hills), so random seeds keep picking the same landforms.
+  id: 'hills', name: 'Rolling Hills', weight: 0, regions: ['Sputnik Downs', 'Tombaugh Swells', 'Cthulhu Rolls', 'Charon Dunes'],
+  palette: { low: '#6a5058', high: '#b8a2a4', cliff: '#7a6068', ramp: '#c2aca6', rocks: ['#75606a', '#8c7680', '#60505a', '#a08c92'], sky: '#9a8ea8', hemiSky: '#ece4f6', hemiGround: '#4e3c46', sun: '#ffe6cc', sunIntensity: 3.1, skirt: '#46363f', backdrop: '#6e5c66', strata: 0.1 },
+  build(ctx) {
+    const { H, noise } = ctx, amp = H * ROLLING_HILLS_MAGNITUDE, f = 1 / ROLLING_HILLS_SPACING;
+    // Wide pad blend: a short blend leaves a steep seam where the hills meet the deployment pads.
+    // Two low octaves only: broad swells with a softer secondary roll, no sharp detail.
+    const height = (x: number, z: number) => amp * (1 + pairedFbm(ctx, noise, x * f, z * f, 2));
+    return { height, pads: [null, null], padBlend: 8, features: [], ramps: [], rocks: { ...ROCKS, density: 0.4 }, defender: -1, spires: false };
+  },
+};
+
+export const ARCHETYPES: readonly Archetype[] = [canyon, terraces, craters, massif, valley, mesas, blades, ice, badlands, fortress, escarpment, hills];
 export const archetypeById = (id: string) => ARCHETYPES.find(a => a.id === id);
 
 /** Seed → archetype, independent of the generation stream so overrides do not shift other choices. */
