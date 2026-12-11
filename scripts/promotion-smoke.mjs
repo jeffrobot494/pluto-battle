@@ -62,6 +62,29 @@ try {
     });
     await page.getByRole('heading', { name: 'Battle Honors' }).waitFor();
     await page.waitForFunction(() => !document.querySelector('[data-promote]').disabled);
+    assert.equal(await page.locator('.campaign-actions button').count(), 1);
+    assert.equal(await page.locator('.honor-card button[data-promote]').count(), 0);
+    assert.equal(await page.locator('.report-mode').count(), 0);
+    assert.ok(await page.locator('.battle-honors').evaluate(el => el.previousElementSibling.matches('.campaign-heading')));
+    const fits = () => page.locator('.report-page').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return el.scrollHeight <= el.clientHeight + 1 && box.top >= 0 && box.bottom <= innerHeight;
+    });
+    assert.ok(await fits(), `whole results card fits at ${width}px`);
+    const stage = page.locator('.honor-stage'), bounds = await stage.boundingBox();
+    const beforeOrbit = await stage.screenshot();
+    if (width < 600) {
+      const cdp = await ctx.newCDPSession(page);
+      const point = { x: bounds.x + bounds.width * .3, y: bounds.y + bounds.height * .5 };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, x: point.x + 70 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+    } else {
+      await page.mouse.move(bounds.x + bounds.width * .3, bounds.y + bounds.height * .5);
+      await page.mouse.down(); await page.mouse.move(bounds.x + bounds.width * .3 + 70, bounds.y + bounds.height * .5); await page.mouse.up();
+    }
+    assert.notDeepEqual(await stage.screenshot(), beforeOrbit, 'swiping or dragging rotates the soldier view');
     assert.equal(await page.locator('[data-count]').textContent(), '1 / 2');
     assert.equal(await page.locator('.honor-card [data-mission]').textContent(), String(expected.kills));
     assert.equal(await page.locator('[data-lifetime]').textContent(), String(12 + expected.kills));
@@ -70,7 +93,8 @@ try {
     await page.screenshot({ path: `artifacts/promotion-before-${width}.png` });
     const toneStarts = await page.evaluate(() => window.__toneStarts);
     await page.locator('[data-promote]').click();
-    await page.getByRole('button', { name: 'Promoted', exact: true }).waitFor();
+    await page.locator('.honor-status').filter({ hasText: 'promoted to Rank 2' }).waitFor();
+    assert.equal(await page.locator('.campaign-actions button').textContent(), 'Promote');
     if (width === 390) {
       await page.waitForTimeout(180);
       await page.screenshot({ path: 'artifacts/promotion-reveal-390.png' });
@@ -84,12 +108,15 @@ try {
     assert.ok(stats.includes('+10%') || stats.includes('+20%'));
     await page.screenshot({ path: `artifacts/promotion-after-${width}.png` });
     await page.locator('[data-next]').click();
+    await page.locator('[data-prev]').click();
     // Mute applies to the promotion fanfare as it does the rest of the game.
     await page.locator('.game-audio-floating summary').click();
     await page.getByRole('slider', { name: 'Music volume' }).focus(); await page.keyboard.press('Home');
     await page.locator('.game-audio-floating summary').click();
     await page.locator('[data-promote]').click();
-    await page.getByRole('button', { name: 'Promoted', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    assert.equal(await page.locator('[data-count]').textContent(), '2 / 2', 'Promote finds the remaining soldier when viewing an already promoted soldier');
+    assert.ok(await fits(), 'card still fits after the final promotion');
     assert.equal(await page.evaluate(() => window.__fanfareFinishes), 1, 'zero music volume silences promotion sound');
     await page.locator('[data-prev]').click();
     assert.equal(await page.locator('[data-rank]').textContent(), 'Rank 2');

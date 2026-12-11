@@ -69,9 +69,9 @@ const minimizeButton = (label: string) => `<button type="button" class="result-m
 /** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
 export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
   const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
-  return `<section class="campaign-page report-page ${won ? 'won' : 'lost'}">${minimizeButton('Minimize results')}
+  return `<section class="campaign-page report-page ${live ? 'report-live' : ''} ${won ? 'won' : 'lost'}">${minimizeButton('Minimize results')}
     <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
-      <p class="report-mode" data-report-mode="${mode}">${live ? 'Live · these results are permanent: troops lost here stay dead' : 'Simulated · nothing from this battle is kept, so retry as often as you like'}</p></div></header>
+      ${live ? '' : '<p class="report-mode" data-report-mode="simulate">Simulated · nothing from this battle is kept, so retry as often as you like</p>'}</div></header>
     ${reportStats(result)}
     <details class="report-section">
       <summary>Credits <span>${credits(report.closing)} remaining</span></summary>

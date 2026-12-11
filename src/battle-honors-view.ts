@@ -15,14 +15,14 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   const element = document.createElement('section'); element.className = 'battle-honors';
   element.innerHTML = `<h2>Battle Honors</h2><article class="honor-card">
     <nav class="honor-navigation" aria-label="Recognized soldiers"><button data-prev aria-label="Previous soldier">‹</button><span data-count></span><button data-next aria-label="Next soldier">›</button></nav>
-    <div class="honor-stage" role="img"><div class="honor-sparks" aria-hidden="true"></div></div>
+    <div class="honor-showcase"><div class="honor-stage" role="img"><div class="honor-sparks" aria-hidden="true"></div></div>
+    <dl class="honor-kills"><div><dt>Mission kills</dt><dd data-mission></dd></div><div><dt>Lifetime kills</dt><dd data-lifetime></dd></div></dl></div>
     <h3 data-name></h3><p data-rank></p>
-    <dl class="honor-kills"><div><dt>Mission kills</dt><dd data-mission></dd></div><div><dt>Lifetime kills</dt><dd data-lifetime></dd></div></dl>
     <dl class="honor-stats">${(['health', 'aim', 'speed'] as const).map(key => `<div><dt>${key}</dt><dd data-bonus="${key}"></dd></div>`).join('')}</dl>
-    <button class="primary honor-promote" data-promote>Promote</button><p class="honor-status" role="status" aria-live="polite"></p>
+    <p class="honor-status" role="status" aria-live="polite"></p>
     </article>`;
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => element.querySelector<T>(selector)!;
-  const stage = find('.honor-stage'), card = find('.honor-card'), button = find<HTMLButtonElement>('[data-promote]');
+  const stage = find('.honor-stage'), card = find('.honor-card');
   let honors: BattleHonor[] = [], selected = 0, busy = false, shownId = -1, shownLevel = 0, shownStats: SoldierStats | undefined;
   let frame = 0, animationStart = 0, animationFrom: SoldierStats | undefined, disposed = false;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -47,8 +47,23 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   const pose = new SoldierPose(), target = new THREE.Object3D(); pose.set(0, 0, 0, 0);
   pose.visor(target, CONFIG.soldier.radius); target.updateMatrix(); visor.setMatrixAt(0, target.matrix);
   pose.gun(gun, CONFIG.soldier.radius, 0); setGunScale(gun.scale, WEAPON_ID.rifle, 1);
-  const size = () => { const width = stage.clientWidth || 280; renderer.setSize(width, 170); camera.aspect = width / 170; camera.updateProjectionMatrix(); draw(); };
+  const size = () => { const width = stage.clientWidth || 160, height = stage.clientHeight || 150; renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix(); draw(); };
   const draw = () => renderer.render(scene, camera);
+  let drag: { id: number; x: number; angle: number } | undefined, angle = Math.atan2(1, 2.2);
+  stage.onpointerdown = event => {
+    if (drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    drag = { id: event.pointerId, x: event.clientX, angle }; stage.setPointerCapture(event.pointerId);
+  };
+  stage.onpointermove = event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    angle = drag.angle - (event.clientX - drag.x) * .015;
+    camera.position.set(Math.sin(angle) * Math.hypot(1, 2.2), .65, Math.cos(angle) * Math.hypot(1, 2.2));
+    camera.lookAt(0, 0, 0); draw();
+  };
+  stage.onpointerup = stage.onpointercancel = event => {
+    if (drag?.id === event.pointerId) { drag = undefined; if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId); }
+  };
+  stage.onlostpointercapture = () => { drag = undefined; };
   const observer = new ResizeObserver(size); observer.observe(stage);
   const stats = (values: SoldierStats) => { for (const key of ['health', 'aim', 'speed'] as const) find(`[data-bonus="${key}"]`).textContent = statBonus(values[key]); };
   function model(level: number, from = level, progress = 1) {
@@ -103,8 +118,6 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     find('[data-rank]').textContent = `Rank ${soldier.level}`;
     find('[data-count]').textContent = `${selected + 1} / ${honors.length}`;
     find('[data-mission]').textContent = String(honor.kills); find('[data-lifetime]').textContent = String(soldier.lifetimeKills ?? 0);
-    button.disabled = busy || honor.promoted || soldier.level >= rankCap(settings);
-    button.textContent = honor.promoted ? 'Promoted' : soldier.level >= rankCap(settings) ? 'Maximum rank' : 'Promote';
     card.classList.toggle('promoted', honor.promoted);
     find('.honor-status').textContent = honor.promoted ? `${soldier.name} promoted to Rank ${soldier.level}` : '';
     find<HTMLButtonElement>('[data-prev]').disabled = busy || selected === 0;
@@ -115,8 +128,13 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   }
   find('[data-prev]').onclick = () => { if (selected > 0) { selected--; render(); } };
   find('[data-next]').onclick = () => { if (selected < honors.length - 1) { selected++; render(); } };
-  button.onclick = () => { if (!button.disabled) { unlockSound(); promote(honors[selected].soldier.id); } };
-  return { element, update(next: BattleHonor[], pending: boolean) { honors = next; busy = pending; render(); }, dispose() {
+  const eligible = (honor: BattleHonor) => !honor.promoted && honor.soldier.level < rankCap(settings);
+  return { element, hasPending: () => honors.some(eligible), promoteNext() {
+    if (busy) return;
+    const index = eligible(honors[selected]) ? selected : honors.findIndex(eligible);
+    if (index < 0) return;
+    selected = index; render(); unlockSound(); promote(honors[selected].soldier.id);
+  }, update(next: BattleHonor[], pending: boolean) { honors = next; busy = pending; render(); }, dispose() {
     disposed = true; cancelAnimationFrame(frame); observer.disconnect(); unsubscribe(); stopSound();
     group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); const materials = Array.isArray(object.material) ? object.material : [object.material]; materials.forEach(m => m.dispose()); } });
     renderer.dispose();

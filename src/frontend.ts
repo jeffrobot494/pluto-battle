@@ -126,7 +126,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
           honorsView = mountBattleHonors(GAME_SETTINGS, id => { void controller.promoteSoldier(id); });
           honorsReport = state.report;
         }
-        results.querySelector('.campaign-actions')!.before(honorsView!.element);
+        results.querySelector('.campaign-heading')!.after(honorsView!.element);
         honorsView!.update(state.report.honors, state.busy);
       }
       // Restore after reattaching the 3D card: the shorter intermediate report would clamp its saved scroll to zero.
@@ -136,7 +136,10 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
         button.disabled = state.busy;
         const action = button.dataset.reportAction;
+        const promotion = action === 'continue' && state.report.mode === 'live' && state.report.honors.length > 0 && honorsView?.hasPending();
+        if (promotion) { button.textContent = 'Promote'; button.setAttribute('data-promote', ''); }
         button.onclick = () => {
+          if (promotion) { honorsView!.promoteNext(); return; }
           void (action === 'retry' ? controller.retryMission() : action === 'live' ? controller.playLive()
             : action === 'missions' ? controller.returnToMissions() : controller.acceptResult());
         };

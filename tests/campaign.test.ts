@@ -338,7 +338,7 @@ test('mission results lead with kills, actual Plutonian deaths and the signed cr
   const html = view(report.opening + 120);
   assert.ok(html.indexOf('report-stats') < html.indexOf('report-section'), 'the stats come before both expanders');
   // A3: the card's first child is its labeled minimize button, which is not one of the report actions.
-  assert.match(html, /^<section class="campaign-page report-page won"><button type="button" class="result-minimize" data-minimize aria-label="Minimize results" title="Minimize results">/);
+  assert.match(html, /^<section class="campaign-page report-page report-live won"><button type="button" class="result-minimize" data-minimize aria-label="Minimize results" title="Minimize results">/);
   assert.equal(html.match(/data-minimize[^>]*data-report-action|data-report-action[^>]*data-minimize/), null);
   assert.equal(stat(html, 'kills'), result.defeated.toLocaleString());
   assert.equal(stat(html, 'deaths'), '1');
