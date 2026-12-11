@@ -17,7 +17,7 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   const element = document.createElement('section'); element.className = 'battle-honors';
   element.innerHTML = `<h2>Battle Honors</h2><article class="honor-card">
     <nav class="honor-navigation" aria-label="Recognized soldiers"><button data-prev aria-label="Previous soldier">‹</button><span data-count></span><button data-next aria-label="Next soldier">›</button></nav>
-    <div class="honor-showcase"><div class="honor-stage" role="img"><div class="honor-sparks" aria-hidden="true"></div></div>
+    <div class="honor-showcase"><div class="honor-stage" role="img"><div class="honor-fireworks" aria-hidden="true"></div></div>
     <dl class="honor-kills"><div><dt>Mission kills</dt><dd data-mission></dd></div><div><dt>Lifetime kills</dt><dd data-lifetime></dd></div></dl></div>
     <h3 data-name></h3><p data-rank></p>
     <dl class="honor-stats">${(['health', 'aim', 'speed'] as const).map(key => `<div><dt>${key}</dt><dd data-bonus="${key}"></dd></div>`).join('')}</dl>
@@ -25,13 +25,28 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     </article>`;
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => element.querySelector<T>(selector)!;
   const stage = find('.honor-stage'), card = find('.honor-card');
+  // Small, bounded DOM bursts: no textures, downloads or additional WebGL passes.
+  const fireworks = find('.honor-fireworks');
+  for (let burst = 0; burst < 3; burst++) {
+    const shell = document.createElement('span'); shell.className = 'honor-firework';
+    shell.style.setProperty('--delay', `${280 + burst * 180}ms`);
+    for (let i = 0; i < 12; i++) {
+      const spark = document.createElement('i'), angle = i * Math.PI / 6 + burst * .3;
+      const radius = 28 + (i % 3) * 7;
+      spark.style.setProperty('--x', `${Math.cos(angle) * radius}px`);
+      spark.style.setProperty('--y', `${Math.sin(angle) * radius}px`);
+      spark.style.setProperty('--angle', `${angle}rad`);
+      shell.append(spark);
+    }
+    fireworks.append(shell);
+  }
   let honors: BattleHonor[] = [], selected = 0, busy = false, shownId = -1, shownLevel = 0, shownStats: SoldierStats | undefined;
   let frame = 0, animationStart = 0, animationFrom: SoldierStats | undefined, disposed = false;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); stage.prepend(renderer.domElement);
   renderer.domElement.setAttribute('aria-hidden', 'true');
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, .1, 20);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, .1, 20);
   camera.position.set(1, .65, 2.2); camera.lookAt(0, 0, 0);
   scene.add(new THREE.HemisphereLight(0xedffd0, 0x302036, 2.4));
   const light = new THREE.DirectionalLight(0xffffff, 3); light.position.set(-2, 3, 4); scene.add(light);
@@ -39,8 +54,6 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   const bodyMaterial = soldierBodyMaterial(); bodyMaterial.color.copy(SOLDIER_BODY_COLORS[0]);
   const body = new THREE.Mesh(makeSoldierBody(CONFIG.soldier.radius), bodyMaterial); group.add(body);
   const rank = makeRankBody(CONFIG.soldier.radius), ranked = new THREE.Mesh(rank.geometry, soldierRankMaterial()); group.add(ranked);
-  // The newly unlocked canonical armor is isolated for a scale-in reveal.
-  const revealGeometry = rank.geometry.clone(), reveal = new THREE.Mesh(revealGeometry, soldierRankMaterial()); group.add(reveal);
   const visorGeometry = soldierVisorGeometry(); visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(1));
   const visor = new THREE.InstancedMesh(visorGeometry, soldierVisorMaterial(), 1);
   visor.setColorAt(0, SOLDIER_VISOR_COLORS[0]); group.add(visor);
@@ -72,18 +85,32 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
   const observer = new ResizeObserver(size); observer.observe(stage);
   const stats = (values: SoldierStats) => { for (const key of ['health', 'aim', 'speed'] as const) find(`[data-bonus="${key}"]`).textContent = statBonus(values[key]); };
   function model(level: number, from = level, progress = 1) {
-    body.visible = level === 1; ranked.visible = level > 1;
-    const previous = rank.indexCountByLevel[Math.min(10, from)] ?? 0, current = rank.indexCountByLevel[Math.min(10, level)] ?? previous;
-    ranked.geometry.setDrawRange(0, progress < 1 ? previous : current);
-    reveal.visible = progress < 1; reveal.geometry.setDrawRange(previous, current - previous);
-    reveal.scale.setScalar(Math.max(.001, progress)); draw();
+    // Snap on the real armor at takeoff; scaling it in made it pass through the capsule.
+    const visibleLevel = progress < 1 ? from : level;
+    body.visible = visibleLevel === 1; ranked.visible = visibleLevel > 1;
+    ranked.geometry.setDrawRange(0, rank.indexCountByLevel[Math.min(10, visibleLevel)] ?? 0);
+    draw();
   }
+  function resetPose() { group.position.set(0, 0, 0); group.scale.set(1, 1, 1); group.rotation.set(0, 0, 0); }
   function animate(now: number) {
     if (disposed || !animationFrom || !shownStats) return;
-    const t = reduced() ? 1 : Math.min(1, (now - animationStart) / 1000), ease = 1 - (1 - t) ** 3;
+    const t = reduced() ? 1 : Math.min(1, (now - animationStart) / 1250);
+    const ease = 1 - (1 - Math.min(1, t / .8)) ** 3;
+    resetPose();
+    if (t < 1) {
+      // Anticipation, a single ballistic hop, then a soft landing. Keep feet planted while squashing.
+      const crouch = t < .14 ? Math.sin(t / .14 * Math.PI) : 0;
+      const flight = Math.max(0, Math.min(1, (t - .14) / .4));
+      const hop = 4 * flight * (1 - flight);
+      const landing = t >= .54 && t < .74 ? Math.sin((t - .54) / .2 * Math.PI) : 0;
+      const squash = crouch * .12 + landing * .09;
+      group.scale.set(1 + squash * .5, 1 - squash, 1 + squash * .5);
+      group.position.y = hop * .18 - squash * CONFIG.soldier.height / 2;
+      group.rotation.z = Math.sin(flight * Math.PI * 2) * .07;
+    }
     stats({ health: animationFrom.health + (shownStats.health - animationFrom.health) * ease,
       aim: animationFrom.aim + (shownStats.aim - animationFrom.aim) * ease, speed: animationFrom.speed + (shownStats.speed - animationFrom.speed) * ease });
-    model(shownLevel, shownLevel - 1, ease);
+    model(shownLevel, shownLevel - 1, t >= .14 ? 1 : 0);
     if (t < 1) frame = requestAnimationFrame(animate); else { animationFrom = undefined; card.classList.remove('celebrating'); }
   }
   // A short local fanfare uses the shared mute and music volume preferences; no asset download or external service.
@@ -111,7 +138,7 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     const honor = honors[selected]; element.hidden = !honor; if (!honor) return;
     const { soldier } = honor, changed = shownId !== soldier.id, promoted = !changed && soldier.level > shownLevel && honor.promoted;
     const nextStats = rankGrants(settings, soldier.level, specialtyOf(soldier)).stats;
-    if (changed) { cancelAnimationFrame(frame); animationFrom = undefined; card.classList.remove('celebrating'); }
+    if (changed) { cancelAnimationFrame(frame); animationFrom = undefined; resetPose(); card.classList.remove('celebrating'); }
     if (promoted) {
       animationFrom = shownStats; animationStart = performance.now();
       if (!reduced()) card.classList.add('celebrating');

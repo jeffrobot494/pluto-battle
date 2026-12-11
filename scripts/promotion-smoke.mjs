@@ -102,10 +102,13 @@ try {
     await page.locator('.honor-status').filter({ hasText: 'promoted to Rank 2' }).waitFor();
     assert.equal(await page.locator('.campaign-actions button').textContent(), 'Promote');
     if (width === 390) {
-      await page.waitForTimeout(180);
+      await page.waitForTimeout(380);
+      assert.ok(await page.locator('.honor-firework i').evaluateAll(sparks => sparks.some(spark => Number(getComputedStyle(spark).opacity) > 0)), 'fireworks burst during the hop');
       await page.screenshot({ path: 'artifacts/promotion-reveal-390.png' });
     }
-    await page.waitForTimeout(1100);
+    await page.waitForTimeout(1350);
+    assert.equal(await page.locator('.honor-card').evaluate(el => el.classList.contains('celebrating')), false, 'celebration settles completely');
+    assert.ok(await page.locator('.honor-firework i').evaluateAll(sparks => sparks.every(spark => Number(getComputedStyle(spark).opacity) === 0)), 'fireworks leave no lingering particles');
     assert.ok(Math.abs(await page.locator('.report-page').evaluate(el => el.scrollTop) - scrollBefore) < 2, 'promotion keeps the report scroll position');
     assert.equal(await page.locator('[data-rank]').textContent(), 'Rank 2');
     assert.ok((await stage.getAttribute('aria-label')).endsWith(firstWeapon), 'promotion retains the equipped weapon');
