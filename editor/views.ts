@@ -72,7 +72,7 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
           </div>
         </div><div data-map></div>
         <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'cover' ? 'cover' : placing === 'group' ? html(group?.name) : 'the selected spawn'}.` :
-          '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select a marker to edit it.</span>'}</div></section>
+          '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select a marker to edit it; drag an enemy group to move it.</span>'}</div></section>
         <details class="editor-panel" ${detail('test-army')}><summary>Test army <small data-army-count>${level.testArmy.count} soldiers</small></summary>
           <div class="editor-section">${armyFields(level.testArmy, settings)}<p class="editor-muted">Equipment percentages are independent. A soldier can carry multiple weapons.</p></div>
         </details>

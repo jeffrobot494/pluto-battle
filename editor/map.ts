@@ -5,7 +5,40 @@ import { enemyClearance } from '../src/mission.ts';
 export interface Marker { position: Position; label: string; action?: string; id?: string; enemy?: boolean; selected?: boolean }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], place?: (point: Position) => void) {
+/** Map point (percent, kept 3-97 like placement) under a pointer. */
+function mapPoint(element: Element, clientX: number, clientY: number): Position {
+  const bounds = element.getBoundingClientRect();
+  const percent = (offset: number, size: number) => clamp(Math.round(offset / size * 100), 3, 97);
+  return { x: percent(clientX - bounds.left, bounds.width), z: percent(clientY - bounds.top, bounds.height) };
+}
+
+/** Lets an enemy pin be dragged to a new spot; a press that barely moves stays a click (selects the group). */
+function draggable(pin: HTMLElement, map: HTMLElement, id: string, move: (id: string, point: Position) => void) {
+  pin.classList.add('draggable');
+  pin.addEventListener('pointerdown', down => {
+    if (down.button !== 0) return;
+    let dragging = false, point: Position | undefined;
+    pin.setPointerCapture(down.pointerId);
+    const onMove = (event: PointerEvent) => {
+      if (!dragging && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 5) return;
+      dragging = true; pin.classList.add('dragging');
+      point = mapPoint(map, event.clientX, event.clientY);
+      pin.style.left = `${point.x}%`; pin.style.top = `${point.z}%`;
+    };
+    const onUp = () => {
+      pin.removeEventListener('pointermove', onMove); pin.removeEventListener('pointerup', onUp); pin.removeEventListener('pointercancel', onUp);
+      pin.classList.remove('dragging');
+      if (!dragging || !point) return;
+      // Swallow the click that follows the drag so it isn't also treated as a select.
+      pin.addEventListener('click', event => { event.stopPropagation(); event.preventDefault(); }, { capture: true, once: true });
+      move(id, point);
+    };
+    pin.addEventListener('pointermove', onMove); pin.addEventListener('pointerup', onUp); pin.addEventListener('pointercancel', onUp);
+  });
+}
+
+export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], place?: (point: Position) => void,
+  moveGroup?: (id: string, point: Position) => void) {
   const map = document.createElement('div');
   map.className = 'terrain-map';
   map.classList.toggle('placing', Boolean(place));
@@ -47,11 +80,7 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
     context.fillStyle = '#ff7a5a2e'; context.fill();
     context.setLineDash([7, 5]); context.lineWidth = 2; context.strokeStyle = '#ffc1a3b0'; context.stroke(); context.setLineDash([]);
   }
-  if (place) canvas.addEventListener('click', event => {
-    const bounds = canvas.getBoundingClientRect();
-    const percent = (offset: number, size: number) => clamp(Math.round(offset / size * 100), 3, 97);
-    place({ x: percent(event.clientX - bounds.left, bounds.width), z: percent(event.clientY - bounds.top, bounds.height) });
-  });
+  if (place) canvas.addEventListener('click', event => place(mapPoint(canvas, event.clientX, event.clientY)));
   map.append(canvas);
   for (const marker of markers) {
     const pin = marker.action ? document.createElement('button') : document.createElement('span');
@@ -64,6 +93,7 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
     pin.classList.toggle('selected', Boolean(marker.selected));
     pin.style.left = `${marker.position.x}%`; pin.style.top = `${marker.position.z}%`;
     pin.textContent = marker.label;
+    if (moveGroup && marker.enemy && marker.action && marker.id) draggable(pin, map, marker.id, moveGroup);
     map.append(pin);
   }
   host.replaceChildren(map);

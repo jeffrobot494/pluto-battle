@@ -73,6 +73,8 @@
   color: var(--editor-green); background: #21172be8; padding: 4px 7px; min-height: 0; font-size: 12px; font-weight: 650; white-space: nowrap;
 }
 .editor-scroll .terrain-marker.enemy { color: var(--editor-red); }
+.editor-scroll .terrain-marker.draggable { cursor: grab; touch-action: none; user-select: none; }
+.editor-scroll .terrain-marker.dragging { cursor: grabbing; z-index: 2; }
 .editor-scroll .terrain-marker[aria-pressed=true], .editor-scroll .terrain-marker.selected { outline: 2px solid #f1dcff; outline-offset: 2px; }
 .editor-scroll .terrain-marker:focus-visible { outline: 3px solid white; }
 .campaign-order { list-style: none; margin: 0; padding: 0; }

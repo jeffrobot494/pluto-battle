@@ -153,7 +153,11 @@ export async function mountEditors(root: HTMLElement) {
         } else if (placing === 'group') group()!.position = point;
         else Object.assign(spawn(target), point);
         placing = ''; changed(); renderEditor();
-      } : undefined);
+      } : undefined, (id, point) => {
+        const moved = target.groups.find(item => item.id === id);
+        if (!moved) return;
+        moved.position = point; groupId = id; changed(); renderEditor();
+      });
     } catch (reason) { mapHost.textContent = reason instanceof Error ? reason.message : 'The terrain preview could not be generated.'; }
   }
   function showEditor(focus?: string) {
