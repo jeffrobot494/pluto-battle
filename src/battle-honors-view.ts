@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import type { BattleHonor } from './battle-honors.ts';
+import type { GameSettings } from './game-settings.ts';
+import { rankCap } from './game-settings.ts';
+import { rankGrants, specialtyOf, statBonus, type SoldierStats } from './progression.ts';
+import { CONFIG, WEAPON_ID } from './config.ts';
+import { makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierRankMaterial, SOLDIER_BODY_COLORS,
+  soldierVisorGeometry, soldierVisorMaterial, soldierExpressionAttribute, SOLDIER_VISOR_COLORS,
+  soldierGunGeometry, soldierGunMaterial, soldierGunColor } from './soldier-model.ts';
+import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import { audioPreferences } from './audio-preferences.ts';
+
+/** A single shared 3D stage, regardless of the number of tied honorees. */
+export function mountBattleHonors(settings: GameSettings, promote: (id: number) => void) {
+  const element = document.createElement('section'); element.className = 'battle-honors';
+  element.innerHTML = `<h2>Battle Honors</h2><article class="honor-card">
+    <nav class="honor-navigation" aria-label="Recognized soldiers"><button data-prev aria-label="Previous soldier">‹</button><span data-count></span><button data-next aria-label="Next soldier">›</button></nav>
+    <div class="honor-stage" role="img"><div class="honor-sparks" aria-hidden="true"></div></div>
+    <h3 data-name></h3><p data-rank></p>
+    <dl class="honor-kills"><div><dt>Mission kills</dt><dd data-mission></dd></div><div><dt>Lifetime kills</dt><dd data-lifetime></dd></div></dl>
+    <dl class="honor-stats">${(['health', 'aim', 'speed'] as const).map(key => `<div><dt>${key}</dt><dd data-bonus="${key}"></dd></div>`).join('')}</dl>
+    <button class="primary honor-promote" data-promote>Promote</button><p class="honor-status" role="status" aria-live="polite"></p>
+    </article>`;
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) => element.querySelector<T>(selector)!;
+  const stage = find('.honor-stage'), card = find('.honor-card'), button = find<HTMLButtonElement>('[data-promote]');
+  let honors: BattleHonor[] = [], selected = 0, busy = false, shownId = -1, shownLevel = 0, shownStats: SoldierStats | undefined;
+  let frame = 0, animationStart = 0, animationFrom: SoldierStats | undefined, disposed = false;
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); stage.prepend(renderer.domElement);
+  renderer.domElement.setAttribute('aria-hidden', 'true');
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, .1, 20);
+  camera.position.set(1, .65, 2.2); camera.lookAt(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xedffd0, 0x302036, 2.4));
+  const light = new THREE.DirectionalLight(0xffffff, 3); light.position.set(-2, 3, 4); scene.add(light);
+  const group = new THREE.Group(); scene.add(group);
+  const bodyMaterial = soldierBodyMaterial(); bodyMaterial.color.copy(SOLDIER_BODY_COLORS[0]);
+  const body = new THREE.Mesh(makeSoldierBody(CONFIG.soldier.radius), bodyMaterial); group.add(body);
+  const rank = makeRankBody(CONFIG.soldier.radius), ranked = new THREE.Mesh(rank.geometry, soldierRankMaterial()); group.add(ranked);
+  // The newly unlocked canonical armor is isolated for a scale-in reveal.
+  const revealGeometry = rank.geometry.clone(), reveal = new THREE.Mesh(revealGeometry, soldierRankMaterial()); group.add(reveal);
+  const visorGeometry = soldierVisorGeometry(); visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(1));
+  const visor = new THREE.InstancedMesh(visorGeometry, soldierVisorMaterial(), 1);
+  visor.setColorAt(0, SOLDIER_VISOR_COLORS[0]); group.add(visor);
+  const gunMaterial = soldierGunMaterial(); gunMaterial.color.copy(soldierGunColor(WEAPON_ID.rifle));
+  const gun = new THREE.Mesh(soldierGunGeometry(), gunMaterial); group.add(gun);
+  const pose = new SoldierPose(), target = new THREE.Object3D(); pose.set(0, 0, 0, 0);
+  pose.visor(target, CONFIG.soldier.radius); target.updateMatrix(); visor.setMatrixAt(0, target.matrix);
+  pose.gun(gun, CONFIG.soldier.radius, 0); setGunScale(gun.scale, WEAPON_ID.rifle, 1);
+  const size = () => { const width = stage.clientWidth || 280; renderer.setSize(width, 170); camera.aspect = width / 170; camera.updateProjectionMatrix(); draw(); };
+  const draw = () => renderer.render(scene, camera);
+  const observer = new ResizeObserver(size); observer.observe(stage);
+  const stats = (values: SoldierStats) => { for (const key of ['health', 'aim', 'speed'] as const) find(`[data-bonus="${key}"]`).textContent = statBonus(values[key]); };
+  function model(level: number, from = level, progress = 1) {
+    body.visible = level === 1; ranked.visible = level > 1;
+    const previous = rank.indexCountByLevel[Math.min(10, from)] ?? 0, current = rank.indexCountByLevel[Math.min(10, level)] ?? previous;
+    ranked.geometry.setDrawRange(0, progress < 1 ? previous : current);
+    reveal.visible = progress < 1; reveal.geometry.setDrawRange(previous, current - previous);
+    reveal.scale.setScalar(Math.max(.001, progress)); draw();
+  }
+  function animate(now: number) {
+    if (disposed || !animationFrom || !shownStats) return;
+    const t = reduced() ? 1 : Math.min(1, (now - animationStart) / 1000), ease = 1 - (1 - t) ** 3;
+    stats({ health: animationFrom.health + (shownStats.health - animationFrom.health) * ease,
+      aim: animationFrom.aim + (shownStats.aim - animationFrom.aim) * ease, speed: animationFrom.speed + (shownStats.speed - animationFrom.speed) * ease });
+    model(shownLevel, shownLevel - 1, ease);
+    if (t < 1) frame = requestAnimationFrame(animate); else { animationFrom = undefined; card.classList.remove('celebrating'); }
+  }
+  // A short local fanfare uses the shared mute and music volume preferences; no asset download or external service.
+  let audio: AudioContext | undefined;
+  const stopSound = () => { void audio?.close().catch(() => {}); audio = undefined; };
+  const unsubscribe = audioPreferences.subscribe(() => { if (audioPreferences.muted || audioPreferences.getVolume('music') === 0) stopSound(); });
+  function unlockSound() {
+    if (audioPreferences.muted || audioPreferences.getVolume('music') === 0) return;
+    try { audio ??= new AudioContext(); void audio.resume().catch(() => {}); } catch { /* Audio is optional. */ }
+  }
+  function celebrateSound() {
+    if (audioPreferences.muted || audioPreferences.getVolume('music') === 0) return;
+    try {
+      unlockSound(); const context = audio; if (!context) return;
+      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
+        const voice = context.createOscillator(), gain = context.createGain(), start = context.currentTime + i * .1;
+        voice.type = 'triangle'; voice.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(.09 * audioPreferences.getVolume('music') / 100, start + .015);
+        gain.gain.exponentialRampToValueAtTime(.001, start + .3);
+        voice.connect(gain); gain.connect(context.destination); voice.start(start); voice.stop(start + .32);
+      });
+    } catch { /* Promotion remains usable without audio support. */ }
+  }
+  function render() {
+    const honor = honors[selected]; element.hidden = !honor; if (!honor) return;
+    const { soldier } = honor, changed = shownId !== soldier.id, promoted = !changed && soldier.level > shownLevel && honor.promoted;
+    const nextStats = rankGrants(settings, soldier.level, specialtyOf(soldier)).stats;
+    if (changed) { cancelAnimationFrame(frame); animationFrom = undefined; card.classList.remove('celebrating'); }
+    if (promoted) {
+      animationFrom = shownStats; animationStart = performance.now();
+      if (!reduced()) card.classList.add('celebrating');
+      celebrateSound();
+    }
+    shownId = soldier.id; shownLevel = soldier.level; shownStats = nextStats;
+    find('[data-name]').textContent = soldier.name;
+    stage.setAttribute('aria-label', `${soldier.name}, Rank ${soldier.level}, Plutonian soldier`);
+    find('[data-rank]').textContent = `Rank ${soldier.level}`;
+    find('[data-count]').textContent = `${selected + 1} / ${honors.length}`;
+    find('[data-mission]').textContent = String(honor.kills); find('[data-lifetime]').textContent = String(soldier.lifetimeKills ?? 0);
+    button.disabled = busy || honor.promoted || soldier.level >= rankCap(settings);
+    button.textContent = honor.promoted ? 'Promoted' : soldier.level >= rankCap(settings) ? 'Maximum rank' : 'Promote';
+    card.classList.toggle('promoted', honor.promoted);
+    find('.honor-status').textContent = honor.promoted ? `${soldier.name} promoted to Rank ${soldier.level}` : '';
+    find<HTMLButtonElement>('[data-prev]').disabled = busy || selected === 0;
+    find<HTMLButtonElement>('[data-next]').disabled = busy || selected === honors.length - 1;
+    find('nav').hidden = honors.length === 1;
+    if (promoted) frame = requestAnimationFrame(animate);
+    else if (!animationFrom) { stats(nextStats); model(soldier.level); }
+  }
+  find('[data-prev]').onclick = () => { if (selected > 0) { selected--; render(); } };
+  find('[data-next]').onclick = () => { if (selected < honors.length - 1) { selected++; render(); } };
+  button.onclick = () => { if (!button.disabled) { unlockSound(); promote(honors[selected].soldier.id); } };
+  return { element, update(next: BattleHonor[], pending: boolean) { honors = next; busy = pending; render(); }, dispose() {
+    disposed = true; cancelAnimationFrame(frame); observer.disconnect(); unsubscribe(); stopSound();
+    group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); const materials = Array.isArray(object.material) ? object.material : [object.material]; materials.forEach(m => m.dispose()); } });
+    renderer.dispose();
+  } };
+}

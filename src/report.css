@@ -89,3 +89,37 @@
   left: auto; bottom: auto; top: calc(18px + var(--safe-top)); align-self: start;
   margin: calc(18px + var(--safe-top)) calc(14px + var(--safe-right)) 0 calc(14px + var(--safe-left)); }
 [data-result-card] > button.result-restore[data-restore]:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
+
+/* Battle Honors: compact portrait card from the promotion mockups, with one reusable 3D stage for every tie. */
+.battle-honors { min-width: 0; }
+.battle-honors h2 { margin: 4px 0 8px; text-align: center; text-transform: uppercase; color: var(--accent); font-size: 1.5rem; }
+.honor-card { position: relative; overflow: hidden; padding: 10px; border-radius: 10px; background: #1a2809ed; text-align: center; display: grid; gap: 7px; }
+.honor-stage { position: relative; height: 170px; min-width: 0; }
+.honor-stage canvas { display: block; width: 100%; height: 170px; }
+.honor-card h3 { margin: 0; font-size: 1.6rem; overflow-wrap: anywhere; }
+.honor-card [data-rank] { font-size: 1.05rem; }
+.honor-kills, .honor-stats { display: grid; gap: 7px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.honor-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.honor-kills > div, .honor-stats > div { background: #b8ff1a10; border-radius: 8px; padding: 7px 3px; }
+.honor-card dt { text-transform: uppercase; font-size: .7rem; color: var(--dim); }
+.honor-card dd { margin: 0; font-size: 1.35rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.honor-card .honor-promote { width: 100%; min-height: 48px; font-size: 1.3rem; text-transform: uppercase; }
+.mission-result .report-page .honor-card:not(.promoted) button.honor-promote:not(:disabled) { background: linear-gradient(100deg, #c0ef20, #d4f63c); color: #071003; text-shadow: none; }
+.honor-card.promoted :is([data-rank], .honor-stats dd, .honor-promote) { color: #ffd166; }
+.mission-result .report-page .honor-card.promoted button.honor-promote { opacity: 1; background: #b8ff1a10; border-color: transparent; box-shadow: none; text-shadow: none; }
+.honor-navigation { position: absolute; top: 8px; right: 8px; display: flex; justify-content: flex-end; align-items: center; gap: 5px; z-index: 1; }
+.honor-navigation button { min-width: 44px; min-height: 44px; padding: 0; }
+.honor-navigation span { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.honor-navigation[hidden], .battle-honors[hidden] { display: none; }
+.honor-status:empty { display: none; }
+.honor-status { font-size: .75rem; color: var(--money); }
+.honor-sparks { pointer-events: none; position: absolute; left: 12%; right: 12%; bottom: -6px; height: 30px; opacity: 0; border: 2px solid #ffd166; border-radius: 50%; }
+.celebrating .honor-sparks { animation: honor-burst 1s ease-out both; box-shadow: 0 0 25px #ffcf66, inset 0 0 20px #b8ff1a; }
+@keyframes honor-burst { 0% { opacity: 0; transform: scale(.3) rotateX(60deg); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.3) rotateX(60deg); } }
+@media (prefers-reduced-motion: reduce) { .celebrating .honor-sparks { animation: none; } }
+/* On narrow phones keep browsing clear of the sticky minimize/audio controls and the soldier's head. */
+@media (max-width: 360px) {
+  .honor-navigation { left: 8px; right: auto; }
+  .honor-stage { height: 214px; }
+  .honor-stage canvas { margin-top: 44px; }
+}

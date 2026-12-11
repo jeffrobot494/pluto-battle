@@ -69,6 +69,8 @@ The default frontend is a simple button menu. Open **Campaign**, choose a planet
 
 Frontend navigation now uses typed route context and a shared caller stack. Escape dismisses the current modal first, returns from menus/scenes to their caller, and delegates to the existing battle menu during a mission. Battle Results still require their explicit retry/accept action. See the [phase 1 navigation contract and checks](pluto-battle-ui-phase-1.md) for screen integration details.
 
+**Battle Honors:** after a live victory, the surviving deployed soldiers with the most mission kills appear in Mission Results. All ties qualify, including evacuated survivors; at least one kill is required. Browse tied soldiers and promote each individually. The card uses the canonical 3D soldier and rank armor, with a short fanfare, armor reveal, and animated health/aim/speed bonuses from Game Settings. Maximum-rank soldiers receive recognition without another promotion. The campaign-completion army promotion remains a separate bonus and is applied first, subject to the same rank cap. Live kills are saved with the battle result; each selected promotion is saved separately and only once. Simulated battles offer no promotions and keep no kills. Older soldiers start with zero recorded lifetime kills. Run `npm run test:promotions:browser` for portrait/desktop integration checks and captures under `artifacts/promotion-*.png`.
+
 ## Dev console
 
 On the dev server (`npm run dev`), press **`** (backtick) or tap the small **>_** button in the bottom-left corner to open a command console. Type `help` for the full list; the common ones also have buttons, for phones.

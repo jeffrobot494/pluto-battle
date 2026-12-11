@@ -40,6 +40,8 @@ Menu buttons use bold system sans-serif text, uppercase tracking, roughly 48px m
 
 Portrait comes first. Desktop menu UI remains a centered portrait column over the wider scene. Squad controls cluster at the bottom with Back at top left and the New squad + at lower right. The current equipment interaction is direct tapping/boxing of recipients; the captured implementation does not offer the old proposed All/Clear percentage workflow. The current deployment squad panel is intentionally hidden in source; older requirements describing its placement are not proof it is visible now.
 
+[Battle Honors](screens/results-honors-before-390.png) extends live Mission Results with a compact olive card, one canonical 3D soldier, mission/lifetime kill counters and health/aim/speed bonuses. Tied honorees share a stage with previous/next controls and a count. The lime filled Promote action becomes a subdued gold Promoted label; a short gold ring and the newly unlocked canonical rank armor reveal accompany interpolated stats. Campaign bonuses use the existing progression rules separately. These captures use test-fixture battle outcomes; they are implemented UI, not concept art or hosted-game evidence.
+
 Icons use canonical 20×20 source geometry. Ability icons are colored stroked glyphs; deployment soldier-type icons use filled capsule silhouettes with rank details. Reuse [the exact glyphs](icons/canonical-glyphs.png), not approximations.
 
 ## Effects and presentation limits

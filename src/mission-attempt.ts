@@ -290,7 +290,7 @@ export class MissionAttempt {
       const standing = !evacuated && slot !== undefined && sim.hp[slot] > 0, field = standing && !retreat, alive = field || evacuated;
       if (standing && retreat) leftBehind++;
       const inventory = standing ? sim.inventory[slot!] : evacuees.get(id) ?? friendlyDead.get(id) ?? record.inventory;
-      if (alive) soldiers.push({ ...record, inventory });
+      if (alive) soldiers.push({ ...record, inventory, lifetimeKills: (record.lifetimeKills ?? 0) + (kills.get(id) ?? 0) });
       for (const item of gear) if (inventory & item.bit) item[alive ? 'retained' : 'lost']++;
       soldierReport.push({ id: record.id, name: record.name, status: field ? 'Survived' : evacuated ? 'Evacuated' : standing ? 'Left behind' : 'Fallen', kills: kills.get(id) ?? 0 });
     }

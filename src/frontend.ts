@@ -2,7 +2,7 @@ import type { CampaignContent } from './campaign.ts';
 import { CampaignStore, isHostedRundotGame, memoryCampaignStorage, rundotCampaignStorage } from './campaign-storage.ts';
 import { reportView, victoryView } from './campaign-views.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
-import { FrontendController, type FrontendSessions } from './frontend-controller.ts';
+import { FrontendController, type FrontendSessions, type FrontendState } from './frontend-controller.ts';
 import { rundotCreditShop } from './credit-shop.ts';
 import type { FrontendView } from './frontend-menu.ts';
 import { CONTROL_STYLE_KEYS, isTouchControlStyle } from './game-settings.ts';
@@ -12,6 +12,7 @@ import { music } from './music.ts';
 import { journey } from './analytics.ts';
 import { mountHintOverlay } from './hint-overlay.ts';
 import { renderResultCard, restoreMinimizedResultCard } from './result-card.ts';
+import { mountBattleHonors } from './battle-honors-view.ts';
 import './holo-theme.css';
 import './ui-frame.css';
 import './mission.css';
@@ -47,12 +48,15 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
   let sessionBack: (() => boolean | void) | undefined;
   let generation = 0, disposed = false;
+  let honorsView: ReturnType<typeof mountBattleHonors> | undefined;
+  let honorsReport: FrontendState['report'];
   let observedVictory = '';
   // A4: the victory whose equipment sheen has started, and when. Re-renders replace the card, so each one resumes the sweep
   // at its elapsed time (negative delay) until it has finished; after that, and under reduced motion, it never plays.
   let sheen = { key: '', start: -Infinity };
   const sessions: FrontendSessions = {
     close() {
+      honorsView?.dispose(); honorsView = undefined; honorsReport = undefined;
       generation++;
       disposeSession?.(); disposeSession = undefined; sessionBack = undefined; results = undefined;
       session.replaceChildren(); delete session.dataset.resultCard; session.removeAttribute('data-minimized');
@@ -114,7 +118,19 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       journey.view('start_screen'); journey.checkpoint('start_screen_viewed');
     }
     if (state.screen === 'results' && state.report && results) {
+      const reportScroll = results.querySelector<HTMLElement>('.report-page')?.scrollTop;
       renderResultCard(results, `results:${state.navigation.generation}`, reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode), 'Show results');
+      if (state.report.mode === 'live' && state.report.honors.length) {
+        if (honorsReport !== state.report) {
+          honorsView?.dispose();
+          honorsView = mountBattleHonors(GAME_SETTINGS, id => { void controller.promoteSoldier(id); });
+          honorsReport = state.report;
+        }
+        results.querySelector('.campaign-actions')!.before(honorsView!.element);
+        honorsView!.update(state.report.honors, state.busy);
+      }
+      // Restore after reattaching the 3D card: the shorter intermediate report would clamp its saved scroll to zero.
+      if (reportScroll !== undefined) results.querySelector<HTMLElement>('.report-page')!.scrollTop = reportScroll;
       const error = results.querySelector<HTMLElement>('[data-report-error]')!;
       error.textContent = state.error ?? ''; error.hidden = !state.error;
       for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
@@ -126,6 +142,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
         };
       }
     } else if (state.screen === 'victory' && state.victory) {
+      honorsView?.dispose(); honorsView = undefined; honorsReport = undefined;
       // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.
       const host = results ?? session;
       const key = `${state.navigation.generation}:${state.victory.campaign.id}`;

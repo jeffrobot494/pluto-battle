@@ -82,6 +82,8 @@ test('kills by weapon: rifle, sniper, shotgun, rocket and ability kills give the
   const equipment = report.gear.reduce((sum, row) => sum + (row.kills ?? 0), 0);
   assert.equal(equipment + report.abilityKills + report.wreckKills + report.selfInflicted + report.unattributed, result.defeated);
   assert.equal(report.deaths, 1, 'the rocketeer is a friendly death, not an enemy kill');
+  for (const soldier of result.army.soldiers) assert.equal(soldier.lifetimeKills, report.soldiers.find(s => s.id === soldier.id)!.kills);
+  assert.equal(attempt.finish(), result, 're-reading a result cannot accumulate kills again');
 
   const html = reportView(result, 'Level 1', false, 'simulate');
   assert.match(html, /<th>Lost<\/th><th>Kills<\/th>/);
@@ -118,6 +120,7 @@ test('vehicle guns, ram, stomp and wreck blasts land on the truck, walker and wr
   assert.equal(report.wreckKills, 1);
   assert.deepEqual([report.abilityKills, report.selfInflicted, report.unattributed], [0, 0, 0]);
   assert.equal(report.soldiers.find(soldier => soldier.id === sim.id[driver])?.kills, 5);
+  assert.equal(result.army.soldiers[0].lifetimeKills, 5);
   const html = reportView(result, 'Level 1', false, 'live');
   assert.match(html, /<th scope="row">Armored truck<\/th>(?:<td>\d+<\/td>){4}<td data-kills>2<\/td>/);
   assert.match(html, /Wreck blasts <span data-other-kills="Wreck blasts">1<\/span>/);

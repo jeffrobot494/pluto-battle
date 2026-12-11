@@ -11,7 +11,7 @@ export { MAX_SOLDIER_LEVEL, STARTING_SOLDIER_LEVEL } from './progression.ts';
  * Records carry a name, level and specialty; what they grant is worked out by progression.ts.
  * `specialty` is missing on soldiers saved before specialties existed: read it with `specialtyOf`.
  */
-export interface SoldierRecord { id: number; name: string; level: number; specialty?: Specialty }
+export interface SoldierRecord { id: number; name: string; level: number; specialty?: Specialty; lifetimeKills?: number }
 
 export const ROSTER_SIZE = 1000;
 export const NAME_MAX = 14;

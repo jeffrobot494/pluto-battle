@@ -72,9 +72,78 @@ test('reopening squads reflects the latest campaign membership, ranks and invent
 });
 /** Lets the save a live battle's end starts finish. */
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+test('live honors persist individual promotions once; simulations and retries cannot grant them', async () => {
+  const f = await fixture(); await begin(f);
+  const result = () => {
+    const r = victory(f);
+    r.army.soldiers[0].lifetimeKills = 8;
+    r.report = { soldiers: r.army.soldiers.map((s, i) => ({ id: s.id, name: s.name, status: 'Survived' as const, kills: i < 2 ? 3 : 0 })) } as MissionResult['report'];
+    return r;
+  };
+  await f.controller.openMission('simulate', ref());
+  const before = structuredClone(f.store.save);
+  f.missions.at(-1)!.finish(result());
+  assert.deepEqual(f.controller.state.report!.honors, []);
+  await f.controller.promoteSoldier(1);
+  assert.match(f.controller.state.error!, /no promotion/);
+  await f.controller.retryMission(); assert.deepEqual(f.store.save, before);
+  f.missions.at(-1)!.finish(result()); await f.controller.playLive();
+  f.missions.at(-1)!.finish(result()); await settled();
+  assert.equal(f.controller.state.report!.honors.length, 2);
+  const openingLevel = f.store.save.army.soldiers[0].level;
+  await f.controller.promoteSoldier(1);
+  assert.equal(f.store.save.army.soldiers[0].level, openingLevel + 1);
+  assert.equal(f.store.save.army.soldiers[0].lifetimeKills, 8);
+  const revision = f.store.save.revision;
+  await f.controller.promoteSoldier(1); assert.equal(f.store.save.revision, revision);
+  await f.controller.promoteSoldier(2);
+  assert.equal(f.store.save.army.soldiers[1].level, openingLevel + 1);
+  await f.controller.acceptResult();
+  const reopened = await CampaignStore.open({ async read() { return JSON.stringify(f.store.save); }, async swap() { throw new Error('read only'); } }, content);
+  assert.equal(reopened.save.army.soldiers[0].level, openingLevel + 1);
+  assert.equal(reopened.save.army.soldiers[0].lifetimeKills, 8);
+});
 function victory(f: Awaited<ReturnType<typeof fixture>>): MissionResult {
   return { outcome: 'plutonians', army: structuredClone(f.store.save.army), defeated: 1, spent: 0 };
 }
+
+test('campaign completion keeps its separate promotion bonus before individual honors, capped at the configured rank', async () => {
+  const f = await fixture(); await begin(f);
+  await f.controller.openMission('live', ref()); f.missions.at(-1)!.finish(victory(f)); await settled(); await f.controller.acceptResult();
+  await f.controller.navigate('campaign');
+  await f.controller.openMission('live', ref(1));
+  const result = victory(f);
+  result.report = { soldiers: result.army.soldiers.map((s, i) => ({ id: s.id, name: s.name, status: 'Survived' as const, kills: i === 0 ? 1 : 0 })) } as MissionResult['report'];
+  f.missions.at(-1)!.finish(result); await settled();
+  assert.equal(f.store.save.army.soldiers[0].level, 2, 'campaign bonus is already permanent');
+  assert.equal(f.controller.state.report!.honors[0].soldier.level, 2, 'card shows current rank after the campaign bonus');
+  await f.controller.promoteSoldier(1);
+  assert.equal(f.store.save.army.soldiers[0].level, 3, 'honors add one rank independently');
+  assert.equal(f.store.save.army.soldiers[1].level, 2);
+  await f.controller.acceptResult(); assert.equal(f.controller.state.screen, 'victory');
+});
+
+test('retrying a promotion after a lost storage acknowledgement reconciles the same award', async () => {
+  const memory = memoryCampaignStorage(); let lose = false, failRead = false;
+  const f = await fixture({}, {
+    async read() { if (failRead) { failRead = false; throw new Error('Offline'); } return memory.read(); },
+    async swap(expected, value) { const response = await memory.swap(expected, value); if (lose) { lose = false; failRead = true; throw new Error('Lost acknowledgement'); } return response; },
+  });
+  await begin(f); await f.controller.openMission('live', ref());
+  const result = victory(f); result.army.soldiers[0].lifetimeKills = 4;
+  result.report = { soldiers: [{ id: 1, name: result.army.soldiers[0].name, status: 'Survived', kills: 4 }] } as MissionResult['report'];
+  f.missions.at(-1)!.finish(result); await settled();
+  lose = true; await f.controller.promoteSoldier(1);
+  assert.match(f.controller.state.error!, /Lost acknowledgement/);
+  assert.equal(f.controller.state.report!.honors[0].promoted, false);
+  await f.controller.promoteSoldier(1);
+  assert.equal(f.controller.state.error, undefined);
+  assert.equal(f.store.save.army.soldiers[0].level, 2);
+  assert.equal(f.store.save.army.soldiers[0].lifetimeKills, 4);
+  assert.equal(f.controller.state.report!.honors[0].promoted, true);
+  const revision = f.store.save.revision;
+  await f.controller.promoteSoldier(1); assert.equal(f.store.save.revision, revision);
+});
 test('squad commands commit to the campaign and closed or stale screens cannot edit it', async () => {
   let management: Parameters<NonNullable<FrontendSessions['squads']>>[2] | undefined;
   const f = await fixture({ async squads(_army, _back, actions) { management = actions; } });

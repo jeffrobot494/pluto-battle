@@ -1,4 +1,6 @@
 import { WALKER } from './vehicle-types.ts';
+import { battleHonors, promoteHonoree, type BattleHonor } from './battle-honors.ts';
+import { rankCap } from './game-settings.ts';
 import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
   recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
 import { openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
@@ -49,7 +51,7 @@ export interface FrontendState {
   readonly save: Readonly<CampaignSave>;
   busy: boolean;
   error?: string;
-  report?: { result: MissionResult; heading: string; finale: boolean; mode: MissionMode };
+  report?: { result: MissionResult; heading: string; finale: boolean; mode: MissionMode; honors: BattleHonor[] };
   victory?: NonNullable<ReturnType<typeof acceptMission>['victory']>;
 }
 type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint' | 'describePlayer'>;
@@ -375,7 +377,7 @@ export class FrontendController {
         },
         finish: result => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
-          this.report = { result, heading, finale, mode }; this.setRoute({ ...route, id: 'results' }, 'replace');
+          this.report = { result, heading, finale, mode, honors: mode === 'live' ? battleHonors(result) : [] }; this.setRoute({ ...route, id: 'results' }, 'replace');
           this.journey.view('mission_results', context);
           this.journey.event('mission_finished', { ...context, outcome: result.outcome });
           this.publish();
@@ -434,6 +436,25 @@ export class FrontendController {
       this.afterLive(attempt);
     });
   }
+  /** Save one individually selected live Battle Honor, independently of the battle's already committed rewards. */
+  promoteSoldier(id: number) {
+    return this.work(async () => {
+      const attempt = this.attempt, report = this.report;
+      if (this.screen !== 'results' || !attempt || !report || attempt.mode !== 'live') throw new Error('There is no promotion to award.');
+      await this.saveLive(attempt, report.result);
+      const honor = report.honors.find(h => h.soldier.id === id);
+      if (!honor || honor.promoted) return;
+      const cap = rankCap(this.content.settings);
+      const updated = await this.store.commit(previous => {
+        this.check(attempt, previous);
+        return { ...previous, army: { ...previous.army, soldiers: promoteHonoree(previous.army.soldiers, honor, cap) } };
+      }, `${attempt.acceptanceId}:promote:${id}`);
+      attempt.revision = updated.revision;
+      honor.soldier = { ...updated.army.soldiers.find(s => s.id === id)! };
+      honor.promoted = true;
+    });
+  }
+
   /** Saves a live result, won or lost, once; a failed save is tried again by Continue. */
   private async saveLive(attempt: Attempt, result: MissionResult) {
     if (attempt.saved) return;
@@ -446,6 +467,11 @@ export class FrontendController {
         : acceptDefeat(previous, this.content, attempt.mission, result);
     }, attempt.acceptanceId);
     attempt.revision = updated.revision; attempt.saved = { victory };
+    // Campaign completion may already have granted its separate army-wide bonus.
+    for (const honor of this.report?.honors ?? []) {
+      const soldier = updated.army.soldiers.find(s => s.id === honor.soldier.id);
+      if (soldier) honor.soldier = { ...soldier };
+    }
   }
   /** Rebuild the Back trail C&C → planets → `campaignId`'s missions under a screen that follows a battle. */
   private resetToMissions(campaignId: string) {

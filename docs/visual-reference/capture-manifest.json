@@ -1694,6 +1694,71 @@
         "width": 1000,
         "height": 800
       }
+    },
+    {
+      "file": "screens/results-honors-before-390.png",
+      "note": "Implemented live Mission Results Battle Honors before promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Canonical soldier/rank armor. Local browser evidence only.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capturedAt": "2026-12-11T02:03:06.301Z",
+      "procedure": "node scripts/promotion-smoke.mjs",
+      "content": "tests/fixtures/campaign-library.json with free deployment"
+    },
+    {
+      "file": "screens/results-honors-after-390.png",
+      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Canonical soldier/rank armor. Local browser evidence only.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capturedAt": "2026-12-11T02:03:06.304Z",
+      "procedure": "node scripts/promotion-smoke.mjs",
+      "content": "tests/fixtures/campaign-library.json with free deployment"
+    },
+    {
+      "file": "screens/results-honors-reveal-390.png",
+      "note": "Implemented live Mission Results Battle Honors reveal promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Canonical soldier/rank armor. Local browser evidence only.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capturedAt": "2026-12-11T02:03:06.305Z",
+      "procedure": "node scripts/promotion-smoke.mjs",
+      "content": "tests/fixtures/campaign-library.json with free deployment"
+    },
+    {
+      "file": "screens/results-honors-after-320.png",
+      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Canonical soldier/rank armor. Local browser evidence only.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "capturedAt": "2026-12-11T02:03:06.306Z",
+      "procedure": "node scripts/promotion-smoke.mjs",
+      "content": "tests/fixtures/campaign-library.json with free deployment"
+    },
+    {
+      "file": "screens/results-honors-after-1280.png",
+      "note": "Implemented live Mission Results Battle Honors after promotion. Isolated test campaign, seeded kills: two tied survivors; fallen top killer excluded. Canonical soldier/rank armor. Local browser evidence only.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=buttons",
+      "viewport": {
+        "width": 1280,
+        "height": 844
+      },
+      "capturedAt": "2026-12-11T02:03:06.307Z",
+      "procedure": "node scripts/promotion-smoke.mjs",
+      "content": "tests/fixtures/campaign-library.json with free deployment"
     }
   ],
   "failures": [],

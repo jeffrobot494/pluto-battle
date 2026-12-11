@@ -242,7 +242,8 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
     || !Number.isSafeInteger(value.nextSoldier) || !Number.isSafeInteger(value.nextTruck)
     || value.nextSoldier < 1 || value.nextTruck < 1
     || value.army.soldiers.some(soldier => !soldier || !Number.isSafeInteger(soldier.id) || soldier.id < 1 || soldier.id >= value.nextSoldier
-      || typeof soldier.name !== 'string' || !Number.isInteger(soldier.level) || !Number.isInteger(soldier.inventory))
+      || typeof soldier.name !== 'string' || !Number.isInteger(soldier.level) || !Number.isInteger(soldier.inventory)
+      || soldier.lifetimeKills !== undefined && (!Number.isSafeInteger(soldier.lifetimeKills) || soldier.lifetimeKills < 0))
     || value.army.trucks.some(truck => !truck || !Number.isSafeInteger(truck.id) || truck.id < 1 || truck.id >= value.nextTruck || !Array.isArray(truck.crew))
     || !validateOwnedVehicles(value.army, value.nextTruck)
     || !Array.isArray(value.equipment) || value.equipment.some(id => !Object.hasOwn(CAMPAIGN_PRICES, id))
