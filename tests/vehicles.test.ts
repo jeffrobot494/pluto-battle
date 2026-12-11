@@ -305,7 +305,8 @@ test('a truck at speed swerves slightly to run over a small group beside its lin
 function sustainedPass(rocks: number[][]) {
   const terrain = new Terrain(28, 34, 0, rocks.map(([x, z, radius]) => ({ x, z, radius, base: 0, height: 3, angle: 0 })));
   terrain.rebuild();
-  const sim = battle({}, terrain), f = sim.vehicles;
+  // A lone soldier is a ram target; turn charges off to measure the pass itself.
+  const sim = battle({ truckRamAggression: 0 }, terrain), f = sim.vehicles;
   for (const x of [-0.8, 0, 0.8]) spawn(sim, 0, x, -22);
   const enemy = spawn(sim, 1, 0, 0);
   sim.inventory[enemy] = 0; sim.hp[enemy] = 1e6; sim.weaponsEnabled = true;
@@ -598,4 +599,24 @@ test('moving hull sweep catches a truck crossing between projectile tick endpoin
   assert.equal(f.castHull(0, 0.5, -2, 0, 0, 1, 4), 4, 'end pose is clear');
   assert.ok(f.castHull(0, 0.5, -2, 0, 0, 1, 4, 0, -1, 4, 4, 0.01) < 4);
   assert.equal(f.rayHit, v);
+});
+
+test('a cruising truck turns in to run down a lone soldier beside it, but not into a tight crowd', () => {
+  const drive = (size: number) => {
+    const sim = battle({ truckCrewArmor: 0.85 }), f = sim.vehicles, v = crew(sim, 0, 0, -22);
+    for (let k = 0; k < size; k++) {
+      const ring = Math.floor(Math.sqrt(k)), angle = k * 2.399;
+      const i = spawn(sim, 1, 9 + Math.sin(angle) * ring * 0.9, -14 + Math.cos(angle) * ring * 0.9);
+      sim.inventory[i] = 0; sim.hp[i] = 1000;
+    }
+    for (let k = 0; k < 6; k++) spawn(sim, 1, -6 + k * 2.4, 30);
+    parked(sim, v, 0, -22, 0);
+    f.vz[v] = f.desiredSpeed[v] = sim.tuning.truckSpeed * 0.7; f.due[v] = 0; sim.weaponsEnabled = true;
+    let charging = 0;
+    for (let n = 0; n < 420; n++) { tick(sim); if (f.mode[v] === Maneuver.Ram) charging++; }
+    return { charging, rams: f.metrics.rams };
+  };
+  const lone = drive(1);
+  assert.ok(lone.charging > 30 && lone.rams > 0, `a lone soldier off to the side: ${JSON.stringify(lone)}`);
+  assert.deepEqual(drive(16), { charging: 0, rams: 0 }, 'a tight group of sixteen');
 });

@@ -6,6 +6,7 @@ import type { Navigation } from './navigation.ts';
 
 const SAMPLES = 4, STRIDE = 0.28, SHORTLIST = 3, MAX_ROUTES = 26;
 const BEND_STEP = 0.35;
+const RAM_REAIM = 0.3;
 const SIDES = [-1, 1];
 const MAX_DECISIONS = 32;
 /** Seconds of queue age an urgent (blocked) re-plan is worth over a routine one. */
@@ -196,6 +197,19 @@ export class TruckTactics {
   enemiesNear(x: number, z: number, team: number, radius: number) {
     return this.count(x, z, 1 - team, radius);
   }
+  /**
+   * How tightly enemies pack around a spot the truck would drive to. A lone soldier or a thin line only faces the
+   * bumper, but a tight group closes around the cab and shoots the riders from the sides. A long line keeps few of
+   * them close; a blob keeps them all close.
+   */
+  private crowd(x: number, z: number, team: number) {
+    const close = this.enemiesNear(x, z, team, 2.5);
+    return close + 0.4 * Math.max(0, this.enemiesNear(x, z, team, 6) - close);
+  }
+  /** Fear of ending up in that crowd: none for a small knot, then rising steeply with its size. */
+  private crowdFear(crowd: number) {
+    return this.f.sim.tuning.truckCrowdRisk * 0.3 * Math.max(0, crowd - 2.5) ** 2;
+  }
 
   schedule() {
     const f = this.f, sim = f.sim, t = sim.tuning, now = sim.time, cap = Math.max(1, Math.min(MAX_DECISIONS, t.truckDecisionsPerTick | 0));
@@ -303,8 +317,9 @@ export class TruckTactics {
         this.add(v, Maneuver.Pass, aim + offset, speed * 0.72, i, routed);
         this.add(v, Maneuver.Pass, aim - offset, speed * 0.72, i, routed);
       }
-      if (i >= 0 && t.truckRamAggression > 0 && distance < top * 1.4 + 2 && (!cruise ||
-        f.onFoot(i) && Math.abs(angleDelta(toward, yaw)) < 1.2)) this.add(v, Maneuver.Ram, toward, top, i);
+      // A firing pass keeps its target abeam, so a cruising truck may still turn in on a target beside it.
+      if (i >= 0 && t.truckRamAggression > 0 && distance < top * 1.4 + 6 && (!cruise ||
+        f.onFoot(i) && Math.abs(angleDelta(toward, yaw)) < 1.9)) this.add(v, Maneuver.Ram, toward, top, i);
     }
     this.routeState[v] = fallback || (this.routeUsed ? ROUTED : STRAIGHT);
     const m = f.metrics; m.routeQueries++;
@@ -355,6 +370,8 @@ export class TruckTactics {
     }
     if (best) {
       this.commit(v, best.mode, best.yaw, best.speed);
+      // A charge homes in: re-aim often, or a truck at speed sweeps past a target it started turning toward.
+      if (best.mode === Maneuver.Ram) this.revisit(v, RAM_REAIM);
       if (Number.isFinite(best.turnRate)) {
         f.turnRate[v] = best.turnRate;
         // Revisit a narrowing lane before reaching the last clear sample.
@@ -482,7 +499,7 @@ export class TruckTactics {
     let x = f.x[v], z = f.z[v], yaw = f.yaw[v], forward = f.vx[v] * f.sin[v] + f.vz[v] * f.cos[v];
     let lateral = f.vx[v] * f.cos[v] - f.vz[v] * f.sin[v];
     const lag = Math.max(0, 1 / t.truckGrip - CONFIG.step);
-    let travel = 0, risk = 0, lane = 0, obstacle = 0;
+    let travel = 0, risk = 0, lane = 0, obstacle = 0, crowded = 0;
     const tangent = Math.sign((tx - x) * f.cos[v] - (tz - z) * f.sin[v]);
     for (let n = 0; n < SAMPLES; n++) {
       const after = forward + Math.max(-t.truckBraking * BEND_STEP, Math.min(t.truckAcceleration * BEND_STEP, speed - forward));
@@ -502,6 +519,7 @@ export class TruckTactics {
       const traffic = Math.max(this.count(x, z, TRAFFIC, 0.85, this.truckCells[v]),
         this.count(x - dx * 0.5, z - dz * 0.5, TRAFFIC, 0.85, this.truckCells[v]));
       risk += Math.log1p(traffic) * t.truckFriendlyRisk;
+      crowded = Math.max(crowded, this.crowd(x, z, f.team[v]));
       if (stand) {
         const radius = Math.hypot(tx - x, tz - z);
         lane -= Math.abs(radius - stand) * 0.24;
@@ -511,7 +529,7 @@ export class TruckTactics {
       }
     }
     const finish = Math.hypot(tx - x, tz - z);
-    let score = travel * 0.34 - obstacle - risk - 0.35 * Math.abs(rate - f.turnRate[v]);
+    let score = travel * 0.34 - obstacle - risk - this.crowdFear(crowded) - 0.35 * Math.abs(rate - f.turnRate[v]);
     if (stand) {
       // Keep the target abeam at standoff. Either direction works, so momentum decides which side to take.
       const radial = ((tx - x) * Math.sin(yaw) + (tz - z) * Math.cos(yaw)) / Math.max(0.01, finish);
@@ -532,7 +550,7 @@ export class TruckTactics {
     const team = f.team[v], range = f.range, rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
     const tx = target < 0 ? sim.centerX[1 - team] : sim.x[target], tz = target < 0 ? sim.centerZ[1 - team] : sim.z[target];
     const initial = Math.hypot(tx - x, tz - z), stand = armed ? this.standoff(range) : 0;
-    let risk = 0, congestion = 0, lane = 0, wall = 0, nearest = initial, traffic = 0;
+    let risk = 0, congestion = 0, lane = 0, wall = 0, nearest = initial, traffic = 0, crowded = 0;
     const shape = VEHICLE_TYPES[f.type[v]], clearance = shape.radius + t.radius;
     const turnRate = this.stat(v, 'turnRate'), acceleration = this.stat(v, 'acceleration'), braking = this.stat(v, 'braking');
     const ownCell = this.truckCells[v];
@@ -554,6 +572,8 @@ export class TruckTactics {
       risk += Math.log1p(exposure) * (nearest < rifle ? 1 : 0.26);
       congestion += Math.max(0, this.count(x, z, team, 1.05) - 3);
       if (mode !== Maneuver.Ram) {
+        // A ram judges its own crowd where the charge ends (chargeValue).
+        crowded = Math.max(crowded, this.crowd(x, z, team));
         const occupancy = this.count(x, z, TRAFFIC, clearance, ownCell);
         const midway = Math.abs(travel) > clearance ? this.count((x + oldX) * 0.5, (z + oldZ) * 0.5, TRAFFIC, clearance, ownCell) : 0;
         traffic += Math.log1p(Math.max(occupancy, midway));
@@ -574,7 +594,7 @@ export class TruckTactics {
     const ahead = Math.log1p(this.enemiesNear(exitX, exitZ, team, 2));
     if (mode !== Maneuver.Ram) traffic += Math.log1p(this.count(exitX, exitZ, TRAFFIC, clearance, ownCell));
     const traveled = Math.hypot(x - f.x[v], z - f.z[v]);
-    let score = 0.2 * traveled - wall - congestion * t.truckFriendlyRisk * 0.09 - traffic * 2.0;
+    let score = 0.2 * traveled - wall - congestion * t.truckFriendlyRisk * 0.09 - traffic * 2.0 - this.crowdFear(crowded);
     score += lane * 0.72 - t.truckCrowdRisk * shape.drive!.crowdRisk * (risk * 0.31 + ahead * 0.65);
     if (mode === Maneuver.Approach || mode === Maneuver.Pass) {
       if (initial > stand + 0.8) {
@@ -631,10 +651,25 @@ export class TruckTactics {
     const exposed = this.enemiesNear(f.x[v], f.z[v], team, sim.rifle.range * 0.64);
     const breakout = exposed >= 9 && this.enemiesNear(x, z, team, 2) <= exposed / 4;
     // Give a clear run-up a chance even if its first contact is just beyond the sampled path.
-    const runup = distance >= ramSpeed ** 2 / (2 * this.stat(v, 'acceleration')) + 0.8
-      && distance < Math.hypot(x - f.x[v], z - f.z[v]) + 2.4 && route.velocity[SAMPLES - 1] > ramSpeed;
+    // A turn-in on a target beside the truck counts too: the run ends lined up on it, at ram speed, within a short dash.
+    let runup = false;
+    if (route.target >= 0 && distance >= ramSpeed ** 2 / (2 * this.stat(v, 'acceleration')) + 0.8 && route.velocity[SAMPLES - 1] > ramSpeed) {
+      const left = Math.hypot(sim.x[route.target] - x, sim.z[route.target] - z);
+      // Judge the sideways miss, not the angle: close in, a modest angle still passes within reach after the next plan.
+      const lined = Math.abs(angleDelta(Math.atan2(sim.x[route.target] - x, sim.z[route.target] - z), route.heading[SAMPLES - 1]));
+      runup = left < 10 && lined < Math.PI / 2 && left * Math.sin(lined) < 1.8;
+    }
     if (!hits && !runup && !breakout) return -7 - allies * t.truckFriendlyRisk;
     const crew = f.seat(v, GUNNER) >= 0 ? 2 + Number(f.seat(v, PASSENGER) >= 0) : 1 + Number(f.seat(v, PASSENGER) >= 0);
+    // Judge the spot where the charge ends up: a little past the target along the run.
+    let crowd = 0;
+    if (route.target >= 0) {
+      const heading = route.heading[SAMPLES - 1];
+      crowd = this.crowd(sim.x[route.target] + Math.sin(heading) * 1.5, sim.z[route.target] + Math.cos(heading) * 1.5, team);
+    }
+    const fear = this.crowdFear(crowd);
+    // Confidence against a lone soldier or a small knot: little can shoot back at the cab.
+    const easy = hits || runup ? Math.max(0, 3.5 - crowd) * 2 : 0;
     // A truck already at speed takes a small, close group lying near its line: a slight swerve to run them over.
     // Fades with the swerve and the group's size so it never turns a big detour or a charge into a crowd into a target.
     let wayside = 0;
@@ -644,8 +679,8 @@ export class TruckTactics {
       wayside = (1 + Math.min(hits, 3)) * 2.3 * Math.max(0, 1 - swerve / 0.8) * Math.max(0, Math.min(1, (pace - 0.45) / 0.35))
         * Math.max(0, Math.min(1, (6 - group) / 3)) * Math.max(0, Math.min(1, (16 - distance) / 8));
     }
-    return t.truckRamAggression * (hits * (2 + hull * 1.9) + (runup ? 2.2 : 0) + (breakout ? 2.3 : 0) + wayside)
-      - allies * t.truckFriendlyRisk * 2.2 - (1 - hull) * (2.6 + exposed * 0.10) - crew * (1 - t.truckCrewArmor) * exposed * 0.022;
+    return t.truckRamAggression * (hits * (2 + hull * 1.9) + (runup ? 2.2 : 0) + (breakout ? 2.3 : 0) + wayside + easy)
+      - fear - allies * t.truckFriendlyRisk * 2.2 - (1 - hull) * (2.6 + exposed * 0.10) - crew * (1 - t.truckCrewArmor) * exposed * 0.022;
   }
 
   private detail(v: number, route: Route, armed: boolean, range: number, check?: RouteCheck) {
@@ -670,7 +705,8 @@ export class TruckTactics {
     const exitClear = f.ground.clear(v, x, z, yaw, ex, ez, yaw, 0.03, ramming ? 'allies' : 'all');
     if (!exitClear && check) check.blockedBy = this.routeBlock('exit', x, z, ex, ez);
     let score = exitClear ? 0.5 : -2.3;
-    if (armed && route.target >= 0 && route.mode !== Maneuver.Ram) {
+    // The gunner keeps firing through a charge, so a ram earns its turret lane like a pass.
+    if (armed && route.target >= 0) {
       const i = route.target, h = sim.y[i] + 0.7;
       for (let n = 1; n < SAMPLES; n += 2) {
         const x = route.x[n], z = route.z[n], y = sim.terrain.heightAt(x, z) + (VEHICLE_TYPES[f.type[v]].turret?.y ?? 0);
