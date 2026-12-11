@@ -288,6 +288,24 @@ test('drivers take a firing pass around scattered groups and can choose a ram wi
   assert.ok(charge.modes.has(Maneuver.Ram)); assert.ok(charge.rams > 0);
 });
 
+test('a truck at speed swerves slightly to run over a small group beside its line, but not a big or distant one', () => {
+  const drive = (offset: number, size: number) => {
+    const sim = battle({ truckCrewArmor: 0.85 }), f = sim.vehicles, v = crew(sim, 0, 0, -22);
+    for (let k = 0; k < size; k++) {
+      const i = spawn(sim, 1, offset + k % 3, -13 + Math.floor(k / 3));
+      sim.inventory[i] = 0; sim.hp[i] = 1000;
+    }
+    for (let k = 0; k < 6; k++) spawn(sim, 1, -6 + k * 2.4, 24);
+    parked(sim, v, 0, -22, 0);
+    f.vz[v] = f.desiredSpeed[v] = sim.tuning.truckSpeed; f.due[v] = 0; sim.weaponsEnabled = true;
+    tick(sim, 150);
+    return f.metrics.rams;
+  };
+  assert.ok(drive(1.5, 2) > 0, 'a pair just off the line');
+  assert.equal(drive(6, 2), 0, 'a pair well off the line');
+  assert.equal(drive(5, 9), 0, 'a big group off the line');
+});
+
 /** Long-lived, slow opponent so a firing pass has time to turn into several laps. Measure actual travel after launch. */
 function sustainedPass(rocks: number[][]) {
   const terrain = new Terrain(28, 34, 0, rocks.map(([x, z, radius]) => ({ x, z, radius, base: 0, height: 3, angle: 0 })));

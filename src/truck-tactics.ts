@@ -635,7 +635,16 @@ export class TruckTactics {
       && distance < Math.hypot(x - f.x[v], z - f.z[v]) + 2.4 && route.velocity[SAMPLES - 1] > ramSpeed;
     if (!hits && !runup && !breakout) return -7 - allies * t.truckFriendlyRisk;
     const crew = f.seat(v, GUNNER) >= 0 ? 2 + Number(f.seat(v, PASSENGER) >= 0) : 1 + Number(f.seat(v, PASSENGER) >= 0);
-    return t.truckRamAggression * (hits * (2 + hull * 1.9) + (runup ? 2.2 : 0) + (breakout ? 2.3 : 0))
+    // A truck already at speed takes a small, close group lying near its line: a slight swerve to run them over.
+    // Fades with the swerve and the group's size so it never turns a big detour or a charge into a crowd into a target.
+    let wayside = 0;
+    if (hits && route.target >= 0) {
+      const swerve = Math.abs(angleDelta(route.yaw, f.yaw[v])), pace = f.speed(v) / this.stat(v, 'speed');
+      const group = this.enemiesNear(sim.x[route.target], sim.z[route.target], team, 3);
+      wayside = (1 + Math.min(hits, 3)) * 2.3 * Math.max(0, 1 - swerve / 0.8) * Math.max(0, Math.min(1, (pace - 0.45) / 0.35))
+        * Math.max(0, Math.min(1, (6 - group) / 3)) * Math.max(0, Math.min(1, (16 - distance) / 8));
+    }
+    return t.truckRamAggression * (hits * (2 + hull * 1.9) + (runup ? 2.2 : 0) + (breakout ? 2.3 : 0) + wayside)
       - allies * t.truckFriendlyRisk * 2.2 - (1 - hull) * (2.6 + exposed * 0.10) - crew * (1 - t.truckCrewArmor) * exposed * 0.022;
   }
 
