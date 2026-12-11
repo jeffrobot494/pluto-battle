@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import scout from './assets/scout-jeep.json';
+import armor from './assets/scout-jeep-armor.json';
 
 /** Flat-shaded, linear vertex colors exported by scripts/build-scout-jeep.py.
  * Separate meshes preserve the existing two instanced draw calls and live crew.
@@ -15,7 +16,14 @@ function geometry(data: { position: number[]; normal: number[]; color: number[] 
   return mesh;
 }
 
+/** Chassis plus the Forma-built doors and gunner shields (art/robotic-scout-jeep/armor). */
+const chassis = {
+  position: [...scout.chassis.position, ...armor.position],
+  normal: [...scout.chassis.normal, ...armor.normal],
+  color: [...scout.chassis.color, ...armor.color],
+};
+
 /** One mesh for the wheeled chassis and one for the rotating turret, including their trim. */
-export function truckGeometry() { return geometry(scout.chassis); }
+export function truckGeometry() { return geometry(chassis); }
 
 export function turretGeometry() { return geometry(scout.turret); }

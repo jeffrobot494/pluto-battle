@@ -28,3 +28,10 @@ Upper windshield frame clears the forward laser muzzle.
 Four raised faceted wheel wells wrap the upper tires with an open lower half and clearance.
 
 Wheel arches refined to three panels each: 0.14 wide, 0.04 radial thickness, tucked inward; short end panels removed.
+
+Armour add-on (Forma): waist-high doors on both cabin sides and side shields
+beside the gunner. Source art/robotic-scout-jeep/armor/scout-jeep-armor.forma ->
+scout-jeep-armor.glb -> node art/robotic-scout-jeep/armor/build-armor.mjs ->
+src/assets/scout-jeep-armor.json, appended to the chassis in src/truck-model.ts
+(so a Blender rebuild of scout-jeep.json keeps it). 224 triangles.
+Shield tops stay at y .87, under the laser barrel's sweep (bottom ~.90).

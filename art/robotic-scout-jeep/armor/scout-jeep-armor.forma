@@ -1,0 +1,12 @@
+# Scout jeep add-on armour: waist-high cabin doors and gunner side shields.
+# Forma: Z up, metres, front is -Y (Forma y = -game z), right is +X. Paste whole into forma__eval
+# (scene=true, out=[...\art\robotic-scout-jeep\armor\scout-jeep-armor.glb]), then run
+# node art/robotic-scout-jeep/armor/build-armor.mjs to write src/assets/scout-jeep-armor.json.
+# Plates are 2D side profiles (u=-gameY, v=-gameZ) extruded along X, then rotated upright.
+# Door: x .395-.435, game z -.43..+.31 (rear edge follows the rear shoulder, front butts the hood,
+#       lower front corner clears the front wheel well), top y .70.
+# Shield: x .345-.38 on the rear shoulder/deck, top y .87, kept under the laser barrel's sweep (y >= .90).
+jeeparm_plum = extrude2d([(-.46,.30),(-.46,-.12),(-.55,-.31),(-.69,-.31),(-.69,.43)], .395, .435) | rot(0,90,0) | add(extrude2d([(-.66,.70),(-.66,.46),(-.56,.36),(-.56,.33),(-.80,.33),(-.86,.39),(-.86,.70)], .345, .38) | rot(0,90,0)) | mirror(x) | mat("plum", color=(0.32,0.22,0.30))
+jeeparm_edge = box(.055,.76,.03, at=(.4125,.06,.70)) | add(box(.045,.32,.025, at=(.3625,.55,.862))) | mirror(x) | mat("edge", color=(0.47,0.34,0.43))
+jeeparm_dark = box(.008,.11,.022, at=(.437,.135,.63)) | add(box(.006,.14,.02, at=(.383,.55,.80))) | mirror(x) | mat("dark", color=(0.16,0.14,0.17))
+jeeparm_lime = box(.006,.26,.014, at=(.437,.12,.51)) | add(box(.006,.16,.012, at=(.383,.60,.72))) | mirror(x) | mat("lime", color=(0.78,0.94,0.03))
