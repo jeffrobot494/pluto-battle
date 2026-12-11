@@ -4,7 +4,7 @@ import test from 'node:test';
 import { CONFIG, NO_WEAPON, WEAPON_ID } from '../src/config.ts';
 import { BattleSimulation } from '../src/simulation.ts';
 import { Terrain } from '../src/terrain.ts';
-import { DEFAULT_TUNING, effectiveTurretRange, loadTuning, type TuningValues } from '../src/tuning.ts';
+import { DEFAULT_TUNING, loadTuning, type TuningValues } from '../src/tuning.ts';
 import { writeSetting } from '../src/settings-store.ts';
 import { DRIVER, GUNNER, Maneuver, PASSENGER, SEAT_COUNT, TRUCK, angleDelta } from '../src/vehicle-types.ts';
 import { ROUTE_STATES } from '../src/truck-tactics.ts';
@@ -143,22 +143,17 @@ test('smoke blocks turret fire across the cloud until it expires', () => {
   assert.ok(f.metrics.shots > 0); assert.ok(sim.hp[target] < 100);
 });
 
-test('live weapon ranges stay ordered for active trucks; legacy conflicts still allow infantry combat', () => {
+test('turret range is its own setting, independent of rifle and rocket ranges', () => {
   writeSetting('pluto-battle-tuning-v1', JSON.stringify({ range: 18, rocketRange: 16 }));
   const saved = loadTuning();
   assert.equal(saved.truckHealth, DEFAULT_TUNING.truckHealth);
-  const legacy = battle(saved);
-  const driver = spawn(legacy, 0, 0, 0);
-  spawn(legacy, 1, 0, -20);
-  paint(legacy);
-  assert.equal(legacy.vehicles.ride[driver], -1);
-  assert.equal(legacy.rifle.range, 18);
+  assert.equal(saved.turretRange, DEFAULT_TUNING.turretRange);
   const sim = battle(); crew(sim);
   sim.applyLiveTuning(saved);
-  assert.equal(sim.rifle.range, DEFAULT_TUNING.range);
-  sim.applyLiveTuning({ ...saved, rocketRange: 23, turretRangePosition: 99 });
-  assert.ok(sim.rifle.range < sim.vehicles.range! && sim.vehicles.range! < sim.rocket.range);
-  assert.equal(effectiveTurretRange(saved), null);
+  assert.equal(sim.rifle.range, 18);
+  assert.equal(sim.vehicles.range, DEFAULT_TUNING.turretRange);
+  sim.applyLiveTuning({ ...saved, turretRange: 12 });
+  assert.equal(sim.vehicles.range, 12);
 });
 
 test('ram damage scales with normal closing speed on both armies; one hit lasts until separation', () => {
@@ -445,7 +440,7 @@ test('open-field routes are unchanged by the truck route', () => {
 test('an enemy on unreachable ground draws the truck to a firing position at its foot', () => {
   const rim = rockRing(0, 18, 6, 30).map(wallRock(0.5));
   const run = routeRun(rim, { truckRouteAlways: 0 }, [0, -6], [[0, 18]], 1200), f = run.sim.vehicles, nav = f.truckNavigation!;
-  assert.ok(run.distance > 7.1 && run.distance < effectiveTurretRange(run.sim.tuning), `holds in turret range outside the rim (${run.distance.toFixed(1)})`);
+  assert.ok(run.distance > 7.1 && run.distance < run.sim.tuning.turretRange, `holds in turret range outside the rim (${run.distance.toFixed(1)})`);
   assert.ok(Number.isFinite(nav.fields[0].distance[nav.nodeAt(f.x[run.v], f.z[run.v])]), 'the firing cell is on the field');
 });
 

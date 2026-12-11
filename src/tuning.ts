@@ -28,7 +28,7 @@ export const DEFAULT_TUNING = {
   walkerCoverHeight: 0.85, walkerTerrainStep: 0.85, walkerStride: 2.4, walkerStompDamage: 25, walkerFriendlyStomp: 1,
   truckHealth: 260, truckCrewArmor: 0.42, truckSpeed: 10.5, truckAcceleration: 8, truckBraking: 15,
   truckReverseSpeed: 3.8, truckTurnRate: 2.8, truckGrip: 9, truckSlope: 0.68, truckPathing: 1, truckRouteAlways: 1, truckRouteLookahead: 8,
-  turretRangePosition: 77, turretDamage: 20, turretInterval: 0.36,
+  turretRange: 17.7, turretDamage: 24, turretInterval: 0.36,
   truckStandoff: 0.65, truckCrowdRisk: 1, truckFriendlyRisk: 3.5, truckRamAggression: 1.1,
   truckDecisionInterval: 1, truckCommitment: 0.8, truckDecisionsPerTick: 20,
   truckRamSpeed: 4.5, truckRamDamage: 19, truckRamImpulse: 2.2, truckImpactLoss: 0.18,
@@ -153,7 +153,7 @@ export const TUNING: readonly TuningDefinition[] = [
   { ...vehicle('truckPathing', 'Truck pathfinding', 0, 1, 1, '', 'Drivers follow a driving-distance map around walls, cliffs and canyons. Off aims straight at the enemy, as before, for A/B checks.'), checkbox: true },
   { ...vehicle('truckRouteAlways', 'Always follow route', 0, 1, 1, '', 'Drivers follow the truck route even when the straight line looks clear and in close fights. Off drives straight whenever the next stretch is clear.'), checkbox: true },
   vehicle('truckRouteLookahead', 'Route lookahead', 3, 20, 0.5, 'u', 'How far along the truck route a driver aims, in driving distance. Longer cuts corners harder but checks more ground.'),
-  vehicle('turretRangePosition', 'Turret range', 1, 99, 1, '%', 'Position between the live rifle and rocket ranges. The effective range is shown in world units.'),
+  vehicle('turretRange', 'Turret range', 1, 40, 0.1, 'u', 'Reach of the mounted laser, in world units.'),
   vehicle('turretDamage', 'Turret damage', 1, 150, 1, 'HP', 'Damage per mounted laser hit, before crew armor.'),
   vehicle('turretInterval', 'Turret shot interval', 0.05, 3, 0.01, 's', 'Cooldown of the mounted laser, separate from the crew’s weapons.'),
   vehicle('truckStandoff', 'Turret standoff', 0.1, 0.99, 0.01, '', 'Desired firing distance within the gap between rifle and turret range. Higher values keep more distance.'),
@@ -190,14 +190,6 @@ export const TUNING: readonly TuningDefinition[] = [
   ability('podDamage', 'Pod blast damage', 0, 500, 1, 'HP', `Damage from the landing blast (radius ${CONFIG.podBlastRadius}) to everyone nearby, friend or foe.`),
   ability('podImpulse', 'Pod blast impulse', 0, 40, 0.1, 'u/s', 'Peak velocity change from the landing blast.'),
 ];
-
-export function effectiveTurretRange(values: Pick<TuningValues, 'range' | 'rocketRange' | 'turretRangePosition'>): number | null {
-  const range = values.range + (values.rocketRange - values.range) * values.turretRangePosition / 100;
-  return range > values.range && range < values.rocketRange ? range : null;
-}
-
-// A legacy save with conflicting ranges still works for infantry battles.
-export const TURRET_RANGE_ERROR = 'Laser rifle range must be shorter than rocket range to deploy trucks.';
 
 export function validValue(key: TuningKey, value: number) {
   const def = TUNING.find(d => d.key === key)!;
@@ -311,6 +303,15 @@ export function loadTuning(): TuningValues {
         if (saved.rocketRadius === 4) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), rocketRadius: DEFAULT_TUNING.rocketRadius }));
         writeSetting(rocketRadiusMigration, '1');
       } catch { /* Current session still uses the smaller blast. */ }
+    }
+    // The factory turret damage rose from 20 to 24: replace a stored old factory value, keep custom ones.
+    const turretDamageMigration = 'pluto-battle-turret-damage-24';
+    if (!readSetting(turretDamageMigration)) {
+      if (saved.turretDamage === 20) values.turretDamage = DEFAULT_TUNING.turretDamage;
+      try {
+        if (saved.turretDamage === 20) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), turretDamage: DEFAULT_TUNING.turretDamage }));
+        writeSetting(turretDamageMigration, '1');
+      } catch { /* Current session still uses the higher damage. */ }
     }
     return deploymentError(values) ? { ...DEFAULT_TUNING } : values;
   } catch { return { ...DEFAULT_TUNING }; }

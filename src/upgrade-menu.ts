@@ -1,6 +1,5 @@
 import { WEAPONS } from './config.ts';
 import { JUMPJET_RANGE } from './equipment.ts';
-import { TURRET_RANGE_ERROR } from './tuning.ts';
 import { VEHICLE_TYPES, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 import { TARGET_KEY, UPGRADE_TARGETS, UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
 
@@ -64,14 +63,13 @@ export class UpgradeMenu {
     for (const button of this.element.querySelectorAll<HTMLButtonElement>('[data-target]')) button.setAttribute('aria-checked', String(button.dataset.target === this.currentTarget.id));
     this.element.style.setProperty('--zone-target', this.currentTarget.color);
   }
-  setTruckRange(range: number | null, conflict = range === null) {
-    const truckRange = conflict ? null : range;
+  setTruckRange(range: number) {
     for (const kind of VEHICLE_TYPES) {
       if (kind.turret?.range !== 'turret' || !this.allowed(kind.key as UpgradeId)) continue;
       const button = this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${kind.key}"]`);
       if (!button) continue;
-      button.title = truckRange === null ? TURRET_RANGE_ERROR : `${kind.name} · turret range ${truckRange.toFixed(2)} u`;
-      button.querySelector('small')!.textContent = truckRange === null ? 'CHECK RANGE' : `RNG ${truckRange.toFixed(1)}`;
+      button.title = `${kind.name} · turret range ${range.toFixed(2)} u`;
+      button.querySelector('small')!.textContent = `RNG ${range.toFixed(1)}`;
     }
   }
   /** Ability buttons' readout: seconds left on the cooldown, or `ready(u)` once castable. Cheap to call every HUD tick. */

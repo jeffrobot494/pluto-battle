@@ -5,7 +5,7 @@ import './style.css';
 import { CONFIG } from './config.ts';
 import { BattleSimulation, deploymentVehicle } from './simulation.ts';
 import { BattleRenderer } from './renderer.ts';
-import { loadTuning, saveTuning, deploymentError, expandDeployment, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
+import { loadTuning, saveTuning, deploymentError, expandDeployment, type TuningDefaults } from './tuning.ts';
 import { TuningPanel } from './tuning-panel.ts';
 import { BattleAudio, SOUND_EFFECTS } from './audio.ts';
 import { music } from './music.ts';
@@ -304,7 +304,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function deployVehicle(id: UpgradeId, point: { x: number; z: number }, radius: number, target = upgradeMenu.target) {
     const vehicle = vehicleTypeOf(id as VehicleKey), kind = VEHICLE_TYPES[vehicle];
     if (!kind || !allowed(id) || sim.result !== 'running') return false;
-    if (kind.turret?.range === 'turret' && (effectiveTurretRange(tuning) === null || sim.vehicles.range === null)) return false;
     sim.queue({ type: 'deployVehicles', vehicle, teams: teamMask(target), x: point.x, z: point.z, radius });
     if (paused) sim.flushCommands();
     return true;
@@ -735,7 +734,6 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   function startBenchmark(warmup = 300, duration = 600, scenario: BenchmarkScenario = 'infantry', area = 1) {
     if (!(area >= 1 && area <= 8)) return false;
     if (!BENCHMARK_SCENARIOS.some(({ id }) => id === scenario)) return false;
-    if (usesTrucks(scenario) && effectiveTurretRange(tuning) === null) { $('#benchmark-status').textContent = TURRET_RANGE_ERROR; return false; }
     if (!restart(undefined, seed, terrainSeed, scenario, undefined, area)) return false;
     recorder = null; // Benchmarks write health directly, which a replay cannot reproduce.
     sim.hp.fill(1e8, 0, sim.used);
@@ -851,9 +849,9 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   tuningPanel = new TuningPanel($('#battle-app'), tuning, values => {
     stopBenchmark('Benchmark stopped: tuning changed.');
     tuning = values; sim.applyLiveTuning(tuning);
-    saveTuning({ ...tuning, range: sim.rifle.range, rocketRange: sim.rocket.range, turretRangePosition: sim.tuning.turretRangePosition });
+    saveTuning({ ...tuning, range: sim.rifle.range, rocketRange: sim.rocket.range });
     tuningPanel.sync(tuning, sim.tuning);
-    upgradeMenu.setTruckRange(sim.vehicles.range, effectiveTurretRange(tuning) === null);
+    upgradeMenu.setTruckRange(sim.vehicles.range);
     equipmentTab.updateCount(tuning.count); equipmentTab.updateRifle(sim.rifle); updateHud();
   }, () => restartMap(), [equipmentTab, soldiersTab, soldierAiTab], import.meta.env.DEV && !simulator ? saveTuningDefaults : undefined);
   /** Dev server only (vite.config.ts): merges one tab's values into content/tuning-defaults.json, which missions use. */

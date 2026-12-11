@@ -66,9 +66,6 @@ export class DeployOrders {
   /** Why `upgrade` cannot be used now ('' = it can), as the battle's MissionAttempt.status. */
   status(upgrade: Upgrade, radius = .6) {
     if (!this.allowed.has(upgrade.id)) return 'Locked';
-    if (upgrade.kind === 'vehicle') {
-      if (VEHICLE_TYPES[vehicleTypeOf(upgrade.id)].turret?.range === 'turret' && this.sim.vehicles.range === null) return 'Unavailable';
-    }
     if (upgrade.kind === 'ability') {
       if (this.queued.some(q => q.upgrade === upgrade)) return 'Queued';
       if (upgrade.ability === 'reinforce' && !this.reserve) return 'No reserves';

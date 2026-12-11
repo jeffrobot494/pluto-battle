@@ -139,7 +139,7 @@ export class TruckTactics {
     if (!nav || !Number.isFinite(this.routeYaw)) return toward;
     // Always-route: follow the field wherever it has a route, even in the open and in close fights.
     if (this.f.sim.tuning.truckRouteAlways) { this.routeUsed = true; return this.routeYaw; }
-    if (distance <= (this.f.range ?? 0) + LOCAL_FIGHT) return toward;
+    if (distance <= this.f.range + LOCAL_FIGHT) return toward;
     const f = this.f, t = f.sim.tuning, x = f.x[v], z = f.z[v], goal = nav.nodeAt(tx, tz);
     const gx = goal >= 0 ? nav.x(goal) : tx, gz = goal >= 0 ? nav.z(goal) : tz, length = Math.hypot(gx - x, gz - z);
     const k = Math.min(1, 1.5 * t.truckRouteLookahead / Math.max(length, 1e-6));
@@ -265,7 +265,7 @@ export class TruckTactics {
   }
 
   private plan(v: number, waiting: number) {
-    const f = this.f, sim = f.sim, t = sim.tuning, gunner = f.seat(v, GUNNER), range = f.range ?? 0;
+    const f = this.f, sim = f.sim, t = sim.tuning, gunner = f.seat(v, GUNNER), range = f.range;
     const trace = f.trace;
     const x = f.x[v], z = f.z[v], yaw = f.yaw[v], enemy = 1 - f.team[v];
     // A truck with no clear cruise route can work its way out on a shorter sweep.
@@ -430,7 +430,7 @@ export class TruckTactics {
   }
 
   private standoff(range: number) {
-    const sim = this.f.sim, gap = range - sim.rifle.range;
+    const sim = this.f.sim, gap = Math.max(0, range - sim.rifle.range);
     return Math.min(range - Math.min(0.12, gap * 0.12), sim.rifle.range + gap * sim.tuning.truckStandoff);
   }
 
@@ -529,7 +529,7 @@ export class TruckTactics {
     route.turnRate = NaN; route.clearSteps = SAMPLES;
     route.mode = mode; route.yaw = heading; route.speed = targetSpeed; route.target = target; route.routed = routed;
     let x = f.x[v], z = f.z[v], yaw = f.yaw[v], speed = f.vx[v] * f.sin[v] + f.vz[v] * f.cos[v];
-    const team = f.team[v], range = f.range ?? 0, rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
+    const team = f.team[v], range = f.range, rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
     const tx = target < 0 ? sim.centerX[1 - team] : sim.x[target], tz = target < 0 ? sim.centerZ[1 - team] : sim.z[target];
     const initial = Math.hypot(tx - x, tz - z), stand = armed ? this.standoff(range) : 0;
     let risk = 0, congestion = 0, lane = 0, wall = 0, nearest = initial, traffic = 0;

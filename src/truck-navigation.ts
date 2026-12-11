@@ -119,7 +119,7 @@ export class TruckFields {
         const v = fleet.active[k], team = 1 - fleet.team[v];
         if (due[team] && fleet.hp[v] > 0) this.goals[team][this.goalCount[team]++] = navigation.goalAt(fleet.x[v], fleet.z[v]);
       }
-      const range = this.vehicleType === 1 ? sim.tuning.walkerCannonRange : fleet.range ?? 0, margin = sim.tuning.truckRouteLookahead + TRUCK_FIELD_MARGIN;
+      const range = this.vehicleType === 1 ? sim.tuning.walkerCannonRange : fleet.range, margin = sim.tuning.truckRouteLookahead + TRUCK_FIELD_MARGIN;
       for (let team = 0; team < 2; team++) if (due[team] && navigation.beginField(team, this.goals[team], this.goalCount[team], undefined, 0, 0, range)) {
         navigation.stopWhenSettled(team, this.watch[team], this.watchCount[team], margin);
         this.builds[team]++;

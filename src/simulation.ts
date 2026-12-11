@@ -1,7 +1,7 @@
 import { nearestWorldTarget, fireWorldTarget, resolveTarget } from './world-targets.ts';
 import { isWalker, WALKER, WALKER_TYPE, DRIVER } from './vehicle-types.ts';
 import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS, type Weapon } from './config.ts';
-import { DEFAULT_TUNING, TUNING, deploymentError, effectiveTurretRange, validValue, type TuningValues } from './tuning.ts';
+import { DEFAULT_TUNING, TUNING, deploymentError, validValue, type TuningValues } from './tuning.ts';
 import { ARMY_ITEMS, JUMPJET_SLOT, copyEquipment, defaultEquipment, equipmentPercent, recipientCount, validateEquipment, type EquipmentSettings } from './equipment.ts';
 import { random } from './random.ts';
 import { Terrain } from './terrain.ts';
@@ -531,8 +531,7 @@ export class BattleSimulation {
   applyLiveTuning(values: TuningValues) {
     const oldHealth = this.tuning.health, oldInterval = this.rifle.interval;
     const oldHulls = Object.fromEntries(VEHICLE_TYPES.map(type => [type.health, this.tuning[type.health]]));
-    const rangesLocked = (this.vehicles.count > 0 || this.vehicles.pendingCrews > 0) && effectiveTurretRange(values) === null;
-    for (const def of TUNING) if (!def.restart && !(rangesLocked && (def.key === 'range' || def.key === 'rocketRange' || def.key === 'turretRangePosition'))) {
+    for (const def of TUNING) if (!def.restart) {
       this.tuning[def.key] = values[def.key];
     }
     this.updateDetourAngles();

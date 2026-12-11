@@ -5,7 +5,6 @@ import { SpatialGrid } from './spatial-grid.ts';
 import type { BattleSimulation } from './simulation.ts';
 import type { Explosion } from './explosions.ts';
 import type { DamageType } from './damage-types.ts';
-import { effectiveTurretRange } from './tuning.ts';
 import { TruckController } from './truck-controller.ts';
 import { TruckTactics } from './truck-tactics.ts';
 import { TruckTrace } from './truck-trace.ts';
@@ -206,7 +205,7 @@ export class VehicleFleet {
     this.truckFields = new TruckFields(this);
   }
 
-  get range() { return effectiveTurretRange(this.sim.tuning); }
+  get range() { return this.sim.tuning.turretRange; }
   /** The published truck graph: null on flat battles and until the first build completes. */
   get truckNavigation(): Navigation | null { return this.truckGraph?.navigation ?? null; }
   /** Advances the truck graph build a budgeted slice (a live `truckSlope` change starts a rebuild), then the truck fields. */
@@ -340,7 +339,7 @@ export class VehicleFleet {
    * one-seat kind (the dozer) takes each soldier alone.
    */
   paint(x: number, z: number, radius: number, teams: number, solo = false, limit = Infinity, type = TRUCK_TYPE) {
-    if (!isGround(type) || VEHICLE_TYPES[type].turret?.range === 'turret' && this.range === null || !Number.isFinite(x) || !Number.isFinite(z) || !(radius >= 0) || !(teams & 3)) return;
+    if (!isGround(type) || !Number.isFinite(x) || !Number.isFinite(z) || !(radius >= 0) || !(teams & 3)) return;
     if (VEHICLE_TYPES[type].seats.length === 1) solo = true;
     const start = performance.now(), sim = this.sim, grid = sim.grid, id = this.nextPaintId++;
     const job: Deployment = { id, selected: [], deadline: sim.time + sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
@@ -431,7 +430,6 @@ export class VehicleFleet {
    * team's way from the crew's middle.
    */
   deployCrews(crews: readonly (readonly number[])[], carriedIds?: readonly number[], type = TRUCK_TYPE, starts?: readonly (CrewStart | undefined)[]) {
-    if (VEHICLE_TYPES[type].turret?.range === 'turret' && this.range === null) return;
     const job: Deployment = { id: this.nextPaintId++, selected: [], deadline: this.sim.time + this.sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
     for (const [index, ids] of crews.entries()) {
       const slots = ids.map(id => this.sim.byId.get(id)).filter((slot): slot is number => slot !== undefined);

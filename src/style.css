@@ -371,7 +371,6 @@ body:has(#battle-app.mobile-hud) .game-audio-floating { display: none; }
 .mobile-hud .upgrade-target { grid-column: 1; grid-row: 2; align-self: start; }
 .mobile-hud .sandbox-upgrade-items { grid-column: 2; grid-row: 1 / -1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; max-height: none; }
 .mobile-hud .sandbox-upgrade-items > .upgrade-button { min-width: 0; }
-.turret-range { grid-column: 1 / -1; font: 10px Consolas, monospace; color: #f4d985; }
 
 /* Replay prototype: playback bar and the recorded player's taps. */
 .replay-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: calc(100% - 32px); padding: 8px 12px; border: 1px solid #ff857380; border-radius: 4px; background: #201924ee; backdrop-filter: blur(12px); font: 11px Consolas, monospace; letter-spacing: 0.06em; }

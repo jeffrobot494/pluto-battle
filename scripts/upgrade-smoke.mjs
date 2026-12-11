@@ -190,15 +190,11 @@ try {
   assert.match(await page.textContent('#soldier-card'), /Truck[\s\S]*260 \/ 260 HP[\s\S]*Driver[\s\S]*Gunner[\s\S]*Passenger/);
   await page.screenshot({ path: 'artifacts/truck-inspection-desktop.png' });
 
-  // A conflicting edit is surfaced in tuning and leaves the active ranges intact.
+  // Turret range is its own live setting.
   await page.keyboard.press('t');
-  await page.fill('#tuning-filter', 'rifle range');
-  await page.fill('#tune-range', '22');
-  assert.match(await page.textContent('#tuning-status'), /Live ranges are unchanged/);
-  assert.equal(await page.evaluate(() => window.__battle.sim.rifle.range), truck.rifle);
-  await page.fill('#tune-range', '10.5');
   await page.fill('#tuning-filter', 'turret range');
-  assert.match(await page.textContent('.turret-range'), /Effective range: \d+\.\d+ u/);
+  await page.fill('#tune-turretRange', '20');
+  assert.equal(await page.evaluate(() => window.__battle.sim.vehicles.range), 20);
   await page.keyboard.press('Escape');
   await context.close();
 

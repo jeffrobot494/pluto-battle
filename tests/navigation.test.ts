@@ -6,7 +6,7 @@ import { BattleSimulation } from '../src/simulation.ts';
 import { TRUCK_BUILD_CELLS_PER_TICK, TRUCK_FIELD_BUDGET, TRUCK_FIELD_MARGIN, TRUCK_GRAPH_RADIUS, TruckGraph, truckProfile } from '../src/truck-navigation.ts';
 import { TRUCK } from '../src/vehicle-types.ts';
 import { ARCHETYPES } from '../src/terrain-archetypes.ts';
-import { DEFAULT_TUNING, effectiveTurretRange } from '../src/tuning.ts';
+import { DEFAULT_TUNING } from '../src/tuning.ts';
 
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1];
 
@@ -213,7 +213,7 @@ test('flat battles have no truck graph', () => {
 });
 
 test('an early-stopped truck field holds full-sweep distances on every cell it settles', () => {
-  const tuning = { ...DEFAULT_TUNING, count: 60, columns: 8 }, range = effectiveTurretRange(tuning)!;
+  const tuning = { ...DEFAULT_TUNING, count: 60, columns: 8 }, range = tuning.turretRange;
   assert.ok(range > tuning.range);
   for (const id of ['canyon', 'escarpment', 'massif']) {
     const { terrain } = prepareTerrain(tuning, 404, id);
