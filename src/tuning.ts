@@ -26,7 +26,7 @@ export const DEFAULT_TUNING = {
   walkerCannonInterval: 0.65, walkerCannonSpeed: 42, walkerSettledSpread: 2, walkerMovingSpread: 4,
   walkerBurstVolleys: 3, walkerBurstInterval: 0.12,
   walkerCoverHeight: 0.85, walkerTerrainStep: 0.85, walkerStride: 2.4, walkerStompDamage: 25, walkerFriendlyStomp: 1,
-  truckHealth: 260, truckCrewArmor: 0.42, truckSpeed: 10.5, truckAcceleration: 8, truckBraking: 15,
+  truckHealth: 325, truckCrewArmor: 0.525, truckSpeed: 10.5, truckAcceleration: 8, truckBraking: 15,
   truckReverseSpeed: 3.8, truckTurnRate: 2.8, truckGrip: 9, truckSlope: 0.68, truckPathing: 1, truckRouteAlways: 1, truckRouteLookahead: 8,
   turretRange: 22, turretDamage: 24, turretInterval: 0.36,
   truckStandoff: 0.65, truckCrowdRisk: 1, truckFriendlyRisk: 3.5, truckRamAggression: 1.8,
