@@ -75,7 +75,7 @@ export function makeGroup(index: number): EnemyGroup {
 export function makeLevel(): Level {
   return { id: makeId(), name: 'Untitled battlefield', terrain: 'canyon', biome: 'canyon', seed: 74319, width: 56, length: 68,
     spawnMode: 'fixed', spawn: { x: 50, z: 72 }, zones: [{ x: 30, z: 73 }, { x: 70, z: 73 }],
-    groups: [makeGroup(0)], testArmy: makeArmy() };
+    groups: [makeGroup(0)], testArmy: makeArmy(), cover: { density: 0.25, placements: [] } };
 }
 export function makeCampaign(): Campaign {
   return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: { ...makeArmy(), credits: 0 } };
