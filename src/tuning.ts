@@ -29,7 +29,7 @@ export const DEFAULT_TUNING = {
   truckHealth: 260, truckCrewArmor: 0.42, truckSpeed: 10.5, truckAcceleration: 8, truckBraking: 15,
   truckReverseSpeed: 3.8, truckTurnRate: 2.8, truckGrip: 9, truckSlope: 0.68, truckPathing: 1, truckRouteAlways: 1, truckRouteLookahead: 8,
   turretRange: 17.7, turretDamage: 24, turretInterval: 0.36,
-  truckStandoff: 0.65, truckCrowdRisk: 1, truckFriendlyRisk: 3.5, truckRamAggression: 1.1,
+  truckStandoff: 0.65, truckCrowdRisk: 1, truckFriendlyRisk: 3.5, truckRamAggression: 1.8,
   truckDecisionInterval: 1, truckCommitment: 0.8, truckDecisionsPerTick: 20,
   truckRamSpeed: 4.5, truckRamDamage: 19, truckRamImpulse: 2.2, truckImpactLoss: 0.18,
   truckBlastRadius: 3.4, truckBlastDamage: 64, truckBlastImpulse: 10,
@@ -312,6 +312,15 @@ export function loadTuning(): TuningValues {
         if (saved.turretDamage === 20) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), turretDamage: DEFAULT_TUNING.turretDamage }));
         writeSetting(turretDamageMigration, '1');
       } catch { /* Current session still uses the higher damage. */ }
+    }
+    // The factory truck ram aggression rose from 1.1 to 1.8: replace a stored old factory value, keep custom ones.
+    const ramAggressionMigration = 'pluto-battle-truck-ram-aggression-1-8';
+    if (!readSetting(ramAggressionMigration)) {
+      if (saved.truckRamAggression === 1.1) values.truckRamAggression = DEFAULT_TUNING.truckRamAggression;
+      try {
+        if (saved.truckRamAggression === 1.1) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), truckRamAggression: DEFAULT_TUNING.truckRamAggression }));
+        writeSetting(ramAggressionMigration, '1');
+      } catch { /* Current session still uses the more aggressive charges. */ }
     }
     return deploymentError(values) ? { ...DEFAULT_TUNING } : values;
   } catch { return { ...DEFAULT_TUNING }; }

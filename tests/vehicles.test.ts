@@ -285,7 +285,7 @@ test('drivers take a firing pass around scattered groups and can choose a ram wi
 
 test('a truck at speed swerves slightly to run over a small group beside its line, but not a big or distant one', () => {
   const drive = (offset: number, size: number) => {
-    const sim = battle({ truckCrewArmor: 0.85 }), f = sim.vehicles, v = crew(sim, 0, 0, -22);
+    const sim = battle({ truckCrewArmor: 0.85, truckRamAggression: 1.1 }), f = sim.vehicles, v = crew(sim, 0, 0, -22);
     for (let k = 0; k < size; k++) {
       const i = spawn(sim, 1, offset + k % 3, -13 + Math.floor(k / 3));
       sim.inventory[i] = 0; sim.hp[i] = 1000;
