@@ -66,8 +66,8 @@ test('the infantry profile builds the same graph and fields as the pre-profile n
       for (const [m] of ref.neighbours[n]) assert.equal(nav.regions[m], nav.regions[n], `region split ${id}`);
     }
     for (let n = 0; n < nav.walkable.length; n++) {
-      const t = Math.max(0, 1 - nav.clearance[n] / 2.6);
-      assert.ok(Math.abs(nav.crowding[n] - (1 + 4 * t * t)) < 1e-6, `crowding ${id}`);
+      const t = Math.max(0, 1 - nav.clearance[n] / 2.6), steep = nav.walkable[n] && terrain.isSteep(nav.x(n), nav.z(n)) ? 1 / DEFAULT_TUNING.steepSpeed : 1;
+      assert.ok(Math.abs(nav.crowding[n] - (1 + 4 * t * t) * steep) < 1e-6, `crowding ${id}`);
     }
 
     // A field from three goal cells matches plain Dijkstra over the reference graph.
@@ -97,7 +97,13 @@ test('a custom profile changes the graph, nodeAt snapping and costs, and path sc
   let fewer = 0;
   for (let n = 0; n < nav.walkable.length; n++) { assert.ok(!nav.walkable[n] || infantry.walkable[n], 'a wider mover stands only where a soldier can'); if (infantry.walkable[n] && !nav.walkable[n]) fewer++; }
   assert.ok(fewer > 0, 'canyon walls should exclude some soldier cells for a wide mover');
-  for (let n = 0; n < nav.walkable.length; n++) if (nav.walkable[n]) { const t = Math.max(0, 1 - nav.clearance[n] / 4); assert.ok(Math.abs(nav.crowding[n] - (1 + 9 * t * t)) < 1e-6); }
+  let steepCells = 0;
+  for (let n = 0; n < nav.walkable.length; n++) if (nav.walkable[n]) {
+    const t = Math.max(0, 1 - nav.clearance[n] / 4), steep = terrain.isSteep(nav.x(n), nav.z(n));
+    steepCells += +steep;
+    assert.ok(Math.abs(nav.crowding[n] - (1 + 9 * t * t) * (steep ? 1 / DEFAULT_TUNING.steepSpeed : 1)) < 1e-6);
+  }
+  assert.ok(steepCells > 0, 'canyon has steep terrain the profile charges extra for');
   // Snapping returns only cells the profile can use.
   for (let i = 0; i < 200; i++) {
     const x = ((i * 7.31) % (2 * terrain.halfWidth)) - terrain.halfWidth, z = ((i * 11.17) % (2 * terrain.halfDepth)) - terrain.halfDepth, node = nav.nodeAt(x, z);

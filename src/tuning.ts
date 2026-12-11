@@ -4,7 +4,7 @@ import { readSetting, writeSetting } from './settings-store.ts';
 export const DEFAULT_TUNING = {
   count: CONFIG.defaultPerTeam as number, health: CONFIG.soldier.health as number,
   damage: WEAPONS[0].damage, range: WEAPONS[0].range, fireInterval: WEAPONS[0].interval,
-  speed: CONFIG.soldier.speed as number, radius: CONFIG.soldier.radius as number,
+  speed: CONFIG.soldier.speed as number, steepSpeed: 0.5, radius: CONFIG.soldier.radius as number,
   halfWidth: CONFIG.field.halfWidth as number, halfDepth: CONFIG.field.halfDepth as number,
   frontline: 10.4, columns: 10, columnSpacing: 1.04, rowSpacing: 0.88,
   jitterX: 0.04, jitterZ: 0.06, seed: CONFIG.seed as number, symmetricTerrain: 0, terrainRelief: 1.8,
@@ -83,6 +83,7 @@ export const TUNING: readonly TuningDefinition[] = [
   { key: 'range', label: 'Rifle range', group: 'Soldiers & weapons', min: 2, max: 30, step: 0.1, unit: 'u', restart: false, help: 'Longer range lets more ranks fire simultaneously.' },
   { key: 'fireInterval', label: 'Time between shots', group: 'Soldiers & weapons', min: 0.05, max: 3, step: 0.01, unit: 's', restart: false, help: 'Lower means faster fire. Preserves progress through the current cooldown.' },
   { key: 'speed', label: 'Movement speed', group: 'Soldiers & weapons', min: 0.2, max: 10, step: 0.1, unit: 'u/s', restart: false, help: 'Speed of advance and movement around neighbors.' },
+  { key: 'steepSpeed', label: 'Steep terrain speed', group: 'Soldiers & weapons', min: 0.1, max: 1, step: 0.05, unit: '×', restart: false, help: 'Share of normal speed soldiers keep on steep terrain: slopes between about 48° and 60° (steeper is a wall).' },
   { key: 'radius', label: 'Collision radius', group: 'Soldiers & weapons', min: 0.1, max: 0.5, step: 0.01, unit: 'u', restart: true, help: 'Changes capsule size and solid footprint. Deployment spacing must accommodate it.' },
   { key: 'rocketRange', label: 'Rocket range', group: 'Rocket launcher', min: 2, max: 40, step: 0.1, unit: 'u', restart: false, help: 'Distance at which a soldier fires his single rocket. He uses it at the first chance, before any other gun.' },
   { key: 'rocketSpeed', label: 'Rocket speed', group: 'Rocket launcher', min: 2, max: 80, step: 0.5, unit: 'u/s', restart: false, help: 'Flight speed. Rockets fly straight at the lowest visible part of the target, so slow rockets land where he was standing.' },

@@ -584,6 +584,11 @@ export class BattleSimulation {
   maxHealth(i: number) { return this.tuning.health * this.healthScale[i]; }
   /** Soldier i's walking speed: the battle's speed times its Speed stat (before slowing effects). */
   speedOf(i: number) { return this.tuning.speed * this.speedScale[i]; }
+  /** Soldier i's walking speed right now: speedOf, slowing effects, and steep terrain underfoot. */
+  private walkSpeed(i: number) {
+    const speed = this.speedOf(i) * this.abilities.slow[i];
+    return this.terrain.isSteep(this.x[i], this.z[i]) ? speed * this.tuning.steepSpeed : speed;
+  }
   /** Gives a living soldier its stats and heals it to its new full health. Call at deployment, before the first tick. */
   setSoldierStats(slot: number, stats: Readonly<SoldierStats> = BASE_STATS) {
     if (slot < 0 || slot >= this.used || this.hp[slot] <= 0) return;
@@ -1544,7 +1549,7 @@ export class BattleSimulation {
       if (this.weaponsEnabled && inRange && this.flankState[i] !== 3) { this.holdFlank(i, 0); continue; }
       if (d < 0.001 || !this.alive[1 - this.team[i]]) { this.holdFlank(i, 0); continue; }
       if (this.jumpjets.tryJump(i, tx, tz, d - (this.weaponsEnabled && target >= 0 ? gunRange : 0))) { this.holdFlank(i, 0); continue; }
-      const stride = this.speedOf(i) * this.abilities.slow[i] * CONFIG.step;
+      const stride = this.walkSpeed(i) * CONFIG.step;
       let step = Math.min(stride, Math.max(0, this.weaponsEnabled && engage ? d - gunRange + 0.08 : d));
       if (step <= 0) { this.holdFlank(i, 0); continue; }
       // Boxed in last attempt: wait it out. The anchor is left alone so stuck detection still sees the stall,
@@ -1708,7 +1713,7 @@ export class BattleSimulation {
     if (it.jump[i] === 0 && this.jumpjets.tryJump(i, it.x[i], it.z[i], d)) { this.holdFlank(i, 0); return; }
     if (target < 0) this.facing[i] = Math.atan2(dx, dz);
     this.engaged[i] = 0;
-    const step = Math.min(this.speedOf(i) * this.abilities.slow[i] * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
+    const step = Math.min(this.walkSpeed(i) * CONFIG.step, d), sx = dx / d * step, sz = dz / d * step;
     let moved = this.safeMove(i, ox + sx, oz + sz);
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];
@@ -1841,7 +1846,7 @@ export class BattleSimulation {
     const distance = Math.hypot(dx, dz);
     this.holdFlank(i, 0);
     if (distance <= 1.1 + this.radius[i]) return;
-    const stride = Math.min(distance, this.speedOf(i) * this.abilities.slow[i] * CONFIG.step), sx = dx / distance * stride, sz = dz / distance * stride;
+    const stride = Math.min(distance, this.walkSpeed(i) * CONFIG.step), sx = dx / distance * stride, sz = dz / distance * stride;
     let moved = this.safeMove(i, ox + sx, oz + sz);
     for (let n = 0; n < 6 && !moved; n++) {
       const c = this.detourCos[n], s = this.detourSin[n] * this.detourSide[i];

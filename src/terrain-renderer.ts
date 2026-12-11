@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAX_SLOPE, Terrain, type TerrainPalette } from './terrain.ts';
+import { STEEP_SLOPE, Terrain, type TerrainPalette } from './terrain.ts';
 import { random } from './random.ts';
 import { polylineDistance, smooth } from './terrain-shapes.ts';
 import { windblownSandMaterial } from './windblown-sand.ts';
@@ -80,7 +80,7 @@ export function addTerrainWorld(world: THREE.Group, terrain: Terrain, detail: Re
       color.copy(low).lerp(high, Math.pow(t, 0.85));
       // Strata: horizontal bands that read as layered rock on cliffs.
       if (palette.strata) color.multiplyScalar(1 + palette.strata * 0.09 * Math.sin(y * 2.1 + phase + Math.sin(y * 0.7) * 1.5));
-      color.lerp(cliff, smooth((slope - MAX_SLOPE * 0.7) / (MAX_SLOPE * 0.35)));
+      color.lerp(cliff, smooth((slope - STEEP_SLOPE * 0.7) / (STEEP_SLOPE * 0.35)));
       if (road) color.lerp(ramp, road * 0.28);
       color.multiplyScalar(0.9 + rng() * 0.18);
       if (!side) { vertex(c, r); vertex(c, r + 1); vertex(c + 1, r); }

@@ -8,7 +8,11 @@ import { CoverWorld, type Footprint } from './cover.ts';
 
 export type { Landform, TerrainPalette } from './terrain-archetypes.ts';
 export interface Rock { x: number; z: number; radius: number; base: number; height: number; angle: number }
-export const MAX_SLOPE = 1.1;
+/** Steepest grade (rise per unit of run, about 48°) soldiers walk at full speed. Steeper ground, up to MAX_SLOPE,
+ * is "steep terrain": still walkable, but soldiers cross it at TuningValues.steepSpeed of their normal speed. */
+export const STEEP_SLOPE = 1.1;
+/** Steepest grade soldiers can climb at all (60°); anything steeper is a wall. */
+export const MAX_SLOPE = Math.tan(Math.PI / 3);
 /** Conservative grade for the vehicle broad phase. Stricter live limits still use the sampled test. */
 const EASY_DRIVE_SLOPE = 0.65;
 /** Share of mirrored maps that get a few tall, unclimbable spires (more on maps taller than relief 1). */
@@ -101,6 +105,8 @@ export class Terrain {
     const c = this.column(x), r = this.row(z), u = (x + this.halfWidth) / this.dx - c, v = (z + this.halfDepth) / this.dz - r;
     return this.slope[(r * this.columns + c) * 2 + (u + v > 1 ? 1 : 0)];
   }
+  /** True when the ground triangle under (x, z) is steep terrain (steeper than STEEP_SLOPE), where soldiers walk slowly. */
+  isSteep(x: number, z: number) { return this.slopeAt(x, z) > STEEP_SLOPE; }
   /** Rebuild once after generation or explicit test-fixture changes. */
   rebuild() {
     this.revision++;

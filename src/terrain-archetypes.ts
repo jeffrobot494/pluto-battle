@@ -404,7 +404,7 @@ const escarpment: Archetype = {
 
 /** Rolling Hills: default hill height (levels can override it: CoverSettings.hills) as a fraction of the map's height budget H (H already includes Terrain relief).
  * Peak-to-trough is roughly 2 × this × H: 0.25 gives hills about 10-12 m tall at play relief (1.8), with every slope
- * walkable. Above ~0.35 the steepest sides start passing the walkable limit (MAX_SLOPE); 0 is flat. Steepness goes
+ * walkable. Above ~0.35 the steepest sides start passing into steep terrain (STEEP_SLOPE); 0 is flat. Steepness goes
  * with magnitude ÷ spacing, so raise ROLLING_HILLS_SPACING alongside it to keep big hills walkable. */
 export const ROLLING_HILLS_MAGNITUDE = 0.25;
 /** Rolling Hills: typical distance between hilltops, in metres. Larger = broader, gentler hills. */

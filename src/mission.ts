@@ -13,6 +13,7 @@ import { clampRank, defaultGameSettings, profileById, rankCap, type GameSettings
 import { promotedLevel, randomSpecialty, rankGrants, rankProfile, specialtyOf } from './progression.ts';
 import { JUST_TAP } from './just-tap.ts';
 import { prepareTerrain } from './navigation.ts';
+import { staticWorld } from './world-collision.ts';
 import { random } from './random.ts';
 import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
 import { randomName, type SoldierRecord } from './soldiers.ts';
@@ -152,15 +153,16 @@ export function insideClearance(level: Level, x: number, z: number, circles = en
 /**
  * Nodes a player soldier may start on in free deployment, as world positions: walkable ground in any region (cliff tops
  * with no way down included, so the player can hold high ground), outside every enemy no-deploy circle. The order
- * matches the battle's own navigation grid.
+ * matches the battle's own navigation grid. Each node must also hold a soldier at its own radius: the stand test samples
+ * slope at the body's edge, so a node walkable for the navigation's padded radius can still be too steep for the soldier.
  */
 export function freeSpawnNodes(level: Level, defaults: TuningDefaults = {}, allowed?: (x: number, z: number, region: number) => boolean) {
-  const { navigation } = levelTerrain(level, defaults), circles = enemyClearance(level);
+  const { navigation } = levelTerrain(level, defaults), circles = enemyClearance(level), world = staticWorld(navigation.terrain);
   const nodes: number[] = [], x: number[] = [], z: number[] = [];
   for (let node = 0; node < navigation.walkable.length; node++) {
     if (navigation.regions[node] < 0) continue;
     const nx = navigation.x(node), nz = navigation.z(node);
-    if (insideClearance(level, nx, nz, circles) || allowed && !allowed(nx, nz, navigation.regions[node])) continue;
+    if (insideClearance(level, nx, nz, circles) || allowed && !allowed(nx, nz, navigation.regions[node]) || !world.canOccupy(nx, nz, navigation.radius)) continue;
     nodes.push(node); x.push(nx); z.push(nz);
   }
   return { nodes, x, z };

@@ -1,6 +1,6 @@
 import { Terrain, carveRamp, deploymentBounds, generateTerrain, padClearance, padGuard, type DeploymentBounds } from './terrain.ts';
 import { clamp, polylineDistance } from './terrain-shapes.ts';
-import type { TuningValues } from './tuning.ts';
+import { DEFAULT_TUNING, type TuningValues } from './tuning.ts';
 import { staticWorld } from './world-collision.ts';
 import { COVER_KINDS, MAX_COVER, type CoverKind, coverCapsule, coverRandom, pointSegment, segmentGap, type CoverPlacement, type CoverSettings } from './cover.ts';
 
@@ -62,6 +62,8 @@ export interface NavigationProfile {
   narrowPenalty: number;
   /** Extra field cost per unit of height change along an edge. */
   elevationCost: number;
+  /** Field cost multiplier on steep terrain (Terrain.isSteep), where the mover is slower; 1 or absent ignores it. */
+  steepCost?: number;
   /** Sight height above the ground at firing positions and their targets. */
   fireEye: number;
   /** Per-tick work cap for the seeding phase (shared by both fields): sight rays, and candidate cells visited. */
@@ -75,7 +77,8 @@ export function infantryProfile(radius: number): NavigationProfile {
     stand: (terrain, x, z) => staticWorld(terrain).canOccupy(x, z, radius + 0.035),
     traverse: (terrain, x, z, tx, tz) => staticWorld(terrain).checkMovement(x, z, tx, tz, radius + 0.02),
     snap: (terrain, x, z, tx, tz) => staticWorld(terrain).checkMovement(x, z, tx, tz, radius),
-    radius, openClearance: 2.6, narrowPenalty: 4, elevationCost: 0.25,
+    // Steep terrain costs the inverse of the default steep speed (half speed, twice the time).
+    radius, openClearance: 2.6, narrowPenalty: 4, elevationCost: 0.25, steepCost: 1 / DEFAULT_TUNING.steepSpeed,
     fireEye: 0.7, fireRaysPerTick: 160, fireCellsPerTick: 1200,
   };
 }
@@ -142,7 +145,7 @@ export class NavigationBuild {
   readonly queue: Int32Array;
   /** Chamfer distance from each cell to the nearest blocked cell or map edge. */
   readonly clearance: Float32Array;
-  /** Field cost multiplier per node: >1 in narrow slots so movers prefer wide approaches. */
+  /** Field cost multiplier per node: >1 in narrow slots and on steep terrain, so movers prefer wide, easy approaches. */
   readonly crowding: Float32Array;
   readonly offsets: number[];
   regionCount = 0;
@@ -232,7 +235,7 @@ export class NavigationBuild {
   private clear(cells: number) {
     const t = this.terrain, columns = t.columns, rows = t.rows, d = this.clearance, dx = t.dx, dz = t.dz, diagonal = Math.hypot(dx, dz);
     const at = (c: number, r: number) => c < 0 || r < 0 || c >= columns || r >= rows ? 0 : d[r * columns + c];
-    const { openClearance, narrowPenalty } = this.profile;
+    const { openClearance, narrowPenalty } = this.profile, steepCost = this.profile.steepCost ?? 1;
     while (cells > 0 && this.pass !== BUILT) {
       if (this.pass === CLEAR_FORWARD) {
         const r = this.cursor;
@@ -247,7 +250,10 @@ export class NavigationBuild {
           const n = r * columns + c; if (!d[n]) continue;
           d[n] = Math.min(d[n], at(c + 1, r) + dx, at(c, r + 1) + dz, at(c + 1, r + 1) + diagonal, at(c - 1, r + 1) + diagonal);
         }
-        for (let c = 0; c < columns; c++) { const n = r * columns + c, k = Math.max(0, 1 - d[n] / openClearance); this.crowding[n] = 1 + narrowPenalty * k * k; }
+        for (let c = 0; c < columns; c++) {
+          const n = r * columns + c, k = Math.max(0, 1 - d[n] / openClearance);
+          this.crowding[n] = (1 + narrowPenalty * k * k) * (steepCost !== 1 && this.walkable[n] && t.isSteep(this.x(n), this.z(n)) ? steepCost : 1);
+        }
       }
       cells -= columns;
       if (++this.cursor === rows) this.next();
@@ -267,7 +273,7 @@ export class Navigation {
   readonly offsets: number[];
   readonly costs: number[];
   readonly elevation: Float32Array;
-  /** Field cost multiplier per node: >1 in narrow slots so whole armies prefer wide approaches. */
+  /** Field cost multiplier per node: >1 in narrow slots and on steep terrain, so whole armies prefer wide, easy approaches. */
   readonly crowding: Float32Array;
   readonly clearance: Float32Array;
   readonly terrain: Terrain;
