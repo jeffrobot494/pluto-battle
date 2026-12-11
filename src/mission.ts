@@ -70,7 +70,8 @@ export function openingArmy(setup: ArmySetup, seed: number, settings = defaultGa
   const vehicles = ownedVehicles(army), reserved = new Set(vehicles.flatMap(v => v.crew));
   const selected = soldiers.filter(s => !reserved.has(s.id)).slice(0, recipientCount(soldiers.length, setup.walkers));
   let id = vehicles.length + 1;
-  for (let n = 0; n + 1 < selected.length; n += 2) vehicles.push({ id: id++, type: 'walker', team: 0, crew: [selected[n].id, selected[n + 1].id] });
+  const seats = VEHICLE_TYPES[WALKER_TYPE].seats.length;
+  for (let n = 0; n + seats <= selected.length; n += seats) vehicles.push({ id: id++, type: vehicleKeyOf(WALKER_TYPE), team: 0, crew: selected.slice(n, n + seats).map(s => s.id) });
   return withVehicles(army, vehicles);
 }
 
@@ -739,7 +740,7 @@ export function missionResult(sim: BattleSimulation, records: Map<number, Missio
     if (record) soldiers.push({ ...record, inventory: evacuee.inventory });
   }
   const vehicles: OwnedVehicle[] = [...trucks].map(([v, crew]) => ({ id: sim.vehicles.persistentId[v], team: 0, type: vehicleKeyOf(sim.vehicles.type[v]), crew }));
-  const typed = vehicles.some(v => v.type === 'walker') || reserve.vehicles?.some(v => v.type === 'walker');
+  const typed = vehicles.some(v => vehicleTypeId(v) !== TRUCK_TYPE) || reserve.vehicles?.some(v => vehicleTypeId(v) !== TRUCK_TYPE);
   const army = { soldiers: [...soldiers, ...reserve.soldiers], crews: [...trucks.values(), ...reserve.crews], credits };
   return { outcome, army: typed ? withVehicles(army, [...vehicles, ...(reserve.vehicles ?? [])]) : army, defeated, spent };
 }

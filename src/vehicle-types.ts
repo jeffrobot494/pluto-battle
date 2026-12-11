@@ -24,7 +24,8 @@ export interface GroundDrive {
 }
 /**
  * Everything the simulation, renderer and campaign need to know about one kind of vehicle. Add a kind by adding an
- * entry to VEHICLE_TYPES (its index is the battle type id) and, for a ground vehicle, its tuning keys.
+ * entry to VEHICLE_TYPES (its index is the battle type id), tuning keys and rows, an upgrade entry, a campaign
+ * price, and a model in the renderer-side VEHICLE_MODELS map. No other ground-kind dispatch is needed.
  */
 export interface VehicleType {
   /** Campaign and upgrade id; also the OwnedVehicle type. */
@@ -115,8 +116,9 @@ export const TRUCK_TYPE = 0;
 export const WALKER_TYPE = 1;
 export const DOZER_TYPE = 2;
 /** Indexed by battle type id (VehicleFleet.type). */
-export const VEHICLE_TYPES: readonly VehicleType[] = [TRUCK, WALKER, DOZER];
-export type VehicleKey = typeof TRUCK.key | typeof WALKER.key | typeof DOZER.key;
+const REGISTERED_VEHICLES = [TRUCK, WALKER, DOZER] as const satisfies readonly VehicleType[];
+export const VEHICLE_TYPES: readonly VehicleType[] = REGISTERED_VEHICLES;
+export type VehicleKey = (typeof REGISTERED_VEHICLES)[number]['key'];
 export const VEHICLE_KEYS = VEHICLE_TYPES.map(t => t.key) as readonly VehicleKey[];
 export const vehicleTypeOf = (key: VehicleKey) => VEHICLE_KEYS.indexOf(key);
 export const vehicleKeyOf = (type: number) => VEHICLE_KEYS[type];

@@ -1,5 +1,5 @@
 import { NO_WEAPON, WEAPON_ID } from './config.ts';
-import { TURRET_EFFECT, WALKER } from './vehicle-types.ts';
+import { TURRET_EFFECT, TRUCK, WALKER, DOZER, type VehicleKey } from './vehicle-types.ts';
 
 /**
  * What dealt a soldier's killing damage, recorded with the damage (never read back from the shooter's loadout).
@@ -26,10 +26,10 @@ export const KILL_CAUSE = {
 } as const;
 
 /** The report category a cause belongs to: an infantry gun, a vehicle (its guns, ram or stomp), a wreck, an ability or none. */
-export function killCategory(cause: number): 'weapon' | 'truck' | 'walker' | 'dozer' | 'wreck' | 'ability' | 'unknown' {
-  if (cause === KILL_CAUSE.truckTurret || cause === KILL_CAUSE.ram) return 'truck';
-  if (cause === KILL_CAUSE.walkerCannon || cause === KILL_CAUSE.stomp) return 'walker';
-  if (cause === KILL_CAUSE.crush) return 'dozer';
+export function killCategory(cause: number): 'weapon' | VehicleKey | 'wreck' | 'ability' | 'unknown' {
+  if (cause === KILL_CAUSE.truckTurret || cause === KILL_CAUSE.ram) return TRUCK.key;
+  if (cause === KILL_CAUSE.walkerCannon || cause === KILL_CAUSE.stomp) return WALKER.key;
+  if (cause === KILL_CAUSE.crush) return DOZER.key;
   if (cause === KILL_CAUSE.wreck) return 'wreck';
   if (cause === KILL_CAUSE.ability) return 'ability';
   return cause >= 0 && cause <= WEAPON_ID.rocket ? 'weapon' : 'unknown';

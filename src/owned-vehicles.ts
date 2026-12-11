@@ -1,7 +1,7 @@
 import type { MissionArmy } from './mission.ts';
 import { crewSizeOk, crewRankOk } from './vehicle-crew.ts';
 import type { TuningValues } from './tuning.ts';
-import { VEHICLE_KEYS, VEHICLE_TYPES, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
+import { TRUCK, WALKER, VEHICLE_KEYS, VEHICLE_TYPES, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 
 export interface OwnedVehicle { id: number; type: VehicleKey; team: 0 | 1; crew: number[]; squadId?: string }
 export const vehicleTypeId = (v: OwnedVehicle) => vehicleTypeOf(v.type);
@@ -9,10 +9,10 @@ export const vehicleTypeId = (v: OwnedVehicle) => vehicleTypeOf(v.type);
 /** v2 typed records win over the legacy aliases; never merge both copies of the same chassis. */
 export function ownedVehicles(army: MissionArmy): OwnedVehicle[] {
   if (army.vehicles) return army.vehicles.map(v => ({ ...v, crew: [...v.crew] }));
-  return (army.trucks ?? army.crews.map((crew, i) => ({ id: i + 1, crew }))).map(v => ({ ...v, crew: [...v.crew], type: 'truck', team: 0 }));
+  return (army.trucks ?? army.crews.map((crew, i) => ({ id: i + 1, crew }))).map(v => ({ ...v, crew: [...v.crew], type: TRUCK.key, team: 0 }));
 }
 export function withVehicles(army: MissionArmy, vehicles: OwnedVehicle[]): MissionArmy {
-  const trucks = vehicles.filter(v => v.type === 'truck').map(({ id, crew }) => ({ id, crew: [...crew] }));
+  const trucks = vehicles.filter(v => v.type === TRUCK.key).map(({ id, crew }) => ({ id, crew: [...crew] }));
   return { ...army, vehicleVersion: 2, vehicles, trucks, crews: trucks.map(v => v.crew).filter(c => c.length) };
 }
 /** Preview and command validation use the same level predicate as simulation deployment. */
@@ -32,7 +32,7 @@ export function crewAssignmentIssue(army: MissionArmy, vehicle: OwnedVehicle, id
 }
 export function assignOwnedWalker(army: MissionArmy, chassis: number, ids: readonly number[], minimum: number) {
   const vehicles = ownedVehicles(army), vehicle = vehicles.find(v => v.id === chassis);
-  if (!vehicle || vehicle.type !== 'walker') throw new Error('This walker is unavailable.');
+  if (!vehicle || vehicle.type !== WALKER.key) throw new Error('This walker is unavailable.');
   if (ids.length) { const issue = walkerAssignmentIssue(army, vehicle, ids, minimum); if (issue) throw new Error(issue); }
   vehicle.crew = [...ids];
   return withVehicles(army, vehicles);

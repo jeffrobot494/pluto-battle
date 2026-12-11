@@ -79,12 +79,12 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
   const vehicles = ownedVehicles(save.army), reserved = new Set(vehicles.flatMap(v => v.crew));
   const eligible = save.army.soldiers.filter(s => walkerRankEligible(s.level, minimum) && !reserved.has(s.id));
   const options = eligible.map(s => `<option value="${s.id}">${safe(s.name)} · Rank ${s.level}</option>`).join('');
-  const free = vehicles.filter(v => v.type === 'walker' && !v.crew.length);
+  const free = vehicles.filter(v => v.type === VEHICLE_TYPES[WALKER_TYPE].key && !v.crew.length);
   const walker = `<section class="campaign-block"><h2>Assault walkers</h2><p>Driver and gunner · minimum rank ${minimum} each</p>
     <label>Driver<select data-walker-driver>${options}</select></label><label>Gunner<select data-walker-gunner>${eligible.map((s, index) => `<option value="${s.id}" ${index === 1 ? 'selected' : ''}>${safe(s.name)} · Rank ${s.level}</option>`).join('')}</select></label>
     <label>Chassis<select data-walker-chassis><option value="">New · ${credits(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
     <button data-assign-walker ${eligible.length < VEHICLE_TYPES[WALKER_TYPE].seats.length ? 'disabled' : ''}>Assign pair</button>
-    ${vehicles.filter(v => v.type === 'walker' && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
+    ${vehicles.filter(v => v.type === VEHICLE_TYPES[WALKER_TYPE].key && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
   return (SHOW_WALKER_ARMORY ? walker : '') + `<div class="armory-list">${creditShop}${recruitment}${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     // The purchase button carries the ability's battle-rail icon (upgrades.ts) in its colour.

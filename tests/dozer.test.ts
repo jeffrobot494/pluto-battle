@@ -1,3 +1,5 @@
+import { missionResult } from '../src/mission.ts';
+import { ownedVehicles } from '../src/owned-vehicles.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WEAPON_ID } from '../src/config.ts';
@@ -19,7 +21,7 @@ function spawn(sim: BattleSimulation, team: 0 | 1, x: number, z: number) {
 function tick(sim: BattleSimulation, count = 1) { for (let n = 0; n < count; n++) sim.step(); }
 function active(sim: BattleSimulation) { return Array.from(sim.vehicles.active.subarray(0, sim.vehicles.count)); }
 function dozers(sim: BattleSimulation, x = 0, z = 0, radius = 3, teams = 1) {
-  sim.queue({ type: 'deployTrucks', x, z, radius, teams, vehicle: DOZER_TYPE });
+  sim.queue({ type: 'deployVehicles', x, z, radius, teams, vehicle: DOZER_TYPE });
   sim.flushCommands();
 }
 
@@ -100,4 +102,16 @@ test('an unarmed dozer driver goes after the enemy and crushes them', () => {
   const crushed = sim.casualties.filter(death => death.team === 1 && death.weapon === KILL_CAUSE.crush).length;
   assert.ok(crushed >= 1, `crushed ${crushed}`);
   assert.equal(f.metrics.shots, 0);
+});
+
+
+test('mission results retain a dozer as a typed chassis with its driver', () => {
+  const sim = battle(), driver = spawn(sim, 0, 0, 0);
+  spawn(sim, 1, 20, -20); dozers(sim);
+  const v = active(sim)[0]; assert.ok(v >= 0);
+  sim.vehicles.persistentId[v] = 41; sim.result = 'plutonians';
+  const record = { id: 9, name: 'Driver', level: 1, inventory: 1 };
+  const result = missionResult(sim, new Map([[sim.id[driver], record]]), 100, 0, 0);
+  assert.equal(result.army.vehicleVersion, 2);
+  assert.deepEqual(ownedVehicles(result.army), [{ id: 41, type: 'dozer', team: 0, crew: [9] }]);
 });

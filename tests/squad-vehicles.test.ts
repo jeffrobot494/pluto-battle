@@ -139,3 +139,33 @@ test('hangar parks walkers in the back rows and trucks in place, hiding their cr
     assert.ok(Math.abs(s.x - v.x) >= size.columns * .94 / 2 - 1e-6 || Math.abs(s.z - v.z) >= size.rows * .94 / 2 - 1e-6, 'no soldier inside a footprint');
   }
 });
+
+test('one-seat dozers form, persist, duplicate and park beside other squad vehicles', () => {
+  let save = fixture(10000);
+  for (const [vehicle, crews] of [
+    ['truck', [[1, 2, 3]]], ['walker', [[4, 5]]], ['dozer', [[6], [7]]],
+  ] as const) save = changeSquadVehicles(save, { type: 'form-vehicles', id: 'a', vehicle, crews: crews.map(c => [...c]) });
+  assert.equal(save.army.credits, 10000 - TRUCK - WALKER - 2 * CAMPAIGN_PRICES.dozer);
+  assert.equal(vehiclePreview(save, 'a', 'dozer').seats, 1);
+  save.revision = 1;
+  const decoded = decodeCampaign(JSON.stringify(save));
+  assert.deepEqual(ownedVehicles(decoded.army), vehicles(save));
+  const formation = layoutHangar({ soldiers: save.army.soldiers, squads: save.squads, vehicles: vehicles(save) }).formations.find(f => f.id === 'a')!;
+  assert.equal(formation.vehicles.length, 4);
+  assert.deepEqual(formation.slots.map(s => s.soldier.id), [8]);
+  const parked = formation.vehicles.map(v => ({ ...v, size: VEHICLE_FOOTPRINT[v.type] }));
+  for (const [i, a] of parked.entries()) {
+    for (const b of parked.slice(i + 1)) assert.ok(
+      Math.abs(a.x - b.x) >= (a.size.columns + b.size.columns) * .94 / 2 - 1e-6
+      || Math.abs(a.z - b.z) >= (a.size.rows + b.size.rows) * .94 / 2 - 1e-6, 'vehicle cells never overlap');
+    for (const s of formation.slots) assert.ok(Math.abs(a.x - s.x) >= a.size.columns * .94 / 2 - 1e-6
+      || Math.abs(a.z - s.z) >= a.size.rows * .94 / 2 - 1e-6, 'crew and infantry never occupy a vehicle cell');
+  }
+  const copy = duplicateSquad(save, 'a', 'dozer-copy');
+  assert.equal(vehicles(copy).filter(v => v.squadId === 'dozer-copy' && v.type === 'dozer').length, 2);
+  const idle = changeSquadVehicles(save, { type: 'disband-vehicle', id: 'a', vehicle: 3 });
+  assert.equal(vehiclePreview(idle, 'a', 'dozer').stock, 1);
+  const reused = changeSquadVehicles(idle, { type: 'form-vehicles', id: 'a', vehicle: 'dozer', crews: [[6]] });
+  assert.equal(reused.army.credits, idle.army.credits);
+  assert.deepEqual(vehicles(reused).find(v => v.id === 3)?.crew, [6]);
+});

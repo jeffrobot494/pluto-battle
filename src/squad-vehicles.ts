@@ -1,7 +1,7 @@
 import { crewSizeOk } from './vehicle-crew.ts';
 import { CAMPAIGN_PRICES } from './content.ts';
 import { ownedVehicles, withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
-import { VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
+import { VEHICLE_KEYS, VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
 import type { MissionArmy } from './mission.ts';
 import type { SquadRecord } from './squads.ts';
 import type { CampaignSave } from './campaign.ts';
@@ -11,9 +11,9 @@ import type { CampaignSave } from './campaign.ts';
  * Every other chassis is idle stock: no crew and no squad. Idle chassis are reused before a new one is bought,
  * stay out of battle, and are shown with the unassigned soldiers.
  */
-/** Kinds a squad can crew from the squad screen. The dozer is battle-only until the hangar can show it. */
-export type VehicleKind = Extract<OwnedVehicle['type'], 'truck' | 'walker'>;
-export const VEHICLE_KINDS: readonly VehicleKind[] = ['truck', 'walker'];
+/** Every registered kind has a hangar model and can be crewed as squad equipment. */
+export type VehicleKind = OwnedVehicle['type'];
+export const VEHICLE_KINDS: readonly VehicleKind[] = VEHICLE_KEYS;
 export const VEHICLE_SEATS = Object.fromEntries(VEHICLE_KINDS.map(k => [k, VEHICLE_TYPES[vehicleTypeOf(k)].seats.length])) as Readonly<Record<VehicleKind, number>>;
 export const VEHICLE_NAMES = Object.fromEntries(VEHICLE_KINDS.map(k => [k, VEHICLE_TYPES[vehicleTypeOf(k)].name])) as Readonly<Record<VehicleKind, string>>;
 export const isVehicleKind = (value: unknown): value is VehicleKind => VEHICLE_KINDS.includes(value as VehicleKind);

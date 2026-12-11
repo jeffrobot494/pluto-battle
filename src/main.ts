@@ -3,7 +3,7 @@
 import './rundot-storage.ts';
 import './style.css';
 import { CONFIG } from './config.ts';
-import { BattleSimulation } from './simulation.ts';
+import { BattleSimulation, deploymentVehicle } from './simulation.ts';
 import { BattleRenderer } from './renderer.ts';
 import { loadTuning, saveTuning, deploymentError, expandDeployment, effectiveTurretRange, TURRET_RANGE_ERROR, type TuningDefaults } from './tuning.ts';
 import { TuningPanel } from './tuning-panel.ts';
@@ -40,7 +40,7 @@ import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { ABILITY, castRadius, reinforcementCount, type DropSoldier } from './abilities.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, upgradeForKey, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
-import { groundType, TRUCK_TYPE, VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
+import { VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 
 const icons = {
   pause: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>',
@@ -78,11 +78,10 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (command.type === 'squadGo') return true;
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
       !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
-    if (command.type === 'deployVehicles' || command.type === 'deployVehicleCrew') return !!VEHICLE_TYPES[command.vehicle] && allowed(vehicleKeyOf(command.vehicle));
-    if (command.type === 'deployWalkers' || command.type === 'deployWalkerCrew') return allowed('walker');
-    if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return allowed(vehicleKeyOf(groundType(command.vehicle)));
+    const vehicle = deploymentVehicle(command);
+    if (vehicle !== undefined) return Number.isInteger(vehicle) && !!VEHICLE_TYPES[vehicle] && allowed(vehicleKeyOf(vehicle));
     if (command.type === 'explode') return false;
-    return command.type === 'spawn' ? itemAllowed(command.weapon ?? 0) : itemAllowed(command.weapon);
+    return command.type === 'spawn' ? itemAllowed(command.weapon ?? 0) : 'weapon' in command && itemAllowed(command.weapon);
   }
   host.innerHTML = `
     <main id="battle-app">

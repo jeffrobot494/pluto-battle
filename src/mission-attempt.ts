@@ -164,7 +164,7 @@ export class MissionAttempt {
       if (ids && (!ids.length || full && ids.length !== kind.seats.length)) return false;
       this.reservedTrucks = true;
       sim.queue(ids ? { type: 'deployVehicleCrew', vehicle, ids }
-        : { type: 'deployVehicles', vehicle, teams: 1, x: point.x, z: point.z, radius, limit: Math.floor(this.available / price) });
+        : { type: 'deployVehicles', vehicle, teams: 1, x: point.x, z: point.z, radius, limit: Math.floor((full ? this.balance : this.available) / price) });
       sim.flushCommands(); this.settle(); return true;
     }
     const settings = justTap ? this.justTapAbilities : undefined;
@@ -269,7 +269,7 @@ export class MissionAttempt {
         // The weapon recorded with the killing damage, never the killer's current loadout.
         const category = killCategory(death.weapon);
         if (category === 'weapon') weaponKills.set(death.weapon, (weaponKills.get(death.weapon) ?? 0) + 1);
-        else if (category === 'truck' || category === 'walker' || category === 'dozer') vehicleKills.set(category, (vehicleKills.get(category) ?? 0) + 1);
+        else if (VEHICLE_KEYS.includes(category as typeof VEHICLE_KEYS[number])) vehicleKills.set(category, (vehicleKills.get(category) ?? 0) + 1);
         else if (category === 'wreck') wreckKills++;
         else if (category === 'ability') abilityKills++;
         else unattributed++;

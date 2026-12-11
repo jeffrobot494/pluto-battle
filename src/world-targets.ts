@@ -2,7 +2,7 @@ import type { BattleSimulation } from './simulation.ts';
 import { SOLDIER, VEHICLE, WorldHit, type WorldObjectRef } from './world-collision.ts';
 import { ballisticsFor, coneAngle, interceptTime, projectileTravelRange, spreadDirection } from './projectiles.ts';
 import { CONFIG, WEAPON_ID } from './config.ts';
-import { angleDelta, VEHICLE_TYPES, WALKER, WALKER_TYPE } from './vehicle-types.ts';
+import { angleDelta, VEHICLE_TYPES, WALKER } from './vehicle-types.ts';
 
 export interface CombatTarget { ref: WorldObjectRef; x: number; y: number; z: number; vx: number; vy: number; vz: number; team: number }
 export function resolveTarget(s: BattleSimulation, ref: WorldObjectRef): CombatTarget | null {

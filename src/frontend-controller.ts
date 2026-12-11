@@ -1,3 +1,4 @@
+import { WALKER } from './vehicle-types.ts';
 import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
   recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
 import { openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
@@ -110,10 +111,10 @@ export class FrontendController {
       await this.store.commit(save => {
         const vehicles = ownedVehicles(save.army), minimum = Math.min(this.content.settings.ranks.length, this.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
         if (chassis !== undefined) return { ...save, army: assignOwnedWalker(save.army, chassis, ids, minimum) };
-        if (!battleUnlocks(save).has('walker')) throw new Error('Walker equipment is locked.');
+        if (!battleUnlocks(save).has(WALKER.key)) throw new Error('Walker equipment is locked.');
         if (save.army.credits < CAMPAIGN_PRICES.walker) throw new Error('Not enough credits for a walker.');
         const id = Math.max(save.nextTruck, ...vehicles.map(v => v.id + 1));
-        vehicles.push({ id, type: 'walker', team: 0, crew: [] });
+        vehicles.push({ id, type: WALKER.key, team: 0, crew: [] });
         const army = assignOwnedWalker(withVehicles(save.army, vehicles), id, ids, minimum);
         army.credits -= CAMPAIGN_PRICES.walker;
         return { ...save, nextTruck: id + 1, army };

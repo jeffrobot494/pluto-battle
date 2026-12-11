@@ -1,4 +1,3 @@
-import { isWalker } from './vehicle-types.ts';
 import { WalkerController } from './walker-controller.ts';
 import { crewSizeOk, crewRankOk } from './vehicle-crew.ts';
 import { CONFIG } from './config.ts';
@@ -13,7 +12,7 @@ import { TruckTrace } from './truck-trace.ts';
 import { TruckRecovery } from './truck-recovery.ts';
 import { TruckFields, TruckGraph, needsTruckGraph } from './truck-navigation.ts';
 import type { Navigation } from './navigation.ts';
-import { angleDelta, DRIVER, GUNNER, isGround, Maneuver, MAX_REACH, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK_TYPE, WALKER_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
+import { isWalker, angleDelta, DRIVER, GUNNER, isGround, Maneuver, MAX_REACH, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK_TYPE, WALKER_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
 import type { TuningKey } from './tuning.ts';
 
 const POSES_PER_CREW = 8, CREWS_PER_TICK = 16;
@@ -165,6 +164,7 @@ export class VehicleFleet {
     graphBuilds: 0, graphBuildMs: 0, fieldExpansions: 0, peakFieldExpansions: 0, fieldEarlyStops: 0, fieldFullSweeps: 0,
   };
 
+  private readonly crewTuning: BattleSimulation['tuning'];
   readonly sim: BattleSimulation;
   /** Builds and owns the truck graph; null on flat, rockless battles, where straight lines are already best. */
   readonly truckGraph: TruckGraph | null;
@@ -172,6 +172,7 @@ export class VehicleFleet {
   readonly truckFields: TruckFields;
   constructor(sim: BattleSimulation) {
     this.sim = sim;
+    this.crewTuning = { ...sim.tuning };
     this.crewRank = new Uint8Array(sim.capacity).fill(1);
     this.walkerMinCrewRank = sim.tuning.walkerMinCrewRank;
     // Started with the terrain, not on the first paint, so painting trucks never stalls a frame on a graph build.
@@ -244,7 +245,7 @@ export class VehicleFleet {
   seatCount(v: number) { return VEHICLE_TYPES[this.type[v]].seats.length; }
   maxHealth(v: number) { return this.sim.tuning[VEHICLE_TYPES[this.type[v]].health]; }
   canAssignVehicle(i: number, type: number) {
-    return this.canAssignTruck(i) && crewRankOk(type, this.crewRank[i], { ...this.sim.tuning, walkerMinCrewRank: this.walkerMinCrewRank });
+    return this.canAssignTruck(i) && crewRankOk(type, this.crewRank[i], this.crewTuning);
   }
   canAssignWalker(i: number) { return this.canAssignVehicle(i, WALKER_TYPE); }
   seat(v: number, role: number) { return this.seatSlots[v * SEAT_COUNT + role]; }
@@ -332,7 +333,7 @@ export class VehicleFleet {
    * one-seat kind (the dozer) takes each soldier alone.
    */
   paint(x: number, z: number, radius: number, teams: number, solo = false, limit = Infinity, type = TRUCK_TYPE) {
-    if (!isGround(type) || type === TRUCK_TYPE && this.range === null || !Number.isFinite(x) || !Number.isFinite(z) || !(radius >= 0) || !(teams & 3)) return;
+    if (!isGround(type) || VEHICLE_TYPES[type].turret?.range === 'turret' && this.range === null || !Number.isFinite(x) || !Number.isFinite(z) || !(radius >= 0) || !(teams & 3)) return;
     if (VEHICLE_TYPES[type].seats.length === 1) solo = true;
     const start = performance.now(), sim = this.sim, grid = sim.grid, id = this.nextPaintId++;
     const job: Deployment = { id, selected: [], deadline: sim.time + sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
@@ -371,10 +372,10 @@ export class VehicleFleet {
           }
         }
         // Leave incomplete groups available to the second, wider sweep through the remainder.
-        if (!solo && !pass && b < 0) continue;
+        if (!solo && !pass && (VEHICLE_TYPES[type].seats.length > 2 ? b < 0 : a < 0)) continue;
         const crewSlots = [i];
         if (a >= 0) crewSlots.push(a);
-        if (b >= 0) crewSlots.push(b);
+        if (b >= 0 && VEHICLE_TYPES[type].seats.length > 2) crewSlots.push(b);
         let dx = 0, dz = 0;
         for (const j of crewSlots) { this.groupMark[j] = 0; dx += sim.x[j] - cx; dz += sim.z[j] - cz; }
         const outward = Math.hypot(dx, dz) > 0.12 ? Math.atan2(dx, dz) : team === 0 ? Math.PI : 0;
@@ -392,21 +393,30 @@ export class VehicleFleet {
 
   /** `starts`, when given, is where each pair's walker starts (see `deployCrews`). */
   assignWalkers(ids: readonly number[], limit = Infinity, starts?: readonly (CrewStart | undefined)[]) {
+    return this.assignFullCrews(ids, WALKER_TYPE, limit, starts);
+  }
+  private assignFullCrews(ids: readonly number[], type: number, limit = Infinity, starts?: readonly (CrewStart | undefined)[]) {
+    const size = VEHICLE_TYPES[type].seats.length;
     const pairs: number[][] = [], seen = new Set<number>(), teams: number[][] = [[], []];
     for (const id of ids) {
       const i = this.sim.byId.get(id);
-      if (seen.has(id) || i === undefined || !this.canAssignWalker(i)) continue;
+      if (seen.has(id) || i === undefined || !this.canAssignVehicle(i, type)) continue;
       seen.add(id); teams[this.sim.team[i]].push(id);
     }
-    for (const selected of teams) for (let n = 0; n + 1 < selected.length && pairs.length < limit; n += 2) pairs.push(selected.slice(n, n + 2));
-    this.deployCrews(pairs, undefined, WALKER_TYPE, starts);
+    for (const selected of teams) for (let n = 0; n + size <= selected.length && pairs.length < limit; n += size) pairs.push(selected.slice(n, n + size));
+    this.deployCrews(pairs, undefined, type, starts);
     return pairs.length;
   }
   paintWalkers(x: number, z: number, radius: number, teams: number, limit = Infinity) {
+    this.paintVehicles(WALKER_TYPE, x, z, radius, teams, false, limit);
+  }
+  paintVehicles(type: number, x: number, z: number, radius: number, teams: number, solo = false, limit = Infinity) {
+    if (!VEHICLE_TYPES[type]) return;
+    if (!VEHICLE_TYPES[type].crew.full) { this.paint(x, z, radius, teams, solo, limit, type); return; }
     if (![x, z, radius].every(Number.isFinite) || radius < 0) return;
     const s = this.sim, ids: number[] = [];
-    for (let i = 0; i < s.used; i++) if ((teams & (1 << s.team[i])) && this.canAssignWalker(i) && (s.x[i] - x) ** 2 + (s.z[i] - z) ** 2 <= radius ** 2) ids.push(s.id[i]);
-    this.assignWalkers(ids.sort((a, b) => a - b), limit);
+    for (let i = 0; i < s.used; i++) if ((teams & (1 << s.team[i])) && this.canAssignVehicle(i, type) && (s.x[i] - x) ** 2 + (s.z[i] - z) ** 2 <= radius ** 2) ids.push(s.id[i]);
+    this.assignFullCrews(ids.sort((a, b) => a - b), type, limit);
   }
   /**
    * Queues specifically assigned crews, preserving who shares a truck between missions. `starts` gives a crew's
@@ -414,7 +424,7 @@ export class VehicleFleet {
    * team's way from the crew's middle.
    */
   deployCrews(crews: readonly (readonly number[])[], carriedIds?: readonly number[], type = TRUCK_TYPE, starts?: readonly (CrewStart | undefined)[]) {
-    if (type === TRUCK_TYPE && this.range === null) return;
+    if (VEHICLE_TYPES[type].turret?.range === 'turret' && this.range === null) return;
     const job: Deployment = { id: this.nextPaintId++, selected: [], deadline: this.sim.time + this.sim.tuning.truckPlacementRetry, left: 0, boarded: 0, trucks: 0 };
     for (const [index, ids] of crews.entries()) {
       const slots = ids.map(id => this.sim.byId.get(id)).filter((slot): slot is number => slot !== undefined);
@@ -478,7 +488,7 @@ export class VehicleFleet {
       if (i === undefined || sim.hp[i] <= 0 || !this.onFoot(i) || this.paintFor[i] !== crew.job.id) continue;
       slots.push(i); x += sim.x[i]; z += sim.z[i];
     }
-    if (!crewSizeOk(crew.type ?? TRUCK_TYPE, slots.length) || slots.some(i => !crewRankOk(crew.type ?? TRUCK_TYPE, this.crewRank[i], { ...t, walkerMinCrewRank: this.walkerMinCrewRank }))) return true;
+    if (!crewSizeOk(crew.type ?? TRUCK_TYPE, slots.length) || slots.some(i => !crewRankOk(crew.type ?? TRUCK_TYPE, this.crewRank[i], this.crewTuning))) return true;
     if (!slots.length) return true;
     if (slots.some(i => !sim.grounded[i])) return false;
     x /= slots.length; z /= slots.length;
@@ -497,7 +507,7 @@ export class VehicleFleet {
       if (isWalker(crew.type)) {
         if (!sim.collision.checkWalker(-1, tx, tz, yaw, tx, tz, yaw, slots, true)) continue;
         if (slots.some(i => Math.hypot(tx - sim.x[i], tz - sim.z[i]) > t.truckPlacementDistance)) continue;
-        if (!this.spawn(tx, tz, yaw, slots, crew.carriedId, WALKER_TYPE)) return false;
+        if (!this.spawn(tx, tz, yaw, slots, crew.carriedId, crew.type)) return false;
         crew.job.boarded += 2; crew.job.trucks++; this.metrics.boarded += 2;
         return true;
       }

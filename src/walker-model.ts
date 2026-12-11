@@ -1,7 +1,6 @@
-import { isWalker } from './vehicle-types.ts';
 import * as THREE from 'three';
 import type { BattleSimulation } from './simulation.ts';
-import { WALKER, WALKER_TYPE, angleDelta } from './vehicle-types.ts';
+import { isWalker, WALKER, angleDelta } from './vehicle-types.ts';
 import { walkerHullGeometry, walkerFootGeometry, walkerLegGeometry, walkerLowerLegGeometry, walkerCannonGeometry, walkerCanopyGeometry, walkerMarkerGeometry } from './walker-geometry.ts';
 import { walkerKnee } from './walker-leg-pose.ts';
 

@@ -1,9 +1,8 @@
-import { isWalker } from './vehicle-types.ts';
 import { CONFIG } from './config.ts';
 import { Navigation, NavigationBuild, type NavigationProfile } from './navigation.ts';
 import { TruckFields } from './truck-navigation.ts';
 import { staticWorld, type WorldObjectRef } from './world-collision.ts';
-import { DRIVER, GUNNER, WALKER, WALKER_TYPE, angleDelta } from './vehicle-types.ts';
+import { isWalker, DRIVER, GUNNER, WALKER, WALKER_TYPE, angleDelta } from './vehicle-types.ts';
 import { raySegmentCapsule } from './collision.ts';
 import { rayWalkerLink, walkerRouteClear } from './walker-collision.ts';
 import { walkerKnee } from './walker-leg-pose.ts';

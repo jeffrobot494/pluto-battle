@@ -1,3 +1,4 @@
+import { VEHICLE_TYPES, vehicleTypeOf, isGround, isWalker, type VehicleKey } from './vehicle-types.ts';
 import { CONFIG, WEAPON_ID } from './config.ts';
 import { JUMPJET_BIT } from './equipment.ts';
 import type { MissionSoldier } from './mission.ts';
@@ -18,8 +19,12 @@ export interface HangarFormation {
 }
 /** Floor space in soldier slots. A walker counts as 8 soldiers and always parks in the back rows, so its height never
  * hides soldiers behind it; a truck takes its crew's row, 3 slots wide. */
-export const VEHICLE_FOOTPRINT = { truck: { columns: 3, rows: 1 }, walker: { columns: 4, rows: 2 } } as const;
 const SPACING = .94;
+export const VEHICLE_FOOTPRINT = Object.fromEntries(VEHICLE_TYPES.map((kind, type) => [kind.key,
+  isWalker(type) ? { columns: 4, rows: 2 } : {
+    columns: Math.max(1, Math.ceil((kind.hull.halfLength * 2 + .2) / SPACING)),
+    rows: Math.max(1, Math.ceil((kind.hull.halfWidth * 2 - .1) / SPACING)),
+  }])) as Record<VehicleKey, { columns: number; rows: number }>;
 export interface HangarLayout { formations: HangarFormation[]; width: number; depth: number }
 
 /** Read-only scene fixture, never added to a campaign save. */
@@ -64,30 +69,38 @@ export function layoutHangar(army: HangarArmy): HangarLayout {
       ? v.squadId === undefined || !squadIds.has(v.squadId) || !v.crew.length
       : v.squadId === entry.id && v.crew.length > 0 && v.crew.every(id => roster.has(id)));
     const riding = new Map(entry.unassigned ? [] : parked.flatMap(v => v.crew.map(id => [id, v] as const)));
-    const walkers = parked.filter(v => v.type === 'walker'), trucks = parked.filter(v => v.type === 'truck');
-    const units = entry.roster.length - riding.size + trucks.length * 3 + walkers.length * 8;
-    const columns = Math.max(1, Math.ceil(Math.sqrt(units)), walkers.length ? VEHICLE_FOOTPRINT.walker.columns : 0, trucks.length ? VEHICLE_FOOTPRINT.truck.columns : 0);
+    const walkers = parked.filter(v => isWalker(vehicleTypeOf(v.type))), trucks = parked.filter(v => isGround(vehicleTypeOf(v.type)));
+    const units = entry.roster.length - riding.size + trucks.reduce((n, v) => n + VEHICLE_FOOTPRINT[v.type].columns * VEHICLE_FOOTPRINT[v.type].rows, 0) + walkers.length * 8;
+    const columns = Math.max(1, Math.ceil(Math.sqrt(units)), walkers.length ? VEHICLE_FOOTPRINT.walker.columns : 0, ...trucks.map(v => VEHICLE_FOOTPRINT[v.type].columns));
     const perRow = Math.floor(columns / VEHICLE_FOOTPRINT.walker.columns), walkerRows = Math.ceil(walkers.length / Math.max(1, perRow)) * VEHICLE_FOOTPRINT.walker.rows;
     // Soldiers fill rows behind the walkers; a truck appears where its first crew member would have stood.
-    const cells: ({ soldier: Readonly<MissionSoldier>; row: number; column: number } | { truck: Readonly<OwnedVehicle>; row: number; column: number })[] = [];
-    let row = walkerRows, column = 0;
-    const place = (width: number) => {
-      if (column + width > columns) { row++; column = 0; }
-      const at = { row, column }; column += width; return at;
+    const cells: ({ soldier: Readonly<MissionSoldier>; row: number; column: number } | { ground: Readonly<OwnedVehicle>; row: number; column: number })[] = [];
+    let row = walkerRows, column = 0, usedRows = walkerRows;
+    const occupied = new Set<number>();
+    const place = (width: number, height = 1) => {
+      for (;;) {
+        if (column + width > columns) { row++; column = 0; }
+        const cells = Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => (row + r) * columns + column + c)).flat();
+        if (cells.every(cell => !occupied.has(cell))) {
+          cells.forEach(cell => occupied.add(cell));
+          const at = { row, column }; column += width; usedRows = Math.max(usedRows, row + height); return at;
+        }
+        column++;
+      }
     };
     const order: (Readonly<MissionSoldier> | Readonly<OwnedVehicle>)[] = [];
     const placed = new Set<number>();
     for (const soldier of entry.roster) {
       const truck = riding.get(soldier.id);
       if (!truck) order.push(soldier);
-      else if (truck.type === 'truck' && !placed.has(truck.id)) { placed.add(truck.id); order.push(truck); }
+      else if (isGround(vehicleTypeOf(truck.type)) && !placed.has(truck.id)) { placed.add(truck.id); order.push(truck); }
     }
     order.push(...trucks.filter(v => !placed.has(v.id)));
     for (const item of order) {
-      if ('crew' in item) cells.push({ truck: item, ...place(VEHICLE_FOOTPRINT.truck.columns) });
+      if ('crew' in item) { const size = VEHICLE_FOOTPRINT[item.type]; cells.push({ ground: item, ...place(size.columns, size.rows) }); }
       else cells.push({ soldier: item, ...place(1) });
     }
-    const rows = Math.max(walkerRows, cells.length ? row + 1 : 0);
+    const rows = usedRows;
     const side = Math.max(2.8, columns * SPACING + .8, rows * SPACING + .8), x = cursor + side / 2;
     const cellX = (c: number) => x + (c - (columns - 1) / 2) * SPACING, cellZ = (r: number) => (r - (rows - 1) / 2) * SPACING;
     formations.push({ id: entry.id, name: entry.name, unassigned: entry.unassigned, x, side, members: entry.roster.length,
@@ -98,7 +111,7 @@ export function layoutHangar(army: HangarArmy): HangarLayout {
           const c = i % Math.max(1, perRow) * VEHICLE_FOOTPRINT.walker.columns, r = Math.floor(i / Math.max(1, perRow)) * VEHICLE_FOOTPRINT.walker.rows;
           return { id: v.id, type: v.type, crew: [...v.crew], x: cellX(c + 1.5), z: cellZ(r + .5) };
         }),
-        ...cells.flatMap(cell => 'truck' in cell ? [{ id: cell.truck.id, type: cell.truck.type, crew: [...cell.truck.crew], x: cellX(cell.column + 1), z: cellZ(cell.row) }] : []),
+        ...cells.flatMap(cell => 'ground' in cell ? [{ id: cell.ground.id, type: cell.ground.type, crew: [...cell.ground.crew], x: cellX(cell.column + (VEHICLE_FOOTPRINT[cell.ground.type].columns - 1) / 2), z: cellZ(cell.row + (VEHICLE_FOOTPRINT[cell.ground.type].rows - 1) / 2) }] : []),
       ] });
     cursor += side + 2.6;
   }

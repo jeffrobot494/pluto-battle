@@ -1,6 +1,5 @@
-import { isWalker } from './vehicle-types.ts';
 import { nearestWorldTarget, fireWorldTarget, resolveTarget } from './world-targets.ts';
-import { WALKER, WALKER_TYPE, DRIVER } from './vehicle-types.ts';
+import { isWalker, WALKER, WALKER_TYPE, DRIVER } from './vehicle-types.ts';
 import { CONFIG, NO_WEAPON, WEAPON_ID, WEAPONS, type Weapon } from './config.ts';
 import { DEFAULT_TUNING, TUNING, deploymentError, effectiveTurretRange, validValue, type TuningValues } from './tuning.ts';
 import { ARMY_ITEMS, JUMPJET_SLOT, copyEquipment, defaultEquipment, equipmentPercent, recipientCount, validateEquipment, type EquipmentSettings } from './equipment.ts';
@@ -104,6 +103,14 @@ export type Command =
    */
   | { type: 'ability'; ability: AbilityId; teams: number; x: number; z: number; radius: number; drop?: readonly DropSoldier[]; strength?: number }
   | ({ type: 'explode' } & Explosion);
+
+/** Vehicle identity for new commands and saved legacy commands; undefined for other inputs. */
+export function deploymentVehicle(command: Command) {
+  if (command.type === 'deployWalkers' || command.type === 'deployWalkerCrew') return WALKER_TYPE;
+  if (command.type === 'deployTrucks' || command.type === 'deployTruckCrew') return groundType(command.vehicle);
+  if (command.type === 'deployVehicles' || command.type === 'deployVehicleCrew') return command.vehicle;
+  return undefined;
+}
 
 /** Bounded cosmetic event buffer: overwriting effects never changes combat. */
 export class ShotEvents {
@@ -2003,18 +2010,16 @@ export class BattleSimulation {
         || command.type === 'deployWalkers' || command.type === 'deployWalkerCrew'
         || command.type === 'deployTrucks' || command.type === 'deployTruckCrew') {
         if (this.result !== 'running') continue;
-        const vehicle = command.type === 'deployWalkers' || command.type === 'deployWalkerCrew' ? WALKER_TYPE
-          : command.type === 'deployTrucks' || command.type === 'deployTruckCrew' ? groundType(command.vehicle) : command.vehicle;
+        const vehicle = deploymentVehicle(command)!;
         const kind = VEHICLE_TYPES[vehicle];
         if (!Number.isInteger(vehicle) || !kind) continue;
         if ('ids' in command) {
-          const ids = kind.controller === 'walker' ? command.ids : [...new Set(command.ids)].filter(id => {
+          const ids = kind.crew.full ? command.ids : [...new Set(command.ids)].filter(id => {
             const slot = this.byId.get(id);
             return slot !== undefined && this.vehicles.canAssignTruck(slot);
           });
           this.vehicles.deployCrews([ids], undefined, vehicle);
-        } else if (kind.controller === 'walker') this.vehicles.paintWalkers(command.x, command.z, command.radius, command.teams, command.limit);
-        else this.vehicles.paint(command.x, command.z, command.radius, command.teams, 'solo' in command ? command.solo : undefined, command.limit, vehicle);
+        } else this.vehicles.paintVehicles(vehicle, command.x, command.z, command.radius, command.teams, 'solo' in command ? command.solo : undefined, command.limit);
       }
       else if (!WEAPONS[command.weapon] && (command.weapon !== JUMPJET_SLOT || command.type === 'equip')) continue;
       else if (command.type === 'equip') for (const id of command.ids) {

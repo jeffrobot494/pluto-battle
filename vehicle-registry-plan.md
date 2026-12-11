@@ -3,6 +3,19 @@
 A plan for the agent who finishes this. Read it whole before starting. The goal: adding a vehicle kind means adding an
 entry to `VEHICLE_TYPES` (plus its tuning keys and a render model), not editing code in 40 places.
 
+## Implementation status (2026-12-10)
+
+Steps 1–4 are implemented. The original plan below is retained as design context.
+
+- Unified deployment commands preserve legacy playback; new callers emit only the registry commands.
+- Controller, rider visibility, turret range and crew rules read registry facts. Walker rank gating remains disabled.
+- Battle and hangar rendering share `src/vehicle-models.ts`. Squads can form, save, duplicate and reuse one-seat dozers.
+- `scripts/vehicle-registry-smoke.mjs` checks a mixed truck/walker/dozer hangar, one-seat Equip assignment and battle mesh counts.
+  It writes desktop/portrait screenshots and a report under `artifacts/vehicle-registry-*`.
+- TypeScript, the full Node suite and the browser smoke check pass, with no replay fixture changes.
+- Original CRLF/lone-LF patterns in the mixed-ending files are preserved. The truck/walker recovery-footprint asymmetry is unchanged.
+- Optional step 5 is deferred: controller/metrics renames, enemy content migration and additional route graphs were not performed.
+
 ## Where things stand (commit 30544e5)
 
 `src/vehicle-types.ts` is the registry. `VEHICLE_TYPES[typeId]` gives each kind's `key` ('truck' | 'walker' |
