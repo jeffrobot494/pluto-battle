@@ -28,7 +28,7 @@ export const DEFAULT_TUNING = {
   walkerCoverHeight: 0.85, walkerTerrainStep: 0.85, walkerStride: 2.4, walkerStompDamage: 25, walkerFriendlyStomp: 1,
   truckHealth: 325, truckCrewArmor: 0.525, truckSpeed: 10.5, truckAcceleration: 8, truckBraking: 15,
   truckReverseSpeed: 3.8, truckTurnRate: 2.8, truckGrip: 9, truckSlope: 0.68, truckPathing: 1, truckRouteAlways: 1, truckRouteLookahead: 8,
-  turretRange: 22, turretDamage: 24, turretInterval: 0.36,
+  turretRange: 30, turretDamage: 24, turretInterval: 0.36,
   truckStandoff: 0.65, truckCrowdRisk: 1, truckFriendlyRisk: 3.5, truckRamAggression: 1.8,
   truckDecisionInterval: 1, truckCommitment: 0.8, truckDecisionsPerTick: 20,
   truckRamSpeed: 4.5, truckRamDamage: 19, truckRamImpulse: 2.2, truckImpactLoss: 0.18,
@@ -153,7 +153,7 @@ export const TUNING: readonly TuningDefinition[] = [
   { ...vehicle('truckPathing', 'Truck pathfinding', 0, 1, 1, '', 'Drivers follow a driving-distance map around walls, cliffs and canyons. Off aims straight at the enemy, as before, for A/B checks.'), checkbox: true },
   { ...vehicle('truckRouteAlways', 'Always follow route', 0, 1, 1, '', 'Drivers follow the truck route even when the straight line looks clear and in close fights. Off drives straight whenever the next stretch is clear.'), checkbox: true },
   vehicle('truckRouteLookahead', 'Route lookahead', 3, 20, 0.5, 'u', 'How far along the truck route a driver aims, in driving distance. Longer cuts corners harder but checks more ground.'),
-  vehicle('turretRange', 'Turret range', 1, 40, 0.1, 'u', 'Reach of the mounted laser, in world units.'),
+  vehicle('turretRange', 'Turret range', 1, 80, 0.1, 'u', 'Reach of the mounted laser, in world units.'),
   vehicle('turretDamage', 'Turret damage', 1, 150, 1, 'HP', 'Damage per mounted laser hit, before crew armor.'),
   vehicle('turretInterval', 'Turret shot interval', 0.05, 3, 0.01, 's', 'Cooldown of the mounted laser, separate from the crew’s weapons.'),
   vehicle('truckStandoff', 'Turret standoff', 0.1, 0.99, 0.01, '', 'Desired firing distance within the gap between rifle and turret range. Higher values keep more distance.'),
@@ -322,12 +322,13 @@ export function loadTuning(): TuningValues {
         writeSetting(ramAggressionMigration, '1');
       } catch { /* Current session still uses the more aggressive charges. */ }
     }
-    // The factory turret range rose from 17.7 to 22: replace a stored old factory value, keep custom ones.
-    const turretRangeMigration = 'pluto-battle-turret-range-22';
+    // The factory turret range rose from 17.7 to 22, then to 30: replace a stored old factory value, keep custom ones.
+    const turretRangeMigration = 'pluto-battle-turret-range-30';
+    const oldFactoryRange = saved.turretRange === 17.7 || saved.turretRange === 22 || saved.turretRange === 50;
     if (!readSetting(turretRangeMigration)) {
-      if (saved.turretRange === 17.7) values.turretRange = DEFAULT_TUNING.turretRange;
+      if (oldFactoryRange) values.turretRange = DEFAULT_TUNING.turretRange;
       try {
-        if (saved.turretRange === 17.7) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), turretRange: DEFAULT_TUNING.turretRange }));
+        if (oldFactoryRange) writeSetting(storageKey, JSON.stringify({ ...JSON.parse(readSetting(storageKey) ?? '{}'), turretRange: DEFAULT_TUNING.turretRange }));
         writeSetting(turretRangeMigration, '1');
       } catch { /* Current session still uses the longer range. */ }
     }
