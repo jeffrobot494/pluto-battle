@@ -403,11 +403,12 @@ const escarpment: Archetype = {
 };
 
 /** Rolling Hills: default hill height (levels can override it: CoverSettings.hills) as a fraction of the map's height budget H (H already includes Terrain relief).
- * Peak-to-trough is roughly 2 × this × H: 0.1 gives hills about 4-5 m tall at play relief (1.8), with every slope
- * walkable. Above ~0.15 the steepest sides start passing the walkable limit (MAX_SLOPE); 0 is flat. */
-export const ROLLING_HILLS_MAGNITUDE = 0.1;
+ * Peak-to-trough is roughly 2 × this × H: 0.25 gives hills about 10-12 m tall at play relief (1.8), with every slope
+ * walkable. Above ~0.35 the steepest sides start passing the walkable limit (MAX_SLOPE); 0 is flat. Steepness goes
+ * with magnitude ÷ spacing, so raise ROLLING_HILLS_SPACING alongside it to keep big hills walkable. */
+export const ROLLING_HILLS_MAGNITUDE = 0.25;
 /** Rolling Hills: typical distance between hilltops, in metres. Larger = broader, gentler hills. */
-export const ROLLING_HILLS_SPACING = 22;
+export const ROLLING_HILLS_SPACING = 45;
 
 const hills: Archetype = {
   // Weight 0: only chosen in the level editor (or ?map=hills), so random seeds keep picking the same landforms.
@@ -416,8 +417,8 @@ const hills: Archetype = {
   build(ctx) {
     const { H, noise } = ctx, amp = H * (ctx.hills ?? ROLLING_HILLS_MAGNITUDE), f = 1 / ROLLING_HILLS_SPACING;
     // Wide pad blend: a short blend leaves a steep seam where the hills meet the deployment pads.
-    // Two low octaves only: broad swells with a softer secondary roll, no sharp detail.
-    const height = (x: number, z: number) => amp * (1 + pairedFbm(ctx, noise, x * f, z * f, 2));
+    // One octave only: broad, smooth swells with no smaller bumps on top.
+    const height = (x: number, z: number) => amp * (1 + pairedFbm(ctx, noise, x * f, z * f, 1));
     return { height, pads: [null, null], padBlend: 8, features: [], ramps: [], rocks: { ...ROCKS, density: 0.4 }, defender: -1, spires: false };
   },
 };
