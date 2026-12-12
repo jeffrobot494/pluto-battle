@@ -679,7 +679,7 @@ function leaveRoom() { roomView.goal = 0; }
 const DIVE_SECONDS = 2.4, DIVE_SWAP = 0.6;
 const DIVE_FLASH = { up: [0.55, 0.595], down: [0.625, 0.725] };
 // C&C's interior is built on the boot screen, so its flash only has to hide the camera cut at DIVE_SWAP: a quick blink.
-const COMMAND_FLASH = { up: [0.57, 0.595], down: [0.615, 0.66] };
+const COMMAND_FLASH = { up: [0.575, DIVE_SWAP], down: [DIVE_SWAP, 0.6833] }; // ~60 ms in, peaking at the swap, ~200 ms out
 const dive = { section: null, p: 0, goal: 0, hold: null };
 const interiors = {}; // room key -> interior ({ group, step(dt, aspect), ... }), made on first use
 let interiorView = null;
