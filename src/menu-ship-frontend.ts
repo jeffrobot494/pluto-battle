@@ -240,7 +240,20 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     let html = '';
     if (phase === 'title') {
       html = scene ? `<h1 class="ship-title"><img src="${titleLogoUrl}" alt="Plutonian Tactics" width="1000" height="510" draggable="false"></h1>
-        <button type="button" class="holo ship-title-start" data-start>Start</button>` : '';
+        <button type="button" class="ship-title-start" data-start aria-label="Start">
+          <svg viewBox="-18 -4 454 100" aria-hidden="true">
+            <g class="ship-title-start-word">
+              <g transform="skewX(-9)" fill="currentColor" fill-rule="evenodd">
+                <path d="M8 0H62L70 8V18H52V13H18V23H62L70 31V52L62 60H8L0 52V42H18V47H52V37H8L0 29V8Z"/>
+                <path transform="translate(87 0)" d="M0 0H70V14H44V60H26V14H0Z"/>
+                <path transform="translate(174 0)" d="M0 60L23 0H47L70 60H51L46 46H23L18 60ZM28 33H41L35 14Z"/>
+                <path transform="translate(261 0)" d="M0 60V0H62L70 8V29L62 37H52L70 60H48L31 37H18V60ZM18 13V24H51V13Z"/>
+                <path transform="translate(348 0)" d="M0 0H70V14H44V60H26V14H0Z"/>
+              </g>
+            </g>
+            <path class="ship-title-start-edge" d="M-14 72L6 92H412L432 72" fill="none" stroke-width="5"/>
+          </svg>
+        </button>` : '';
     } else if (phase === 'room' && state.screen === 'home' && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
         ${canPin ? '<h2>Home screen</h2><button type="button" class="holo" data-pin>Add to Home Screen</button>' : ''}
