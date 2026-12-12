@@ -42,12 +42,12 @@ const LIP_Z = 3.5, LIP_HALF = 3.1;
 const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam: '#52303e', lime: '#c8ff4a' };
 
 /**
- * The squad waiting on the ramp: COLUMNS x ROWS plain Plutonian riflemen, front row just behind the lip. They face the
- * camera (as in the reference), so their visors and rifles read; from behind they are plain dark capsules. The camera sees only ~1.7 m of floor in front of the lip (z 1.8..3.5), so, as in the reference, the
- * soldiers are drawn at TROOP_SCALE of their battle size; full size, 50 of them bury the bottom third of the screen.
+ * The squad waiting on the ramp: COLUMNS x ROWS plain Plutonian riflemen, front row just behind the lip, facing the
+ * battlefield (+z, away from the camera). The camera sees only ~1.7 m of floor in front of the lip (z 1.8..3.5), so,
+ * as in the reference, the soldiers are drawn at TROOP_SCALE of their battle size.
  * Gaps and the front row's z are ramp metres; the floor top is y=0.
  */
-const COLUMNS = 10, ROWS = 5, FACING = Math.PI, TROOP_SCALE = 0.5, COLUMN_GAP = 0.5, ROW_GAP = 0.32, FRONT_ROW_Z = 3.15;
+const COLUMNS = 5, ROWS = 5, FACING = 0, TROOP_SCALE = 0.5, COLUMN_GAP = 0.75, ROW_GAP = 0.3, FRONT_ROW_Z = 3.2;
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
@@ -57,6 +57,9 @@ export class DeployRamp {
   private readonly root = new THREE.Group();
   /** Kept out of root, so covers() (ground picking) follows the ramp only and taps pass between the soldiers. */
   private readonly troops = new THREE.Group();
+  /** Per instanced part, its unsquashed matrices; and each soldier's feet (troop-local), for squashTroops(). */
+  private readonly troopParts: { mesh: THREE.InstancedMesh; matrices: THREE.Matrix4[] }[] = [];
+  private readonly troopFeet: THREE.Vector3[] = [];
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private aspect = 0;
@@ -93,7 +96,10 @@ export class DeployRamp {
     const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
     const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
     for (let row = 0; row < ROWS; row++) for (let column = 0; column < COLUMNS; column++) {
-      const x = (column - (COLUMNS - 1) / 2) * COLUMN_GAP / TROOP_SCALE, z = (FRONT_ROW_Z - row * ROW_GAP) / TROOP_SCALE;
+      // Alternate rows shift half a gap, so from behind each soldier shows between the two in front instead of
+      // a column merging into one dark spike.
+      const x = (column - (COLUMNS - 1) / 2 + (row % 2 ? 0.25 : -0.25)) * COLUMN_GAP / TROOP_SCALE, z = (FRONT_ROW_Z - row * ROW_GAP) / TROOP_SCALE;
+      this.troopFeet.push(new THREE.Vector3(x, 0, z));
       dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       bodies.push(dummy.matrix.clone());
       pose.set(x, y, z, FACING);
@@ -109,12 +115,49 @@ export class DeployRamp {
       this.troops.add(mesh);
       return mesh;
     };
-    batch(makeSoldierBody(CONFIG.soldier.radius), soldierBodyMaterial(), bodies, SOLDIER_BODY_COLORS[0]);
+    const standing = (mesh: THREE.InstancedMesh, matrices: THREE.Matrix4[]) => this.troopParts.push({ mesh, matrices });
+    standing(batch(makeSoldierBody(CONFIG.soldier.radius), soldierBodyMaterial(), bodies, SOLDIER_BODY_COLORS[0]), bodies);
     const visorGeometry = soldierVisorGeometry();
     visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(visors.length));
-    batch(visorGeometry, soldierVisorMaterial(), visors, SOLDIER_VISOR_COLORS[0]);
-    batch(soldierGunGeometry(), soldierGunMaterial(), guns, soldierGunColor(WEAPON_ID.rifle));
+    standing(batch(visorGeometry, soldierVisorMaterial(), visors, SOLDIER_VISOR_COLORS[0]), visors);
+    standing(batch(soldierGunGeometry(), soldierGunMaterial(), guns, soldierGunColor(WEAPON_ID.rifle)), guns);
     batch(soldierShadowGeometry(), soldierShadowMaterial(), shadows).renderOrder = 1;
+  }
+
+  /**
+   * Undoes the wide portrait field of view's stretch on the soldiers. A perspective camera magnifies an object at angle
+   * theta off its view axis 1/cos(theta) more along the screen's radial direction than across it; near the bottom of a
+   * tall phone screen theta is over 50 degrees, so a soldier there projects nearly twice as long as it should (both its
+   * height and its depth on the floor). Each soldier is scaled by cos(theta) along the world direction that projects
+   * radially (perpendicular to the camera ray toward it), about its feet, so it looks as a camera aimed straight at it
+   * would see it. The correction is in world space, so it is only right from this fixed camera, which is the only view.
+   */
+  private squashTroops() {
+    this.troops.updateMatrixWorld();
+    const forward = this.camera.getWorldDirection(new THREE.Vector3());
+    const mid = new THREE.Vector3(), ray = new THREE.Vector3(), radial = new THREE.Vector3();
+    const squash = new THREE.Matrix4(), scratch = new THREE.Matrix4(), toFeet = new THREE.Matrix4(), fromFeet = new THREE.Matrix4();
+    this.troopFeet.forEach((feet, i) => {
+      mid.set(feet.x, CONFIG.soldier.height / 2, feet.z);
+      this.troops.localToWorld(mid);
+      ray.subVectors(mid, this.camera.position).normalize();
+      const cos = ray.dot(forward);
+      radial.copy(ray).multiplyScalar(cos).sub(forward); // forward's part across the ray, pointing away from the centre
+      const k = cos - 1, length = radial.length();
+      if (length < 1e-6) squash.identity();
+      else {
+        const { x, y, z } = radial.divideScalar(length); // I + (cos - 1) r r^T
+        squash.set(
+          1 + k * x * x, k * x * y, k * x * z, 0,
+          k * y * x, 1 + k * y * y, k * y * z, 0,
+          k * z * x, k * z * y, 1 + k * z * z, 0,
+          0, 0, 0, 1);
+      }
+      toFeet.makeTranslation(-feet.x, 0, -feet.z); fromFeet.makeTranslation(feet.x, 0, feet.z);
+      squash.premultiply(fromFeet).multiply(toFeet);
+      for (const { mesh, matrices } of this.troopParts) mesh.setMatrixAt(i, scratch.multiplyMatrices(squash, matrices[i]));
+    });
+    for (const { mesh } of this.troopParts) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
   }
 
   /** Re-aims the fixed camera so the lip sits LIP_DOWN of the way down and spans lipWidth() of the viewport. */
@@ -137,6 +180,7 @@ export class DeployRamp {
     this.camera.rotation.set(-pitch, Math.PI, 0, 'YXZ'); // looks toward +z (the battlefield), tipped down by pitch
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    this.squashTroops();
   }
 
   /** Whether the ramp hides the battlefield at this canvas point (CSS pixels relative to the canvas). */
