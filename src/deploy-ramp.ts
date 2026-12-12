@@ -51,7 +51,7 @@ const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam:
  * The troops waiting on the ramp: plain Plutonian riflemen filling the whole floor, packed in the squad screen's square
  * grid (HANGAR_SOLDIER_SPACING apart at battle size), front row just behind the lip, facing the battlefield (+z, away
  * from the camera). As in the reference they are drawn at TROOP_SCALE of their battle size, so the grid shrinks with
- * them. FLOOR_* is the floor's extent (dropship-ramp.forma: 10.4 m wide, back edge glTF z=-1.6) less a soldier's
+ * them. FLOOR_BACK_Z is the floor's back edge (dropship-ramp.forma: 10.4 m wide, back edge glTF z=-1.6) less a soldier's
  * radius and a little; how much of it shows depends on the screen's aspect (a phone sees back to about z=0.1).
  * Ramp metres; the floor top is y=0.
  */
@@ -61,7 +61,12 @@ const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam:
  */
 const COLUMN_GAP_CUT = 0.75;
 const COLUMN_SPACING = HANGAR_SOLDIER_SPACING - (HANGAR_SOLDIER_SPACING - 2 * CONFIG.soldier.radius) * COLUMN_GAP_CUT;
-const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_HALF_WIDTH = 5.0, FLOOR_BACK_Z = -1.4;
+/**
+ * Only the columns that show whole on screen are kept (user, 2026-12-12): the middle COLUMNS of the floor, centred.
+ * The floor fits 25; the outer ones ran off the screen edges.
+ */
+const COLUMNS = 11;
+const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_BACK_Z = -1.4;
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
@@ -106,7 +111,7 @@ export class DeployRamp {
     this.troops.scale.setScalar(TROOP_SCALE); // positions below are in battle-size units: ramp metres / TROOP_SCALE
     const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
     const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
-    const columns = Math.floor(2 * FLOOR_HALF_WIDTH / (COLUMN_SPACING * TROOP_SCALE)) + 1;
+    const columns = COLUMNS;
     const rows = Math.floor((FRONT_ROW_Z - FLOOR_BACK_Z) / (HANGAR_SOLDIER_SPACING * TROOP_SCALE)) + 1;
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
       const x = (column - (columns - 1) / 2) * COLUMN_SPACING, z = FRONT_ROW_Z / TROOP_SCALE - row * HANGAR_SOLDIER_SPACING;
