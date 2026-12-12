@@ -35,8 +35,12 @@ const lipWidth = (aspect: number) => Math.min(0.9, LIP_WIDTH * (REFERENCE_ASPECT
  * the field of view stays moderate: the lip framing above fixes the view's width, and a tall phone screen multiplies
  * that into its height, so from 2.6 m up and 4.6 m back a portrait phone needed a ~150 degree vertical view, which drew
  * everything near the screen bottom (the squad) about twice as long as it should be. From twice as far it is ~80.
+ * The eye looks down on the deck at EYE_DEPRESSION from that distance (user, 2026-12-12: "nearly looking directly down",
+ * with the lip above the front row's heads on screen; at 75 degrees a head 0.5 m up projects ~0.13 m forward, well
+ * short of the lip). It was 29.5 degrees (5.2 m up, 9.2 m back).
  */
-const EYE_HEIGHT = 5.2, EYE_BACK = 9.2;
+const EYE_DISTANCE = Math.hypot(5.2, 9.2), EYE_DEPRESSION = THREE.MathUtils.degToRad(75);
+const EYE_HEIGHT = EYE_DISTANCE * Math.sin(EYE_DEPRESSION), EYE_BACK = EYE_DISTANCE * Math.cos(EYE_DEPRESSION);
 /** Lip front edge (glTF z) from dropship-ramp.forma (Forma y=-3.5 → glTF z=3.5), and the framed half width. */
 const LIP_Z = 3.5, LIP_HALF = 3.1;
 
