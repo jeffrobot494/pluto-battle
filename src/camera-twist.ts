@@ -38,6 +38,14 @@ export class CameraTwist {
   private readonly raycaster = new THREE.Raycaster();
   private readonly plane = new THREE.Plane();
   private lastUpdate = 0;
+  /**
+   * Twist turns made since the last update(), each as [angle, pivot x, pivot z], applied there rather than when the
+   * fingers move. Between frames the camera may hold a drawn pose that differs from where the controls want it (the
+   * ship camera, ship-camera.ts), and turning that pose here would only carry the goal along by the drawn pose's
+   * shift, which on a lagging ship pushed the goal outward on every twist, levelling the view toward the ground.
+   * update() runs once the goal pose is back on the camera, so the turn is applied to it whole.
+   */
+  private readonly pending: number[] = [];
   /** Live settings; the renderer refreshes these from tuning each frame. */
   settings: TwistSettings = { twistThreshold: 12, twistCoast: 0.4 };
 
@@ -90,7 +98,7 @@ export class CameraTwist {
       return;
     }
     this.setPivot((a.x + b.x) / 2, (a.y + b.y) / 2);
-    this.rotate(delta);
+    this.pending.push(delta, this.pivot.x, this.pivot.z);
     const dt = (time - g.time) / 1000;
     // Smoothed angular speed, kept for coasting after release.
     if (dt > 0) this.velocity = THREE.MathUtils.lerp(this.velocity, delta / dt, Math.min(1, dt / 0.05));
@@ -114,10 +122,15 @@ export class CameraTwist {
     }
   }
 
-  /** Advances a released spin; call once per frame before `controls.update()`. */
+  /** Applies the turns twisted since the last frame and advances a released spin; call once per frame before `controls.update()`. */
   update(now = performance.now()) {
     const dt = Math.min(0.1, this.lastUpdate ? (now - this.lastUpdate) / 1000 : 0);
     this.lastUpdate = now;
+    for (let i = 0; i < this.pending.length; i += 3) {
+      this.pivot.set(this.pending[i + 1], 0, this.pending[i + 2]);
+      this.rotate(this.pending[i]);
+    }
+    this.pending.length = 0;
     if (this.gesture || this.velocity === 0 || dt === 0) return;
     if (this.settings.twistCoast <= 0) { this.velocity = 0; return; }
     this.rotate(this.velocity * dt);
@@ -126,7 +139,7 @@ export class CameraTwist {
   }
 
   /** Stops any coasting spin and forgets touches in progress. */
-  stop() { this.velocity = 0; this.gesture = null; this.touches.clear(); }
+  stop() { this.velocity = 0; this.gesture = null; this.touches.clear(); this.pending.length = 0; }
 
   dispose() { this.events.abort(); this.stop(); }
 }
