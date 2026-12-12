@@ -180,7 +180,11 @@ try {
   await controls(page).locator('summary').click(); await playing(page, 'title');
   report.titleRms = await signal(page);
   assert.ok(report.titleRms > 0.0001, 'the supplied title track reaches the output');
-  await setVolume(controls(page).getByRole('slider'), 37);
+  await setVolume(controls(page).getByRole('slider', { name: 'Music volume' }), 37);
+  await setVolume(controls(page).getByRole('slider', { name: 'Sound effects volume' }), 64);
+  assert.equal(await page.evaluate(() => window.__audioPreferences.effectsVolume), 64, 'the sound effects slider sets the effects level');
+  assert.equal(await page.evaluate(() => window.__audioPreferences.getVolume('music')), 37, 'the effects slider leaves music alone');
+  assert.equal((await controls(page).locator('label').nth(1).textContent()).trim(), 'Sound effects 64%');
   await controls(page).getByRole('button', { name: 'Mute audio', exact: true }).click();
   const paused = await snapshot(page);
   await page.waitForTimeout(180);
@@ -225,7 +229,7 @@ try {
   const menu = page.getByRole('dialog', { name: 'Battle menu' });
   await menu.getByLabel('Audio settings', { exact: true }).click();
   await setVolume(menu.getByRole('slider', { name: 'Music volume' }), 43);
-  assert.equal(await controls(page).locator('input').inputValue(), '43');
+  assert.equal(await controls(page).locator('input[aria-label="Music volume"]').inputValue(), '43');
   await menu.getByRole('button', { name: 'Resume battle', exact: true }).click();
   assert.equal(await sameVoice(page), true, 'pause dialog and audio settings keep the source');
 
@@ -274,7 +278,7 @@ try {
 
   const phone = await makePage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await controls(phone.page).locator('summary').tap(); await playing(phone.page, 'title');
-  await setVolume(controls(phone.page).getByRole('slider'), 25);
+  await setVolume(controls(phone.page).getByRole('slider', { name: 'Music volume' }), 25);
   await phone.page.screenshot({ path: 'artifacts/music-controls-mobile.png' });
   assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await controls(phone.page).locator('summary').tap(); await enterShip(phone.page); await openSimulator(phone.page);

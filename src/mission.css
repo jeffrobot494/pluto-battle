@@ -39,7 +39,7 @@
   color: var(--ink);
   box-shadow: var(--holo-glow-strong);
 }
-.mission-battle button:disabled, .placeholder-app button:disabled, .campaign-page button:disabled { opacity: .54; cursor: default; }
+.mission-battle button:disabled, .placeholder-app button:disabled, .campaign-page button:disabled { opacity: .54; cursor: var(--cursor-dart, default); }
 .mission-muted, .campaign-muted { color: var(--dim); font-size: .85rem; }
 #battle-app.mission-battle {
   height: 100dvh;
@@ -98,7 +98,7 @@
 .mission-equipment { flex: none; align-self: stretch; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; pointer-events: none; }
 .mission-equipment > * { pointer-events: auto; }
 .mission-battle .upgrade-button[hidden] { display: none; }
-.mission-battle .upgrade-button[aria-disabled=true] { opacity: .54; cursor: default; } /* still tappable, for the denied sound */
+.mission-battle .upgrade-button[aria-disabled=true] { opacity: .54; cursor: var(--cursor-dart, default); } /* still tappable, for the denied sound */
 .mission-equipment:not(:has(.upgrade-button:not([hidden]))), .mission-abilities:not(:has(.upgrade-button:not([hidden]))) { display: none; }
 .mission-battle .mission-pause { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 9px; pointer-events: auto; }
 .mission-pause svg { width: 24px; height: 24px; }

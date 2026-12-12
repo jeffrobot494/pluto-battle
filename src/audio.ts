@@ -45,6 +45,9 @@ export class BattleAudio {
   private context?: AudioContext;
   private output?: GainNode;
   private compressor?: DynamicsCompressorNode;
+  /** Every effect channel (all but music) passes through this, at the player's sound-effects level. */
+  private effectsBus?: GainNode;
+  private effectsVolume = 100;
   private channels = new Map<SoundId, GainNode>();
   private buffers = new Map<SoundId, AudioBuffer>();
   private voices = new Set<Voice>();
@@ -70,10 +73,13 @@ export class BattleAudio {
     this.onStateChange = onStateChange;
     this.volumes = audioPreferences.getVolumes();
     this.isMuted = audioPreferences.muted;
+    this.effectsVolume = audioPreferences.effectsVolume;
     this.unsubscribePreferences = audioPreferences.subscribe(() => {
       const wasMuted = this.isMuted;
       this.isMuted = audioPreferences.muted;
       this.volumes = audioPreferences.getVolumes();
+      this.effectsVolume = audioPreferences.effectsVolume;
+      this.effectsBus?.gain.setTargetAtTime(this.effectsVolume / 100, this.context!.currentTime, 0.008);
       for (const [id, channel] of this.channels) channel.gain.setTargetAtTime(this.volumes[id] / 100, this.context!.currentTime, 0.008);
       if (this.isMuted) this.stop();
       else {
@@ -111,9 +117,11 @@ export class BattleAudio {
         compressor.attack.value = 0.003; compressor.release.value = 0.15;
         const output = this.output = context.createGain(); output.gain.value = 0.7;
         compressor.connect(output); output.connect(context.destination);
+        const effectsBus = this.effectsBus = context.createGain(); effectsBus.gain.value = this.effectsVolume / 100;
+        effectsBus.connect(compressor);
         for (const { id } of SOUND_EFFECTS) {
           const channel = context.createGain(); channel.gain.value = this.volumes[id] / 100;
-          channel.connect(compressor); this.channels.set(id, channel);
+          channel.connect(id === 'music' ? compressor : effectsBus); this.channels.set(id, channel);
           // The worker prepares themes separately from the short effects.
           if (id === 'music') continue;
           const samples = synthesizeEffect(id, context.sampleRate);
@@ -195,7 +203,7 @@ export class BattleAudio {
 
   private play(id: SoundId, position: number, preview = false, rate = 1, sniper = false) {
     const context = this.context, buffer = sniper ? this.sniperBuffer : this.buffers.get(id);
-    if (this.disposed || this.isMuted || document.hidden || !context || context.state !== 'running' || this.volumes[id] === 0 || !buffer) return;
+    if (this.disposed || this.isMuted || document.hidden || !context || context.state !== 'running' || this.volumes[id] === 0 || this.effectsVolume === 0 || !buffer) return;
     const now = context.currentTime, key = sniper ? 'sniper' : id;
     if (!preview && now < (this.nextPlay.get(key) ?? 0)) return;
     // Keep both mobile CPU cost and a 1,000-soldier battle's mix bounded.
@@ -222,7 +230,7 @@ export class BattleAudio {
     this.unsubscribePreferences(); this.gestures.abort();
     this.disposed = true; this.stop();
     for (const channel of this.channels.values()) channel.disconnect();
-    this.compressor?.disconnect(); this.output?.disconnect();
+    this.effectsBus?.disconnect(); this.compressor?.disconnect(); this.output?.disconnect();
     if (this.context) { this.context.onstatechange = null; void this.context.close().catch(() => {}); }
   }
 }

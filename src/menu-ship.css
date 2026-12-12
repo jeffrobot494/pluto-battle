@@ -41,10 +41,10 @@
 .ship-panel select { max-width: 100%; margin: 4px 0 8px 6px; background: var(--holo-tint-strong); color: var(--holo-ink); border: 1px solid var(--holo-soft); border-radius: 4px; padding: 4px; }
 .ship-panel label { display: block; font-size: 13px; }
 .ship-panel .campaign-block { padding: 10px 12px; border: 1px solid var(--holo-dim); border-radius: 6px; background: var(--holo-tint-strong); }
-.ship-panel .campaign-block button, .ship-panel button:not(.holo) { min-height: 40px; margin: 4px 6px 4px 0; padding: 0 12px; cursor: pointer;
+.ship-panel .campaign-block button, .ship-panel button:not(.holo) { min-height: 40px; margin: 4px 6px 4px 0; padding: 0 12px; cursor: var(--cursor-dart, pointer);
   font: 700 13px/1 system-ui, sans-serif; letter-spacing: .06em; color: var(--holo-ink); background: #1b3005;
   border: 1px solid var(--holo-soft); border-radius: 5px; text-shadow: 0 0 5px #b8ff1a99; box-shadow: 0 0 8px #b8ff1a33; }
-.ship-panel button:disabled { opacity: .45; cursor: default; }
+.ship-panel button:disabled { opacity: .45; cursor: var(--cursor-dart, default); }
 .ship-panel .armory-list { width: 100%; }
 .ship-panel .armory-offer { flex-wrap: wrap; }
 .ship-panel .armory-offer > div { flex: 1 1 12em; min-width: 0; }

@@ -1,0 +1,8 @@
+/* Game mouse cursors (gold command dart + bracket aiming reticle). Use the variables, never `pointer`/`crosshair`,
+   so every screen shares one look. Concepts: prototypes/cursor-options/. */
+:root {
+  --cursor-dart: url('./assets/cursors/command-dart.svg') 2 2, default;
+  --cursor-aim: url('./assets/cursors/aim-brackets.svg') 16 16, crosshair;
+}
+html { cursor: var(--cursor-dart); }
+:any-link, summary, select { cursor: var(--cursor-dart); }

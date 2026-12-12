@@ -13,7 +13,7 @@
   .opt h2 { margin: 0; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--lime); }
   .opt p { margin: 4px 0 12px; color: var(--dim); font-size: 12px; min-height: 50px; }
   .big { display: flex; gap: 14px; justify-content: center; padding: 14px 0; background: repeating-conic-gradient(#1a1420 0 25%, #241c2c 0 50%) 0 0/16px 16px; border-radius: 4px; }
-  .big img { width: 128px; height: 128px; image-rendering: pixelated; }
+  .big img { width: min(128px, 30%); aspect-ratio: 1; image-rendering: pixelated; }
   .actual { display: flex; gap: 18px; justify-content: center; margin: 8px 0 12px; }
   .actual img { width: 32px; height: 32px; }
   .zone { height: 120px; border-radius: 4px; margin-top: 8px; background-size: cover; background-position: center; position: relative; }
@@ -28,6 +28,7 @@
   .b .reticle { cursor: url(b-visor-reticle.svg) 16 16, crosshair; }
   .c .arrow { cursor: url(c-gold-dart.svg) 2 2, default; }
   .c .reticle { cursor: url(c-gold-reticle.svg) 16 16, crosshair; }
+  .c .reticle2 { cursor: url(c-gold-bracket-reticle.svg) 16 16, crosshair; }
 </style>
 </head>
 <body>
@@ -57,12 +58,14 @@
   <section class="opt c">
     <h2>C · Gold Command Dart</h2>
     <p>A faceted low-poly dart in rank-armour gold, two-tone shaded like the terrain and ship, with a lime pip. Feels like a commander's marker; the strongest contrast on purple and green.</p>
-    <div class="big"><img src="c-gold-dart.svg" alt=""><img src="c-gold-reticle.svg" alt=""></div>
-    <div class="actual"><img src="c-gold-dart.svg" alt=""><img src="c-gold-reticle.svg" alt=""></div>
+    <div class="big"><img src="c-gold-dart.svg" alt=""><img src="c-gold-reticle.svg" alt=""><img src="c-gold-bracket-reticle.svg" alt=""></div>
+    <div class="actual"><img src="c-gold-dart.svg" alt=""><img src="c-gold-reticle.svg" alt=""><img src="c-gold-bracket-reticle.svg" alt=""></div>
     <div class="zone menu arrow"><span>Menu · pointer</span></div>
     <div class="zone grass arrow"><span>Countryside · pointer</span></div>
     <div class="zone battle reticle"><span>Battle · reticle</span></div>
     <div class="zone snow reticle"><span>Snow · reticle</span></div>
+    <div class="zone battle reticle2"><span>Battle · bracket reticle (v2)</span></div>
+    <div class="zone snow reticle2"><span>Snow · bracket reticle (v2)</span></div>
   </section>
 </div>
 </body>

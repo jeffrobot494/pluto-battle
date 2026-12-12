@@ -29,11 +29,11 @@
 .holo::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: linear-gradient(180deg, transparent 0 40%, #b8ff1a30 50%, transparent 60% 100%);
   background-size: 100% 300%; animation: holo-sweep 3.6s linear infinite; }
-button.holo { min-height: 48px; padding: 0 18px; cursor: pointer; font: 700 15px/1 system-ui, sans-serif;
+button.holo { min-height: 48px; padding: 0 18px; cursor: var(--cursor-dart, pointer); font: 700 15px/1 system-ui, sans-serif;
   letter-spacing: .12em; text-transform: uppercase; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button.holo:active:not(:disabled) { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
 button.holo:focus-visible { outline: 2px solid var(--holo); outline-offset: 3px; }
-button.holo:disabled { opacity: .45; cursor: default; animation: none; }
+button.holo:disabled { opacity: .45; cursor: var(--cursor-dart, default); animation: none; }
 button.holo.danger { --holo-soft: #ff8a5a99; border-color: #ff8a5a99; text-shadow: 0 0 6px #ff8a5acc, 0 1px 2px #000; }
 
 /* Scrollbars everywhere: a thin lime rail on the dark tint, the thumb lighting up on hover/drag. WebKit/Blink take the

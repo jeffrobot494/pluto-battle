@@ -164,7 +164,7 @@ export function mountDevConsole(host: DevConsoleHost) {
   style.textContent = `
     .pdc-toggle { position: fixed; left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom)); z-index: 2147483000;
       font: 600 11px/1 ui-monospace, Menlo, Consolas, monospace; color: #9effa8; background: #000a; border: 1px solid #9effa855;
-      border-radius: 6px; padding: 6px 7px; opacity: .55; cursor: pointer; }
+      border-radius: 6px; padding: 6px 7px; opacity: .55; cursor: var(--cursor-dart, pointer); }
     .pdc-toggle:hover { opacity: 1; }
     .pdc { position: fixed; inset: 0 0 auto 0; z-index: 2147483001; max-height: 55vh; display: flex; flex-direction: column;
       padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
@@ -175,7 +175,7 @@ export function mountDevConsole(host: DevConsoleHost) {
     .pdc-log .in { color: #9effa8; } .pdc-log .err { color: #ff8a80; } .pdc-log .note { color: #8aa; }
     .pdc-row { display: flex; gap: 6px; }
     .pdc input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: #fff; background: #0008; border: 1px solid #9effa855; border-radius: 4px; padding: 6px 8px; }
-    .pdc button { font: inherit; color: #9effa8; background: #0008; border: 1px solid #9effa855; border-radius: 4px; padding: 5px 8px; cursor: pointer; }
+    .pdc button { font: inherit; color: #9effa8; background: #0008; border: 1px solid #9effa855; border-radius: 4px; padding: 5px 8px; cursor: var(--cursor-dart, pointer); }
     .pdc-quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }`;
   const toggle = document.createElement('button');
   toggle.type = 'button'; toggle.className = 'pdc-toggle'; toggle.textContent = '>_'; toggle.title = 'Dev console (`)';
