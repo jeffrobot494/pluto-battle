@@ -10,10 +10,10 @@ import { audioPreferences } from './audio-preferences.ts';
  */
 
 /** Roar level and low-pass cutoff (Hz) at hover and at full thrust. */
-const ROAR_IDLE = 0.05, ROAR_FULL = 0.22;
+const ROAR_IDLE = 0.05, ROAR_FULL = 0.34;
 const CUTOFF_IDLE = 140, CUTOFF_FULL = 520;
 /** Hum level and pitch (Hz) at hover and at full thrust. */
-const HUM_IDLE = 0.018, HUM_FULL = 0.045;
+const HUM_IDLE = 0.018, HUM_FULL = 0.06;
 const HUM_PITCH_IDLE = 41, HUM_PITCH_FULL = 52;
 /** Overall level, kept low: a background presence, under the music and effects. */
 const MASTER = 0.5;
@@ -58,10 +58,11 @@ export class ShipThrusterSound {
     const context = this.context;
     if (!context || context.state !== 'running') return;
     const t = this.throttle, now = context.currentTime;
-    // Loudness grows faster than linearly, so small adjustments stay quiet and only real thrust roars.
-    const swell = t * t * (3 - 2 * t);
+    // Loudness follows the cube of the throttle: middling speeds stay near the hover level and only full thrust roars
+    // (user, 2026-12-12: louder peak, quieter at median speed). Brightness follows the square, for the same shape.
+    const swell = t * t * t;
     this.roar!.gain.setTargetAtTime(ROAR_IDLE + (ROAR_FULL - ROAR_IDLE) * swell, now, GLIDE);
-    const cutoff = CUTOFF_IDLE * (CUTOFF_FULL / CUTOFF_IDLE) ** t;
+    const cutoff = CUTOFF_IDLE * (CUTOFF_FULL / CUTOFF_IDLE) ** (t * t);
     for (const filter of this.filters) filter.frequency.setTargetAtTime(cutoff, now, GLIDE);
     this.hum!.gain.setTargetAtTime(HUM_IDLE + (HUM_FULL - HUM_IDLE) * swell, now, GLIDE);
     this.humOscillator!.frequency.setTargetAtTime(HUM_PITCH_IDLE + (HUM_PITCH_FULL - HUM_PITCH_IDLE) * t, now, GLIDE * 3);
