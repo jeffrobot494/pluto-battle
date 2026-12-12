@@ -4,8 +4,7 @@ Owner prefix: ramp_
 Size and place: Forma Z up, metres, front (battlefield) -Y. Floor and lip 10.4 m wide (flat, no side
 supports; removed at the user's request 2026-12-12), top z=0, lip edge y=-3.5 (glTF z=3.5). The camera still frames
 the central 6.2 m as the reference lip span, so the ramp runs past the frame edges. Only what the fixed deploy camera sees is modelled.
-Parts: ramp_floor_hull (floor slab, hull), ramp_lip_trim (beveled lip, trim), ramp_wall (wall on the lip, 0.58 m, material
-`wall`) + ramp_wall_cap (trim, top at 0.64 m), ramp_lime (5 strips along the wall's inner face near its top, lime),
+Parts: ramp_floor_hull (floor slab, hull), ramp_lip_trim (beveled lip, trim), ramp_lime (5 lip strips, lime),
 ramp_seam + ramp_seam_cross (faint floor panel lines 1.3 m apart lengthwise, 1.4 m across; material `seam`, a shade
 darker than hull; two parts so the grid is not boolean-unioned). ~160 triangles, 16 KB GLB.
 Decisions:
@@ -30,13 +29,10 @@ Decisions:
   degrees on that phone, ~63 at the reference aspect. Tried first and replaced at the user's request: a per-soldier
   world-space counter-squash (scale by cos(angle off axis) along the screen radial) under the close camera.
 - Ground picks on the ramp return null (the ground there is hidden): a tap there gets "Tap open ground to deploy."
-- Deck layout (2026-12-12, user): at most 50 soldiers (more will walk on as others jump), drawn at 0.45 (25% smaller),
-  8 columns gathered against the screen's left edge and re-laid per aspect; a wall on the lip ends just above their
-  heads, and its top is to be the border between panning the ship (above) and box-selecting troops (below, not built
-  yet). Three weapon racks (dropship-rack.forma/.glb, prefix rack_, 1.0 x 0.24 x 0.56 m, open front toward the camera)
-  stand against the wall at the screen's right edge: rifle, sniper, rocket. Their guns are soldier-model.ts guns placed
-  by deploy-ramp.ts at the troops' scale; the counts are decoration, not stock.
-Tried and rejected: tone-mapped Lambert (crushed to near-black); constant 70% lip width on phones (supports ballooned
+- Deck layout (2026-12-12, user): soldiers drawn at 0.45 (25% smaller), 8 columns x 7 full rows (56) gathered against
+  the screen's left edge and re-laid per aspect, so the free deck is on the right.
+Tried and rejected: a wall on the lip just above the troops' heads plus rifle/sniper/rocket racks against it on the
+right (user: "looks terrible", removed 2026-12-12); tone-mapped Lambert (crushed to near-black); constant 70% lip width on phones (supports ballooned
 to 65% of the height); sqrt crop (supports reduced to slivers).
 Open issues: HUD (soldier-type and Deploy buttons) sits over the ramp on phones; the squad is decorative (not tied to
 the player's roster or soldiers remaining);
