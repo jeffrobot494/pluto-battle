@@ -9,5 +9,5 @@
   <g fill="none" stroke="#ffd36b" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 9.5V4h5.5M22.5 4H28v5.5"/>
   </g>
-  <rect x="10.5" y="14.3" width="11" height="3.4" rx="1.7" fill="#b8ff1a" stroke="#1c1206" stroke-width="1.1"/>
+  <rect x="13.25" y="14.3" width="5.5" height="3.4" rx="1.7" fill="#b8ff1a" stroke="#1c1206" stroke-width="1.1"/>
 </svg>
