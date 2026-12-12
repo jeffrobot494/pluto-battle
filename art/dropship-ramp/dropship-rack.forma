@@ -1,0 +1,10 @@
+# Dropship weapon rack (deployment-screen deck, src/deploy-ramp.ts): one rack at the origin, cloned and placed by the
+# game per screen aspect. The guns on it are not modelled here: they are soldier-model.ts guns placed by the game, so
+# a rack shows exactly what a soldier will carry. Z up, metres; the open front faces +Y (toward the deploy camera),
+# the back -Y (against the deck wall). Floor contact z=0. 1.0 m wide, 0.24 deep, 0.56 tall.
+#   rack_hull   plinth, side posts, back top bar, front retaining bar (hull)
+#   rack_trim   back panel, a lighter tone so the dark guns read against it
+#   rack_lime   small light strip on the plinth front (emissive)
+rack_hull = box(1.0,0.24,0.06, at=(0,0,0.03)) | add(box(0.05,0.24,0.56), at=(0.475,0,0.28)) | add(box(0.05,0.24,0.56), at=(-0.475,0,0.28)) | add(box(0.9,0.06,0.04), at=(0,-0.09,0.54)) | add(box(0.9,0.025,0.025), at=(0,0.1,0.2)) | mat("hull", color=(0.24,0.18,0.24), roughness=0.9) | flat()
+rack_trim = box(0.9,0.03,0.48, at=(0,-0.105,0.3)) | mat("trim", color=(0.36,0.28,0.35), roughness=0.9) | flat()
+rack_lime = box(0.3,0.01,0.02, at=(0,0.121,0.03)) | mat("lime", color=(0.72,1,0.1), emissive=(0.72,1,0.1)) | flat()

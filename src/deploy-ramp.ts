@@ -4,8 +4,9 @@ import { CONFIG, WEAPON_ID } from './config.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { HANGAR_SOLDIER_SPACING } from './squad-hangar-layout.ts';
 import {
-  SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeSoldierBody, soldierBodyMaterial, soldierExpressionAttribute, soldierGunColor,
-  soldierGunGeometry, soldierGunMaterial, soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial,
+  SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeSoldierBody, sniperBodyGeometry, sniperBodyMaterial, sniperLensGeometry,
+  sniperLensMaterial, soldierBodyMaterial, soldierExpressionAttribute, soldierGunColor, soldierGunGeometry, soldierGunMaterial,
+  soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial, usesSniperModel,
 } from './soldier-model.ts';
 
 /**
@@ -45,14 +46,16 @@ const LIP_Z = 3.5, LIP_HALF = 3.1;
  * from the reference: the lit floor reads #62394a and the lip band #8d5369. The ramp is not tone mapped, so with the
  * lights below an upward face comes out close to these values and the faceted sides fall off from them.
  */
-const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam: '#52303e', lime: '#c8ff4a' };
+const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam: '#52303e', wall: '#45283a', lime: '#c8ff4a' };
+/** The deck is 10.4 m wide (dropship-ramp.forma): troops and racks keep this far inside its sides (ramp metres). */
+const DECK_HALF = 5.2;
+/** Gap kept between the screen's side edges and the troops on the left or the racks on the right (ramp metres). */
+const EDGE_MARGIN = 0.12;
 
 /**
- * The troops waiting on the ramp: plain Plutonian riflemen filling the whole floor, packed in the squad screen's square
- * grid (HANGAR_SOLDIER_SPACING apart at battle size), front row just behind the lip, facing the battlefield (+z, away
- * from the camera). As in the reference they are drawn at TROOP_SCALE of their battle size, so the grid shrinks with
- * them. FLOOR_BACK_Z is the floor's back edge (dropship-ramp.forma: 10.4 m wide, back edge glTF z=-1.6) less a soldier's
- * radius and a little; how much of it shows depends on the screen's aspect (a phone sees back to about z=0.1).
+ * The troops waiting on the deck: plain Plutonian riflemen packed in the squad screen's grid (HANGAR_SOLDIER_SPACING
+ * apart at battle size), front row just behind the wall on the lip, facing the battlefield (+z, away from the camera),
+ * drawn at TROOP_SCALE of their battle size so the grid shrinks with them. A phone sees back to about z=0.1.
  * Ramp metres; the floor top is y=0.
  */
 /**
@@ -62,11 +65,23 @@ const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam:
 const COLUMN_GAP_CUT = 0.75;
 const COLUMN_SPACING = HANGAR_SOLDIER_SPACING - (HANGAR_SOLDIER_SPACING - 2 * CONFIG.soldier.radius) * COLUMN_GAP_CUT;
 /**
- * Only the columns that show whole on screen are kept (user, 2026-12-12): the middle COLUMNS of the floor, centred.
- * The floor fits 25; the outer ones ran off the screen edges.
+ * The deck holds at most TROOP_COUNT soldiers (user, 2026-12-12), drawn at TROOP_SCALE (25% smaller than the 0.6 they
+ * started at), gathered against the screen's left edge in COLUMNS columns so the deck's free space is all on the right,
+ * where the weapon racks stand. The last row fills from the left. The block is re-laid for each screen aspect
+ * (layoutTroops) so it stays against the edge. FRONT_ROW_Z keeps the front row clear of the wall on the lip
+ * (its inner face is glTF z=3.24).
  */
-const COLUMNS = 11;
-const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_BACK_Z = -1.4;
+const TROOP_COUNT = 50, COLUMNS = 8;
+const FACING = 0, TROOP_SCALE = 0.45, FRONT_ROW_Z = 3.0;
+
+/**
+ * Weapon racks (art/dropship-ramp/dropship-rack.forma: 1.0 m wide, 0.56 tall, plinth top 0.06), against the wall on
+ * the right of the screen, in screen order left to right. Each shows RACK_GUNS of its weapon, the soldier-model.ts gun at
+ * the troops' scale, standing on the plinth and leaning RACK_LEAN (radians) back against the panel. The counts are
+ * decoration, not stock (user, 2026-12-12).
+ */
+const RACKS = [{ weapon: WEAPON_ID.rifle, guns: 6 }, { weapon: WEAPON_ID.sniper, guns: 5 }, { weapon: WEAPON_ID.rocket, guns: 4 }];
+const RACK_WIDTH = 1.0, RACK_HEIGHT = 0.56, RACK_INNER = 0.9, RACK_FLOOR = 0.06, RACK_GAP = 0.14, RACK_Z = 3.11, RACK_LEAN = 0.18;
 
 /**
  * Sway: the battlefield camera's movement stands for the dropship's, and the troops lean with its acceleration the way
@@ -94,6 +109,7 @@ const MAX_VIEW_SPEED = 3;
 const VIEW_JUMP = 0.6;
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
+const rackURL = new URL('../art/dropship-ramp/dropship-rack.glb', import.meta.url).href;
 
 export class DeployRamp {
   readonly scene = new THREE.Scene();
@@ -105,6 +121,11 @@ export class DeployRamp {
   private readonly pointer = new THREE.Vector2();
   private aspect = 0;
   private disposed = false;
+  private loaded = false;
+  /** The three weapon racks (RACKS order); frames arrive with the GLB, their guns are built at once. */
+  private readonly racks: THREE.Group[] = [];
+  private shadows?: THREE.InstancedMesh;
+  private readonly edgeA = new THREE.Vector3(); private readonly edgeB = new THREE.Vector3();
 
   // Sway state. The instanced meshes that lean (body, visor, gun), each with its unswayed instance matrices.
   private readonly swayed: { mesh: THREE.InstancedMesh; base: THREE.Matrix4[] }[] = [];
@@ -127,6 +148,7 @@ export class DeployRamp {
   constructor() {
     this.scene.add(this.root, this.troops);
     this.addTroops();
+    this.addRacks();
     // Flat, matte, mostly-ambient light so the faceted faces read as a few plain tones, brightest on top.
     // The camera faces +z, so world -x is screen right: the key light comes from above and the right, as in the reference.
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#5a4652', 1.3));
@@ -134,9 +156,10 @@ export class DeployRamp {
     // The lights above leave the soldiers' camera-facing sides near black. This one shines level from the camera's side,
     // so it lights them but adds nothing to the floor (its faces point up), which keeps its tuned tone.
     const fill = new THREE.DirectionalLight('#ffe6ee', 2.4); fill.position.set(0, 0, -1); this.scene.add(fill);
-    void new GLTFLoader().loadAsync(modelURL).then(gltf => {
+    const loader = new GLTFLoader();
+    void Promise.all([loader.loadAsync(modelURL), loader.loadAsync(rackURL)]).then(([ramp, rack]) => {
       if (this.disposed) return;
-      gltf.scene.traverse(object => {
+      for (const gltf of [ramp, rack]) gltf.scene.traverse(object => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh) return;
         const name = (mesh.material as THREE.Material).name;
@@ -145,52 +168,114 @@ export class DeployRamp {
           ? new THREE.MeshBasicMaterial({ color, toneMapped: false })
           : new THREE.MeshLambertMaterial({ color, flatShading: true, toneMapped: false });
       });
-      this.root.add(gltf.scene);
+      this.root.add(ramp.scene);
+      for (const group of this.racks) group.add(group === this.racks[0] ? rack.scene : rack.scene.clone());
+      this.loaded = true;
     }).catch(reason => console.warn('Dropship ramp model failed to load', reason));
   }
 
-  /** Builds the squad from soldier-model.ts parts, so the soldiers look exactly as they do in battle. */
+  /** The racks' guns, from soldier-model.ts parts at the troops' scale (see RACKS). Placed by layoutRacks(). */
+  private addRacks() {
+    const dummy = new THREE.Object3D();
+    for (const { weapon, guns } of RACKS) {
+      const rack = new THREE.Group();
+      const matrices: THREE.Matrix4[] = [];
+      for (let k = 0; k < guns; k++) {
+        setGunScale(dummy.scale, weapon, TROOP_SCALE);
+        dummy.rotation.set(-Math.PI / 2 + RACK_LEAN, 0, 0); // gun +z (muzzle) up, leaning back toward the panel (+z)
+        const half = 0.34 * dummy.scale.z; // the gun box runs -0.34..0.34 along its length (soldierGunGeometry)
+        dummy.position.set((k - (guns - 1) / 2) * (RACK_INNER / guns), RACK_FLOOR + 0.01 + half * Math.cos(RACK_LEAN), half * Math.sin(RACK_LEAN));
+        dummy.updateMatrix();
+        matrices.push(dummy.matrix.clone());
+      }
+      const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, color?: THREE.Color) => {
+        const mesh = new THREE.InstancedMesh(geometry, material, guns);
+        matrices.forEach((matrix, i) => { mesh.setMatrixAt(i, matrix); if (color) mesh.setColorAt(i, color); });
+        mesh.computeBoundingSphere();
+        rack.add(mesh);
+      };
+      if (usesSniperModel(weapon)) { instanced(sniperBodyGeometry(), sniperBodyMaterial()); instanced(sniperLensGeometry(), sniperLensMaterial()); }
+      else instanced(soldierGunGeometry(), soldierGunMaterial(), soldierGunColor(weapon));
+      rack.position.z = RACK_Z;
+      this.racks.push(rack);
+      this.root.add(rack);
+    }
+  }
+
+  /** Builds the squad from soldier-model.ts parts, so the soldiers look exactly as they do in battle. Placed by layoutTroops(). */
   private addTroops() {
-    this.troops.scale.setScalar(TROOP_SCALE); // positions below are in battle-size units: ramp metres / TROOP_SCALE
-    const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
-    const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
-    const columns = COLUMNS;
-    const rows = Math.floor((FRONT_ROW_Z - FLOOR_BACK_Z) / (HANGAR_SOLDIER_SPACING * TROOP_SCALE)) + 1;
-    const count = rows * columns;
+    this.troops.scale.setScalar(TROOP_SCALE); // positions are in battle-size units: ramp metres / TROOP_SCALE
+    const count = TROOP_COUNT;
     this.feetX = new Float32Array(count); this.feetZ = new Float32Array(count);
     this.omega = new Float32Array(count); this.gain = new Float32Array(count);
     this.side = new Float32Array(count); this.pitch = new Float32Array(count);
     this.sideRate = new Float32Array(count); this.pitchRate = new Float32Array(count);
-    for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
-      const x = (column - (columns - 1) / 2) * COLUMN_SPACING, z = FRONT_ROW_Z / TROOP_SCALE - row * HANGAR_SOLDIER_SPACING;
-      const i = row * columns + column;
-      this.feetX[i] = x; this.feetZ[i] = z;
+    for (let i = 0; i < count; i++) {
       // Fixed per-soldier variety (a hash of the index, so it is the same every visit).
       const hash = (n: number) => { const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
       this.omega[i] = 2 * Math.PI * SWAY_FREQUENCY * (1 + SWAY_VARIETY * (hash(1) * 2 - 1));
       this.gain[i] = 1 + SWAY_VARIETY * (hash(2) * 2 - 1);
-      dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
-      bodies.push(dummy.matrix.clone());
-      pose.set(x, y, z, FACING);
-      pose.visor(dummy, CONFIG.soldier.radius); dummy.scale.setScalar(1); dummy.updateMatrix(); visors.push(dummy.matrix.clone());
-      pose.gun(dummy, CONFIG.soldier.radius, 0); setGunScale(dummy.scale, WEAPON_ID.rifle, 1); dummy.updateMatrix(); guns.push(dummy.matrix.clone());
-      dummy.position.set(x, 0.014, z); dummy.quaternion.identity(); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
-      shadows.push(dummy.matrix.clone());
     }
-    const batch = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], color?: THREE.Color, sways = true) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
-      matrices.forEach((matrix, i) => { mesh.setMatrixAt(i, matrix); if (color) mesh.setColorAt(i, color); });
-      mesh.computeBoundingSphere();
-      if (sways) { mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.swayed.push({ mesh, base: matrices }); }
+    const matrices = () => Array.from({ length: count }, () => new THREE.Matrix4());
+    const batch = (geometry: THREE.BufferGeometry, material: THREE.Material, color?: THREE.Color, sways = true) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      if (color) for (let i = 0; i < count; i++) mesh.setColorAt(i, color);
+      mesh.frustumCulled = false; // the block moves with the aspect
+      if (sways) { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.swayed.push({ mesh, base: matrices() }); }
       this.troops.add(mesh);
       return mesh;
     };
-    batch(makeSoldierBody(CONFIG.soldier.radius), soldierBodyMaterial(), bodies, SOLDIER_BODY_COLORS[0]);
+    batch(makeSoldierBody(CONFIG.soldier.radius), soldierBodyMaterial(), SOLDIER_BODY_COLORS[0]);
     const visorGeometry = soldierVisorGeometry();
-    visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(visors.length));
-    batch(visorGeometry, soldierVisorMaterial(), visors, SOLDIER_VISOR_COLORS[0]);
-    batch(soldierGunGeometry(), soldierGunMaterial(), guns, soldierGunColor(WEAPON_ID.rifle));
-    batch(soldierShadowGeometry(), soldierShadowMaterial(), shadows, undefined, false).renderOrder = 1; // stays on the floor
+    visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(count));
+    batch(visorGeometry, soldierVisorMaterial(), SOLDIER_VISOR_COLORS[0]);
+    batch(soldierGunGeometry(), soldierGunMaterial(), soldierGunColor(WEAPON_ID.rifle));
+    this.shadows = batch(soldierShadowGeometry(), soldierShadowMaterial(), undefined, false);
+    this.shadows.renderOrder = 1; // stays on the floor
+  }
+
+  /**
+   * The ramp x (metres) where the screen's left (ndcX -1) or right (+1) edge crosses the point at height y, depth z.
+   * The camera has no yaw, so screen x is linear in ramp x at a fixed height and depth.
+   */
+  private edgeX(ndcX: number, y: number, z: number) {
+    const a = this.edgeA.set(0, y, z).project(this.camera).x, b = this.edgeB.set(1, y, z).project(this.camera).x;
+    return (ndcX - a) / (b - a);
+  }
+
+  /** Packs the squad against the screen's left edge (ramp +x: the camera looks along +z), every row whole on screen. */
+  private layoutTroops() {
+    const rows = Math.ceil(TROOP_COUNT / COLUMNS), radius = CONFIG.soldier.radius * TROOP_SCALE;
+    const rowZ = (row: number) => FRONT_ROW_Z - row * HANGAR_SOLDIER_SPACING * TROOP_SCALE;
+    let left = DECK_HALF;
+    for (let row = 0; row < rows; row++) for (const y of [0, CONFIG.soldier.height * TROOP_SCALE]) left = Math.min(left, this.edgeX(-1, y, rowZ(row)));
+    const firstX = (left - EDGE_MARGIN - radius) / TROOP_SCALE;
+    const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
+    const [bodies, visors, guns] = this.swayed.map(entry => entry.base);
+    const shadows = this.shadows!;
+    for (let i = 0; i < TROOP_COUNT; i++) {
+      const x = firstX - (i % COLUMNS) * COLUMN_SPACING, z = rowZ(Math.floor(i / COLUMNS)) / TROOP_SCALE;
+      this.feetX[i] = x; this.feetZ[i] = z;
+      dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      bodies[i].copy(dummy.matrix);
+      pose.set(x, y, z, FACING);
+      pose.visor(dummy, CONFIG.soldier.radius); dummy.scale.setScalar(1); dummy.updateMatrix(); visors[i].copy(dummy.matrix);
+      pose.gun(dummy, CONFIG.soldier.radius, 0); setGunScale(dummy.scale, WEAPON_ID.rifle, 1); dummy.updateMatrix(); guns[i].copy(dummy.matrix);
+      dummy.position.set(x, 0.014, z); dummy.quaternion.identity(); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      shadows.setMatrixAt(i, dummy.matrix);
+    }
+    shadows.instanceMatrix.needsUpdate = true;
+    for (const { mesh, base } of this.swayed) { base.forEach((matrix, i) => mesh.setMatrixAt(i, matrix)); mesh.instanceMatrix.needsUpdate = true; }
+    this.side.fill(0); this.pitch.fill(0); this.sideRate.fill(0); this.pitchRate.fill(0); this.settled = true;
+  }
+
+  /** Lines the racks up against the wall from the screen's right edge (ramp -x) leftward. */
+  private layoutRacks() {
+    let right = -DECK_HALF;
+    for (const y of [0, RACK_HEIGHT]) right = Math.max(right, this.edgeX(1, y, RACK_Z - 0.12));
+    this.racks.forEach((rack, i) => {
+      rack.position.x = right + EDGE_MARGIN + RACK_WIDTH / 2 + (this.racks.length - 1 - i) * (RACK_WIDTH + RACK_GAP);
+    });
   }
 
   /** Re-aims the fixed camera to the aspect, then sways the troops with the battlefield view's movement. */
@@ -277,11 +362,13 @@ export class DeployRamp {
     this.camera.rotation.set(-pitch, Math.PI, 0, 'YXZ'); // looks toward +z (the battlefield), tipped down by pitch
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    this.layoutTroops();
+    this.layoutRacks();
   }
 
   /** Whether the ramp hides the battlefield at this canvas point (CSS pixels relative to the canvas). */
   covers(x: number, y: number, width: number, height: number) {
-    if (!this.root.children.length) return false;
+    if (!this.loaded) return false;
     this.pointer.set(x / width * 2 - 1, 1 - y / height * 2);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     return this.raycaster.intersectObject(this.root, true).length > 0;
