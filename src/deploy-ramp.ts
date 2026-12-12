@@ -68,6 +68,31 @@ const COLUMN_SPACING = HANGAR_SOLDIER_SPACING - (HANGAR_SOLDIER_SPACING - 2 * CO
 const COLUMNS = 11;
 const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_BACK_Z = -1.4;
 
+/**
+ * Sway: the battlefield camera's movement stands for the dropship's, and the troops lean with its acceleration the way
+ * passengers do, pivoting at their feet. Each soldier is a damped pendulum driven by the ship's acceleration: a steady
+ * push holds a steady lean, and when the ship stops they rock back past upright and settle.
+ *
+ * The camera's motion is measured in views per second (world movement over the camera's distance to its target, at most MAX_VIEW_SPEED), so a
+ * flick across the screen feels the same at any zoom. Sideways comes from the camera's own movement, so twisting the
+ * view (which swings the camera around its target) sways them too; forward comes from the target's movement plus zoom
+ * (closing in on the target reads as flying toward it).
+ *
+ * SWAY_GAIN turns that acceleration into lean (radians per view/s² before the spring's stiffness divides it);
+ * SWAY_FREQUENCY (Hz) and SWAY_DAMPING (fraction of critical) shape the rock; each soldier's stiffness and gain vary by
+ * SWAY_VARIETY so the squad ripples rather than tipping as one block. SWAY_MAX softly caps the lean shown (radians). VELOCITY_SMOOTH
+ * (seconds) low-passes the camera speed so a ragged frame rate does not read as jolts.
+ */
+const SWAY_GAIN = 2.4, SWAY_FREQUENCY = 1.1, SWAY_DAMPING = 0.22, SWAY_VARIETY = 0.25, SWAY_MAX = 0.16;
+const VELOCITY_SMOOTH = 0.08;
+/**
+ * The fastest the ship is taken to move (views/s). The zoom buttons and a reframe move the view in one frame; capped
+ * here, such a jump reads as a short lurch instead of throwing everyone to full lean.
+ */
+const MAX_VIEW_SPEED = 3;
+/** A frame where the view moves further than this (views) is a jump (a reframe or a world rebuild), not flight. */
+const VIEW_JUMP = 0.6;
+
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
 export class DeployRamp {
@@ -80,6 +105,24 @@ export class DeployRamp {
   private readonly pointer = new THREE.Vector2();
   private aspect = 0;
   private disposed = false;
+
+  // Sway state. The instanced meshes that lean (body, visor, gun), each with its unswayed instance matrices.
+  private readonly swayed: { mesh: THREE.InstancedMesh; base: THREE.Matrix4[] }[] = [];
+  /** Per soldier: the feet point (troop-local units) the lean pivots about, stiffness (rad/s) and gain. */
+  private feetX = new Float32Array(0); private feetZ = new Float32Array(0);
+  private omega = new Float32Array(0); private gain = new Float32Array(0);
+  /** Per soldier lean angles (radians: +side toward ramp +x, +pitch toward +z) and their rates. */
+  private side = new Float32Array(0); private pitch = new Float32Array(0);
+  private sideRate = new Float32Array(0); private pitchRate = new Float32Array(0);
+  private readonly lastCamera = new THREE.Vector3(); private readonly lastTarget = new THREE.Vector3();
+  private lastDistance = 0; private lastTime = 0;
+  /** Smoothed view velocity (views/s), screen right and into the screen. */
+  private velocityRight = 0; private velocityForward = 0;
+  private settled = true;
+  private readonly tilt = new THREE.Matrix4(); private readonly pivot = new THREE.Matrix4();
+  private readonly unpivot = new THREE.Matrix4(); private readonly matrix = new THREE.Matrix4();
+  private readonly euler = new THREE.Euler(); private readonly right = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3(); private readonly delta = new THREE.Vector3();
 
   constructor() {
     this.scene.add(this.root, this.troops);
@@ -113,8 +156,19 @@ export class DeployRamp {
     const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
     const columns = COLUMNS;
     const rows = Math.floor((FRONT_ROW_Z - FLOOR_BACK_Z) / (HANGAR_SOLDIER_SPACING * TROOP_SCALE)) + 1;
+    const count = rows * columns;
+    this.feetX = new Float32Array(count); this.feetZ = new Float32Array(count);
+    this.omega = new Float32Array(count); this.gain = new Float32Array(count);
+    this.side = new Float32Array(count); this.pitch = new Float32Array(count);
+    this.sideRate = new Float32Array(count); this.pitchRate = new Float32Array(count);
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
       const x = (column - (columns - 1) / 2) * COLUMN_SPACING, z = FRONT_ROW_Z / TROOP_SCALE - row * HANGAR_SOLDIER_SPACING;
+      const i = row * columns + column;
+      this.feetX[i] = x; this.feetZ[i] = z;
+      // Fixed per-soldier variety (a hash of the index, so it is the same every visit).
+      const hash = (n: number) => { const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+      this.omega[i] = 2 * Math.PI * SWAY_FREQUENCY * (1 + SWAY_VARIETY * (hash(1) * 2 - 1));
+      this.gain[i] = 1 + SWAY_VARIETY * (hash(2) * 2 - 1);
       dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       bodies.push(dummy.matrix.clone());
       pose.set(x, y, z, FACING);
@@ -123,10 +177,11 @@ export class DeployRamp {
       dummy.position.set(x, 0.014, z); dummy.quaternion.identity(); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       shadows.push(dummy.matrix.clone());
     }
-    const batch = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], color?: THREE.Color) => {
+    const batch = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], color?: THREE.Color, sways = true) => {
       const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
       matrices.forEach((matrix, i) => { mesh.setMatrixAt(i, matrix); if (color) mesh.setColorAt(i, color); });
       mesh.computeBoundingSphere();
+      if (sways) { mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.swayed.push({ mesh, base: matrices }); }
       this.troops.add(mesh);
       return mesh;
     };
@@ -135,11 +190,75 @@ export class DeployRamp {
     visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(visors.length));
     batch(visorGeometry, soldierVisorMaterial(), visors, SOLDIER_VISOR_COLORS[0]);
     batch(soldierGunGeometry(), soldierGunMaterial(), guns, soldierGunColor(WEAPON_ID.rifle));
-    batch(soldierShadowGeometry(), soldierShadowMaterial(), shadows).renderOrder = 1;
+    batch(soldierShadowGeometry(), soldierShadowMaterial(), shadows, undefined, false).renderOrder = 1; // stays on the floor
+  }
+
+  /** Re-aims the fixed camera to the aspect, then sways the troops with the battlefield view's movement. */
+  fit(aspect: number, view: THREE.Camera, target: THREE.Vector3) {
+    this.aim(aspect);
+    this.sway(view, target);
+  }
+
+  /**
+   * Steps the troops' lean from the battlefield camera's movement since the last frame (see SWAY_GAIN). The camera's
+   * heading gives screen right and into-the-screen on the ground; the ramp camera looks along +z, so screen right is ramp
+   * -x. Passengers lean against the ship's acceleration.
+   */
+  private sway(view: THREE.Camera, target: THREE.Vector3) {
+    const now = performance.now() / 1000, dt = now - this.lastTime;
+    const zoom = (view as THREE.PerspectiveCamera).zoom || 1;
+    const distance = Math.max(1e-3, view.position.distanceTo(target)) / zoom;
+    view.getWorldDirection(this.forward).setY(0);
+    const fresh = !this.lastTime || dt <= 0 || dt > 0.25 || this.forward.lengthSq() < 1e-8;
+    let accelRight = 0, accelForward = 0;
+    if (!fresh) {
+      this.forward.normalize();
+      this.right.set(-this.forward.z, 0, this.forward.x); // forward turned a quarter clockwise seen from above: screen right
+      const scale = 1 / this.lastDistance;
+      const right = this.delta.subVectors(view.position, this.lastCamera).dot(this.right) * scale;
+      const forward = this.delta.subVectors(target, this.lastTarget).dot(this.forward) * scale - Math.log(distance / this.lastDistance);
+      if (Math.hypot(right, forward) > VIEW_JUMP) this.velocityRight = this.velocityForward = 0;
+      else {
+        const blend = 1 - Math.exp(-dt / VELOCITY_SMOOTH);
+        const speed = Math.hypot(right, forward) / dt, cap = speed > MAX_VIEW_SPEED ? MAX_VIEW_SPEED / speed : 1;
+        const velocityRight = this.velocityRight + (right / dt * cap - this.velocityRight) * blend;
+        const velocityForward = this.velocityForward + (forward / dt * cap - this.velocityForward) * blend;
+        accelRight = (velocityRight - this.velocityRight) / dt; accelForward = (velocityForward - this.velocityForward) / dt;
+        this.velocityRight = velocityRight; this.velocityForward = velocityForward;
+      }
+    }
+    this.lastCamera.copy(view.position); this.lastTarget.copy(target); this.lastDistance = distance; this.lastTime = now;
+    if (fresh) return;
+    // Lean against the push: the ship going screen right (ramp -x) tips their tops to ramp +x; going forward, back (-z).
+    const pushSide = accelRight * SWAY_GAIN, pushPitch = -accelForward * SWAY_GAIN;
+    if (this.settled && !pushSide && !pushPitch) return;
+    // Fixed small steps keep the springs stable through a slow frame.
+    const steps = Math.ceil(dt / (1 / 120)), h = dt / steps;
+    let moving = false;
+    for (let i = 0; i < this.side.length; i++) {
+      const w = this.omega[i], k = w * w, c = 2 * SWAY_DAMPING * w, g = this.gain[i];
+      let side = this.side[i], pitch = this.pitch[i], sideRate = this.sideRate[i], pitchRate = this.pitchRate[i];
+      for (let n = 0; n < steps; n++) {
+        sideRate += (g * pushSide - k * side - c * sideRate) * h; side += sideRate * h;
+        pitchRate += (g * pushPitch - k * pitch - c * pitchRate) * h; pitch += pitchRate * h;
+      }
+      if (Math.abs(side) + Math.abs(pitch) > 1e-4 || Math.abs(sideRate) + Math.abs(pitchRate) > 1e-3) moving = true;
+      else side = pitch = sideRate = pitchRate = 0;
+      this.side[i] = side; this.pitch[i] = pitch; this.sideRate[i] = sideRate; this.pitchRate[i] = pitchRate;
+      // Tilt about the feet: +pitch swings the head toward +z (about +x), +side toward +x (about -z).
+      // Shown through a soft cap, so a hard stop tips them hard without tipping them over.
+      this.euler.set(SWAY_MAX * Math.tanh(pitch / SWAY_MAX), 0, -SWAY_MAX * Math.tanh(side / SWAY_MAX));
+      this.tilt.makeRotationFromEuler(this.euler);
+      this.pivot.makeTranslation(this.feetX[i], 0, this.feetZ[i]); this.unpivot.makeTranslation(-this.feetX[i], 0, -this.feetZ[i]);
+      this.tilt.premultiply(this.pivot).multiply(this.unpivot);
+      for (const { mesh, base } of this.swayed) mesh.setMatrixAt(i, this.matrix.multiplyMatrices(this.tilt, base[i]));
+    }
+    for (const { mesh } of this.swayed) mesh.instanceMatrix.needsUpdate = true;
+    this.settled = !moving;
   }
 
   /** Re-aims the fixed camera so the lip sits LIP_DOWN of the way down and spans lipWidth() of the viewport. */
-  fit(aspect: number) {
+  private aim(aspect: number) {
     if (aspect === this.aspect) return;
     this.aspect = aspect;
     const depression = Math.atan2(EYE_HEIGHT, EYE_BACK), distance = Math.hypot(EYE_HEIGHT, EYE_BACK);

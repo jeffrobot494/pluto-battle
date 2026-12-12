@@ -79,8 +79,11 @@ interface RankBatch {
 export interface ForegroundLayer {
   readonly scene: THREE.Scene;
   readonly camera: THREE.Camera;
-  /** Called before each draw with the canvas aspect ratio. */
-  fit(aspect: number): void;
+  /**
+   * Called before each draw with the canvas aspect ratio, the battlefield camera and the point it orbits, so the layer can
+   * react to the view's movement.
+   */
+  fit(aspect: number, view: THREE.Camera, target: THREE.Vector3): void;
   /** Whether the layer hides the battlefield at this canvas point (CSS pixels relative to the canvas). */
   covers(x: number, y: number, width: number, height: number): boolean;
 }
@@ -967,7 +970,7 @@ export class BattleRenderer {
     }
     this.webgl.render(this.scene, this.camera);
     if (this.foreground) {
-      this.foreground.fit(this.camera.aspect);
+      this.foreground.fit(this.camera.aspect, this.camera, this.controls.target);
       const autoClear = this.webgl.autoClear;
       this.webgl.autoClear = false; this.webgl.clearDepth();
       this.webgl.render(this.foreground.scene, this.foreground.camera);
