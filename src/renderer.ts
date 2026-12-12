@@ -8,6 +8,7 @@ import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
 import { BattleSimulation } from './simulation.ts';
 import { CameraTwist } from './camera-twist.ts';
 import { ShipCamera } from './ship-camera.ts';
+import { ShipThrusterSound } from './ship-thruster-sound.ts';
 import { DEFAULT_TUNING, type TuningValues } from './tuning.ts';
 import { Terrain } from './terrain.ts';
 import { addTerrainWorld, loadBedrockDetail, paletteOf } from './terrain-renderer.ts';
@@ -132,6 +133,8 @@ export class BattleRenderer {
   foreground: ForegroundLayer | null = null;
   /** While set, the drawn view is a heavy hovering ship chasing the controls' camera (dev ramp prototype; ship-camera.ts). */
   private ship: ShipCamera | null = null;
+  /** The ship's thrusters, following its throttle (ship-thruster-sound.ts); only while the ship view is on. */
+  private thrusters: ShipThrusterSound | null = null;
   /** Soldier ID highlighted by the selection ring; 0 for none. */
   selectedId = 0;
   selectedVehicleId = 0;
@@ -501,8 +504,11 @@ export class BattleRenderer {
   /** Turns the heavy-dropship camera feel on or off; off leaves the camera where the controls put it. */
   setShipView(on: boolean) {
     if (on === !!this.ship) return;
-    if (on) this.ship = new ShipCamera();
-    else { this.ship?.restore(this.camera); this.ship = null; this.controls.update(); }
+    if (on) { this.ship = new ShipCamera(); this.thrusters = new ShipThrusterSound(); }
+    else {
+      this.ship?.restore(this.camera); this.ship = null; this.controls.update();
+      this.thrusters?.dispose(); this.thrusters = null;
+    }
   }
   zoom(factor: number) {
     this.cameraOffset.copy(this.camera.position).sub(this.controls.target);
@@ -984,6 +990,7 @@ export class BattleRenderer {
       if (this.camera.position.y < minimum) { this.camera.position.y = minimum; this.camera.lookAt(this.controls.target); }
     }
     this.ship?.fly(this.camera, this.controls.target);
+    if (this.ship) this.thrusters?.update(this.ship.throttle);
     this.webgl.render(this.scene, this.camera);
     if (this.foreground) {
       this.foreground.fit(this.camera.aspect, this.camera, this.ship?.target ?? this.controls.target);
@@ -995,6 +1002,7 @@ export class BattleRenderer {
   }
 
   dispose() {
+    this.thrusters?.dispose(); this.thrusters = null;
     this.snipers.dispose();
     this.timers.dispose();
     this.coverRenderer.dispose();

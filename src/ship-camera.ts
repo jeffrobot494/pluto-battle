@@ -40,6 +40,12 @@ const LEASH = 2;
  */
 const BANK = 0.1, NOSE = 0.07, TILT_MAX = THREE.MathUtils.degToRad(6), ACCEL_SMOOTH = 0.25;
 /** Hover: vertical bob (fraction of the view distance) and roll wobble (radians), with their slow periods (seconds). */
+/**
+ * Throttle (for the thruster sound): how hard the engines work, 0 hovering to 1 full. Mostly the speed as a fraction of
+ * the top speed, plus a share of the acceleration as a fraction of the most the ship can do; the busiest kind of motion
+ * sets it. THROTTLE_SMOOTH (seconds) eases it.
+ */
+const THROTTLE_SPEED = 0.75, THROTTLE_ACCEL = 0.45, THROTTLE_SMOOTH = 0.15;
 const BOB = 0.004, BOB_PERIOD = 4.3, WOBBLE = THREE.MathUtils.degToRad(0.35), WOBBLE_PERIOD = 6.1;
 
 const TAU = Math.PI * 2;
@@ -72,6 +78,9 @@ export class ShipCamera {
   private readonly tilt = new THREE.Quaternion();
   private readonly lastVelocity = new THREE.Vector3();
   private accelRight = 0; private accelForward = 0;
+  /** How hard the engines are working: 0 hovering, 1 full thrust (see THROTTLE_SPEED). */
+  throttle = 0;
+  private readonly groupSpeed = new Float64Array(GROUPS.length);
   private lastTime = 0;
   private holding = false;
   private snapNext = true;
@@ -114,6 +123,21 @@ export class ShipCamera {
     return true;
   }
 
+  /** Throttle from each group's speed and its change over the frame; the busiest group sets it. */
+  private updateThrottle(dt: number) {
+    let wanted = 0;
+    GROUPS.forEach((group, g) => {
+      const scale = group.inViews ? Math.exp(this.state[3]) : 1;
+      let speed = 0;
+      for (const i of group.channels) speed += (this.rate[i] / scale) ** 2;
+      speed = Math.sqrt(speed);
+      const accel = Math.abs(speed - this.groupSpeed[g]) / dt;
+      this.groupSpeed[g] = speed;
+      wanted = Math.max(wanted, THROTTLE_SPEED * speed / group.speed + THROTTLE_ACCEL * accel / group.accel);
+    });
+    this.throttle += (Math.min(1, wanted) - this.throttle) * (1 - Math.exp(-dt / THROTTLE_SMOOTH));
+  }
+
   /** Scales the ship's distance from its target along with a reframed goal (a resize), so it is not flown or leashed. */
   rescale(factor: number) { if (factor > 0) this.state[3] += Math.log(factor); }
 
@@ -146,7 +170,7 @@ export class ShipCamera {
     g[4] = this.state[4] + Math.atan2(Math.sin(this.spherical.theta - this.state[4]), Math.cos(this.spherical.theta - this.state[4]));
     if (this.snapNext || dt <= 0) {
       this.state.set(g); this.rate.fill(0); this.lastVelocity.set(0, 0, 0); this.accelRight = this.accelForward = 0;
-      this.snapNext = false;
+      this.snapNext = false; this.throttle = 0; this.groupSpeed.fill(0);
     } else {
       let pulled = false;
       for (const group of GROUPS) pulled = this.leash(group) || pulled;
@@ -158,6 +182,7 @@ export class ShipCamera {
       // Steps of at most 1/120 s, so a slow frame flies the same path.
       const steps = Math.ceil(dt * 120), h = dt / steps;
       for (let n = 0; n < steps; n++) for (const group of GROUPS) this.arrive(group, h);
+      this.updateThrottle(dt);
     }
     const s = this.state, distance = Math.exp(s[3]);
     this.target.set(s[0], s[1], s[2]);
