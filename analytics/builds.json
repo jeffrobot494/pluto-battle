@@ -10,5 +10,41 @@
     "buildId": "2026-12-10T04:46:23Z-0d0f0e4",
     "gameId": "DJ4Oxa36Nu37dumd86GS",
     "deployedAtUtc": "2026-12-10T04:46:40.780Z"
+  },
+  {
+    "runVersion": "1.53.0",
+    "buildId": "2026-12-10T13:29:27Z-83f42d7",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-10T13:29:42.186Z"
+  },
+  {
+    "runVersion": "1.54.0",
+    "buildId": "2026-12-10T14:05:26Z-631509d-dirty",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-10T14:05:43.030Z"
+  },
+  {
+    "runVersion": "1.55.0",
+    "buildId": "2026-12-10T17:31:20Z-160a046-dirty",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-10T17:31:40.795Z"
+  },
+  {
+    "runVersion": "1.56.0",
+    "buildId": "2026-12-10T19:31:30Z-14d869c-dirty",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-10T19:31:49.537Z"
+  },
+  {
+    "runVersion": "1.57.0",
+    "buildId": "2026-12-10T20:07:40Z-5952694-dirty",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-10T20:07:59.211Z"
+  },
+  {
+    "runVersion": "1.58.0",
+    "buildId": "2026-12-11T08:28:38Z-5cf35fa-dirty",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-11T08:28:59.312Z"
   }
 ]
