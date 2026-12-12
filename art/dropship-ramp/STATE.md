@@ -15,12 +15,13 @@ Decisions:
 - Camera-relative: own scene + fixed camera drawn after a depth clear (BattleRenderer.foreground). The lip sits 81.5%
   down at every aspect; it spans 70% of the width at the reference aspect and crops the sides more on narrower screens
   ((refAspect/aspect)^0.4) so phones keep a low ramp instead of a tall stretched one.
-- Troops (2026-12-12, user: "50 plutonian soldiers standing on the ramp, 10x5"; later "facing the battlefield, just
-  25"): a static 5x5 block of level-1 riflemen built from soldier-model.ts in deploy-ramp.ts (addTroops), facing the
-  battlefield (+z), alternate rows staggered half a gap so from behind each soldier reads instead of a column merging
-  into one dark spike. Drawn at 0.6 of battle size, spread over the ~3.4 m of floor the camera sees before the lip.
-  A level fill light from the camera side lights them without touching the floor tone. They are not part of covers(),
-  so taps between/over them still reach the ground behind.
+- Troops (2026-12-12, user: "50 plutonian soldiers standing on the ramp, 10x5"; then "facing the battlefield"; then
+  "fit as many as you can, packed as tight as the squad management screen"): level-1 riflemen built from
+  soldier-model.ts in deploy-ramp.ts (addTroops), facing the battlefield (+z), in the squad screen's square grid
+  (HANGAR_SOLDIER_SPACING from squad-hangar-layout.ts, 0.94 at battle size) filling the whole floor: 18 x 8 = 144,
+  of which a phone sees the front ~6 rows. Drawn at 0.6 of battle size (grid 0.56 m). A level fill light from the
+  camera side lights them without touching the floor tone. They are not part of covers(), so taps between/over them
+  still reach the ground behind.
 - Camera distance (2026-12-12): eye 5.2 m up, 9.2 m back from the lip (was 2.6/4.6; same downward angle). The lip
   framing fixes the view's width and a tall phone multiplies that into its height, so the close camera needed a ~150
   degree vertical view on a 390x844 phone and drew the squad near the screen bottom ~2x tall. From twice as far: ~80

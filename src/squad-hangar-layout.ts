@@ -19,7 +19,8 @@ export interface HangarFormation {
 }
 /** Floor space in soldier slots. A walker counts as 8 soldiers and always parks in the back rows, so its height never
  * hides soldiers behind it; a truck takes its crew's row, 3 slots wide. */
-const SPACING = .94;
+export const HANGAR_SOLDIER_SPACING = .94;
+const SPACING = HANGAR_SOLDIER_SPACING;
 export const VEHICLE_FOOTPRINT = Object.fromEntries(VEHICLE_TYPES.map((kind, type) => [kind.key,
   isWalker(type) ? { columns: 4, rows: 2 } : {
     columns: Math.max(1, Math.ceil((kind.hull.halfLength * 2 + .2) / SPACING)),

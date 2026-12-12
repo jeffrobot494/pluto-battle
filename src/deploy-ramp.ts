@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CONFIG, WEAPON_ID } from './config.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import { HANGAR_SOLDIER_SPACING } from './squad-hangar-layout.ts';
 import {
   SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeSoldierBody, soldierBodyMaterial, soldierExpressionAttribute, soldierGunColor,
   soldierGunGeometry, soldierGunMaterial, soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial,
@@ -47,12 +48,14 @@ const LIP_Z = 3.5, LIP_HALF = 3.1;
 const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam: '#52303e', lime: '#c8ff4a' };
 
 /**
- * The squad waiting on the ramp: COLUMNS x ROWS plain Plutonian riflemen, front row just behind the lip, facing the
- * battlefield (+z, away from the camera). The camera sees only ~1.7 m of floor in front of the lip (z 1.8..3.5), so,
- * as in the reference, the soldiers are drawn at TROOP_SCALE of their battle size.
- * Gaps and the front row's z are ramp metres; the floor top is y=0.
+ * The troops waiting on the ramp: plain Plutonian riflemen filling the whole floor, packed in the squad screen's square
+ * grid (HANGAR_SOLDIER_SPACING apart at battle size), front row just behind the lip, facing the battlefield (+z, away
+ * from the camera). As in the reference they are drawn at TROOP_SCALE of their battle size, so the grid shrinks with
+ * them. FLOOR_* is the floor's extent (dropship-ramp.forma: 10.4 m wide, back edge glTF z=-1.6) less a soldier's
+ * radius and a little; how much of it shows depends on the screen's aspect (a phone sees back to about z=0.1).
+ * Ramp metres; the floor top is y=0.
  */
-const COLUMNS = 5, ROWS = 5, FACING = 0, TROOP_SCALE = 0.6, COLUMN_GAP = 0.9, ROW_GAP = 0.55, FRONT_ROW_Z = 3.1;
+const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_HALF_WIDTH = 5.0, FLOOR_BACK_Z = -1.4;
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
@@ -97,10 +100,10 @@ export class DeployRamp {
     this.troops.scale.setScalar(TROOP_SCALE); // positions below are in battle-size units: ramp metres / TROOP_SCALE
     const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
     const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
-    for (let row = 0; row < ROWS; row++) for (let column = 0; column < COLUMNS; column++) {
-      // Alternate rows shift half a gap, so from behind each soldier shows between the two in front instead of
-      // a column merging into one dark spike.
-      const x = (column - (COLUMNS - 1) / 2 + (row % 2 ? 0.25 : -0.25)) * COLUMN_GAP / TROOP_SCALE, z = (FRONT_ROW_Z - row * ROW_GAP) / TROOP_SCALE;
+    const gap = HANGAR_SOLDIER_SPACING * TROOP_SCALE;
+    const columns = Math.floor(2 * FLOOR_HALF_WIDTH / gap) + 1, rows = Math.floor((FRONT_ROW_Z - FLOOR_BACK_Z) / gap) + 1;
+    for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+      const x = (column - (columns - 1) / 2) * HANGAR_SOLDIER_SPACING, z = FRONT_ROW_Z / TROOP_SCALE - row * HANGAR_SOLDIER_SPACING;
       dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       bodies.push(dummy.matrix.clone());
       pose.set(x, y, z, FACING);
