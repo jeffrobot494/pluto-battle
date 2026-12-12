@@ -3,7 +3,7 @@
   "levels": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
-      "name": "Zoro Canyon Crossing",
+      "name": "Zoro Canyon Stand",
       "terrain": "canyon",
       "biome": "countryside",
       "seed": 2823943730,
@@ -19,7 +19,7 @@
         {
           "id": "719825208-783572884-17477914-1743023397",
           "name": "Enemy group 1",
-          "count": 14,
+          "count": 20,
           "position": {
             "x": 10,
             "z": 13
@@ -35,34 +35,56 @@
         {
           "id": "2502302236-3058288299-421011174-1661806156",
           "name": "Enemy group 2",
-          "count": 16,
+          "count": 20,
           "position": {
             "x": 93,
             "z": 11
           },
           "equipment": {
             "rifle": 100,
-            "sniper": 5,
+            "sniper": 0,
             "shotgun": 0,
             "rocket": 0
           },
-          "trucks": 6
+          "trucks": 0
         },
         {
           "id": "2785672398-3477977842-3129714212-3291011742",
           "name": "Enemy group 3",
-          "count": 14,
+          "count": 20,
           "position": {
             "x": 46,
-            "z": 87
+            "z": 14
           },
           "equipment": {
             "rifle": 100,
-            "sniper": 5,
+            "sniper": 0,
             "shotgun": 0,
-            "rocket": 2
+            "rocket": 5
           },
           "trucks": 0
+        },
+        {
+          "id": "281844050-3796771557-189071309-2396154235",
+          "name": "Enemy group 4",
+          "count": 3,
+          "position": {
+            "x": 43,
+            "z": 31
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 100,
+          "formation": {
+            "shape": "rect",
+            "width": 5,
+            "depth": 5,
+            "angle": 90
+          }
         }
       ],
       "upgrades": [
@@ -81,13 +103,13 @@
         },
         "trucks": 0
       },
-      "spawnMargin": 2,
       "site": {
         "x": 75,
         "z": 64
       },
       "victoryPayout": 309,
-      "description": "Destroy the defenders of the planet's long-range receiver."
+      "description": "Destroy the defenders of the planet's long-range receiver.",
+      "spawnMargin": 9
     },
     {
       "id": "3108361068-487241329-1908014164-1547061481",
@@ -111,6 +133,22 @@
           "position": {
             "x": 15,
             "z": 15
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "1783801330-3593937819-2642182142-4108602947",
+          "name": "Enemy group 2",
+          "count": 10,
+          "position": {
+            "x": 18,
+            "z": 73
           },
           "equipment": {
             "rifle": 100,
@@ -329,7 +367,6 @@
         },
         "trucks": 0
       },
-      "spawnMargin": 3,
       "site": {
         "x": 45,
         "z": 65
@@ -1044,10 +1081,42 @@
         {
           "id": "1641855600-933309688-34752390-2430025067",
           "name": "Enemy group 1",
-          "count": 25,
+          "count": 5,
           "position": {
-            "x": 51,
+            "x": 48,
+            "z": 32
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "1026055602-3766728106-3915471202-795931606",
+          "name": "Enemy group 1 copy",
+          "count": 5,
+          "position": {
+            "x": 69,
             "z": 52
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        },
+        {
+          "id": "400886508-3209494305-2713926842-536789497",
+          "name": "Enemy group 1 copy copy",
+          "count": 5,
+          "position": {
+            "x": 35,
+            "z": 56
           },
           "equipment": {
             "rifle": 100,
@@ -1420,6 +1489,63 @@
         "placements": []
       },
       "spawnMargin": 22
+    },
+    {
+      "id": "797194171-2189682439-2688798292-1302314456",
+      "name": "Deadly Hills",
+      "terrain": "hills",
+      "biome": "countryside",
+      "seed": 74319,
+      "width": 200,
+      "length": 260,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 72
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "398268241-3492235828-4261053975-3808728829",
+          "name": "Enemy group 1 copy copy copy",
+          "count": 25,
+          "position": {
+            "x": 74,
+            "z": 28
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0,
+          "formation": {
+            "shape": "rect",
+            "width": 15,
+            "depth": 15,
+            "angle": 0
+          }
+        }
+      ],
+      "testArmy": {
+        "count": 100,
+        "level": 1,
+        "credits": 5000,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "cover": {
+        "density": 0.15,
+        "placements": [],
+        "rocks": 0.2,
+        "hills": 0.75
+      }
     }
   ],
   "campaigns": [
@@ -1429,8 +1555,7 @@
       "levels": [
         "3108361068-487241329-1908014164-1547061481",
         "2737476619-4249550674-1239685841-1308190872",
-        "424218804-2315258865-837262644-2494022593",
-        "3310739367-537510091-1427952054-1613781390"
+        "424218804-2315258865-837262644-2494022593"
       ],
       "army": {
         "count": 100,

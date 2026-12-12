@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Option B reticle: hotspot 16,16 -->
+  <g fill="none" stroke="#0a0c10" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 10V4h6M22 4h6v6M28 22v6h-6M10 28H4v-6"/>
+  </g>
+  <g fill="none" stroke="#8a92a3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 10V4h6M22 4h6v6M28 22v6h-6M10 28H4v-6"/>
+  </g>
+  <g fill="none" stroke="#20242b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 10V4h6M22 4h6v6M28 22v6h-6M10 28H4v-6"/>
+  </g>
+  <rect x="11" y="14.6" width="10" height="2.8" rx="1.4" fill="#75ff32" stroke="#0a0c10" stroke-width="1"/>
+</svg>

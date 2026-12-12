@@ -1,24 +1,25 @@
 {
-  "verifiedAt": "2026-12-11T02:48:52.684Z",
+  "verifiedAt": "2026-12-11T03:11:53.299Z",
   "captureCommit": "a07e77782727c95d3c920897ba8a27e70302de19",
   "workingTreeAtVerification": [
     "M analytics/builds.json",
     " M content/library.json",
+    " M docs/visual-reference/asset-index.md",
     " M docs/visual-reference/capture-manifest.json",
     " M docs/visual-reference/catalog.md",
-    " M docs/visual-reference/coverage.md",
-    " M docs/visual-reference/screens/results-honors-after-1280.png",
-    " M docs/visual-reference/screens/results-honors-after-320.png",
-    " M docs/visual-reference/screens/results-honors-after-390.png",
-    " M docs/visual-reference/screens/results-honors-before-390.png",
-    " M docs/visual-reference/screens/results-honors-reveal-390.png",
+    " M docs/visual-reference/screens/title.png",
     " M docs/visual-reference/style-guide.md",
-    " M scripts/promotion-smoke.mjs",
-    " M src/battle-honors-view.ts",
-    " M src/report.css"
+    " M docs/visual-reference/verification.json",
+    " M index.html",
+    " M src/menu-ship-frontend.ts",
+    " M src/menu-ship.css",
+    "?? docs/visual-reference/screens/loading.png",
+    "?? prototypes/title-reference-v1/",
+    "?? src/assets/planet-symbol.svg",
+    "?? src/assets/plutonian-tactics-logo.svg"
   ],
-  "imageCount": 188,
-  "imageBytes": 84514236,
+  "imageCount": 189,
+  "imageBytes": 84519462,
   "levelCoverage": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
@@ -196,7 +197,7 @@
     },
     {
       "file": "src/menu-ship-frontend.ts",
-      "sha256": "c9b57619aea8d983a31b6f9c4ff1cd6bfcf46272ecf4cfa684fe1113183fc0df"
+      "sha256": "5eeb909f72f46b717df5c14bae0b4fc9ed9575c25dafb26c3c5ac33117529f28"
     },
     {
       "file": "src/mission-deploy.ts",
@@ -1001,6 +1002,13 @@
       "sha256": "2778723fd8c5ea1526556c606ea2f11981c31be338a755b582e5e6bad1713062"
     },
     {
+      "file": "screens/loading.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 16925,
+      "sha256": "11a8d7b373551df92299bd7dfcdfa33a3fe22156733ca86e0acc48db0e4312ba"
+    },
+    {
       "file": "screens/main-menu-desktop.png",
       "width": 1280,
       "height": 800,
@@ -1200,8 +1208,8 @@
       "file": "screens/title.png",
       "width": 390,
       "height": 844,
-      "bytes": 168268,
-      "sha256": "607eb38a432669694a530450fed377b1c7f06893e6666f61c62afb5371d628ab"
+      "bytes": 156569,
+      "sha256": "0caf1a6302776f198ba581db5145e6963f7c098a739b74d328172fd0f61c4dc0"
     },
     {
       "file": "ui-components/reset-confirmation.png",

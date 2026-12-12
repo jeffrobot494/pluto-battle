@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-11T01:10:09.248Z",
+  "capturedAt": "2026-12-11T03:11:52.842Z",
   "commit": "a07e77782727c95d3c920897ba8a27e70302de19",
   "mode": "isolated standalone browser-test bundle with DEV enabled; no gameplay source edits",
   "captures": [
@@ -1286,16 +1286,6 @@
       }
     },
     {
-      "file": "screens/title.png",
-      "note": "Current ship title; portrait standalone.",
-      "captureKind": "viewport screenshot",
-      "url": "/?frontend=ship",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      }
-    },
-    {
       "file": "screens/main-menu.png",
       "note": "Command and Control main menu.",
       "captureKind": "viewport screenshot",
@@ -1759,6 +1749,26 @@
       "capturedAt": "2026-12-11T02:48:36.993079+00:00",
       "procedure": "node scripts/promotion-smoke.mjs",
       "content": "tests/fixtures/campaign-library.json with free deployment"
+    },
+    {
+      "file": "screens/title.png",
+      "note": "Current ship title with approved ivory vector lettering and green orbital emblem; portrait standalone.",
+      "captureKind": "viewport screenshot",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "screens/loading.png",
+      "note": "Initial loading screen from production HTML with JavaScript disabled: shared inline SVG logo visible before the game bundle runs.",
+      "captureKind": "viewport screenshot",
+      "url": "/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
     }
   ],
   "failures": [],
