@@ -40,6 +40,8 @@ These are links to original files, not copies. Presence in this list alone does 
 - [public/level-maps/vesper-crater-field-9f8625e8f5.png](../../public/level-maps/vesper-crater-field-9f8625e8f5.png)
 - [public/textures/alien-bedrock.webp](../../public/textures/alien-bedrock.webp)
 - [public/thumbnail.jpg](../../public/thumbnail.jpg)
+- [src/assets/planet-symbol.svg](../../src/assets/planet-symbol.svg)
+- [src/assets/plutonian-tactics-logo.svg](../../src/assets/plutonian-tactics-logo.svg)
 - [src/assets/scout-jeep.glb](../../src/assets/scout-jeep.glb)
 - [src/assets/scout-jeep.json](../../src/assets/scout-jeep.json)
 - [src/assets/squad-hangar.glb](../../src/assets/squad-hangar.glb)

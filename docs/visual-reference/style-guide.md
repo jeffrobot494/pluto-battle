@@ -32,7 +32,7 @@ The default brown/red enemy is **not universal in current code**. Actual [biome 
 
 ## Ship and interface
 
-The current [title](screens/title.png) shows the angular mothership in space. The [main menu](screens/main-menu.png) is inside Command & Control around a bright solar-system hologram, with dark plum structural masses, lime light and gold accents. The [hangar](screens/squads-selected.png) is sparse, with broad dark surfaces and luminous strips.
+The current [title](screens/title.png) shows the angular mothership in space beneath stacked ivory vector lettering, a green orbital planet emblem and a thin green underline. The approved logo is [font-independent SVG geometry](../../src/assets/plutonian-tactics-logo.svg); its [planet symbol](../../src/assets/planet-symbol.svg) is also available separately. The [main menu](screens/main-menu.png) is inside Command & Control around a bright solar-system hologram, with dark plum structural masses, lime light and gold accents. The [hangar](screens/squads-selected.png) is sparse, with broad dark surfaces and luminous strips.
 
 The current shared UI is **lime holographic**, not the teal panel scheme in older bridge references. `src/holo-theme.css` defines lime `#b8ff1a`, pale ink `#efffd0`, dim ink `#c3d8a0`, green-black translucent fill `#071003e0`, active fill `#2a4a08`, gold money `#f1cf91` and threat `#ff9a7a`. Panels have fine scanlines, rim glow and restrained flicker/sweep animation; reduced-motion screenshots retain the static texture but do not document animation timing.
 
@@ -45,6 +45,8 @@ Portrait comes first. Desktop menu UI remains a centered portrait column over th
 Icons use canonical 20×20 source geometry. Ability icons are colored stroked glyphs; deployment soldier-type icons use filled capsule silhouettes with rank details. Reuse [the exact glyphs](icons/canonical-glyphs.png), not approximations.
 
 Battle Honors displays the soldier's equipped weapon using the squad hangar priority: sniper, shotgun, rocket launcher, then laser rifle (developer heavy laser takes precedence over the basic rifle). Snipers reuse the canonical scope, lenses and laser attachment; unarmed soldiers hold no weapon. The refreshed promotion captures show a sniper at 390px, a laser rifle at 320px and a developer heavy laser at 1280px.
+
+The initial [loading screen](screens/loading.png) uses the same SVG title and placement as the ship title, above its lime loading bar. Production HTML embeds the SVG as a data URL so it appears before JavaScript runs. This capture deliberately disables JavaScript to retain the initial loading state.
 
 ## Effects and presentation limits
 
