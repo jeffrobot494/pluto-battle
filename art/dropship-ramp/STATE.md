@@ -4,8 +4,9 @@ Owner prefix: ramp_
 Size and place: Forma Z up, metres, front (battlefield) -Y. Floor and lip 10.4 m wide (flat, no side
 supports; removed at the user's request 2026-12-12), top z=0, lip edge y=-3.5 (glTF z=3.5). The camera still frames
 the central 6.2 m as the reference lip span, so the ramp runs past the frame edges. Only what the fixed deploy camera sees is modelled.
-Parts: ramp_floor_hull (floor slab, hull), ramp_lip_trim (beveled lip, trim), ramp_lime (5 lip strips, lime).
-~90 triangles, 8 KB GLB.
+Parts: ramp_floor_hull (floor slab, hull), ramp_lip_trim (beveled lip, trim), ramp_lime (5 lip strips, lime),
+ramp_seam + ramp_seam_cross (faint floor panel lines 1.3 m apart lengthwise, 1.4 m across; material `seam`, a shade
+darker than hull; two parts so the grid is not boolean-unioned). ~160 triangles, 16 KB GLB.
 Decisions:
 - Concept: ramp-mockup-reference.png (Epsilon IV deployment mockup, doubled ramp). Its 1:1 view is the only view the
   game uses, so the comparison is game screenshot vs mockup at the same aspect (no turnaround sheet).

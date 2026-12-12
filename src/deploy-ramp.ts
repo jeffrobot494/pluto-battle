@@ -33,7 +33,7 @@ const LIP_Z = 3.5, LIP_HALF = 3.1;
  * from the reference: the lit floor reads #62394a and the lip band #8d5369. The ramp is not tone mapped, so with the
  * lights below an upward face comes out close to these values and the faceted sides fall off from them.
  */
-const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', lime: '#c8ff4a' };
+const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam: '#52303e', lime: '#c8ff4a' };
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
