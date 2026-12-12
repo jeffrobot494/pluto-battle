@@ -55,6 +55,12 @@ const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam:
  * radius and a little; how much of it shows depends on the screen's aspect (a phone sees back to about z=0.1).
  * Ramp metres; the floor top is y=0.
  */
+/**
+ * Columns stand closer than the squad grid: the empty gap between side-by-side soldiers (spacing less one soldier's
+ * width) is cut by COLUMN_GAP_CUT (user, 2026-12-12: "reduce the spacing between columns by 75%"). Rows keep the grid.
+ */
+const COLUMN_GAP_CUT = 0.75;
+const COLUMN_SPACING = HANGAR_SOLDIER_SPACING - (HANGAR_SOLDIER_SPACING - 2 * CONFIG.soldier.radius) * COLUMN_GAP_CUT;
 const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_HALF_WIDTH = 5.0, FLOOR_BACK_Z = -1.4;
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
@@ -100,10 +106,10 @@ export class DeployRamp {
     this.troops.scale.setScalar(TROOP_SCALE); // positions below are in battle-size units: ramp metres / TROOP_SCALE
     const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
     const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
-    const gap = HANGAR_SOLDIER_SPACING * TROOP_SCALE;
-    const columns = Math.floor(2 * FLOOR_HALF_WIDTH / gap) + 1, rows = Math.floor((FRONT_ROW_Z - FLOOR_BACK_Z) / gap) + 1;
+    const columns = Math.floor(2 * FLOOR_HALF_WIDTH / (COLUMN_SPACING * TROOP_SCALE)) + 1;
+    const rows = Math.floor((FRONT_ROW_Z - FLOOR_BACK_Z) / (HANGAR_SOLDIER_SPACING * TROOP_SCALE)) + 1;
     for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
-      const x = (column - (columns - 1) / 2) * HANGAR_SOLDIER_SPACING, z = FRONT_ROW_Z / TROOP_SCALE - row * HANGAR_SOLDIER_SPACING;
+      const x = (column - (columns - 1) / 2) * COLUMN_SPACING, z = FRONT_ROW_Z / TROOP_SCALE - row * HANGAR_SOLDIER_SPACING;
       dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       bodies.push(dummy.matrix.clone());
       pose.set(x, y, z, FACING);

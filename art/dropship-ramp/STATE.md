@@ -18,8 +18,9 @@ Decisions:
 - Troops (2026-12-12, user: "50 plutonian soldiers standing on the ramp, 10x5"; then "facing the battlefield"; then
   "fit as many as you can, packed as tight as the squad management screen"): level-1 riflemen built from
   soldier-model.ts in deploy-ramp.ts (addTroops), facing the battlefield (+z), in the squad screen's square grid
-  (HANGAR_SOLDIER_SPACING from squad-hangar-layout.ts, 0.94 at battle size) filling the whole floor: 18 x 8 = 144,
-  of which a phone sees the front ~6 rows. Drawn at 0.6 of battle size (grid 0.56 m). A level fill light from the
+  (HANGAR_SOLDIER_SPACING from squad-hangar-layout.ts, 0.94 at battle size) filling the whole floor, except that
+  columns are closer ("reduce the spacing between columns by 75%": the gap between neighbours, 0.94 - 0.58 soldier
+  width, cut by 75%, so columns 0.67 apart): 25 x 8 = 200, of which a phone sees the front ~6 rows. Drawn at 0.6 of battle size (grid 0.56 m). A level fill light from the
   camera side lights them without touching the floor tone. They are not part of covers(), so taps between/over them
   still reach the ground behind.
 - Camera distance (2026-12-12): eye 5.2 m up, 9.2 m back from the lip (was 2.6/4.6; same downward angle). The lip
