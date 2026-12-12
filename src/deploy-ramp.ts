@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CONFIG, WEAPON_ID } from './config.ts';
+import { SoldierPose, setGunScale } from './soldier-pose.ts';
+import {
+  SOLDIER_BODY_COLORS, SOLDIER_VISOR_COLORS, makeSoldierBody, soldierBodyMaterial, soldierExpressionAttribute, soldierGunColor,
+  soldierGunGeometry, soldierGunMaterial, soldierShadowGeometry, soldierShadowMaterial, soldierVisorGeometry, soldierVisorMaterial,
+} from './soldier-model.ts';
 
 /**
  * Local visual prototype: the dropship's open rear ramp as a camera-relative foreground on the deployment screen
@@ -35,23 +41,37 @@ const LIP_Z = 3.5, LIP_HALF = 3.1;
  */
 const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam: '#52303e', lime: '#c8ff4a' };
 
+/**
+ * The squad waiting on the ramp: COLUMNS x ROWS plain Plutonian riflemen, front row just behind the lip. They face the
+ * camera (as in the reference), so their visors and rifles read; from behind they are plain dark capsules. The camera sees only ~1.7 m of floor in front of the lip (z 1.8..3.5), so, as in the reference, the
+ * soldiers are drawn at TROOP_SCALE of their battle size; full size, 50 of them bury the bottom third of the screen.
+ * Gaps and the front row's z are ramp metres; the floor top is y=0.
+ */
+const COLUMNS = 10, ROWS = 5, FACING = Math.PI, TROOP_SCALE = 0.5, COLUMN_GAP = 0.5, ROW_GAP = 0.32, FRONT_ROW_Z = 3.15;
+
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
 export class DeployRamp {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 60);
   private readonly root = new THREE.Group();
+  /** Kept out of root, so covers() (ground picking) follows the ramp only and taps pass between the soldiers. */
+  private readonly troops = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private aspect = 0;
   private disposed = false;
 
   constructor() {
-    this.scene.add(this.root);
+    this.scene.add(this.root, this.troops);
+    this.addTroops();
     // Flat, matte, mostly-ambient light so the faceted faces read as a few plain tones, brightest on top.
     // The camera faces +z, so world -x is screen right: the key light comes from above and the right, as in the reference.
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#5a4652', 1.3));
     const key = new THREE.DirectionalLight('#fff0e8', 0.75); key.position.set(-3, 6, 1); this.scene.add(key);
+    // The lights above leave the soldiers' camera-facing sides near black. This one shines level from the camera's side,
+    // so it lights them but adds nothing to the floor (its faces point up), which keeps its tuned tone.
+    const fill = new THREE.DirectionalLight('#ffe6ee', 2.4); fill.position.set(0, 0, -1); this.scene.add(fill);
     void new GLTFLoader().loadAsync(modelURL).then(gltf => {
       if (this.disposed) return;
       gltf.scene.traverse(object => {
@@ -65,6 +85,36 @@ export class DeployRamp {
       });
       this.root.add(gltf.scene);
     }).catch(reason => console.warn('Dropship ramp model failed to load', reason));
+  }
+
+  /** Builds the squad from soldier-model.ts parts, so the soldiers look exactly as they do in battle. */
+  private addTroops() {
+    this.troops.scale.setScalar(TROOP_SCALE); // positions below are in battle-size units: ramp metres / TROOP_SCALE
+    const pose = new SoldierPose(), dummy = new THREE.Object3D(), y = CONFIG.soldier.height / 2 + 0.02;
+    const bodies: THREE.Matrix4[] = [], visors: THREE.Matrix4[] = [], guns: THREE.Matrix4[] = [], shadows: THREE.Matrix4[] = [];
+    for (let row = 0; row < ROWS; row++) for (let column = 0; column < COLUMNS; column++) {
+      const x = (column - (COLUMNS - 1) / 2) * COLUMN_GAP / TROOP_SCALE, z = (FRONT_ROW_Z - row * ROW_GAP) / TROOP_SCALE;
+      dummy.position.set(x, y, z); dummy.rotation.set(0, FACING, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      bodies.push(dummy.matrix.clone());
+      pose.set(x, y, z, FACING);
+      pose.visor(dummy, CONFIG.soldier.radius); dummy.scale.setScalar(1); dummy.updateMatrix(); visors.push(dummy.matrix.clone());
+      pose.gun(dummy, CONFIG.soldier.radius, 0); setGunScale(dummy.scale, WEAPON_ID.rifle, 1); dummy.updateMatrix(); guns.push(dummy.matrix.clone());
+      dummy.position.set(x, 0.014, z); dummy.quaternion.identity(); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      shadows.push(dummy.matrix.clone());
+    }
+    const batch = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], color?: THREE.Color) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+      matrices.forEach((matrix, i) => { mesh.setMatrixAt(i, matrix); if (color) mesh.setColorAt(i, color); });
+      mesh.computeBoundingSphere();
+      this.troops.add(mesh);
+      return mesh;
+    };
+    batch(makeSoldierBody(CONFIG.soldier.radius), soldierBodyMaterial(), bodies, SOLDIER_BODY_COLORS[0]);
+    const visorGeometry = soldierVisorGeometry();
+    visorGeometry.setAttribute('aExpression', soldierExpressionAttribute(visors.length));
+    batch(visorGeometry, soldierVisorMaterial(), visors, SOLDIER_VISOR_COLORS[0]);
+    batch(soldierGunGeometry(), soldierGunMaterial(), guns, soldierGunColor(WEAPON_ID.rifle));
+    batch(soldierShadowGeometry(), soldierShadowMaterial(), shadows).renderOrder = 1;
   }
 
   /** Re-aims the fixed camera so the lip sits LIP_DOWN of the way down and spans lipWidth() of the viewport. */
@@ -102,7 +152,12 @@ export class DeployRamp {
     this.scene.traverse(object => {
       const mesh = object as THREE.Mesh;
       mesh.geometry?.dispose();
-      if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
+      (mesh as THREE.InstancedMesh).dispose?.();
+      // The contact shadow owns its texture; the visor's expression atlas is shared, so it stays.
+      if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (m.transparent) (m as THREE.MeshBasicMaterial).map?.dispose();
+        m.dispose();
+      }
     });
   }
 }

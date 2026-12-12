@@ -15,10 +15,16 @@ Decisions:
 - Camera-relative: own scene + fixed camera drawn after a depth clear (BattleRenderer.foreground). The lip sits 81.5%
   down at every aspect; it spans 70% of the width at the reference aspect and crops the sides more on narrower screens
   ((refAspect/aspect)^0.4) so phones keep a low ramp instead of a tall stretched one.
+- Troops (2026-12-12, user: "50 plutonian soldiers standing on the ramp, 10x5"): a static 10x5 block of level-1
+  riflemen built from soldier-model.ts in deploy-ramp.ts (addTroops), facing the camera like the mockup so visors and
+  rifles read. Drawn at half battle size: the camera sees only ~1.7 m of floor before the lip, and at full size 50 of
+  them buried the bottom third of the screen. A level fill light from the camera side lights them without touching the
+  floor tone. They are not part of covers(), so taps between/over them still reach the ground behind.
 - Ground picks on the ramp return null (the ground there is hidden): a tap there gets "Tap open ground to deploy."
 Tried and rejected: tone-mapped Lambert (crushed to near-black); constant 70% lip width on phones (supports ballooned
 to 65% of the height); sqrt crop (supports reduced to slivers).
-Open issues: HUD (soldier-type and Deploy buttons) sits over the ramp on phones; troop formations on the ramp, tap
-targets, jump animation and landing cue are out of scope for this pass.
+Open issues: HUD (soldier-type and Deploy buttons) sits over the ramp on phones; the squad is decorative (not tied to
+the player's roster or soldiers remaining) and stretches tall near the portrait screen bottom (wide vertical FOV);
+tap targets, jump animation and landing cue are out of scope.
 Last preview: deploy-ramp-portrait-placed-390x844.png, deploy-ramp-reference-aspect-537x733.png
 Check: `npx vite --port 5173` then `node scripts/deploy-ramp-check.mjs` (writes the screenshots here).
