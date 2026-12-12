@@ -19,11 +19,11 @@ import { audioPreferences } from './audio-preferences.ts';
  * Each layer's level at hover and at full thrust. Loudness follows the cube of the throttle, so middling speeds stay
  * near the hover level and only full thrust roars (user, 2026-12-12: louder peak, quieter at median speed).
  */
-const RUMBLE = [0.05, 0.11], ROAR = [0.004, 0.14], HISS = [0.0005, 0.02], WHINE = [0.0015, 0.008], HUM = [0.018, 0.05];
+const RUMBLE = [0.05, 0.11], ROAR = [0.004, 0.14], HISS = [0.0005, 0.02], WHINE = [0.001, 0.005], HUM = [0.018, 0.05];
 /** Roar band centre (Hz), rising a little with thrust. */
 const ROAR_CENTRE = [750, 1300];
 /** Turbine whine pitch (Hz) at idle and full spool; the second blade tone sits at WHINE_RATIO above it. */
-const WHINE_PITCH = [1500, 2700], WHINE_RATIO = 1.414;
+const WHINE_PITCH = [650, 1150], WHINE_RATIO = 1.414;
 /** Hum pitch (Hz) at hover and at full thrust. */
 const HUM_PITCH = [41, 52];
 /** Overall level, kept low: a background presence, under the music and effects. */
@@ -135,7 +135,7 @@ export class ShipThrusterSound {
 
     // Whine: two sine blade tones, with a fast shimmer in pitch so they sound mechanical rather than electronic.
     const shimmer = context.createOscillator(), shimmerDepth = context.createGain();
-    shimmer.frequency.value = 7.3; shimmerDepth.gain.value = 6;
+    shimmer.frequency.value = 7.3; shimmerDepth.gain.value = 3;
     shimmer.connect(shimmerDepth);
     this.blades = [WHINE_PITCH[0], WHINE_PITCH[0] * WHINE_RATIO].map(pitch => {
       const blade = context.createOscillator();
