@@ -5,7 +5,8 @@ import * as THREE from 'three';
  *
  * The camera's controls (OrbitControls, CameraTwist, zoom buttons) keep moving the camera as before, but what they set
  * is now only the goal: where the ship wants to be. The view actually drawn is the ship, which chases that goal like a
- * heavy body on springs (it spins up, coasts and settles with a little overshoot), banks into sideways acceleration,
+ * heavy body: it speeds up gently, cruises at a capped top speed however far the goal is, and brakes to a stop on it.
+ * Distance never shortens the trip; a long pan simply takes longer. It banks into sideways acceleration,
  * dips its nose when speeding forward and lifts it when braking, and bobs gently while hovering.
  *
  * Between frames the camera object holds the drawn pose, so taps, labels and anything else that projects through the
@@ -17,21 +18,36 @@ import * as THREE from 'three';
  * angle), so twisting or zooming swings the ship around its target rather than cutting across the arc.
  */
 
-/** How fast the ship chases the goal (Hz) and how springy it is (fraction of critical damping; under 1 overshoots). */
-const CHASE_FREQUENCY = 0.85, CHASE_DAMPING = 0.72;
+/**
+ * The ship's limits, per kind of motion: top speed and acceleration (braking uses the same). Moving is in views (the
+ * camera's distance to its target) so it feels the same at any zoom; zooming is in log distance (0.47 is a 1.6x zoom
+ * step); turning (twist and tilt) is in radians. BRAKE_MARGIN (under 1) plans the stop at a little less than full
+ * braking, so the ship has acceleration to spare and stops on the goal instead of past it.
+ */
+const MOVE_SPEED = 0.25, MOVE_ACCEL = 0.4;
+const ZOOM_SPEED = 0.3, ZOOM_ACCEL = 0.6;
+const TURN_SPEED = 0.45, TURN_ACCEL = 0.9;
+const BRAKE_MARGIN = 0.6;
 /**
  * Bank and nose: radians of roll per view/s² of sideways acceleration and of pitch per view/s² forward (views being the
  * camera's distance to its target), each softly capped at TILT_MAX. ACCEL_SMOOTH (seconds) takes the edge off.
  */
-const BANK = 0.1, NOSE = 0.07, TILT_MAX = THREE.MathUtils.degToRad(6), ACCEL_SMOOTH = 0.08;
+const BANK = 0.1, NOSE = 0.07, TILT_MAX = THREE.MathUtils.degToRad(6), ACCEL_SMOOTH = 0.25;
 /** Hover: vertical bob (fraction of the view distance) and roll wobble (radians), with their slow periods (seconds). */
 const BOB = 0.004, BOB_PERIOD = 4.3, WOBBLE = THREE.MathUtils.degToRad(0.35), WOBBLE_PERIOD = 6.1;
 
 const TAU = Math.PI * 2;
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 
-/** One damped spring per channel: target x, y, z, log distance, azimuth, polar. */
+/** Channels: target x, y, z, log distance, azimuth, polar; grouped by the kind of motion that limits them. */
 const CHANNELS = 6;
+const GROUPS = [
+  { channels: [0, 1, 2], speed: MOVE_SPEED, accel: MOVE_ACCEL, inViews: true },
+  { channels: [3], speed: ZOOM_SPEED, accel: ZOOM_ACCEL, inViews: false },
+  { channels: [4, 5], speed: TURN_SPEED, accel: TURN_ACCEL, inViews: false },
+];
+/** Closer than this (in the group's units) and slower than ARRIVED_SPEED, the ship is on the goal. */
+const ARRIVED = 1e-4, ARRIVED_SPEED = 1e-3;
 
 export class ShipCamera {
   /** Where the drawn view looks (its orbit target); the foreground ramp reads its motion from this. */
@@ -53,6 +69,28 @@ export class ShipCamera {
   private lastTime = 0;
   private holding = false;
   private snapNext = true;
+
+  /**
+   * One step of a group toward its goal: the speed wanted is the top speed, or less where braking at the group's
+   * acceleration must begin (and never more than reaches the goal this step); the velocity turns toward it no faster
+   * than that acceleration.
+   */
+  private arrive(group: typeof GROUPS[number], h: number) {
+    const { channels } = group, scale = group.inViews ? Math.exp(this.state[3]) : 1;
+    let gap = 0, speed = 0;
+    for (const i of channels) { gap += ((this.goal[i] - this.state[i]) / scale) ** 2; speed += (this.rate[i] / scale) ** 2; }
+    gap = Math.sqrt(gap); speed = Math.sqrt(speed);
+    if (gap < ARRIVED && speed < ARRIVED_SPEED) { for (const i of channels) { this.state[i] = this.goal[i]; this.rate[i] = 0; } return; }
+    const wanted = Math.min(group.speed, Math.sqrt(2 * group.accel * BRAKE_MARGIN * gap), gap / h) / Math.max(gap, 1e-9);
+    let change = 0;
+    for (const i of channels) change += ((this.goal[i] - this.state[i]) / scale * wanted - this.rate[i] / scale) ** 2;
+    change = Math.sqrt(change);
+    const limit = group.accel * h, k = change > limit ? limit / change : 1;
+    for (const i of channels) {
+      this.rate[i] += ((this.goal[i] - this.state[i]) * wanted - this.rate[i]) * k;
+      this.state[i] += this.rate[i] * h;
+    }
+  }
 
   /** The next frame jumps straight to the goal (a reset or reframe, not flight). */
   snap() { this.snapNext = true; }
@@ -84,12 +122,9 @@ export class ShipCamera {
       this.state.set(g); this.rate.fill(0); this.lastVelocity.set(0, 0, 0); this.accelRight = this.accelForward = 0;
       this.snapNext = false;
     } else {
-      // Semi-implicit steps of at most 1/120 s keep the springs stable through a slow frame.
-      const w = TAU * CHASE_FREQUENCY, k = w * w, c = 2 * CHASE_DAMPING * w, steps = Math.ceil(dt * 120), h = dt / steps;
-      for (let n = 0; n < steps; n++) for (let i = 0; i < CHANNELS; i++) {
-        this.rate[i] += (k * (g[i] - this.state[i]) - c * this.rate[i]) * h;
-        this.state[i] += this.rate[i] * h;
-      }
+      // Steps of at most 1/120 s, so a slow frame flies the same path.
+      const steps = Math.ceil(dt * 120), h = dt / steps;
+      for (let n = 0; n < steps; n++) for (const group of GROUPS) this.arrive(group, h);
     }
     const s = this.state, distance = Math.exp(s[3]);
     this.target.set(s[0], s[1], s[2]);

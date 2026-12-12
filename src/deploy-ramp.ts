@@ -83,7 +83,7 @@ const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_BACK_Z = -1.4;
  * SWAY_VARIETY so the squad ripples rather than tipping as one block. SWAY_MAX softly caps the lean shown (radians). VELOCITY_SMOOTH
  * (seconds) low-passes the camera speed so a ragged frame rate does not read as jolts.
  */
-const SWAY_GAIN = 2.4, SWAY_FREQUENCY = 1.1, SWAY_DAMPING = 0.22, SWAY_VARIETY = 0.25, SWAY_MAX = 0.16;
+const SWAY_GAIN = 6, SWAY_FREQUENCY = 1.1, SWAY_DAMPING = 0.22, SWAY_VARIETY = 0.25, SWAY_MAX = 0.16;
 const VELOCITY_SMOOTH = 0.08;
 /**
  * The fastest the ship is taken to move (views/s). The zoom buttons and a reframe move the view in one frame; capped
