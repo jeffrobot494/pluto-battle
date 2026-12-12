@@ -39,14 +39,14 @@ const LEASH = 2;
  * camera's distance to its target), each softly capped at TILT_MAX. ACCEL_SMOOTH (seconds) takes the edge off.
  */
 const BANK = 0.1, NOSE = 0.07, TILT_MAX = THREE.MathUtils.degToRad(6), ACCEL_SMOOTH = 0.25;
-/** Hover: vertical bob (fraction of the view distance) and roll wobble (radians), with their slow periods (seconds). */
 /**
  * Throttle (for the thruster sound): how hard the engines work, 0 hovering to 1 full. Mostly the speed as a fraction of
  * the top speed, plus a share of the acceleration as a fraction of the most the ship can do; the busiest kind of motion
  * sets it. THROTTLE_SMOOTH (seconds) eases it.
  */
 const THROTTLE_SPEED = 0.75, THROTTLE_ACCEL = 0.45, THROTTLE_SMOOTH = 0.15;
-const BOB = 0.004, BOB_PERIOD = 4.3, WOBBLE = THREE.MathUtils.degToRad(0.35), WOBBLE_PERIOD = 6.1;
+/** Hover: vertical bob (fraction of the view distance) and roll wobble (radians), with their slow periods (seconds). */
+const BOB = 0.01, BOB_PERIOD = 4.3, WOBBLE = THREE.MathUtils.degToRad(0.9), WOBBLE_PERIOD = 6.1;
 
 const TAU = Math.PI * 2;
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
