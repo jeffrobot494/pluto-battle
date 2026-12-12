@@ -21,8 +21,11 @@ import {
  * so release builds never include it or its GLB.
  */
 
-/** Where the lip's centre sits on screen, as a fraction of the height from the top (the reference has it at ~82%). */
-const LIP_DOWN = 0.815;
+/**
+ * Where the lip's centre sits on screen, as a fraction of the height from the top. The reference has it at ~82%; the
+ * user raised it by a tenth of the screen (2026-12-12) to show more of the deck under the steep view.
+ */
+const LIP_DOWN = 0.715;
 /**
  * How much of the screen width the lip spans (corner to corner) at the reference's aspect (1073x1466): ~70%. Narrower
  * screens crop the sides more rather than stretching the view tall (lipWidth()), so a phone still shows a low ramp.
