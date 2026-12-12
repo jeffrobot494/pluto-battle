@@ -798,6 +798,21 @@ function applyDiveExterior(c) {
   const u = 1 - c;
   camera.position.set(0, 0, 0).addScaledVector(diveStart, u * u).addScaledVector(diveCtl, 2 * u * c).addScaledVector(diveEnd, c * c);
 }
+// C&C, after the swap: the room camera starts a little behind its pose, on its own line of sight, and glides in to rest, so the
+// flight to the window and into the room read as one move. Cubic ease-out, so it starts at its fastest (3 * back / time,
+// about 24 m/s) as if carrying on from the flight at the window (about 40 m/s there, more than the room has space to absorb).
+const COMMAND_PUSH_SECONDS = 0.5, COMMAND_PUSH_BACK = 4; // m behind the room camera at the swap
+const pushBack = new THREE.Vector3();
+function applyCommandPush(u) {
+  const section = roomView.section;
+  let back = COMMAND_PUSH_BACK;
+  pushBack.set(0, 0, 1).applyQuaternion(camera.quaternion); // straight back from what it is looking at
+  // Not through the room's wall: the horizontal part of the push stays within the map orbit's clearance.
+  const room = section.roomModel.maxCameraRadius(roomView.azimuth, section.interior.floorY) - roomView.radius;
+  const flat = Math.hypot(pushBack.x, pushBack.z);
+  if (flat > 1e-3) back = Math.min(back, Math.max(0, room) / flat);
+  camera.position.addScaledVector(pushBack, back * Math.pow(1 - u, 3));
+}
 // The dive, inside part: from just outside the interior's entry window, through it, then curving up and turning down to the squad
 // camera `pose`. s = 0..1 (ease-out, so it settles).
 const entryP0 = new THREE.Vector3(), entryQ0 = new THREE.Quaternion(), entryQ1 = new THREE.Quaternion(), entryAhead = new THREE.Vector3();
@@ -1222,6 +1237,7 @@ function frame() {
   camera.lookAt(target);
   const swing = windowOf(rp, WINDOWS.camera);
   if (swing > 0) applyRoomCamera(swing);
+  if (dive.section?.interior && roomView.section === dive.section) applyCommandPush(THREE.MathUtils.clamp((dp - DIVE_SWAP) * DIVE_SECONDS / COMMAND_PUSH_SECONDS, 0, 1)); // gliding in after the swap
   if (dive.section && !interiorView && dp > 0 && roomView.section !== dive.section) applyDiveExterior(diveApproach(THREE.MathUtils.clamp(dp / DIVE_SWAP, 0, 1))); // flying at the window
   if (interiorView) { // the interior's own camera: through the entry window and up to the squad view
     if (interiorOverride) {
