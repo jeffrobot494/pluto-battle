@@ -12,7 +12,7 @@
 .campaign-ledger > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: .88rem; }
 .campaign-ledger > div:last-child { border-top: 1px solid var(--edge); margin-top: 3px; padding-top: 6px; color: var(--money); font-weight: 750; }
 .campaign-ledger dd { margin: 0; text-align: right; white-space: nowrap; }
-.campaign-page summary { cursor: pointer; font-weight: 700; }
+.campaign-page summary { cursor: var(--cursor-dart, pointer); font-weight: 700; }
 .campaign-page details[open] p { margin-block: 8px; }
 .campaign-page table { border-collapse: collapse; width: 100%; font-size: .8rem; }
 .campaign-page th, .campaign-page td { text-align: right; padding: 5px 3px; border-bottom: 1px solid var(--edge); }
@@ -75,7 +75,7 @@
 [data-result-card] > button.result-restore[data-restore] { position: fixed; z-index: 7; left: 50%; bottom: calc(max(var(--rundot-safe-area-bottom, 0px), env(safe-area-inset-bottom)) + 18px);
   transform: translateX(-50%); pointer-events: auto; min-height: 44px; padding: 0 20px; color: var(--holo-ink); background: var(--holo-tint-strong);
   border: 1px solid var(--holo); border-radius: 7px; box-shadow: var(--holo-glow-strong); text-shadow: var(--holo-text-glow);
-  font: 700 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
+  font: 700 15px/1 system-ui, sans-serif; cursor: var(--cursor-dart, pointer); touch-action: manipulation; white-space: nowrap; }
 /* Over the battlefield the restore control takes the card's place: the same grid cell, top-left corner and width
    (mission.css sizes the card min(100%, 570px), centred). */
 .mission-result[data-result-card] > .campaign-page { grid-area: 1 / 1; }

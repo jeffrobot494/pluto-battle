@@ -21,7 +21,7 @@
   min-height: 44px;
   padding: 8px;
   list-style: none;
-  cursor: pointer;
+  cursor: var(--cursor-dart, pointer);
   border: 1px solid #a1ddd766;
   border-radius: 8px;
   background: #101e29ed;
@@ -46,8 +46,8 @@
 .game-audio-floating .game-audio-panel { position: absolute; right: 0; top: 50px; }
 .game-audio-panel label { display: flex; justify-content: space-between; align-items: center; }
 .game-audio-panel output { color: #b5f18d; font-variant-numeric: tabular-nums; }
-.game-audio-panel input { width: 100%; min-height: 32px; accent-color: #b5f18d; margin: 0; cursor: pointer; }
-.game-audio-panel button { min-height: 42px; border: 1px solid #395460; border-radius: 6px; padding: 8px 12px; color: inherit; background: #20333e; cursor: pointer; }
+.game-audio-panel input { width: 100%; min-height: 32px; accent-color: #b5f18d; margin: 0; cursor: var(--cursor-dart, pointer); }
+.game-audio-panel button { min-height: 42px; border: 1px solid #395460; border-radius: 6px; padding: 8px 12px; color: inherit; background: #20333e; cursor: var(--cursor-dart, pointer); }
 .game-audio-panel p { margin: 0; color: #a0afb9; font-size: 12px; }
 .game-audio :focus-visible { outline: 2px solid #b5f18d; outline-offset: 2px; }
 .placeholder-app .campaign-heading, .victory-page .campaign-heading, .simulator-shell > .campaign-heading { padding-right: 72px; }
