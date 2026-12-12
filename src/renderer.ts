@@ -184,6 +184,12 @@ export class BattleRenderer {
   private width = 1;
   private height = 1;
   private cameraOffset = new THREE.Vector3();
+  /**
+   * Height the orbit target is held at (set by resetCamera). Panning is meant to stay level, but OrbitControls pans
+   * along the camera's own x axis, and the ship camera's bank rolls that axis downward on whichever side the ship is
+   * swinging toward, so every banked pan would sink the view until it scraped the ground.
+   */
+  private targetHeight = 0;
   private readonly soldierPose = new SoldierPose();
   private readonly groundCache = new GroundRenderCache(CONFIG.capacity);
   private readonly bodyColorsCache: InstanceColorCache;
@@ -366,10 +372,11 @@ export class BattleRenderer {
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => {
-      // Bound panning without letting camera and target diverge.
+      // Bound panning, and keep it level (targetHeight), without letting camera and target diverge.
       const x = THREE.MathUtils.clamp(this.controls.target.x, -this.worldHalfWidth, this.worldHalfWidth), z = THREE.MathUtils.clamp(this.controls.target.z, -this.worldHalfDepth, this.worldHalfDepth);
       this.camera.position.x += x - this.controls.target.x; this.camera.position.z += z - this.controls.target.z;
-      this.controls.target.x = x; this.controls.target.z = z;
+      this.camera.position.y += this.targetHeight - this.controls.target.y;
+      this.controls.target.set(x, this.targetHeight, z);
     });
     this.twist = new CameraTwist(this.webgl.domElement, this.camera, this.controls);
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
@@ -496,7 +503,8 @@ export class BattleRenderer {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = Math.max(fog.near, distance * 1.5); fog.far = Math.max(fog.far, distance * 3);
     const damping = this.controls.enableDamping; this.controls.enableDamping = false; this.controls.update();
-    this.controls.target.set(0, (this.terrain?.maxHeight ?? 0) * 0.3, 0);
+    this.targetHeight = (this.terrain?.maxHeight ?? 0) * 0.3;
+    this.controls.target.set(0, this.targetHeight, 0);
     this.camera.position.set(11, 58, 40).setLength(this.framingDistance(this.camera.aspect)); this.camera.zoom = 1;
     this.camera.lookAt(0, 0, 0); this.camera.updateProjectionMatrix(); this.controls.update(); this.controls.enableDamping = damping;
     this.ship?.snap();
