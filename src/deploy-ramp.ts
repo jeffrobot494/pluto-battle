@@ -18,14 +18,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const LIP_DOWN = 0.815;
 /**
  * How much of the screen width the lip spans (corner to corner) at the reference's aspect (1073x1466): ~70%. Narrower
- * screens crop the sides more rather than stretching the view tall (lipWidth()), so a phone still shows a low ramp
- * with the supports cut by the frame.
+ * screens crop the sides more rather than stretching the view tall (lipWidth()), so a phone still shows a low ramp.
+ * This framing span is the reference's 6.2 m; the model itself is wider (10.4 m) so it runs past the frame edges.
  */
 const LIP_WIDTH = 0.70, REFERENCE_ASPECT = 1073 / 1466;
 const lipWidth = (aspect: number) => Math.min(0.9, LIP_WIDTH * (REFERENCE_ASPECT / aspect) ** 0.4);
 /** Eye position relative to the lip's centre (glTF space: +z toward the battlefield, y up), metres. */
 const EYE_HEIGHT = 2.6, EYE_BACK = 4.6;
-/** Lip front edge (glTF z) and half width, from dropship-ramp.forma (Forma y=-3.5 → glTF z=3.5; half width 3.1). */
+/** Lip front edge (glTF z) from dropship-ramp.forma (Forma y=-3.5 → glTF z=3.5), and the framed half width. */
 const LIP_Z = 3.5, LIP_HALF = 3.1;
 
 /**

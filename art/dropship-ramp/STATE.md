@@ -1,10 +1,11 @@
 # dropship-ramp state
 Status: waiting for user (local visual prototype, dev server only)
 Owner prefix: ramp_
-Size and place: Forma Z up, metres, front (battlefield) -Y. Floor 6.2 m wide, top z=0, lip edge y=-3.5 (glTF z=3.5);
-supports x=±3.0..±5.2, up to z=1.15. Only what the fixed deploy camera sees is modelled.
-Parts: ramp_floor_hull (floor slab, hull), ramp_support_hull (two side supports, hull), ramp_lip_trim (beveled lip,
-trim), ramp_lime (3 lip strips + 1 diagonal strip per support, lime). ~150 triangles, 18 KB GLB.
+Size and place: Forma Z up, metres, front (battlefield) -Y. Floor and lip 10.4 m wide (flat, no side
+supports; removed at the user's request 2026-12-12), top z=0, lip edge y=-3.5 (glTF z=3.5). The camera still frames
+the central 6.2 m as the reference lip span, so the ramp runs past the frame edges. Only what the fixed deploy camera sees is modelled.
+Parts: ramp_floor_hull (floor slab, hull), ramp_lip_trim (beveled lip, trim), ramp_lime (5 lip strips, lime).
+~90 triangles, 8 KB GLB.
 Decisions:
 - Concept: ramp-mockup-reference.png (Epsilon IV deployment mockup, doubled ramp). Its 1:1 view is the only view the
   game uses, so the comparison is game screenshot vs mockup at the same aspect (no turnaround sheet).

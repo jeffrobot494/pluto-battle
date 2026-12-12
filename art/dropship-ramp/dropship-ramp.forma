@@ -1,14 +1,11 @@
 # Dropship open rear ramp: the deployment-screen foreground (concept: ramp-mockup-reference.png, the Epsilon IV
 # deployment mockup with the doubled ramp). Only what that fixed camera sees: the broad floor, its straight beveled
-# lip and two angular side supports. Z up, metres, front (toward the battlefield) is -Y, right is +X; origin is the
+# lip, wide enough to run past both frame edges (no side supports). Z up, metres, front (toward the battlefield) is -Y, right is +X; origin is the
 # floor's centre, top of the floor at z=0, lip edge at y=-3.5. The game renders it with its own fixed camera
 # (src/deploy-ramp.ts), so faces the camera never sees are not modelled. One part per material:
 #   ramp_floor_hull    floor slab (matte charcoal-plum)
-#   ramp_support_hull  the two side supports
 #   ramp_lip_trim      beveled lip strip (a shade lighter than the floor)
-#   ramp_lime          short thin light strips on the lip and supports (emissive)
-def sup(s=1) = loft([(-0.4,[(s*3.0,-3.75),(s*5.2,-3.95),(s*5.2,1.6),(s*3.0,1.6)]),(0.75,[(s*3.1,-3.55),(s*5.2,-3.7),(s*5.2,1.6),(s*3.1,1.6)]),(1.15,[(s*3.5,-3.25),(s*5.2,-3.3),(s*5.2,1.6),(s*3.5,1.6)])])
-ramp_floor_hull = box(6.2,5.0,0.3, at=(0,-0.9,-0.15)) | mat("hull", color=(0.24,0.18,0.24), roughness=0.9) | flat()
-ramp_support_hull = sup(1) | add(sup(-1)) | mat("hull", color=(0.24,0.18,0.24), roughness=0.9) | flat()
-ramp_lip_trim = box(6.2,0.42,0.34, at=(0,-3.29,-0.12)) | bevel(top_rim,0.14) | mat("trim", color=(0.36,0.28,0.35), roughness=0.9) | flat()
-ramp_lime = box(0.38,0.035,0.02, at=[(-2.15,-3.2,0.055),(0,-3.2,0.055),(2.15,-3.2,0.055)]) | add(box(0.045,0.42,0.025) | rot(0,-45,-25) | move(3.32,-2.7,0.95)) | add(box(0.045,0.42,0.025) | rot(0,45,25) | move(-3.32,-2.7,0.95)) | mat("lime", color=(0.72,1,0.1), emissive=(0.72,1,0.1)) | flat()
+#   ramp_lime          short thin light strips on the lip (emissive)
+ramp_floor_hull = box(10.4,5.0,0.3, at=(0,-0.9,-0.15)) | mat("hull", color=(0.24,0.18,0.24), roughness=0.9) | flat()
+ramp_lip_trim = box(10.4,0.42,0.34, at=(0,-3.29,-0.12)) | bevel(top_rim,0.14) | mat("trim", color=(0.36,0.28,0.35), roughness=0.9) | flat()
+ramp_lime = box(0.38,0.035,0.02, at=[(-4.3,-3.2,0.055),(-2.15,-3.2,0.055),(0,-3.2,0.055),(2.15,-3.2,0.055),(4.3,-3.2,0.055)]) | mat("lime", color=(0.72,1,0.1), emissive=(0.72,1,0.1)) | flat()
