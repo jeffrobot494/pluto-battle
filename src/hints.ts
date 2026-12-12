@@ -15,6 +15,17 @@ export const FEW_TROOPS = 50;
 export type HintFlags = Partial<Record<HintFlag, boolean>>;
 /** Game events a hint can wait for; fire them with `hints.notify`. */
 export type HintEvent = 'soldier_deployed';
+/**
+ * What dismisses a hint:
+ * - 'tapAnywhere': any tap on the screen. Only for hints that ask nothing of the player.
+ * - 'tapTarget': a tap on the anchored hint's own target (shorthand for `{ tap: target }`).
+ * - `{ tap: selector }`: a tap on a specific button, which need not be the one the arrow points at.
+ * - a HintEvent: the player completed that action (fired with `hints.notify`).
+ * A tutorial that asks for an action should use a button or an event, never 'tapAnywhere': every other tap then goes
+ * through to the game without touching the hint, a tap on a disabled button does not count, and with the default seenOn
+ * ('dismiss') a player who leaves the screen without doing it sees the hint again next time.
+ */
+export type HintDismissal = 'tapAnywhere' | 'tapTarget' | { tap: string } | HintEvent;
 /** The direction the arrow points. The bubble sits on the opposite side of the target. */
 export type ArrowSide = 'up' | 'down' | 'left' | 'right';
 
@@ -38,13 +49,13 @@ export interface AnchoredHint extends HintBase {
   /** CSS selector of the UI element the arrow points at. */
   target: string;
   arrowSide: ArrowSide;
-  dismissOn: 'tapTarget' | 'tapAnywhere' | HintEvent;
+  dismissOn: HintDismissal;
 }
 export interface CenteredHint extends HintBase {
   placement: 'centered';
   /** Pixels below (positive) or above (negative) the middle of the screen. */
   offsetY?: number;
-  dismissOn: 'tapAnywhere' | HintEvent;
+  dismissOn: Exclude<HintDismissal, 'tapTarget'>;
 }
 export type Hint = AnchoredHint | CenteredHint;
 
@@ -54,9 +65,10 @@ export const HINTS: readonly Hint[] = [
     text: 'Those two soldiers in the south have Rocket Launchers.\nWatch out.', dismissOn: 'tapAnywhere' },
   { id: 'deploy_first_visit', screen: 'Deploy', placement: 'centered', text: 'Tap to place troops', dismissOn: 'soldier_deployed', seenOn: 'show' },
   // The sniper tile is hidden until Epsilon IV's reward unlocks it, so this waits for the first deploy screen after that.
+  // It stays up until the player taps the tile itself, so a stray tap cannot skip it.
   { id: 'deploy_sniper_unlocked', screen: 'Deploy', placement: 'anchored',
     target: '.mission-equipment [data-upgrade="sniper"]', arrowSide: 'down',
-    text: 'Equip your soldiers with snipers before battle', dismissOn: 'tapAnywhere' },
+    text: 'Equip your soldiers with snipers before battle', dismissOn: 'tapTarget' },
   { id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="simulate"]', arrowSide: 'down',
     text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' },
@@ -68,9 +80,19 @@ export const HINTS: readonly Hint[] = [
     text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },
 ];
 
+/** How a tap can dismiss `hint`: on any tap ('anywhere'), on a tap on an element matching a selector, or not at all
+ * (it waits for an event). */
+export function tapDismissal(hint: Hint): 'anywhere' | { selector: string } | undefined {
+  const on = hint.dismissOn;
+  if (on === 'tapAnywhere') return 'anywhere';
+  if (on === 'tapTarget') return hint.placement === 'anchored' ? { selector: hint.target } : undefined;
+  if (typeof on === 'object') return { selector: on.tap };
+  return undefined;
+}
+
 /** What the manager needs from the screen: drawing, target checks and a clock. The DOM version is hint-overlay.ts. */
 export interface HintOverlay {
-  /** Show `hint`; call `dismiss` when its target (tapTarget) or the screen (tapAnywhere) is tapped. */
+  /** Show `hint`; call `dismiss` when it is tapped as its `tapDismissal` says. */
   show(hint: Hint, dismiss: () => void): void;
   hide(): void;
   /** Whether an anchored hint's target is present, visible and on screen. */
@@ -123,7 +145,7 @@ export class HintManager {
   }
   /** Something happened in the game; a visible hint waiting for it is dismissed. */
   notify(event: HintEvent) {
-    if (this.visible && this.visible.dismissOn === event) this.dismiss(this.visible);
+    if (this.visible?.dismissOn === event) this.dismiss(this.visible);
   }
 
   seen(): Set<string> {

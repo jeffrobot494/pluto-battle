@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HINTS, HINTS_SEEN_KEY, HintManager, type Hint, type HintOverlay } from '../src/hints.ts';
+import { HINTS, HINTS_SEEN_KEY, HintManager, tapDismissal, type Hint, type HintOverlay } from '../src/hints.ts';
 import { readSetting, writeSetting } from '../src/settings-store.ts';
 
 const anchorOf = (id: string) => (HINTS.find(h => h.id === id) as Extract<Hint, { placement: 'anchored' }>).target;
@@ -30,7 +30,7 @@ test('the deploy hint shows on the first deploy screen of any mission, stays up 
   assert.equal(manager.current, undefined);
 });
 
-test('the sniper hint waits for the first deploy screen with the sniper tile unlocked, then points at it once', () => {
+test('the sniper hint waits for the first deploy screen with the sniper tile unlocked, then points at it until it is tapped', () => {
   const { manager, tap, targets } = setup();
   manager.screenShown('Deploy');
   manager.notify('soldier_deployed');
@@ -40,6 +40,11 @@ test('the sniper hint waits for the first deploy screen with the sniper tile unl
   manager.screenShown('Deploy');
   assert.equal(manager.current?.id, 'deploy_sniper_unlocked');
   assert.equal(manager.current?.text, 'Equip your soldiers with snipers before battle');
+  assert.deepEqual(tapDismissal(manager.current!), { selector: anchorOf('deploy_sniper_unlocked') }, 'only the sniper tile dismisses it');
+  manager.notify('soldier_deployed');
+  assert.equal(manager.current?.id, 'deploy_sniper_unlocked', 'placing troops does not dismiss it');
+  manager.screenHidden('Deploy'); manager.screenShown('Deploy');
+  assert.equal(manager.current?.id, 'deploy_sniper_unlocked', 'leaving without equipping shows it again');
   tap();
   assert.equal(manager.current, undefined);
   manager.screenHidden('Deploy'); manager.screenShown('Deploy');
@@ -131,4 +136,21 @@ test('hints wait for blockers, chain on the same screen, and reset for testing',
   assert.equal(manager.current, undefined);
   manager.reset();
   assert.equal(manager.current?.id, 'a');
+});
+
+test('dismissal conditions: any tap, a specific button, the target, or a completed action', () => {
+  const list: Hint[] = [
+    { id: 'any', screen: 'MainMenu', placement: 'centered', text: 'A', dismissOn: 'tapAnywhere' },
+    { id: 'button', screen: 'MainMenu', placement: 'centered', text: 'B', dismissOn: { tap: '[data-go="settings"]' } },
+    { id: 'target', screen: 'MainMenu', placement: 'anchored', target: '#t', arrowSide: 'up', text: 'C', dismissOn: 'tapTarget' },
+    { id: 'action', screen: 'MainMenu', placement: 'centered', text: 'D', dismissOn: 'soldier_deployed' },
+  ];
+  assert.deepEqual(list.map(tapDismissal), ['anywhere', { selector: '[data-go="settings"]' }, { selector: '#t' }, undefined]);
+  const { manager, tap } = setup(list, new Set(['#t']));
+  manager.screenShown('MainMenu');
+  tap(); tap(); tap();
+  assert.equal(manager.current?.id, 'action');
+  manager.notify('soldier_deployed');
+  assert.equal(manager.current, undefined);
+  assert.deepEqual([...manager.seen()].sort(), ['action', 'any', 'button', 'target']);
 });

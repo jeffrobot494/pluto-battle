@@ -2,7 +2,7 @@
  * The DOM layer for one-time hints (src/hints.ts): a bubble above everything, with an arrow for anchored hints. It never
  * takes input; taps go through to the real UI, which is what dismisses the hint.
  */
-import { hints, type Hint, type HintManager, type HintOverlay } from './hints.ts';
+import { hints, tapDismissal, type Hint, type HintManager, type HintOverlay } from './hints.ts';
 import './hint-overlay.css';
 
 /** Arrow length and the gap between its tip and the target, in pixels; the bubble keeps this far from the screen edges. */
@@ -68,11 +68,14 @@ export function mountHintOverlay(manager: HintManager = hints) {
       layer.removeAttribute('data-on'); void layer.offsetWidth; layer.setAttribute('data-on', '');
       listeners = new AbortController();
       // Capture phase, without stopping the event: the tap still reaches the button or ground beneath.
-      if (hint.dismissOn === 'tapAnywhere') {
+      const tap = tapDismissal(hint);
+      if (tap === 'anywhere') {
         document.addEventListener('pointerdown', () => dismiss(), { capture: true, signal: listeners.signal });
-      } else if (hint.dismissOn === 'tapTarget' && hint.placement === 'anchored') {
+      } else if (tap) {
+        // Only a tap that presses the button: a disabled or soft-disabled one (answered with the denied sound) does not count.
         document.addEventListener('click', event => {
-          if (event.target instanceof Element && event.target.closest(hint.target)) dismiss();
+          const button = event.target instanceof Element ? event.target.closest<HTMLElement>(tap.selector) : null;
+          if (button && !button.matches(':disabled, [aria-disabled="true"]')) dismiss();
         }, { capture: true, signal: listeners.signal });
       }
       place(hint);
