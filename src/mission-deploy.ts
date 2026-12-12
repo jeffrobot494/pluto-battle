@@ -104,7 +104,9 @@ export class DeployPhase {
     this.categories = unlockedDeployCategories(unlocked);
     this.categoryBar = document.createElement('nav');
     this.categoryBar.className = 'deploy-categories'; this.categoryBar.setAttribute('aria-label', 'Soldier types');
+    // Laser rifles get no button (hidden for now): they stay the default type, and tapping the selected type returns to it.
     for (const category of this.categories) {
+      if (category.id === 'rifle') continue;
       const button = document.createElement('button');
       button.type = 'button'; button.dataset.category = category.id; button.title = category.name;
       button.setAttribute('aria-pressed', 'false');
@@ -115,7 +117,9 @@ export class DeployPhase {
     this.categoryBar.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button[data-category]');
       if (!button || button.disabled || this.launching) return;
-      this.category = button.dataset.category;
+      this.category = this.category === button.dataset.category
+        ? defaultDeployCategory(this.categories.filter(c => c.id !== button.dataset.category),this.categoryCounts())
+        : button.dataset.category;
       this.fail(''); this.refresh();
     });
     this.squadPanel.addEventListener('click', event => {
