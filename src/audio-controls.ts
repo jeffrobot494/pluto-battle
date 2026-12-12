@@ -15,10 +15,12 @@ export function mountAudioControls(host: HTMLElement, floating = false) {
     <div class="game-audio-panel"><button type="button" data-audio-toggle></button>
       <label for="${id}">Music <output></output></label>
       <input id="${id}" aria-label="Music volume" type="range" min="0" max="100" step="1">
+      <label for="${id}-effects">Sound effects <output></output></label>
+      <input id="${id}-effects" aria-label="Sound effects volume" type="range" min="0" max="100" step="1">
       <p role="status"></p></div>`;
   const toggle = controls.querySelector<HTMLButtonElement>('button')!;
-  const slider = controls.querySelector<HTMLInputElement>('input')!;
-  const level = controls.querySelector('output')!;
+  const [slider, effectsSlider] = controls.querySelectorAll<HTMLInputElement>('input');
+  const [level, effectsLevel] = controls.querySelectorAll('output');
   const status = controls.querySelector('p')!;
   const events = new AbortController();
   const render = () => {
@@ -29,6 +31,8 @@ export function mountAudioControls(host: HTMLElement, floating = false) {
     controls.dataset.muted = String(muted);
     controls.dataset.context = music.snapshot().context ?? 'title';
     slider.value = String(volume); level.textContent = `${volume}%`;
+    const effects = audioPreferences.effectsVolume;
+    effectsSlider.value = String(effects); effectsLevel.textContent = `${effects}%`;
     status.textContent = muted ? 'Audio muted.' : state === 'locked' ? 'Tap Enable audio to listen.'
       : state === 'unavailable' ? 'Music could not play. Tap Enable audio to retry.'
         : volume === 0 ? 'Music volume is off.' : state === 'loading' ? 'Loading music…' : 'Levels save automatically.';
@@ -41,6 +45,9 @@ export function mountAudioControls(host: HTMLElement, floating = false) {
   slider.addEventListener('input', () => {
     music.setVolume(Number(slider.value));
     void music.unlock(true);
+  }, { signal: events.signal });
+  effectsSlider.addEventListener('input', () => {
+    audioPreferences.setEffectsVolume(Number(effectsSlider.value));
   }, { signal: events.signal });
   const unsubPreferences = audioPreferences.subscribe(render), unsubMusic = music.subscribe(render);
   host.append(controls); render();

@@ -2,11 +2,17 @@ import { audioPreferences } from './audio-preferences.ts';
 
 /** Short synthesized menu feedback sounds (no downloads). Silent while the game is muted. */
 let context: AudioContext | undefined;
+/** Every menu sound connects here, scaled by the player's sound-effects level. */
+let output: GainNode;
 
 function audio() {
-  if (audioPreferences.muted || typeof AudioContext === 'undefined') return undefined;
+  if (audioPreferences.muted || audioPreferences.effectsVolume === 0 || typeof AudioContext === 'undefined') return undefined;
   try {
-    context ??= new AudioContext({ latencyHint: 'interactive' });
+    if (!context) {
+      context = new AudioContext({ latencyHint: 'interactive' });
+      output = context.createGain(); output.connect(context.destination);
+    }
+    output.gain.value = audioPreferences.effectsVolume / 100;
     if (context.state !== 'running') void context.resume().catch(() => {});
     return context;
   } catch { return undefined; }
@@ -19,7 +25,7 @@ function blip(ctx: AudioContext, frequency: number, at: number, length: number, 
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(level, start + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-  osc.connect(gain); gain.connect(ctx.destination);
+  osc.connect(gain); gain.connect(output);
   osc.start(start); osc.stop(start + length + 0.02);
 }
 
@@ -55,7 +61,7 @@ export function playDeniedSound() {
   const lfo = ctx.createOscillator(), depth = ctx.createGain(), flutter = ctx.createGain();
   lfo.frequency.value = 28; depth.gain.value = 0.45; flutter.gain.value = 1;
   lfo.connect(depth); depth.connect(flutter.gain);
-  osc.connect(filter); filter.connect(flutter); flutter.connect(gain); gain.connect(ctx.destination);
+  osc.connect(filter); filter.connect(flutter); flutter.connect(gain); gain.connect(output);
   osc.start(start); lfo.start(start);
   osc.stop(start + length + 0.02); lfo.stop(start + length + 0.02);
 }
@@ -67,7 +73,7 @@ function bell(ctx: AudioContext, frequency: number, at: number, length: number, 
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(level, start + 0.004);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-  osc.connect(gain); gain.connect(ctx.destination);
+  osc.connect(gain); gain.connect(output);
   osc.start(start); osc.stop(start + length + 0.02);
 }
 
@@ -81,7 +87,7 @@ export function playPurchaseSound() {
   for (let i = 0; i < length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; data[i] = (seed / 2147483648 - 1) * (1 - i / length); }
   const noise = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
   noise.buffer = buffer; filter.type = 'bandpass'; filter.frequency.value = 3200; filter.Q.value = 1.2; gain.gain.value = 0.16;
-  noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination); noise.start();
+  noise.connect(filter); filter.connect(gain); gain.connect(output); noise.start();
   // "Ching": two bell strikes with inharmonic partials.
   for (const [at, root] of [[0.07, 1568], [0.14, 2093]] as const) {
     bell(ctx, root, at, 0.55, 0.06); bell(ctx, root * 2.76, at, 0.25, 0.02); bell(ctx, root * 5.4, at, 0.1, 0.01);
