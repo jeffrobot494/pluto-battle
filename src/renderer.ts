@@ -654,10 +654,14 @@ export class BattleRenderer {
     const aspect = this.width / this.height;
     // Preserve the user's orbit and relative zoom when the viewport changes shape.
     if (this.controls && this.camera.aspect !== aspect) {
+      // A reframe, not flight: scale the ship's goal pose, and the ship by as much (ship-camera.ts).
+      this.ship?.restore(this.camera);
+      const before = this.camera.position.distanceTo(this.controls.target);
       this.cameraOffset.copy(this.camera.position).sub(this.controls.target);
       this.cameraOffset.multiplyScalar(this.framingDistance(aspect) / this.framingDistance(this.camera.aspect));
       this.cameraOffset.clampLength(this.controls.minDistance, this.controls.maxDistance);
       this.camera.position.copy(this.controls.target).add(this.cameraOffset);
+      this.ship?.rescale(this.cameraOffset.length() / Math.max(1e-6, before));
     }
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();

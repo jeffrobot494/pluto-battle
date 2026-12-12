@@ -114,6 +114,9 @@ export class ShipCamera {
     return true;
   }
 
+  /** Scales the ship's distance from its target along with a reframed goal (a resize), so it is not flown or leashed. */
+  rescale(factor: number) { if (factor > 0) this.state[3] += Math.log(factor); }
+
   /** The next frame jumps straight to the goal (a reset or reframe, not flight). */
   snap() { this.snapNext = true; }
 
