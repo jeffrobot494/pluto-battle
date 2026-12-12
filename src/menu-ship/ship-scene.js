@@ -678,6 +678,8 @@ function leaveRoom() { roomView.goal = 0; }
 // DIVE_SWAP, under the flash, and the interior never has to match the pod's real size.
 const DIVE_SECONDS = 2.4, DIVE_SWAP = 0.6;
 const DIVE_FLASH = { up: [0.55, 0.595], down: [0.625, 0.725] };
+// C&C's interior is built on the boot screen, so its flash only has to hide the camera cut at DIVE_SWAP: a quick blink.
+const COMMAND_FLASH = { up: [0.57, 0.595], down: [0.615, 0.66] };
 const dive = { section: null, p: 0, goal: 0, hold: null };
 const interiors = {}; // room key -> interior ({ group, step(dt, aspect), ... }), made on first use
 let interiorView = null;
@@ -1152,7 +1154,8 @@ function frame() {
   topbar.style.opacity = String(1 - windowOf(Math.max(rp, dp), [0, 0.3]));
   topbar.style.pointerEvents = rp > 0 || dp > 0 ? 'none' : '';
   overlay.setProgress(dive.section ? (dp >= 0.85 ? 0.8 + 0.2 * windowOf(dp, [0.85, 1]) : 0) : rp);
-  flash.style.opacity = String(windowOf(dp, DIVE_FLASH.up) * (1 - windowOf(dp, DIVE_FLASH.down)));
+  const flashTiming = dive.section?.interior ? COMMAND_FLASH : DIVE_FLASH;
+  flash.style.opacity = String(windowOf(dp, flashTiming.up) * (1 - windowOf(dp, flashTiming.down)));
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
   idScene.updateMatrixWorld();
