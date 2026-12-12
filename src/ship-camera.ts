@@ -29,6 +29,12 @@ const ZOOM_SPEED = 0.3, ZOOM_ACCEL = 0.6;
 const TURN_SPEED = 0.45, TURN_ACCEL = 0.9;
 const BRAKE_MARGIN = 0.6;
 /**
+ * The goal is kept within LEASH seconds of travel from where the ship is, at its current speed and acceleration, so a
+ * big pinch or flick does not queue up a long flight (user, 2026-12-12: cap it at 2 seconds' worth). The cap is written
+ * back to the controls, so the controls never hold a goal further off than that.
+ */
+const LEASH = 2;
+/**
  * Bank and nose: radians of roll per view/s² of sideways acceleration and of pitch per view/s² forward (views being the
  * camera's distance to its target), each softly capped at TILT_MAX. ACCEL_SMOOTH (seconds) takes the edge off.
  */
@@ -92,6 +98,22 @@ export class ShipCamera {
     }
   }
 
+  /**
+   * Pulls a group's goal in to the distance the ship can cover in LEASH seconds: from its current speed, speeding up at
+   * the group's acceleration until the top speed, then cruising. Returns whether it moved the goal.
+   */
+  private leash(group: typeof GROUPS[number]) {
+    const { channels } = group, scale = group.inViews ? Math.exp(this.state[3]) : 1;
+    let gap = 0, speed = 0;
+    for (const i of channels) { gap += ((this.goal[i] - this.state[i]) / scale) ** 2; speed += (this.rate[i] / scale) ** 2; }
+    gap = Math.sqrt(gap); speed = Math.min(group.speed, Math.sqrt(speed));
+    const rise = Math.min(LEASH, (group.speed - speed) / group.accel);
+    const reach = (speed + group.accel * rise / 2) * rise + Math.min(group.speed, speed + group.accel * rise) * (LEASH - rise);
+    if (gap <= reach) return false;
+    for (const i of channels) this.goal[i] = this.state[i] + (this.goal[i] - this.state[i]) * reach / gap;
+    return true;
+  }
+
   /** The next frame jumps straight to the goal (a reset or reframe, not flight). */
   snap() { this.snapNext = true; }
 
@@ -105,7 +127,8 @@ export class ShipCamera {
 
   /**
    * Takes the camera's pose (set by the controls) as the goal, steps the ship toward it and leaves the drawn pose on the
-   * camera. `goalTarget` is the controls' orbit target; it is not changed.
+   * camera. `goalTarget` is the controls' orbit target; a goal beyond the leash (LEASH) is pulled in, on it and on the
+   * camera's goal pose alike.
    */
   fly(camera: THREE.PerspectiveCamera, goalTarget: THREE.Vector3) {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - this.lastTime);
@@ -122,6 +145,13 @@ export class ShipCamera {
       this.state.set(g); this.rate.fill(0); this.lastVelocity.set(0, 0, 0); this.accelRight = this.accelForward = 0;
       this.snapNext = false;
     } else {
+      let pulled = false;
+      for (const group of GROUPS) pulled = this.leash(group) || pulled;
+      if (pulled) {
+        goalTarget.set(g[0], g[1], g[2]);
+        this.spherical.set(Math.exp(g[3]), g[5], g[4]);
+        this.goalPosition.setFromSpherical(this.spherical).add(goalTarget);
+      }
       // Steps of at most 1/120 s, so a slow frame flies the same path.
       const steps = Math.ceil(dt * 120), h = dt / steps;
       for (let n = 0; n < steps; n++) for (const group of GROUPS) this.arrive(group, h);
