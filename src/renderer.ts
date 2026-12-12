@@ -7,6 +7,7 @@ import { CoverRenderer } from './cover-renderer.ts';
 import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
 import { BattleSimulation } from './simulation.ts';
 import { CameraTwist } from './camera-twist.ts';
+import { ShipCamera } from './ship-camera.ts';
 import { DEFAULT_TUNING, type TuningValues } from './tuning.ts';
 import { Terrain } from './terrain.ts';
 import { addTerrainWorld, loadBedrockDetail, paletteOf } from './terrain-renderer.ts';
@@ -129,6 +130,8 @@ export class BattleRenderer {
   idle = false;
   /** Drawn over the battlefield after a depth clear (the deploy-ramp prototype); ground picks under it return null. */
   foreground: ForegroundLayer | null = null;
+  /** While set, the drawn view is a heavy hovering ship chasing the controls' camera (dev ramp prototype; ship-camera.ts). */
+  private ship: ShipCamera | null = null;
   /** Soldier ID highlighted by the selection ring; 0 for none. */
   selectedId = 0;
   selectedVehicleId = 0;
@@ -493,6 +496,13 @@ export class BattleRenderer {
     this.controls.target.set(0, (this.terrain?.maxHeight ?? 0) * 0.3, 0);
     this.camera.position.set(11, 58, 40).setLength(this.framingDistance(this.camera.aspect)); this.camera.zoom = 1;
     this.camera.lookAt(0, 0, 0); this.camera.updateProjectionMatrix(); this.controls.update(); this.controls.enableDamping = damping;
+    this.ship?.snap();
+  }
+  /** Turns the heavy-dropship camera feel on or off; off leaves the camera where the controls put it. */
+  setShipView(on: boolean) {
+    if (on === !!this.ship) return;
+    if (on) this.ship = new ShipCamera();
+    else { this.ship?.restore(this.camera); this.ship = null; this.controls.update(); }
   }
   zoom(factor: number) {
     this.cameraOffset.copy(this.camera.position).sub(this.controls.target);
@@ -962,15 +972,17 @@ export class BattleRenderer {
       if (this.pov.apply(this.camera, sim, alpha, (x, z) => sim.terrain.heightAt(x, z))) { this.webgl.render(this.scene, this.camera); return; }
       this.setPov(null); // The soldier is gone: back to the battlefield view.
     }
+    this.ship?.restore(this.camera);
     this.twist.settings = sim.tuning; this.twist.update();
     this.controls.update();
     if (this.terrain && Math.abs(this.camera.position.x) <= this.worldHalfWidth && Math.abs(this.camera.position.z) <= this.worldHalfDepth) {
       const minimum = this.terrain.heightAt(this.camera.position.x, this.camera.position.z) + 1.25;
       if (this.camera.position.y < minimum) { this.camera.position.y = minimum; this.camera.lookAt(this.controls.target); }
     }
+    this.ship?.fly(this.camera, this.controls.target);
     this.webgl.render(this.scene, this.camera);
     if (this.foreground) {
-      this.foreground.fit(this.camera.aspect, this.camera, this.controls.target);
+      this.foreground.fit(this.camera.aspect, this.camera, this.ship?.target ?? this.controls.target);
       const autoClear = this.webgl.autoClear;
       this.webgl.autoClear = false; this.webgl.clearDepth();
       this.webgl.render(this.foreground.scene, this.foreground.camera);

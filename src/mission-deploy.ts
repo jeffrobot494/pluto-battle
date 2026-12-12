@@ -61,7 +61,7 @@ export class DeployPhase {
     // Vite drops this branch, the module and its GLB from release builds (import.meta.env.DEV is false there).
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('ramp')) void import('./deploy-ramp.ts').then(({ DeployRamp }) => {
       if (this.disposed) return;
-      this.ramp = new DeployRamp(); renderer.foreground = this.ramp;
+      this.ramp = new DeployRamp(); renderer.foreground = this.ramp; renderer.setShipView(true);
     });
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
@@ -457,6 +457,6 @@ export class DeployPhase {
     hints.screenHidden('Deploy');
     this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.categoryBar.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
-    if (this.ramp) { if (this.renderer.foreground === this.ramp) this.renderer.foreground = null; this.ramp.dispose(); }
+    if (this.ramp) { if (this.renderer.foreground === this.ramp) { this.renderer.foreground = null; this.renderer.setShipView(false); } this.ramp.dispose(); }
   }
 }
