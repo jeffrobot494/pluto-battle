@@ -16,7 +16,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../mothership-arms.ts';
 import { MothershipRings } from '../mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
-import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior } from './room-view.js';
+import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior, createRoomLights } from './room-view.js';
 
 const SHIP_FILES = {
   'mothership-v6': new URL('../../art/mothership-v6-model/mothership-v6.glb', import.meta.url).href,
@@ -449,6 +449,8 @@ function onShipLoaded(ship, gltf, roomModels) {
   ship.idModel.position.copy(ship.center).negate();
   ship.model.add(gltf.scene);
   ship.sceneRoot = gltf.scene;
+  // The rooms' lights go in now, before the title's shaders compile, so entering a room never changes the light count.
+  if (ship.sections?.some((s) => s.interiorFile)) { ship.roomLights = createRoomLights(); gltf.scene.add(ship.roomLights.group); }
   // Attach after exterior processing: room colours and meshes have their own material handling,
   // and must not become ship occluders or change the overview framing.
   ship.loaded = true;
@@ -496,12 +498,30 @@ function ensureRoom(section) {
   return roomLoads[section.key] ??= loadModel(section.interiorFile).then(async (gltf) => {
     if (disposed) return;
     const ship = current;
-    section.roomModel = createModelInterior(gltf.scene, ship.sceneRoot, new Set([...section.shellMeshes, ...(section.roof?.meshes ?? [])]));
+    section.roomModel = createModelInterior(gltf.scene, ship.sceneRoot, new Set([...section.shellMeshes, ...(section.roof?.meshes ?? [])]), ship.roomLights);
     ship.sceneRoot.add(section.roomModel.group);
     section.roomModel.update(0);
     // The ticker ring names the screen being shown; only the campaign map exists so far.
     section.roomModel.setTicker('Cartologia Solara', true);
-    await renderer.compileAsync(scene, camera).catch(() => {});
+    // Compile for the composer's buffer, which the scene is drawn into: an offscreen target has its own colour space and
+    // tone mapping, so programs compiled for the screen are never used and the room's would compile on its first frame.
+    // Programs are picked synchronously, so the target is restored before anything else draws.
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.readBuffer);
+    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(target);
+    await compiled.catch(() => {});
+    if (disposed) return;
+    // Then draw the open room once, offscreen. A compiled program's first use still costs (the driver finishes linking
+    // it then, ~50 ms for the room's), as does uploading its geometry; culling is off so all of it is drawn.
+    const room = section.roomModel, culled = [];
+    room.update(1);
+    room.group.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+    renderer.setRenderTarget(composer.readBuffer);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    for (const o of culled) o.frustumCulled = true;
+    room.update(0);
   });
 }
 

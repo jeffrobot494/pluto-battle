@@ -92,7 +92,21 @@ float holoHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }`)
 
 // Finished room GLB is already in ship coordinates (cc-assemble2.mjs, deck=17.6).
 // Preserve crew vertex colours and the map's planet colours; only architectural materials are recoloured.
-export function createModelInterior(group, exteriorScene, replacedMeshes = new Set()) {
+// The room's own lights, at intensity 0 until it opens. Give them to createModelInterior, parented outside the room and
+// visible from the start: the number of lights is compiled into every lit shader, so lights that only appear with the
+// room would recompile every shader in view the first time it is drawn (and compile() can't pre-build the clipped shell).
+export function createRoomLights() {
+  const group = new THREE.Group();
+  group.name = 'command-control-lights';
+  const fill = new THREE.PointLight(0xe8daff, 0, 40, 2);
+  fill.position.set(0, 30, 24);
+  const roomKey = new THREE.DirectionalLight(0xffffff, 0);
+  roomKey.position.set(4, 35, 28); roomKey.target.position.set(0, 22.7, 24);
+  group.add(fill, roomKey, roomKey.target);
+  return { group, fill, roomKey };
+}
+
+export function createModelInterior(group, exteriorScene, replacedMeshes = new Set(), lights = null) {
   group.name = 'command-control-interior';
   const glows = [];
   let holoMeshes = 0;
@@ -157,11 +171,8 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   const buttons = createButtonPanels([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], box.min.y);
   group.add(buttons.group);
   buttons.group.visible = false; // game build: no in-world holographic menus yet (the 2D menu replaces them)
-  const fill = new THREE.PointLight(0xe8daff, 0, 40, 2);
-  fill.position.set(0, 30, 24); group.add(fill);
-  const roomKey = new THREE.DirectionalLight(0xffffff, 0);
-  roomKey.position.set(4, 35, 28); roomKey.target.position.set(0, 22.7, 24);
-  group.add(roomKey, roomKey.target);
+  if (!lights) group.add((lights = createRoomLights()).group);
+  const { fill, roomKey } = lights;
   return {
     group,
     get holoMeshes() { return holoMeshes; },
