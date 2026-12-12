@@ -17,6 +17,7 @@ import { hints } from './hints.ts';
 import { defaultDeployCategory, soldiersByCategory, unlockedDeployCategories, type DeployCategory } from './deploy-categories.ts';
 import { soldierTypeIconSvg } from './ui-icons.ts';
 import type { UpgradeId } from './upgrades.ts';
+import type { DeployRamp } from './deploy-ramp.ts';
 
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
@@ -48,6 +49,8 @@ export class DeployPhase {
   private placementObserved = false;
   /** Extra ground rings drawn with the enemy clearance circles (queued deploy orders). */
   private markers: readonly GroundRing[] = [];
+  /** Dev-only visual prototype (?ramp): the dropship's open rear ramp in the foreground, for this screen only. */
+  private ramp?: DeployRamp;
 
   constructor(host: HTMLElement, private renderer: BattleRenderer, private mission: PreparedMission, private army: MissionArmy,
     private plan: DeployPlan, private settings: GameSettings, _controlStyle: TouchControlStyle, private start: (spawn: CountedSpawn) => void,
@@ -55,6 +58,11 @@ export class DeployPhase {
     private observe?: { placed(count: number): void; deployClicked(): void; cleared?(): void },
     unlocked: (id: UpgradeId) => boolean = () => true) {
     const { level } = mission;
+    // Vite drops this branch, the module and its GLB from release builds (import.meta.env.DEV is false there).
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('ramp')) void import('./deploy-ramp.ts').then(({ DeployRamp }) => {
+      if (this.disposed) return;
+      this.ramp = new DeployRamp(); renderer.foreground = this.ramp;
+    });
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
     this.starts = startPositions(level);
@@ -445,5 +453,6 @@ export class DeployPhase {
     hints.screenHidden('Deploy');
     this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.categoryBar.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
+    if (this.ramp) { if (this.renderer.foreground === this.ramp) this.renderer.foreground = null; this.ramp.dispose(); }
   }
 }

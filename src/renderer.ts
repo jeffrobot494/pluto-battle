@@ -75,6 +75,16 @@ interface RankBatch {
   indexCountByLevel: number[];
 }
 
+/** A layer drawn over the battlefield with its own fixed camera, so it stays put while the battlefield camera moves. */
+export interface ForegroundLayer {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.Camera;
+  /** Called before each draw with the canvas aspect ratio. */
+  fit(aspect: number): void;
+  /** Whether the layer hides the battlefield at this canvas point (CSS pixels relative to the canvas). */
+  covers(x: number, y: number, width: number, height: number): boolean;
+}
+
 /** Instanced capsule renderer. Hit feedback matches Pluto's emissive white pulse. */
 export class BattleRenderer {
   readonly scene = new THREE.Scene();
@@ -114,6 +124,8 @@ export class BattleRenderer {
   readonly zoneEdge: THREE.Mesh;
   /** Standing soldiers breathe and look around (before a battle, while the clock is stopped). */
   idle = false;
+  /** Drawn over the battlefield after a depth clear (the deploy-ramp prototype); ground picks under it return null. */
+  foreground: ForegroundLayer | null = null;
   /** Soldier ID highlighted by the selection ring; 0 for none. */
   selectedId = 0;
   selectedVehicleId = 0;
@@ -487,6 +499,7 @@ export class BattleRenderer {
   project(x: number, y: number, z: number) { return new THREE.Vector3(x, y, z).project(this.camera); }
   pickGround(clientX: number, clientY: number, sim: BattleSimulation): GroundPoint | null {
     const rect = this.webgl.domElement.getBoundingClientRect();
+    if (this.foreground?.covers(clientX - rect.left, clientY - rect.top, rect.width, rect.height)) return null;
     this.pointer.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const ray = this.raycaster.ray, top = Math.max(0, sim.terrain.maxHeight), bottom = Math.min(0, sim.terrain.minHeight);
@@ -953,6 +966,13 @@ export class BattleRenderer {
       if (this.camera.position.y < minimum) { this.camera.position.y = minimum; this.camera.lookAt(this.controls.target); }
     }
     this.webgl.render(this.scene, this.camera);
+    if (this.foreground) {
+      this.foreground.fit(this.camera.aspect);
+      const autoClear = this.webgl.autoClear;
+      this.webgl.autoClear = false; this.webgl.clearDepth();
+      this.webgl.render(this.foreground.scene, this.foreground.camera);
+      this.webgl.autoClear = autoClear;
+    }
   }
 
   dispose() {
