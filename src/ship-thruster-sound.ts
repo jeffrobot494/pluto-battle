@@ -8,8 +8,10 @@ import { audioPreferences } from './audio-preferences.ts';
  * (rocketNoise): deep noise chopped by fast random turbulence, with a crackle of sharp pops through it, as rocket
  * exhaust is. Two layers play it:
  *   grumble  the rough noise low-passed: the engines idling, always there.
- *   roar     the rough noise driven into saturation (grit, which grows with thrust) and opened up through a low-pass
- *            that climbs with the throttle; it swells and spools up and down behind the throttle like engines winding up.
+ *   roar     a slower-rumbling version of the noise, driven into saturation (grit, which grows with thrust), kept low by
+ *            two low-passes that open only a little with thrust (user, 2026-12-12: an opening low-pass sounds like the
+ *            wind picking up; make it low and rumbly, like an explosion), with the bass lifted; it swells and spools up
+ *            and down behind the throttle like engines winding up.
  * A compressor at the end lets the peak be loud without clipping. update() takes the throttle (0 hovering, 1 full
  * thrust) every frame. Silent while the game is muted. The browser only allows sound after a tap or key press, so it
  * starts on the first.
@@ -21,17 +23,20 @@ const GRUMBLE = [0.16, 0.3], GRUMBLE_CUTOFF = [220, 320];
  * Roar level at hover and full thrust. Loudness follows the cube of the throttle, so middling speeds stay near the
  * hover level and only full thrust roars (user, 2026-12-12: louder peak, quieter at median speed).
  */
-const ROAR = [0, 0.75];
-/** Roar low-pass cutoff (Hz) and saturation drive at idle and full thrust. */
-const ROAR_CUTOFF = [300, 2600], ROAR_DRIVE = [1, 4];
+const ROAR = [0, 1.1];
+/** Roar low-pass cutoff (Hz) and saturation drive at idle and full thrust, and its bass lift (dB below ROAR_BASS Hz). */
+const ROAR_CUTOFF = [140, 420], ROAR_DRIVE = [1.5, 5], ROAR_BASS = 110, ROAR_BASS_GAIN = 8;
 /** Overall level, before the compressor. */
 const MASTER = 0.6;
 /** Seconds for the grumble to follow the throttle (it already eases with the ship), and for the roar to spool. */
 const GLIDE = 0.12, SPOOL = 0.35;
 /** Fade in when the sound starts, and out when muted or disposed (seconds). */
 const FADE = 0.6;
-/** Rough noise: loop length (s), turbulence chop rate (Hz) and depth, crackle pops per second and pop length (s). */
-const LOOP = 6, CHOP_RATE = 24, CHOP_DEPTH = 1.1, CRACKLE_RATE = 90, POP = 0.0006;
+/**
+ * Rough noise: loop length (s), turbulence chop rate (Hz) and depth, crackle pops per second and pop length (s). The
+ * idle grumble chops at CHOP_RATE; the roar at the slower ROAR_CHOP_RATE, deeper, so it rolls like a blast's rumble.
+ */
+const LOOP = 6, CHOP_RATE = 24, CHOP_DEPTH = 1.1, ROAR_CHOP_RATE = 9, ROAR_CHOP_DEPTH = 1.5, CRACKLE_RATE = 90, POP = 0.0006;
 
 const mix = ([idle, full]: number[], amount: number) => idle + (full - idle) * amount;
 
@@ -51,11 +56,11 @@ function normalize(data: Float32Array) {
  * swells and dips CHOP_RATE times a second, rectified so it pulses rather than wavers), plus a crackle of sharp,
  * mostly-positive pops of heavy-tailed size, all softly saturated.
  */
-function rocketNoise(sampleRate: number) {
+function rocketNoise(sampleRate: number, chopRate: number, chopDepth: number) {
   const fade = Math.floor(sampleRate * 0.25), length = Math.floor(sampleRate * LOOP), total = length + fade;
   const deep = new Float32Array(total), chop = new Float32Array(total), crackle = new Float32Array(total);
   let brown = 0, low = 0, c1 = 0, c2 = 0, pop = 0;
-  const lowPole = pole(900, sampleRate), chopPole = pole(CHOP_RATE, sampleRate);
+  const lowPole = pole(900, sampleRate), chopPole = pole(chopRate, sampleRate);
   const popDecay = Math.exp(-1 / (POP * sampleRate)), popChance = CRACKLE_RATE / sampleRate;
   for (let i = 0; i < total; i++) {
     const white = Math.random() * 2 - 1;
@@ -70,7 +75,7 @@ function rocketNoise(sampleRate: number) {
   }
   normalize(deep); normalize(chop);
   const out = new Float32Array(total);
-  for (let i = 0; i < total; i++) out[i] = deep[i] * Math.max(0.12, 1 + CHOP_DEPTH * chop[i]) * 0.6;
+  for (let i = 0; i < total; i++) out[i] = deep[i] * Math.max(0.12, 1 + chopDepth * chop[i]) * 0.6;
   normalize(crackle);
   for (let i = 0; i < total; i++) out[i] = Math.tanh(out[i] * 0.9 + crackle[i] * 0.35);
   // Seamless loop: the tail crossfades into the head.
@@ -84,7 +89,7 @@ export class ShipThrusterSound {
   private context?: AudioContext;
   private master?: GainNode;
   private grumble?: { level: GainNode; filter: BiquadFilterNode };
-  private roar?: { level: GainNode; drive: GainNode; filter: BiquadFilterNode };
+  private roar?: { level: GainNode; drive: GainNode; filters: BiquadFilterNode[] };
   private sources: AudioScheduledSourceNode[] = [];
   private throttle = 0;
   private disposed = false;
@@ -118,7 +123,7 @@ export class ShipThrusterSound {
     grumble.filter.frequency.setTargetAtTime(mix(GRUMBLE_CUTOFF, t), now, GLIDE);
     roar.level.gain.setTargetAtTime(mix(ROAR, swell), now, SPOOL);
     roar.drive.gain.setTargetAtTime(mix(ROAR_DRIVE, t * t), now, SPOOL);
-    roar.filter.frequency.setTargetAtTime(mix(ROAR_CUTOFF, t * t), now, SPOOL);
+    for (const filter of roar.filters) filter.frequency.setTargetAtTime(mix(ROAR_CUTOFF, t * t), now, SPOOL);
   }
 
   dispose() {
@@ -155,33 +160,38 @@ export class ShipThrusterSound {
       const node = context.createBiquadFilter(); node.type = 'lowpass'; node.frequency.value = frequency; node.Q.value = 0.6; return node;
     };
 
-    // The rough noise, different in each ear for width; each layer plays it from its own point in the loop.
-    const buffer = context.createBuffer(2, Math.floor(context.sampleRate * LOOP), context.sampleRate);
-    for (let channel = 0; channel < 2; channel++) buffer.getChannelData(channel).set(rocketNoise(context.sampleRate));
-    const play = (offset: number) => {
+    // The rough noise, different in each ear for width; one loop per layer.
+    const noise = (chopRate: number, chopDepth: number) => {
+      const buffer = context.createBuffer(2, Math.floor(context.sampleRate * LOOP), context.sampleRate);
+      for (let channel = 0; channel < 2; channel++) buffer.getChannelData(channel).set(rocketNoise(context.sampleRate, chopRate, chopDepth));
+      return buffer;
+    };
+    const play = (buffer: AudioBuffer, offset: number) => {
       const source = context.createBufferSource(); source.buffer = buffer; source.loop = true;
       this.sources.push(source); return { source, offset };
     };
 
     // Grumble: low-passed twice for a deep, steady idle.
-    const idle = play(0), grumbleLevel = context.createGain(), grumbleFilter = lowpass(GRUMBLE_CUTOFF[0]), grumbleSteep = lowpass(GRUMBLE_CUTOFF[0]);
+    const idle = play(noise(CHOP_RATE, CHOP_DEPTH), 0), grumbleLevel = context.createGain(), grumbleFilter = lowpass(GRUMBLE_CUTOFF[0]), grumbleSteep = lowpass(GRUMBLE_CUTOFF[0]);
     grumbleLevel.gain.value = GRUMBLE[0];
     idle.source.connect(grumbleFilter); grumbleFilter.connect(grumbleSteep); grumbleSteep.connect(grumbleLevel); grumbleLevel.connect(master);
     this.grumble = { level: grumbleLevel, filter: grumbleFilter };
 
     // Roar: drive into a tanh saturator for grit, then a low-pass that opens with thrust.
-    const thrust = play(LOOP / 2), drive = context.createGain(), shaper = context.createWaveShaper();
+    const thrust = play(noise(ROAR_CHOP_RATE, ROAR_CHOP_DEPTH), 0), drive = context.createGain(), shaper = context.createWaveShaper();
     drive.gain.value = ROAR_DRIVE[0];
     const curve = new Float32Array(1024);
     for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / (curve.length - 1)) * 6 - 3);
     shaper.curve = curve; shaper.oversample = '2x';
-    const roarFilter = lowpass(ROAR_CUTOFF[0]), roarLevel = context.createGain();
+    const roarFilter = lowpass(ROAR_CUTOFF[0]), roarSteep = lowpass(ROAR_CUTOFF[0]), roarLevel = context.createGain();
+    const bass = context.createBiquadFilter();
+    bass.type = 'lowshelf'; bass.frequency.value = ROAR_BASS; bass.gain.value = ROAR_BASS_GAIN;
     roarLevel.gain.value = ROAR[0];
     // The shaper's curve spans -3..3 of input; scale down into it so the drive gain sets the grit.
     const into = context.createGain(); into.gain.value = 1 / 3;
     thrust.source.connect(drive); drive.connect(into); into.connect(shaper);
-    shaper.connect(roarFilter); roarFilter.connect(roarLevel); roarLevel.connect(master);
-    this.roar = { level: roarLevel, drive, filter: roarFilter };
+    shaper.connect(roarFilter); roarFilter.connect(roarSteep); roarSteep.connect(bass); bass.connect(roarLevel); roarLevel.connect(master);
+    this.roar = { level: roarLevel, drive, filters: [roarFilter, roarSteep] };
 
     for (const { source, offset } of [idle, thrust]) source.start(0, offset);
     this.update(this.throttle);
