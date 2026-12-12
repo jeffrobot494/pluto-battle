@@ -8,18 +8,18 @@
     <title>Plutonian Tactics</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- The boot screen (src/boot-screen.ts drives it). Inline so it is on the first paint, before the bundle loads.
-         Its title copies .ship-title (src/menu-ship.css) so the real title is in the same place when the wipe reveals it. -->
+         It shares the SVG and placement with .ship-title (src/menu-ship.css), so the wipe reveals the same logo. -->
     <style>
       html, body { margin: 0; background: #05020a; }
       #boot { position: fixed; inset: 0; z-index: 2000; background: #05020a; color: #efffd0; font-family: system-ui, sans-serif;
         --boot-fw: min(100vw, 100dvh * 9 / 19.5); --boot-top: var(--rundot-safe-area-top, env(safe-area-inset-top, 0px));
         display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--boot-top) + 16px);
         clip-path: inset(var(--boot-wipe, 0%) 0 0 0); }
-      #boot h1 { margin: 12vh 0 0; text-align: center; text-transform: uppercase; line-height: 1; }
-      #boot h1 small { display: block; font: 600 clamp(14px, calc(4.6 * var(--boot-fw) / 100), 22px)/1 system-ui, sans-serif;
-        letter-spacing: .5em; margin-right: -.5em; color: #b8ff1a99; text-shadow: 0 0 8px #b8ff1a88; }
-      #boot h1 strong { display: block; margin-top: 10px; font: 900 clamp(40px, calc(15 * var(--boot-fw) / 100), 76px)/.95 system-ui, sans-serif;
-        letter-spacing: .08em; text-shadow: 0 0 4px #b8ff1a, 0 0 18px #b8ff1aaa, 0 0 42px #b8ff1a55, 0 2px 0 #000; }
+      #boot h1 { position: absolute; top: calc(var(--boot-top) + 8.2vh); left: 50%; transform: translateX(-50%);
+        width: calc(.9 * var(--boot-fw)); margin: 0; filter: drop-shadow(0 3px 2px #08030acc); }
+      #boot h1 img { display: block; width: 100%; height: auto; }
+      @media (pointer: coarse) and (any-pointer: coarse) { #boot { --boot-fw: 100vw; } }
+      :root[data-ui-frame] #boot { --boot-fw: var(--frame-width); }
       .boot-load { margin-top: auto; margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 18vh); width: min(240px, calc(64 * var(--boot-fw) / 100));
         display: grid; gap: 10px; justify-items: center; transition: opacity .2s ease-out; }
       .boot-bar { width: 100%; height: 4px; border: 1px solid #b8ff1a66; border-radius: 3px; padding: 1px; box-shadow: 0 0 10px #b8ff1a33; }
@@ -38,7 +38,7 @@
   </head>
   <body>
     <div id="boot" role="status" aria-label="Loading">
-      <h1><small>Plutonian</small><strong>Tactics</strong></h1>
+      <h1><img src="/src/assets/plutonian-tactics-logo.svg" alt="Plutonian Tactics" width="1000" height="510" draggable="false" fetchpriority="high" /></h1>
       <div class="boot-load"><div class="boot-bar"><i></i></div><p>Loading</p></div>
     </div>
     <div id="app"></div>

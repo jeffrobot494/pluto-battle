@@ -13,6 +13,8 @@ import { BOOT_STAGES, bootFailed, bootProgress, isBooting, revealBoot } from './
 import './holo-theme.css';
 import './menu-ship.css';
 
+const titleLogoUrl = new URL('./assets/plutonian-tactics-logo.svg', import.meta.url).href;
+
 type Scene = ReturnType<typeof import('./menu-ship/ship-scene.js').createShipScene>;
 /** title: outside the ship; entering/leaving: the window dive; room: inside C&C, where the controller's screens show. */
 type Phase = 'title' | 'entering' | 'room' | 'leaving';
@@ -237,7 +239,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (!inMenu) { observedMenu = ''; ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }
     let html = '';
     if (phase === 'title') {
-      html = scene ? `<h1 class="ship-title"><small>Plutonian</small><strong>Tactics</strong></h1>
+      html = scene ? `<h1 class="ship-title"><img src="${titleLogoUrl}" alt="Plutonian Tactics" width="1000" height="510" draggable="false"></h1>
         <button type="button" class="holo ship-title-start" data-start>Start</button>` : '';
     } else if (phase === 'room' && state.screen === 'home' && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>

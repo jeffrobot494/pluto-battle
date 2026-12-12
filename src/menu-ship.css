@@ -19,12 +19,10 @@
 .ship-menu-ui[hidden] { display: none; }
 
 /* Title screen. */
-.ship-title { margin-top: 12vh; text-align: center; text-transform: uppercase; line-height: 1; pointer-events: none; }
-.ship-title small { display: block; font: 600 clamp(14px, calc(4.6 * var(--frame-width, 100vw) / 100), 22px)/1 system-ui, sans-serif; letter-spacing: .5em; margin-right: -.5em; color: var(--holo-soft); text-shadow: 0 0 8px #b8ff1a88; }
-.ship-title strong { display: block; margin-top: 10px; font: 900 clamp(40px, calc(15 * var(--frame-width, 100vw) / 100), 76px)/.95 system-ui, sans-serif; letter-spacing: .08em;
-  color: var(--holo-ink); text-shadow: 0 0 4px var(--holo), 0 0 18px #b8ff1aaa, 0 0 42px #b8ff1a55, 0 2px 0 #000;
-  animation: holo-flicker 5.1s steps(1) infinite; }
-.ship-title-start { margin-top: auto; align-self: center; width: min(280px, calc(80 * var(--frame-width, 100vw) / 100)); min-height: 56px !important; font-size: 18px !important; }
+.ship-title { position: absolute; top: calc(var(--app-safe-top) + 8.2vh); left: 5%; width: 90%; margin: 0;
+  pointer-events: none; filter: drop-shadow(0 3px 2px #08030acc); }
+.ship-title img { display: block; width: 100%; height: auto; }
+.ship-title-start { margin-top: auto; align-self: center; width: min(280px, calc(80 * var(--frame-width, 100vw) / 100)); min-height: 56px !important; font-size: 18px !important; box-shadow: 0 0 14px #b8ff1a33; }
 
 /* Shared layout: a bar on top, then one panel that fills the rest of the screen's width and height. */
 .ship-bar { display: flex; align-items: center; gap: 10px; padding-right: 56px; } /* clear the app's audio button */
@@ -104,6 +102,6 @@
 
 @keyframes holo-in { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .ship-title strong, .ship-menu-ui[data-fade] { animation: none; }
+  .ship-menu-ui[data-fade] { animation: none; }
   .ship-menu-dim { transition: none; }
 }
