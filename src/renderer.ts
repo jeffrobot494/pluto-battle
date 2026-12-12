@@ -131,6 +131,8 @@ export class BattleRenderer {
   selectedVehicleId = 0;
   /** First-person replay view: while set, the camera rides this soldier and their body is not drawn. */
   private pov: PovCamera | null = null;
+  /** performance.now() of the last controls update, for auto-rotate's frame time; 0 before the first. */
+  private controlsAt = 0;
   private orbitView: { position: THREE.Vector3; target: THREE.Vector3; fov: number; zoom: number } | null = null;
   /** Set by keepCamera() until the next update: a world rebuild then leaves the camera where it is instead of reframing the map. */
   private keepView = false;
@@ -960,7 +962,9 @@ export class BattleRenderer {
       this.setPov(null); // The soldier is gone: back to the battlefield view.
     }
     this.twist.settings = sim.tuning; this.twist.update();
-    this.controls.update();
+    // Frame time keeps auto-rotate (the deploy ramp's gunship orbit) at the same speed on any refresh rate.
+    const frameAt = performance.now();
+    this.controls.update(this.controlsAt ? Math.min(0.1, (frameAt - this.controlsAt) / 1000) : null); this.controlsAt = frameAt;
     if (this.terrain && Math.abs(this.camera.position.x) <= this.worldHalfWidth && Math.abs(this.camera.position.z) <= this.worldHalfDepth) {
       const minimum = this.terrain.heightAt(this.camera.position.x, this.camera.position.z) + 1.25;
       if (this.camera.position.y < minimum) { this.camera.position.y = minimum; this.camera.lookAt(this.controls.target); }

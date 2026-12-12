@@ -19,6 +19,9 @@ import { soldierTypeIconSvg } from './ui-icons.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { DeployRamp } from './deploy-ramp.ts';
 
+/** Seconds per lap of the ?ramp prototype's gunship orbit around the level. */
+const GUNSHIP_LAP = 90;
+
 export interface DeployPlan { zones: SpawnZone[]; zone: number; counts?: number[] }
 
 export const SCALE_ZONE_HINT = 'Tap open ground to start a zone. Pinch or scroll to resize, then tap inside it to place.';
@@ -62,6 +65,10 @@ export class DeployPhase {
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('ramp')) void import('./deploy-ramp.ts').then(({ DeployRamp }) => {
       if (this.disposed) return;
       this.ramp = new DeployRamp(); renderer.foreground = this.ramp;
+      // Gunship view: the battlefield camera slowly circles the level's centre, banking left (counterclockwise seen from
+      // above, as an AC-130 orbits), one lap per GUNSHIP_LAP seconds. Dragging still works; the orbit resumes after.
+      renderer.resetCamera();
+      renderer.controls.autoRotate = true; renderer.controls.autoRotateSpeed = -60 / GUNSHIP_LAP;
     });
     if (settings.squadGoOrders !== false) for (const zone of plan.zones) if (zone.squadId) zone.go ??= false;
     this.preview = new ArmyPreview(mission, army);
@@ -457,6 +464,9 @@ export class DeployPhase {
     hints.screenHidden('Deploy');
     this.panel.remove(); this.header.remove(); this.labels.remove(); this.squadPanel.remove(); this.categoryBar.remove();
     this.renderer.setRings([]); this.renderer.setZone(null);
-    if (this.ramp) { if (this.renderer.foreground === this.ramp) this.renderer.foreground = null; this.ramp.dispose(); }
+    if (this.ramp) {
+      if (this.renderer.foreground === this.ramp) this.renderer.foreground = null;
+      this.renderer.controls.autoRotate = false; this.ramp.dispose();
+    }
   }
 }
