@@ -49,7 +49,8 @@ const COLORS: Record<string, string> = { hull: '#62394a', trim: '#8d5369', seam:
 
 /**
  * The troops waiting on the ramp: plain Plutonian riflemen filling the whole floor, packed in the squad screen's square
- * grid (HANGAR_SOLDIER_SPACING apart at battle size), front row just behind the lip, facing FACING. As in the reference they are drawn at TROOP_SCALE of their battle size, so the grid shrinks with
+ * grid (HANGAR_SOLDIER_SPACING apart at battle size), front row just behind the lip, facing the battlefield (+z, away
+ * from the camera). As in the reference they are drawn at TROOP_SCALE of their battle size, so the grid shrinks with
  * them. FLOOR_BACK_Z is the floor's back edge (dropship-ramp.forma: 10.4 m wide, back edge glTF z=-1.6) less a soldier's
  * radius and a little; how much of it shows depends on the screen's aspect (a phone sees back to about z=0.1).
  * Ramp metres; the floor top is y=0.
@@ -65,12 +66,7 @@ const COLUMN_SPACING = HANGAR_SOLDIER_SPACING - (HANGAR_SOLDIER_SPACING - 2 * CO
  * The floor fits 25; the outer ones ran off the screen edges.
  */
 const COLUMNS = 11;
-/**
- * Yaw: 0 faces the battlefield (+z). -90 degrees turns them to glTF -x, which is screen right (the camera faces +z),
- * so the camera sees them in profile (user, 2026-12-12).
- */
-const FACING = -Math.PI / 2;
-const TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_BACK_Z = -1.4;
+const FACING = 0, TROOP_SCALE = 0.6, FRONT_ROW_Z = 3.1, FLOOR_BACK_Z = -1.4;
 
 const modelURL = new URL('../art/dropship-ramp/dropship-ramp.glb', import.meta.url).href;
 
