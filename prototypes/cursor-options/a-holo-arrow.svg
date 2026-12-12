@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Option A, Holo Arrow: hotspot 3,2 -->
+  <path d="M3 2 L3 25 L9 19.5 L13 28 L17 26.3 L13 18 L21 18 Z" fill="none" stroke="#071003" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M3 2 L3 25 L9 19.5 L13 28 L17 26.3 L13 18 L21 18 Z" fill="#0b1a04" stroke="#b8ff1a" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M4.6 5.2 L4.6 20.5" stroke="#efffd0" stroke-width="1" stroke-linecap="round"/>
+</svg>
