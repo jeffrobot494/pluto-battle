@@ -29,27 +29,40 @@ const SLOP = 8;
  * Tap and tap-and-hold gestures sharing the canvas with OrbitControls.
  * A drag before the hold begins is left to the camera. A second finger cancels the tap or hold,
  * and takes over the gesture while a draft circle is active.
+ *
+ * Multi-touch owns the whole gesture: once a second pointer is down, nothing taps or holds again until every pointer
+ * has lifted or been cancelled, so the last finger of a pinch, twist or two-finger pan never becomes a tap. Pointers are
+ * tracked at the window, so a finger lifted over another element is still forgotten. reset() (blur, menus, pause,
+ * resize, a press elsewhere) drops the gesture and keeps any pointer still down from tapping when it lifts.
  */
 export class BattleInput {
   private readonly events = new AbortController();
   private readonly pointers = new Set<number>();
   private readonly touches = new Map<number, { x: number; y: number }>();
   private pinching = false;
+  /** Set while more than one pointer is (or was, in this gesture) down, or after a reset with pointers down; cleared once all lift. */
+  private suppressed = false;
   private pinchDistance?: number;
   private gesture: { id: number; x: number; y: number; timer?: number; holding: boolean } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, private readonly handlers: BattleInputHandlers) {
+  private readonly handlers: BattleInputHandlers;
+
+  constructor(canvas: HTMLCanvasElement, handlers: BattleInputHandlers) {
+    this.handlers = handlers;
     const options = { signal: this.events.signal };
     const scale = handlers.scale;
     canvas.addEventListener('pointerdown', event => {
+      // A primary pointer goes down only when no other pointer of its kind is: anything still listed was lost.
+      if (event.isPrimary) { this.pointers.clear(); this.suppressed = false; }
       this.pointers.add(event.pointerId);
+      if (this.pointers.size > 1) this.suppressed = true;
       this.handlers.hoverEnd();
       if (scale && event.pointerType === 'touch') {
         this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (this.touches.size === 2 && scale.active()) this.pinching = true;
         this.pinchDistance = this.distance();
       }
-      if (this.pointers.size > 1) { this.cancel(); return; }
+      if (this.pointers.size > 1 || this.suppressed) { this.cancel(); return; }
       if (!event.isPrimary || event.button !== 0) return;
       this.cancel();
       const timer = this.handlers.canHold?.() === false ? undefined : window.setTimeout(() => this.beginHold(), HOLD_DELAY_MS);
@@ -83,7 +96,7 @@ export class BattleInput {
     }, options);
     canvas.addEventListener('pointerup', event => {
       const g = this.gesture, own = g?.id === event.pointerId;
-      const tap = own && !g.holding && event.button === 0 && this.pointers.size === 1 && Math.hypot(event.clientX - g.x, event.clientY - g.y) <= SLOP;
+      const tap = own && !g.holding && !this.suppressed && event.button === 0 && this.pointers.size === 1 && Math.hypot(event.clientX - g.x, event.clientY - g.y) <= SLOP;
       this.releasePointer(event.pointerId);
       if (own) {
         if (g.holding) {
@@ -100,6 +113,10 @@ export class BattleInput {
       else this.releasePointer(event.pointerId);
     }, options);
     canvas.addEventListener('pointerleave', () => this.handlers.hoverEnd(), options);
+    // A pointer lifted anywhere (over a button, outside the window) is no longer down.
+    for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, event => {
+      if (event.target !== canvas) this.releasePointer(event.pointerId);
+    }, { ...options, capture: true });
     window.addEventListener('blur', () => this.reset(), options);
   }
 
@@ -113,6 +130,7 @@ export class BattleInput {
   }
   private releasePointer(id: number) {
     this.pointers.delete(id);
+    if (!this.pointers.size) this.suppressed = false;
     if (!this.touches.delete(id)) return;
     this.pinchDistance = this.distance();
     if (!this.touches.size) this.pinching = false;
@@ -131,10 +149,12 @@ export class BattleInput {
   }
   /** Abandons the current gesture without triggering it. */
   cancel() { this.finish(false); }
-  /** Abandons the gesture and forgets pressed pointers. */
+  /** True while a multi-touch gesture (or a reset) keeps the pointers still down from tapping. */
+  get multiTouch() { return this.suppressed; }
+  /** Abandons the gesture; pointers still down cannot tap when they lift. */
   reset() {
     this.cancel();
-    this.pointers.clear();
+    this.suppressed = this.pointers.size > 0;
     this.touches.clear();
     this.pinching = false;
     this.pinchDistance = undefined;
