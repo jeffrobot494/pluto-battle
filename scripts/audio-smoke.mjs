@@ -53,12 +53,12 @@ try {
     await page.click(`#preview-${id}`);
   }
   assert.deepEqual(await page.evaluate(() => window.__battle.audio.snapshot().volumes), Object.fromEntries(ids.map((id, i) => [id, levels[i]])));
-  // Probe the actual final audio bus, leaving the normal output connected.
+  // Probe the battle's two mixes (effects and end-of-battle themes), leaving the normal output connected.
   report.signal = await page.evaluate(async ids => {
     const audio = window.__battle.audio, context = audio.context;
     const analyser = context.createAnalyser(), silent = context.createGain();
     analyser.fftSize = 2048; silent.gain.value = 0;
-    audio.output.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
+    audio.output.connect(analyser); audio.themeOutput.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const rms = () => { const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data); return Math.sqrt(data.reduce((sum, n) => sum + n * n, 0) / data.length); };
     const result = {};
@@ -72,7 +72,7 @@ try {
       result[id] = { audible, muted: rms(), mutedSources: audio.snapshot().played[id] - before };
       audio.setVolume(id, level);
     }
-    audio.output.disconnect(analyser); analyser.disconnect(); silent.disconnect();
+    audio.output.disconnect(analyser); audio.themeOutput.disconnect(analyser); analyser.disconnect(); silent.disconnect();
     return result;
   }, ids);
   for (const [id, signal] of Object.entries(report.signal)) {
@@ -80,6 +80,26 @@ try {
     assert.ok(signal.muted < 0.000001, `${id}: mute output`);
     assert.equal(signal.mutedSources, 0);
   }
+  // The shared effects bus (audio-bus.ts) applies the Sound effects slider to every effect after its own channel.
+  report.effectsBus = await page.evaluate(async () => {
+    const bus = window.__audioBus(), audio = window.__battle.audio, preferences = window.__audioPreferences;
+    const analyser = bus.context.createAnalyser(), silent = bus.context.createGain();
+    analyser.fftSize = 2048; silent.gain.value = 0;
+    bus.effects.connect(analyser); analyser.connect(silent); silent.connect(bus.context.destination);
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const rms = () => { const data = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data); return Math.sqrt(data.reduce((sum, n) => sum + n * n, 0) / data.length); };
+    const effects = preferences.effectsVolume, level = audio.getVolume('sectoidDeath');
+    audio.setVolume('sectoidDeath', 100);
+    const measure = async volume => {
+      preferences.setEffectsVolume(volume); audio.stop(); await wait(60);
+      await audio.preview('sectoidDeath'); await wait(90); return rms();
+    };
+    const full = await measure(100), quiet = await measure(10);
+    audio.stop(); preferences.setEffectsVolume(effects); audio.setVolume('sectoidDeath', level);
+    bus.effects.disconnect(analyser); analyser.disconnect(); silent.disconnect();
+    return { full, quiet };
+  });
+  assert.ok(report.effectsBus.full > 0.0001 && report.effectsBus.quiet < report.effectsBus.full * 0.3, `effects slider: ${JSON.stringify(report.effectsBus)}`);
   await page.screenshot({ path: 'artifacts/sound-panel-desktop.png' });
   await page.evaluate(() => window.__battle.restart());
   assert.equal(await page.evaluate(() => window.__battle.audio.snapshot().activeVoices), 0);

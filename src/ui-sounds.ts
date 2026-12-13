@@ -1,21 +1,16 @@
-import { audioPreferences } from './audio-preferences.ts';
+import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
 
-/** Short synthesized menu feedback sounds (no downloads). Silent while the game is muted. */
-let context: AudioContext | undefined;
-/** Every menu sound connects here, scaled by the player's sound-effects level. */
+/** Short synthesized menu feedback sounds (no downloads), on the shared effects bus (audio-bus.ts). */
+/** Every menu sound connects here: the effects bus, which applies mute and the Sound effects slider. */
 let output: GainNode;
 
 function audio() {
-  if (audioPreferences.muted || audioPreferences.effectsVolume === 0 || typeof AudioContext === 'undefined') return undefined;
-  try {
-    if (!context) {
-      context = new AudioContext({ latencyHint: 'interactive' });
-      output = context.createGain(); output.connect(context.destination);
-    }
-    output.gain.value = audioPreferences.effectsVolume / 100;
-    if (context.state !== 'running') void context.resume().catch(() => {});
-    return context;
-  } catch { return undefined; }
+  if (!effectsAudible()) return undefined;
+  const bus = audioBus();
+  if (!bus) return undefined;
+  output = bus.effects;
+  void resumeAudio().catch(() => {});
+  return bus.context;
 }
 
 /** One soft square-wave blip: pitch in Hz, start offset and length in seconds. */

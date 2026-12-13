@@ -1,4 +1,5 @@
 import { audioPreferences, type AudioPreferences } from './audio-preferences.ts';
+import { audioBus, resumeAudio } from './audio-bus.ts';
 
 export type MusicContext = 'title' | 'mission' | 'ui';
 export const MUSIC_TRACKS = {
@@ -24,7 +25,10 @@ export interface MusicBackend {
   dispose(): void;
 }
 
-/** Streaming tracks have their own persistent bus; disposing a battlefield cannot stop it. */
+/**
+ * Streaming tracks play on the shared music bus (audio-bus.ts) through this backend's own level, which carries the
+ * Music slider and ducking; disposing a battlefield cannot stop it.
+ */
 class BrowserMusicBackend implements MusicBackend {
   private context?: AudioContext;
   private output?: GainNode;
@@ -33,11 +37,13 @@ class BrowserMusicBackend implements MusicBackend {
 
   unlock() {
     if (!this.context) {
-      this.context = new AudioContext();
+      const bus = audioBus();
+      if (!bus) return Promise.reject(new Error('No Web Audio'));
+      this.context = bus.context;
       this.output = this.context.createGain();
-      this.output.connect(this.context.destination);
+      this.output.connect(bus.music);
     }
-    return this.context.state === 'running' ? Promise.resolve() : this.context.resume();
+    return resumeAudio();
   }
 
   create(track: MusicContext, position: number, onError: () => void): MusicVoice {
@@ -100,8 +106,8 @@ class BrowserMusicBackend implements MusicBackend {
   }
 
   dispose() {
+    // The engine is shared (audio-bus.ts); only this backend's level leaves it.
     this.output?.disconnect();
-    if (this.context) void this.context.close().catch(() => {});
   }
 }
 

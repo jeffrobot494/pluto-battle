@@ -3,6 +3,7 @@ import { WEAPON_ID } from './config.ts';
 import { TURRET_EFFECT } from './vehicle-types.ts';
 import { audioPreferences } from './audio-preferences.ts';
 import { music as backgroundMusic } from './music.ts';
+import { audioBus, resumeAudio } from './audio-bus.ts';
 
 import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic, synthesizeSniperShot, type MusicTrack, type SoundId } from './audio-synthesis.ts';
 
@@ -43,11 +44,12 @@ const SNIPER_INTERVAL = 0.06;
 
 export class BattleAudio {
   private context?: AudioContext;
+  /** The effect channels' mix, into the shared effects bus (audio-bus.ts), which applies mute and the Sound effects slider. */
   private output?: GainNode;
   private compressor?: DynamicsCompressorNode;
-  /** Every effect channel (all but music) passes through this, at the player's sound-effects level. */
-  private effectsBus?: GainNode;
-  private effectsVolume = 100;
+  /** The end-of-battle themes' mix, into the shared music bus. */
+  private themeOutput?: GainNode;
+  private themeCompressor?: DynamicsCompressorNode;
   private channels = new Map<SoundId, GainNode>();
   private buffers = new Map<SoundId, AudioBuffer>();
   private voices = new Set<Voice>();
@@ -68,18 +70,16 @@ export class BattleAudio {
   private releaseDuck?: () => void;
   private readonly unsubscribePreferences: () => void;
   private readonly gestures = new AbortController();
+  private readonly stateChanged = () => this.onStateChange();
 
   constructor(onStateChange: () => void = () => {}) {
     this.onStateChange = onStateChange;
     this.volumes = audioPreferences.getVolumes();
     this.isMuted = audioPreferences.muted;
-    this.effectsVolume = audioPreferences.effectsVolume;
     this.unsubscribePreferences = audioPreferences.subscribe(() => {
       const wasMuted = this.isMuted;
       this.isMuted = audioPreferences.muted;
       this.volumes = audioPreferences.getVolumes();
-      this.effectsVolume = audioPreferences.effectsVolume;
-      this.effectsBus?.gain.setTargetAtTime(this.effectsVolume / 100, this.context!.currentTime, 0.008);
       for (const [id, channel] of this.channels) channel.gain.setTargetAtTime(this.volumes[id] / 100, this.context!.currentTime, 0.008);
       if (this.isMuted) this.stop();
       else {
@@ -111,17 +111,23 @@ export class BattleAudio {
     if (this.disposed || this.unavailable || this.isMuted) return false;
     try {
       if (!this.context) {
-        const context = this.context = new AudioContext({ latencyHint: 'interactive' });
-        const compressor = this.compressor = context.createDynamicsCompressor();
-        compressor.threshold.value = -16; compressor.knee.value = 15; compressor.ratio.value = 5;
-        compressor.attack.value = 0.003; compressor.release.value = 0.15;
-        const output = this.output = context.createGain(); output.gain.value = 0.7;
-        compressor.connect(output); output.connect(context.destination);
-        const effectsBus = this.effectsBus = context.createGain(); effectsBus.gain.value = this.effectsVolume / 100;
-        effectsBus.connect(compressor);
+        const bus = audioBus();
+        if (!bus) throw new Error('No Web Audio');
+        const context = this.context = bus.context;
+        // Effects and themes are each compressed, then leave on their own bus so only effects follow the effects slider.
+        const mix = (into: GainNode) => {
+          const compressor = context.createDynamicsCompressor();
+          compressor.threshold.value = -16; compressor.knee.value = 15; compressor.ratio.value = 5;
+          compressor.attack.value = 0.003; compressor.release.value = 0.15;
+          const output = context.createGain(); output.gain.value = 0.7;
+          compressor.connect(output); output.connect(into);
+          return { compressor, output };
+        };
+        ({ compressor: this.compressor, output: this.output } = mix(bus.effects));
+        ({ compressor: this.themeCompressor, output: this.themeOutput } = mix(bus.music));
         for (const { id } of SOUND_EFFECTS) {
           const channel = context.createGain(); channel.gain.value = this.volumes[id] / 100;
-          channel.connect(id === 'music' ? compressor : effectsBus); this.channels.set(id, channel);
+          channel.connect(id === 'music' ? this.themeCompressor : this.compressor); this.channels.set(id, channel);
           // The worker prepares themes separately from the short effects.
           if (id === 'music') continue;
           const samples = synthesizeEffect(id, context.sampleRate);
@@ -131,9 +137,10 @@ export class BattleAudio {
         const sniper = synthesizeSniperShot(context.sampleRate);
         this.sniperBuffer = context.createBuffer(1, sniper.length, context.sampleRate);
         this.sniperBuffer.getChannelData(0).set(sniper);
-        context.onstatechange = () => this.onStateChange();
+        // The engine is shared, so listen rather than take its one onstatechange slot.
+        context.addEventListener('statechange', this.stateChanged);
       }
-      if (this.context.state !== 'running') await this.context.resume();
+      await resumeAudio();
       this.onStateChange(); return this.context.state === 'running';
     } catch {
       this.unavailable = true; this.onStateChange(); return false;
@@ -203,7 +210,7 @@ export class BattleAudio {
 
   private play(id: SoundId, position: number, preview = false, rate = 1, sniper = false) {
     const context = this.context, buffer = sniper ? this.sniperBuffer : this.buffers.get(id);
-    if (this.disposed || this.isMuted || document.hidden || !context || context.state !== 'running' || this.volumes[id] === 0 || this.effectsVolume === 0 || !buffer) return;
+    if (this.disposed || this.isMuted || document.hidden || !context || context.state !== 'running' || this.volumes[id] === 0 || audioPreferences.effectsVolume === 0 || !buffer) return;
     const now = context.currentTime, key = sniper ? 'sniper' : id;
     if (!preview && now < (this.nextPlay.get(key) ?? 0)) return;
     // Keep both mobile CPU cost and a 1,000-soldier battle's mix bounded.
@@ -230,7 +237,8 @@ export class BattleAudio {
     this.unsubscribePreferences(); this.gestures.abort();
     this.disposed = true; this.stop();
     for (const channel of this.channels.values()) channel.disconnect();
-    this.effectsBus?.disconnect(); this.compressor?.disconnect(); this.output?.disconnect();
-    if (this.context) { this.context.onstatechange = null; void this.context.close().catch(() => {}); }
+    for (const node of [this.compressor, this.output, this.themeCompressor, this.themeOutput]) node?.disconnect();
+    // The engine itself is shared (audio-bus.ts) and stays open.
+    this.context?.removeEventListener('statechange', this.stateChanged);
   }
 }

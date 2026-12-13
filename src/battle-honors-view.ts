@@ -10,7 +10,7 @@ import { makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierRankMaterial
   sniperBodyGeometry, sniperBodyMaterial, sniperLensGeometry, sniperLensMaterial,
   sniperLaserGeometry, sniperLaserMaterial, sniperLaserPose } from './soldier-model.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
-import { audioPreferences } from './audio-preferences.ts';
+import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
 
 /** A single shared 3D stage, regardless of the number of tied honorees. */
 export function mountBattleHonors(settings: GameSettings, promote: (id: number) => void) {
@@ -114,24 +114,21 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     model(shownLevel, shownLevel - 1, reduced() || elapsed >= 175 ? 1 : 0);
     if (!reduced()) frame = requestAnimationFrame(animate); else { animationFrom = undefined; card.classList.remove('celebrating'); }
   }
-  // A short local fanfare uses the shared mute and music volume preferences; no asset download or external service.
-  let audio: AudioContext | undefined;
-  const stopSound = () => { void audio?.close().catch(() => {}); audio = undefined; };
-  const unsubscribe = audioPreferences.subscribe(() => { if (audioPreferences.muted || audioPreferences.getVolume('music') === 0) stopSound(); });
-  function unlockSound() {
-    if (audioPreferences.muted || audioPreferences.getVolume('music') === 0) return;
-    try { audio ??= new AudioContext(); void audio.resume().catch(() => {}); } catch { /* Audio is optional. */ }
-  }
+  // A short local fanfare on the shared effects bus (mute and the Sound effects slider); no asset download.
+  /** Called in the tap, so the browser lets the engine start. */
+  const unlockSound = () => { if (effectsAudible() && audioBus()) void resumeAudio().catch(() => {}); };
   function celebrateSound() {
-    if (audioPreferences.muted || audioPreferences.getVolume('music') === 0) return;
+    if (!effectsAudible()) return;
     try {
-      unlockSound(); const context = audio; if (!context) return;
+      const bus = audioBus(); if (!bus) return;
+      void resumeAudio().catch(() => {});
+      const context = bus.context;
       [523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
         const voice = context.createOscillator(), gain = context.createGain(), start = context.currentTime + i * .1;
         voice.type = 'triangle'; voice.frequency.value = frequency;
-        gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(.09 * audioPreferences.getVolume('music') / 100, start + .015);
+        gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(.045, start + .015);
         gain.gain.exponentialRampToValueAtTime(.001, start + .3);
-        voice.connect(gain); gain.connect(context.destination); voice.start(start); voice.stop(start + .32);
+        voice.connect(gain); gain.connect(bus.effects); voice.start(start); voice.stop(start + .32);
       });
     } catch { /* Promotion remains usable without audio support. */ }
   }
@@ -179,7 +176,7 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     if (index < 0) return;
     selected = index; render(); unlockSound(); promote(honors[selected].soldier.id);
   }, update(next: BattleHonor[], pending: boolean) { honors = next; busy = pending; render(); }, dispose() {
-    disposed = true; cancelAnimationFrame(frame); observer.disconnect(); unsubscribe(); stopSound();
+    disposed = true; cancelAnimationFrame(frame); observer.disconnect();
     group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); const materials = Array.isArray(object.material) ? object.material : [object.material]; materials.forEach(m => m.dispose()); } });
     renderer.dispose();
   } };
