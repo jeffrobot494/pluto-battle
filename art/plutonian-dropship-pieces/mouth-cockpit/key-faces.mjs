@@ -14,8 +14,8 @@ const art = {
     glyph:'<text x="120" y="68" text-anchor="middle" fill="#172100" font-family="Arial, sans-serif" font-size="43" font-weight="900" letter-spacing="1">LAUNCH</text>',
   },
   machine_gun: {
-    ink:'#c6f854',fill:'#263015',edge:'#b8ff1a',
-    glyph:'<g transform="translate(25 31) scale(3.5)" fill="#c6f854" fill-rule="evenodd"><path d="M0 2h4l2 1h2V1h7l1 1h5v1h5v1h-5v1h-6v2h-2l1 4h-3l-1-4H8l-2 3H4l1-4H2v2H0z M1.4 3.4v1.2h3V3.4z M8.4 5v1.1h2V5z"/><path d="M17 0h1v3h-1z"/></g>',
+    ink:'#d9d2e3',fill:'#2e2430',edge:'#765a70',
+    glyph:'<g transform="translate(25 31) scale(3.5)" fill="#d9d2e3" fill-rule="evenodd"><path d="M0 2h4l2 1h2V1h7l1 1h5v1h5v1h-5v1h-6v2h-2l1 4h-3l-1-4H8l-2 3H4l1-4H2v2H0z M1.4 3.4v1.2h3V3.4z M8.4 5v1.1h2V5z"/><path d="M17 0h1v3h-1z"/></g>',
   },
   sniper: { ink:'#7fd6ff',fill:'#2e2430',edge:'#765a70',glyph:canonical('sniper') },
   rocket: { ink:'#ff6b3d',fill:'#2e2430',edge:'#765a70',glyph:canonical('rocket') },
@@ -24,20 +24,21 @@ const art = {
 export async function applyKeyFace(doc,primitive,key,parent,buffer) {
   const {min,max,carrier,rotation,center}=layout[key];
   const {ink,fill,edge,glyph}=art[key];
-  const launch=key==='launch', selected=key==='machine_gun';
+  // No key is painted as selected: the game lights the selected one (src/hatch-scene.ts on task/hatch-deploy).
+  const launch=key==='launch', filled=launch||key==='machine_gun';
   const w=launch?240:144,h=106;
   const faceOutline=`M17 4H${w-17}L${w-5} 17V89L${w-17} 102H17L5 89V17Z`;
-  const face=launch || selected ? glyph : '<g transform="translate(32 13) scale(4)" fill="none" stroke="'+ink+'" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</g>';
+  const face=filled ? glyph : '<g transform="translate(32 13) scale(4)" fill="none" stroke="'+ink+'" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</g>';
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'
-    +'<defs><linearGradient id="face" x2="0%" y2="100%"><stop stop-color="'+fill+'"/><stop offset="1" stop-color="'+(launch?'#85bc02':selected?'#171c10':'#17131d')+'"/></linearGradient></defs>'
+    +'<defs><linearGradient id="face" x2="0%" y2="100%"><stop stop-color="'+fill+'"/><stop offset="1" stop-color="'+(launch?'#85bc02':'#17131d')+'"/></linearGradient></defs>'
     +'<rect width="100%" height="100%" fill="#15101b"/>'
-    +'<path d="'+faceOutline+'" fill="url(#face)" stroke="'+edge+'" stroke-width="'+(launch||selected?5:3)+'"/>'
+    +'<path d="'+faceOutline+'" fill="url(#face)" stroke="'+edge+'" stroke-width="'+(launch?5:3)+'"/>'
     +'<path d="M18 93H'+(w-18)+'" stroke="'+edge+'" stroke-opacity=".28" stroke-width="2"/>'
     +face+'</svg>';
   const png=await sharp(Buffer.from(svg)).png().toBuffer();
   const texture=doc.createTexture(key+'_legend').setImage(png).setMimeType('image/png');
   primitive.getMaterial().setBaseColorFactor(launch?[.55,.74,.33,1]:[.74,.74,.74,1]).setBaseColorTexture(texture)
-    .setEmissiveTexture(texture).setEmissiveFactor(launch?[.29,.62,.07]:selected?[.36,.58,.20]:[.33,.33,.33])
+    .setEmissiveTexture(texture).setEmissiveFactor(launch?[.29,.62,.07]:[.33,.33,.33])
     .setMetallicFactor(0).setRoughnessFactor(.72);
   const positions=primitive.getAttribute('POSITION');
   const normals=primitive.getAttribute('NORMAL').getArray();

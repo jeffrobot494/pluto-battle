@@ -37,7 +37,7 @@ The provisional hub clearance box spans Forma x ±0.65, y 1.00–2.30 and z ≤ 
 - A stepped sill carries six faceted lower teeth in alternating large and small pairs. Twin short housings and the bevelled keel form the chin.
 - Three lightly tinted panes sit inside the lip with two slim mullions and one uninterrupted center pane. The pilot reference drove the deep rake. In exterior views the glazing therefore appears taller than in the V6 painting.
 - The rear is open for interior use. The rear closure, liner, rear light strip and their mounting points were removed. The nominal brow seam, side profile behind the fangs and hub envelope remain inferred. The reference sheet records the earlier closed-back concept.
-- The lower panel follows the concept's angled side rails, stepped center bridge, lower gasket and recessed button bays at the fixed pilot camera. The four chamfered cap footprints are traced from the concept and sit on the tilted carrier. LAUNCH is on the left and machine gun remains selected on the right. The sniper and rocket caps reuse the stroke paths and colors from `src/upgrades.ts`.
+- The lower panel follows the concept's angled side rails, stepped center bridge, lower gasket and recessed button bays at the fixed pilot camera. The four chamfered cap footprints are traced from the concept and sit on the tilted carrier. LAUNCH is on the left and the three weapon keys on the right. No weapon key is painted as selected (the game lights the selected one). The machine gun cap uses a filled pale glyph; the sniper and rocket caps reuse the stroke paths and colors from `src/upgrades.ts`.
 
 ## Rebuild and verify
 
