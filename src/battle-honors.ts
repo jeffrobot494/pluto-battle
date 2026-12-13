@@ -33,5 +33,5 @@ export function promoteHonorees(soldiers: MissionSoldier[], honors: readonly Bat
 export function promoteHonoree(soldiers: MissionSoldier[], honor: BattleHonor, cap: number): MissionSoldier[] {
   const current = soldiers.find(s => s.id === honor.soldier.id);
   if (!current || current.level !== honor.soldier.level || current.level >= cap || honor.promoted) throw new Error('This soldier cannot be promoted now.');
-  return soldiers.map(s => s.id === current.id ? { ...s, level: promotedLevel(s.level, cap) } : s);
+  return promoteHonorees(soldiers, [honor], cap).soldiers;
 }

@@ -234,6 +234,8 @@ export class MissionAttempt {
     return cast;
   }
 
+  /** The weapons of the arms the cockpit shows (hatchCategories); canJump and the battle's `hatch` flag use them. */
+  hatchWeapons: readonly number[] = HATCH_WEAPONS;
   /** Soldiers in the air from the hatch, in jump order. */
   get airborne(): readonly MissionSoldier[] { return [...this.jumping.values()]; }
   /** The reserve: soldiers who have not left the ship (shared by hatch jumps and the drop pod ability). */
@@ -259,8 +261,11 @@ export class MissionAttempt {
     const plain = reserve.find(soldier => deployCategoryOf(soldier.inventory).weapon === WEAPON_ID.rifle) ?? reserve[0];
     return { soldier: plain, price, bought: weapon };
   }
-  /** Whether any hatch jump is possible now with some weapon (landing ground aside). */
-  canJump() { return HATCH_WEAPONS.some(weapon => 'soldier' in this.hatchCandidate(weapon)); }
+  /**
+   * Whether any hatch jump is possible now with some weapon (landing ground aside). Pass the weapons of the arms the
+   * cockpit shows (hatchCategories) so this agrees with what the player can choose.
+   */
+  canJump(weapons: readonly number[] = this.hatchWeapons) { return weapons.some(weapon => 'soldier' in this.hatchCandidate(weapon)); }
 
   /**
    * Sends one soldier out of the hatch with `weapon`, landing at x/z after `flight` seconds. The soldier, any weapon bought

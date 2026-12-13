@@ -21,6 +21,14 @@ not committed here). This log is refreshed at every integration checkpoint.
 (painted zone one-seat dozer), and `every published campaign mission deploys its full starting army outside the enemy
 clearance` (77 s). `tsc --noEmit` clean.
 
+### Baseline browser smokes (measured on `task/hatch-deploy` 7e4f5fa)
+
+- `frontend-smoke.mjs` fails at baseline (timeout at line 48, "Choose a planet" after keyboard activation): pre-existing.
+- `campaign-smoke.mjs` fails at baseline (timeout at line 196): pre-existing; on integration it now stops earlier (line 172)
+  on an old-flow assertion.
+- `promotion-smoke.mjs` and `frontend-navigation-smoke.mjs` assert the old flow (forced Promote button, Simulate
+  buttons) and must be rewritten for the new behaviour in G.
+
 ## Packages
 
 | Package | Owner | Branch | Status | Notes |
@@ -28,8 +36,8 @@ clearance` (77 s). `tsc --noEmit` clean.
 | A · Foundation | lead | `codex/pluto-loop-integration` | contracts landed | see below |
 | B · Bridge | worker | `codex/pluto-loop-bridge` | — | |
 | C · Cockpit | worker | `codex/pluto-loop-cockpit` | — | |
-| D · Progression | worker | `codex/pluto-loop-progression` | — | |
-| E · Results | worker | `codex/pluto-loop-results` | — | |
+| D · Progression | worker | `codex/pluto-loop-progression` | merged (7b5ff82) | `incomeByCampaign` additive save field; 10 cr + 1 recruit/h test rates; 24 h catch-up cap; Epsilon IV `creditReward: 30` (proposal); 19 income tests + 2 campaign tests; `docs/pluto-loop-balance.md`. Lead follow-up f06b451: background income conflicts no longer show an error. Hosted time/storage unverified until run in the RUN host. |
+| E · Results | worker | `codex/pluto-loop-results` | started from f06b451 | |
 | F · Sound & guidance | worker | `codex/pluto-loop-sound` | — | |
 | G · End-to-end | lead | integration | — | |
 

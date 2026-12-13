@@ -1,5 +1,5 @@
-/* Hatch deployment (dev prototype, ?ramp; src/hatch-deploy.ts): the landing X, the weapon-key labels, the LAUNCH buzzer.
-   The windows onto the battlefield stay free of controls: the buzzer and the key labels sit on the cockpit console. */
+/* Hatch deployment (src/hatch-deploy.ts): the landing X, the cannon arms' hit regions and labels, the LAUNCH buzzer.
+   The middle of the glazing stays free of controls: the arms come in from the corners, the buzzer sits on the console. */
 .hatch-ui { position: absolute; inset: 0; pointer-events: none; z-index: 3; font-family: system-ui, sans-serif; }
 
 /* The landing X: small, flashing, centred on its ground point. */
@@ -10,17 +10,35 @@
 .hatch-target span:last-child { transform: rotate(-45deg); }
 @keyframes hatch-flash { 50% { background: #f6ffdf; box-shadow: 0 0 10px #f6ffdf; } }
 
-/* Weapon-key labels, centred just above their keys on the cockpit console; tapping one selects its gun, like the key. */
-.hatch-rack-label { position: absolute; left: 0; top: 0; pointer-events: auto; display: grid; gap: 1px; min-width: 0; max-width: 40px; white-space: normal;
-  padding: 1px 3px; margin: 0; transform-origin: 0 0; translate: -50% calc(-100% - 2px); border: 1px solid var(--holo-dim); border-radius: 5px;
-  background: var(--holo-tint); color: var(--holo-ink-dim); text-align: center; font: 600 10px/1.15 system-ui, sans-serif;
+/* Cannon-arm hit regions (one per soldier type), centred on each arm's nozzle segment and moving with it. A label shows
+   the type and how many are aboard, or the next one's price. The selected arm's label is filled and marked with a
+   pointer (shape, not only colour); an arm that cannot send anyone is dashed. */
+.hatch-arms { position: absolute; inset: 0; pointer-events: none; }
+.hatch-arm, .mission-battle .hatch-ui .hatch-arm { position: absolute; left: 0; top: 0; width: 64px; height: 64px; min-width: 0; min-height: 0; padding: 0; margin: 0;
+  pointer-events: auto; appearance: none; border: 0; border-radius: 50%; background: transparent; box-shadow: none; will-change: transform;
   cursor: var(--cursor-dart, pointer); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.hatch-rack-label strong { font-size: 10.5px; color: var(--holo-ink); letter-spacing: .02em; }
-.hatch-rack-label small { font-size: 9px; color: var(--holo-money); font-variant-numeric: tabular-nums; }
-.hatch-rack-label.selected { border-color: var(--holo); box-shadow: var(--holo-glow-strong); color: var(--holo-ink); }
-.hatch-rack-label.selected strong { color: var(--holo); text-shadow: var(--holo-text-glow); }
-.hatch-rack-label.locked { opacity: .55; }
-.hatch-rack-label.locked small { color: var(--holo-ink-dim); }
+.hatch-arm:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
+.hatch-arm-label { position: absolute; left: 50%; bottom: calc(100% - 14px); translate: -50% 0; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 4px;
+  padding: 2px 6px 2px 4px; border: 1px solid var(--holo-dim); border-radius: 6px; background: var(--holo-tint); color: var(--holo-ink-dim);
+  font: 700 10px/1.1 system-ui, sans-serif; white-space: nowrap; pointer-events: none; transition: transform .15s ease-out; }
+.hatch-arm[data-label="below"] .hatch-arm-label { bottom: auto; top: calc(100% - 6px); }
+.hatch-arm[data-label="above"] .hatch-arm-label { bottom: calc(100% - 6px); }
+.hatch-arm-label i { grid-row: span 2; width: 18px; height: 18px; display: grid; place-items: center; }
+.hatch-arm-label i svg { width: 18px; height: 18px; }
+.hatch-arm-label strong { font-size: 11px; color: var(--holo-ink); }
+.hatch-arm-label small { font: 600 9.5px/1.1 system-ui, sans-serif; color: var(--holo-ink-dim); font-variant-numeric: tabular-nums; }
+.hatch-arm.paid .hatch-arm-label small { color: var(--holo-money); }
+.hatch-arm.selected .hatch-arm-label { border-color: var(--holo); background: var(--holo-tint-strong); box-shadow: var(--holo-glow-strong); transform: scale(1.12); }
+.hatch-arm.selected .hatch-arm-label strong { color: var(--holo); text-shadow: var(--holo-text-glow); }
+.hatch-arm.selected .hatch-arm-label::after { content: ''; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: 6px solid transparent; border-top-color: var(--holo); }
+.hatch-arm.selected[data-label="below"] .hatch-arm-label::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--holo); }
+.hatch-arm.empty .hatch-arm-label { border-style: dashed; opacity: .75; }
+.hatch-arm.empty .hatch-arm-label small { color: var(--holo-threat, #ff8a6a); }
+@media (prefers-reduced-motion: reduce) { .hatch-arm-label { transition: none; } .hatch-arm.selected .hatch-arm-label { transform: none; } }
+
+/* The next launch's price, just above LAUNCH, whenever the next soldier needs a weapon bought. */
+.hatch-price { position: absolute; left: 0; top: 0; margin: 0; translate: -50% calc(-100% - 4px); padding: 2px 7px; border: 1px solid var(--holo-money); border-radius: 6px;
+  background: var(--holo-tint-strong); color: var(--holo-money); font: 700 11px/1.2 system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
 
 /* Feedback: why a jump or an X was refused, just above the deck. */
 .hatch-message { position: absolute; left: 10px; right: 10px; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center; margin: 0;
@@ -41,4 +59,5 @@
 .hatch-buzzer.dome.pressed { transform: translateY(7px); filter: brightness(.86);
   box-shadow: 0 2px 0 #0b0f0c, 0 4px 8px #000c, inset 0 6px 14px #0a3a02cc, 0 0 30px #8dff3caa; }
 .hatch-buzzer.dome[aria-disabled="true"] { filter: saturate(.25) brightness(.65); box-shadow: 0 9px 0 #0b0f0c, 0 12px 18px #000c, inset 0 -8px 14px #0006; }
-.hatch-ui.ended .hatch-buzzer, .hatch-ui.ended .hatch-racks, .hatch-ui.ended .hatch-message { display: none; }
+.hatch-message.anchored { left: 0; right: auto; bottom: auto; top: 0; max-width: min(300px, calc(100% - 16px)); }
+.hatch-ui.ended .hatch-buzzer, .hatch-ui.ended .hatch-arms, .hatch-ui.ended .hatch-message, .hatch-ui.ended .hatch-price { display: none; }

@@ -2,7 +2,7 @@ import { audioPreferences } from './audio-preferences.ts';
 import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
 
 /**
- * The dropship's thrusters, heard from inside the hold (dev ramp prototype, with ship-camera.ts): a low engine grumble
+ * The dropship's thrusters, heard from inside the hold (with ship-camera.ts): a low engine grumble
  * while hovering that opens into a rocket roar, like a missile leaving its silo, as the ship works harder.
  *
  * Smooth filtered noise sounds like wind (user, 2026-12-12, twice), so the roar is built from rough noise instead
@@ -19,7 +19,7 @@ import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
  */
 
 /** Grumble level and cutoff (Hz) at hover and at full thrust. */
-const GRUMBLE = [0.16, 0.3], GRUMBLE_CUTOFF = [220, 320];
+const GRUMBLE = [0.2, 0.37], GRUMBLE_CUTOFF = [270, 390];
 /**
  * Roar level at hover and full thrust. Loudness follows the cube of the throttle, so middling speeds stay near the
  * hover level and only full thrust roars (user, 2026-12-12: louder peak, quieter at median speed).
@@ -28,9 +28,9 @@ const ROAR = [0, 1.1];
 /** Roar low-pass cutoff (Hz) and saturation drive at idle and full thrust, and its bass lift (dB below ROAR_BASS Hz). */
 const ROAR_CUTOFF = [140, 420], ROAR_DRIVE = [1.5, 5], ROAR_BASS = 110, ROAR_BASS_GAIN = 8;
 /** Overall level, before the compressor. */
-const MASTER = 0.6;
+const MASTER = 0.69;
 /** Seconds for the grumble to follow the throttle (it already eases with the ship), and for the roar to spool. */
-const GLIDE = 0.12, SPOOL = 0.35;
+const GLIDE = 0.12, SPOOL = 0.23;
 /** Fade in when the sound starts, and out when muted or disposed (seconds). */
 const FADE = 0.6;
 /**
