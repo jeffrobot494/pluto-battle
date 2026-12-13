@@ -163,8 +163,8 @@ export function insideClearance(level: Level, x: number, z: number, circles = en
  * matches the battle's own navigation grid. Each node must also hold a soldier at its own radius: the stand test samples
  * slope at the body's edge, so a node walkable for the navigation's padded radius can still be too steep for the soldier.
  */
-export function freeSpawnNodes(level: Level, defaults: TuningDefaults = {}, allowed?: (x: number, z: number, region: number) => boolean) {
-  const { navigation } = levelTerrain(level, defaults), circles = enemyClearance(level), world = staticWorld(navigation.terrain);
+export function freeSpawnNodes(level: Level, defaults: TuningDefaults = {}, allowed?: (x: number, z: number, region: number) => boolean, clearance = true) {
+  const { navigation } = levelTerrain(level, defaults), circles = clearance ? enemyClearance(level) : [], world = staticWorld(navigation.terrain);
   const nodes: number[] = [], x: number[] = [], z: number[] = [];
   for (let node = 0; node < navigation.walkable.length; node++) {
     if (navigation.regions[node] < 0) continue;
@@ -181,6 +181,10 @@ function presetDeployment(mission: PreparedMission, total: number) {
     && centers.some(center => (x - center.x) ** 2 + (z - center.z) ** 2 <= reach ** 2);
 }
 
+/** Ground hatch jumpers (?ramp) may land on: every walkable node in any region, enemy formations included. */
+export function landingNodes(mission: PreparedMission) {
+  return freeSpawnNodes(mission.level, mission.defaults, undefined, false);
+}
 /** Ground a player soldier may start on in this mission: free deployment ground, or the preset starting positions. */
 export function deploymentNodes(mission: PreparedMission, total: number) {
   return freeSpawnNodes(mission.level, mission.defaults, mission.level.spawnMode === 'free' ? undefined : presetDeployment(mission, total));

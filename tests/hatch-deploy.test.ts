@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CONFIG, WEAPON_ID } from '../src/config.ts';
 import { CAMPAIGN_PRICES, sampleLibrary } from '../src/content.ts';
-import { deployArmy, deploymentNodes, hatchSpawn, openingArmy, prepareMission, type MissionArmy } from '../src/mission.ts';
+import { deployArmy, landingNodes, hatchSpawn, openingArmy, prepareMission, type MissionArmy } from '../src/mission.ts';
 import { MissionAttempt, type AttemptRules } from '../src/mission-attempt.ts';
 import { ReplayPlayer, ReplayRecorder } from '../src/replay.ts';
 import { LANDING_REACH, landingSpot, streamTotal, targetIssue } from '../src/hatch-targeting.ts';
@@ -17,7 +17,7 @@ function hatchBattle(count = 6, credits = 0, edit?: (army: MissionArmy) => void)
   army.credits = credits;
   edit?.(army);
   const prepared = prepareMission(level);
-  const ground = deploymentNodes(prepared, army.soldiers.length);
+  const ground = landingNodes(prepared);
   const battle = deployArmy(prepared, structuredClone(army), hatchSpawn());
   const attempt = new MissionAttempt(battle, army, rules);
   // A landing X on the player's side of the field, well clear of the enemy.
@@ -187,7 +187,7 @@ test('hatch jumps are recorded and replay to the same landings', () => {
   assert.equal(again.attempt.available, live.attempt.available, 'the replayed attempt charged the same purchase');
 });
 
-test('landing spots spread around the X and run out; blocked targets are refused', () => {
+test('landing spots spread around the X and run out; any ground takes the X', () => {
   const { sim, ground, target } = hatchBattle(2);
   const promised: { x: number; z: number }[] = [];
   for (let spot; (spot = landingSpot(sim, ground, target, promised));) promised.push(spot);
@@ -195,8 +195,8 @@ test('landing spots spread around the X and run out; blocked targets are refused
   assert.ok(promised.every(p => Math.hypot(p.x - target.x, p.z - target.z) <= LANDING_REACH + 1e-9));
   assert.ok(promised.every((p, i) => promised.every((q, j) => i === j || Math.hypot(p.x - q.x, p.z - q.z) >= 0.9)), 'spread out, not stacked');
   assert.equal(targetIssue(ground, target), '');
-  assert.match(targetIssue(ground, null), /open ground/);
-  assert.match(targetIssue(ground, { x: 1e5, y: 0, z: 1e5 }), /No landing/);
+  assert.match(targetIssue(ground, null), /at the ground/);
+  assert.equal(targetIssue(ground, { x: 1e5, y: 0, z: 1e5 }), '');
 });
 
 test('the buzzer stream: one at once, then 5 by 1 s, 20 by 2 s, 50 by 3 s', () => {

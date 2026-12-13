@@ -3,7 +3,7 @@ import './hatch-deploy.css';
 import { CONFIG, WEAPON_ID } from './config.ts';
 import { CAMPAIGN_PRICES } from './content.ts';
 import type { GroundPoint } from './battle-input.ts';
-import { deploymentNodes, type PreparedMission } from './mission.ts';
+import { landingNodes, type PreparedMission } from './mission.ts';
 import { HATCH_WEAPONS, type MissionAttempt } from './mission-attempt.ts';
 import { jumpFlight } from './hatch-jumps.ts';
 import { HatchScene } from './hatch-scene.ts';
@@ -77,7 +77,7 @@ export class HatchDeploy {
   constructor(private readonly viewport: HTMLElement, private readonly renderer: BattleRenderer, mission: PreparedMission, armySize: number,
     private readonly host: HatchHost, unlocked: (id: UpgradeId) => boolean) {
     this.unlocked = unlocked;
-    this.ground = deploymentNodes(mission, armySize);
+    this.ground = landingNodes(mission);
     renderer.foreground = this.scene; renderer.setShipView(true);
     this.air = new AirborneJumpers(renderer.scene);
     this.root.className = 'hatch-ui';

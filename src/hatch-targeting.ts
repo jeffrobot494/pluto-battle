@@ -27,16 +27,16 @@ export const LANDING_REACH = 7;
 /** Room kept between landing spots and anyone standing (centre to centre, world units). */
 export const LANDING_SPACING = 0.95;
 
-/** Ground the player may land on: mission.ts deploymentNodes (walkable, outside the enemy formations' clearance). */
+/** Ground the player may land on: mission.ts landingNodes (every walkable node, no enemy no-deploy zones). */
 export interface LandingGround { readonly x: readonly number[]; readonly z: readonly number[] }
 
 /**
- * Why the X cannot be placed at `point`, or '' when it can: it must be on landing ground (or within a node of it).
+ * Why the X cannot be placed at `point`, or '' when it can. Any ground will do (user, 2026-12-12: deploy anywhere at all
+ * times); jumpers land on the nearest landing ground with room (landingSpot).
  */
-export function targetIssue(ground: LandingGround, point: GroundPoint | null) {
-  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return 'Aim through the hatch at open ground.';
-  for (let i = 0; i < ground.x.length; i++) if ((ground.x[i] - point.x) ** 2 + (ground.z[i] - point.z) ** 2 <= 1.2 ** 2) return '';
-  return 'No landing there. Choose open ground outside the enemy formations.';
+export function targetIssue(_ground: LandingGround, point: GroundPoint | null) {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return 'Aim through the hatch at the ground.';
+  return '';
 }
 
 /**
