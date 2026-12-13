@@ -1,6 +1,6 @@
 import { NodeIO, Document } from '@gltf-transform/core';
 import { joinPrimitives, mergeDocuments, prune, dedup, cloneDocument } from '@gltf-transform/functions';
-import { readdir, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 
 import { fileURLToPath } from 'node:url';
 import { applyKeyFace } from './key-faces.mjs';
@@ -15,22 +15,33 @@ const scene = doc.createScene('Mouth cockpit');
 const cockpit = doc.createNode('dropmouth_cockpit');
 scene.addChild(cockpit);
 
-const groups = new Map();
+const partsBySegment = {
+  roof: ['brow', 'header', 'top_rail', 'upper_teeth', 'fangs', 'roof_lights'],
+  glazing: ['glass', 'glazing_frame'],
+  bottom: ['jaw', 'sill', 'console', 'lower_teeth', 'chin', 'chin_recess', 'chin_lights',
+    'key_launch', 'key_machine_gun', 'key_sniper', 'key_rocket'],
+  exterior: ['cheeks', 'keel'],
+};
 const materials = new Map();
-for (const fileName of (await readdir(file(raw))).filter((name) => name.endsWith('.glb'))) {
-  const input = await io.read(fileURLToPath(file(raw + fileName)));
-  const mapping = mergeDocuments(doc, input);
-  for (const node of input.getRoot().listNodes()) {
-    const mesh = node.getMesh();
-    if (!mesh) continue;
+let triangles = 0;
+for (const [segment, parts] of Object.entries(partsBySegment)) {
+  const segmentNode = doc.createNode('dropmouth_' + segment);
+  cockpit.addChild(segmentNode);
+  const groups = new Map();
+  for (const part of parts) {
+    const input = await io.read(fileURLToPath(file(raw + part + '.glb')));
+    const node = input.getRoot().listNodes().find((node) => node.getName() === 'dropmouth_' + part);
+    if (!node?.getMesh()) throw new Error('Missing Forma mesh for ' + part);
     if (node.getWorldMatrix().some((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) > 1e-6)) {
       throw new Error('Forma must export baked coordinates: ' + node.getName());
     }
-    const part = node.getName().replace(/^dropmouth_/, '');
-    const key = part.match(/^key_(launch|machine_gun|sniper|rocket)(?:_|$)/)?.[1] ?? 'static';
-    const byMaterial = groups.get(key) ?? new Map();
-    groups.set(key, byMaterial);
-    for (const source of mesh.listPrimitives()) {
+    const mapping = mergeDocuments(doc, input);
+    const key = part.startsWith('key_') ? part.slice(4) : null;
+    const parent = key ? doc.createNode(key) : segmentNode;
+    if (key) segmentNode.addChild(parent);
+    const byMaterial = groups.get(parent) ?? new Map();
+    groups.set(parent, byMaterial);
+    for (const source of node.getMesh().listPrimitives()) {
       const primitive = mapping.get(source);
       const name = primitive.getMaterial().getName();
       if (!materials.has(name)) materials.set(name, primitive.getMaterial());
@@ -40,19 +51,14 @@ for (const fileName of (await readdir(file(raw))).filter((name) => name.endsWith
       byMaterial.set(name, batch);
     }
   }
-}
-let triangles = 0;
-for (const key of ['static', 'launch', 'machine_gun', 'sniper', 'rocket']) {
-  const byMaterial = groups.get(key);
-  if (!byMaterial) throw new Error('Missing cockpit geometry group: ' + key);
-  const parent = key === 'static' ? cockpit : doc.createNode(key);
-  if (parent !== cockpit) cockpit.addChild(parent);
-  for (const [name, primitives] of byMaterial) {
-    const joined = primitives.length === 1 ? primitives[0].clone() : joinPrimitives(primitives);
-    if (key !== 'static') await applyKeyFace(doc, joined, key, parent, buffer);
-    const id = key + '_' + name;
-    parent.addChild(doc.createNode(id).setMesh(doc.createMesh(id).addPrimitive(joined)));
-    triangles += (joined.getIndices()?.getCount() ?? joined.getAttribute('POSITION').getCount()) / 3;
+  for (const [parent, byMaterial] of groups) {
+    for (const [name, primitives] of byMaterial) {
+      const joined = primitives.length === 1 ? primitives[0].clone() : joinPrimitives(primitives);
+      if (parent !== segmentNode) await applyKeyFace(doc, joined, parent.getName(), parent, buffer);
+      const id = parent.getName() + '_' + name;
+      parent.addChild(doc.createNode(id).setMesh(doc.createMesh(id).addPrimitive(joined)));
+      triangles += (joined.getIndices()?.getCount() ?? joined.getAttribute('POSITION').getCount()) / 3;
+    }
   }
 }
 for (const leftover of doc.getRoot().listScenes()) if (leftover !== scene) leftover.dispose();
@@ -69,4 +75,14 @@ for (const name of materials.keys()) {
   await subset.transform(prune());
   await io.write(fileURLToPath(file('materials/' + name + '.glb')), subset);
 }
-console.log({ triangles, materials: [...materials.keys()], groups: [...groups.keys()] });
+await mkdir(file('segments/'), { recursive: true });
+for (const segment of ['roof', 'glazing', 'bottom']) {
+  const subset = cloneDocument(doc);
+  const root = subset.getRoot().listNodes().find((node) => node.getName() === 'dropmouth_cockpit');
+  for (const node of root.listChildren()) {
+    if (node.getName() !== 'dropmouth_' + segment) root.removeChild(node);
+  }
+  await subset.transform(prune());
+  await io.write(fileURLToPath(file('segments/' + segment + '.glb')), subset);
+}
+console.log({ triangles, materials: [...materials.keys()], groups: Object.keys(partsBySegment) });

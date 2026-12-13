@@ -42,10 +42,40 @@ try {
   await page.waitForFunction(()=>window.asset, { timeout:15000 });
   const stats = await page.evaluate(()=>window.asset);
   if (!stats.materials.glass?.transparent || stats.materials.glass.opacity >= .20) throw new Error('Glass lost its alpha mode');
+  for (const segment of ['roof', 'glazing', 'bottom']) {
+    if (!stats.segments['dropmouth_' + segment]?.length) throw new Error('Missing pilot segment: ' + segment);
+  }
+  for (const key of ['launch', 'machine_gun', 'sniper', 'rocket']) {
+    if (!stats.segments.dropmouth_bottom.includes(key)) throw new Error('Missing separate button: ' + key);
+  }
   const imageFor = async(view) => Buffer.from((await page.evaluate((v)=>window.renderView(v),view)).split(',')[1],'base64');
-  for (const view of [{name:'pilot',w:540,h:960},{name:'exterior',w:1080,h:720}]) {
+  const pilot = {name:'pilot',w:540,h:960};
+  for (const view of [pilot,{name:'exterior',w:1080,h:720}]) {
     await writeFile(join(preview,view.name+'.png'),await imageFor(view));
   }
+  const pilotInterior = await imageFor({...pilot, interiorOnly:true});
+  if (!pilotInterior.equals(await readFile(join(preview,'pilot.png')))) {
+    throw new Error('Exterior group contributes to the pilot view');
+  }
+  const tiles = [
+    { label:'Assembled interior' }, { label:'Roof', segment:'roof' },
+    { label:'Glazing', segment:'glazing' }, { label:'Bottom and controls', segment:'bottom' },
+  ];
+  const w = 270, h = 480, gap = 8, labelHeight = 34;
+  const width = tiles.length * w + (tiles.length - 1) * gap;
+  const labels = tiles.map(({label},i) =>
+    `<text x="${i*(w+gap)+12}" y="23">${label}</text>`).join('');
+  const headings = Buffer.from(`<svg width="${width}" height="${labelHeight}" xmlns="http://www.w3.org/2000/svg"><g fill="#f0ebf6" font-size="15" font-family="sans-serif">${labels}</g></svg>`);
+  const tileImages = [];
+  for (const [i, {segment}] of tiles.entries()) {
+    tileImages.push({
+      input:await imageFor({name:'pilot',w,h,segment,interiorOnly:true,neutral:true}),
+      left:i*(w+gap),top:labelHeight,
+    });
+  }
+  await sharp({create:{width,height:h+labelHeight,channels:3,background:'#201d26'}})
+    .composite([{input:headings,left:0,top:0},...tileImages]).png()
+    .toFile(join(preview,'pilot-segments.png'));
   async function pair(left,right,w,h,label,fileName) {
     const header = Buffer.from('<svg width="'+(w*2+8)+'" height="30" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#201d26"/><text x="10" y="21" fill="#f0ebf6" font-size="14" font-family="sans-serif">'+label+'</text><text x="'+(w+18)+'" y="21" fill="#f0ebf6" font-size="14" font-family="sans-serif">THREE.JS EXPORT</text></svg>');
     const row = await sharp({create:{width:w*2+8,height:h+30,channels:3,background:'#201d26'}})

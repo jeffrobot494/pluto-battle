@@ -76,7 +76,7 @@ function canyon() {
 const exportPath = new URLSearchParams(location.search).get('model');
 const gltf = await new GLTFLoader().loadAsync('/piece/' + exportPath);
 scene.add(gltf.scene);
-const stats = { triangles:0, meshes:0, materials:{}, nodes:[] };
+const stats = { triangles:0, meshes:0, materials:{}, nodes:[], segments:{} };
 gltf.scene.traverse((node) => {
   stats.nodes.push(node.name);
   if(!node.isMesh) return;
@@ -92,14 +92,24 @@ const mid = box.getCenter(new T.Vector3());
 const stage = canyon();
 stage.visible = false;
 scene.add(stage);
+const cockpit = gltf.scene.getObjectByName('dropmouth_cockpit');
+const segments = cockpit.children;
+for (const node of segments) {
+  stats.segments[node.name] = node.children.map(child => child.name);
+}
 window.asset = stats;
 window.renderView = (view) => {
   const aspect = view.w / view.h;
   let camera;
-  stage.visible = view.name === 'pilot';
+  const pilot = view.name === 'pilot';
+  for (const node of segments) {
+    node.visible = view.segment ? node.name === 'dropmouth_' + view.segment
+      : !view.interiorOnly || node.name !== 'dropmouth_exterior';
+  }
+  stage.visible = pilot && !view.segment && !view.neutral;
   scene.fog = stage.visible ? new T.FogExp2(0xa35340, .008) : null;
-  scene.background = new T.Color(view.name === 'pilot' ? 0xad6a66 : view.name === 'exterior' ? 0x231d30 : 0x68676b);
-  if(view.name === 'pilot') {
+  scene.background = new T.Color(stage.visible ? 0xad6a66 : view.name === 'exterior' ? 0x231d30 : 0x68676b);
+  if(pilot) {
     camera = new T.PerspectiveCamera(66,aspect,.03,160);
     camera.position.copy(vec([0,.85,1.2]));
     camera.lookAt(vec([0,.248185,.401365]));

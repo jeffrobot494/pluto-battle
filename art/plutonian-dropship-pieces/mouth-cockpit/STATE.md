@@ -1,8 +1,16 @@
 # Lower mouth cockpit
 
-**Status** Open-backed interior with Three.js verification. Hull attachment dimensions remain provisional pending the dropship assembly.
+**Status** Open-backed interior split into three editable pilot-view segments. Hull attachment dimensions remain provisional pending the dropship assembly.
 
-**Forma parts** `dropmouth_` prefix. `shell.forma` builds the brow, cheeks, lower jaw, glass, frame and console. `details.forma` builds the teeth, bronze fangs, chin keel and housings, lights and four individual keycaps. Each transaction can be rebuilt in a shared Forma session by evaluating the file as written.
+**Forma parts** `dropmouth_` prefix. `shell.forma` builds the brow, cheeks, jaw, panes, rails, glazing frame and console. `details.forma` builds the teeth, bronze fangs, chin details, separate roof and chin lights, and four individual keycaps. Each file can be evaluated as written in a shared Forma session.
+
+| Interior segment | Geometry |
+| --- | --- |
+| [Roof](segments/roof.glb) | Brow, ceiling header and lights, upper window rail, top teeth and bronze fangs |
+| [Glazing](segments/glazing.glb) | Three transparent panes, slim mullions and outer window edges |
+| [Bottom](segments/bottom.glb) | Sill, jaw, lower teeth, console and four independent keycaps. Also carries the chin housings and lights visible at the lower side edges. |
+
+The section GLBs share the assembled model's coordinates and can be loaded at the same origin. The cheeks and keel stay in a separate assembly group for exterior fit checks. Hiding that group leaves the fixed pilot render pixel-identical.
 
 ## Coordinates and fit
 
@@ -34,9 +42,9 @@ The provisional hub clearance box spans Forma x ±0.65, y 1.00–2.30 and z ≤ 
 
 1. Evaluate `shell.forma` then `details.forma`. If a stale part must be removed, remove it by its exact `dropmouth_` name.
 2. Use Forma MCP to export each named part into `forma-exports/` as a GLB with the `dropmouth_` prefix omitted from the filename. Export parts individually in the shared session.
-3. Run `node assemble.mjs` from this directory. It applies the cap legends and local pivots, batches static geometry by material, and writes the assembled GLB and nine per-material files. Scripts use the repo's Node dependencies plus `sharp` (install locally with `npm install --no-save --package-lock=false sharp` if needed).
-4. Run `node render.mjs` for the two Three.js previews and three comparison sheets. It uses the comparison camera/crop contract from `art/viewer/ortho-compare.py` with local Three.js and Playwright. Run `node make-viewer.mjs` to rebuild the offline orbit page from the project viewer template.
+3. Run `node assemble.mjs` from this directory. It reads the named part list, applies keycap legends and pivots, batches static geometry by segment and material, and writes the assembled GLB, three segment GLBs and nine per-material files. Scripts use the repo's Node dependencies plus `sharp`.
+4. Run `node render.mjs` for the Three.js previews, pilot segment sheet and comparisons. Run `node make-viewer.mjs` to rebuild the offline viewer. It opens at the fixed portrait pilot camera with options for All, Roof, Glazing and Bottom. Orbit uses its own camera.
 
-Three.js loaded the assembled GLB with 4,154 triangles and nine render meshes. Glass uses standard glTF BLEND at 0.105 opacity. The revised pilot render is pixel-identical to the previous render. The canyon framing stand-in exists only in the preview scene. The orbit viewer passed a drag check with browser networking disabled.
+Three.js loaded the assembled GLB with 4,090 triangles and 14 meshes. Glass uses glTF BLEND at 0.105 opacity. Rail seams were split without moving the glazing or controls. The canyon stand-in is used in the full portrait preview. The segment sheet uses a neutral backdrop.
 
-[Portrait](previews/pilot.png) · [Open-back comparison](previews/open-back-comparison.png) · [Reference sheet](reference-sheet.png) · [Turnaround comparison](previews/turnaround-comparison.png)
+[Pilot segment sheet](previews/pilot-segments.png) · [Portrait](previews/pilot.png) · [Offline viewer](viewer.html) · [Open-back comparison from the previous pass](previews/open-back-comparison.png) · [Reference sheet](reference-sheet.png) · [Turnaround comparison](previews/turnaround-comparison.png)
