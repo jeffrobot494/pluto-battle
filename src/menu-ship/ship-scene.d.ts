@@ -26,7 +26,8 @@ export interface MapView {
 }
 /** A pickable body or site on screen (CSS px inside the scene element). */
 export interface MapTarget { kind: 'body' | 'site'; id: string; x: number; y: number; labelX: number; labelY: number; depth: number; radius: number; visible: boolean }
-export interface MapSelection { kind: 'body' | 'site' | null; id: string | null; token: number | undefined }
+/** `x`/`y`: the tap in client px (so a presenter can map a tap on one of its own labels to that label). */
+export interface MapSelection { kind: 'body' | 'site' | null; id: string | null; token: number | undefined; x: number; y: number }
 export interface MapTargets { list: MapTarget[]; token: number | undefined; moving: boolean }
 
 export interface ShipScene {

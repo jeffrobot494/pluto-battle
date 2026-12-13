@@ -1074,6 +1074,7 @@ window.__menu = {
   get interior() { return interiorView ? { soldiers: interiorView.soldierCount, squad: interiorView.index, squads: interiorView.layout.formations.length } : null; },
   placeExterior: (spec) => exterior.place(spec),
   get map() { return { ready: mapReady(), travelling: !!jump, settling: !!settle, world: exterior.worldKey, bodies: holo()?.bodies ?? [], sites: holo()?.sites ?? [], globe: holo()?.globeActive ?? false, pose: holo()?.pose ?? null, frame: holo()?.frame ?? null }; },
+  globeScreen() { const map = holo(), r = screen.getBoundingClientRect(); if (!map) return null; const g = map.globeScreen(camera, { width: r.width, height: r.height }); return { x: g.x + r.left, y: g.y + r.top, radius: g.radius }; },
   mapTargets() { const map = holo(); return map ? map.targets(camera, { width: screen.clientWidth, height: screen.clientHeight }).map(t => ({ ...t, x: t.x + screen.getBoundingClientRect().left, y: t.y + screen.getBoundingClientRect().top })) : []; },
   setOrbit(a, e) { angle = a; if (e !== undefined) elevation = e; lastManual = now(); autoRamp = 0; }, // review aid: hold the title camera at an angle
   get camera() { return { angle, elevation, zoom, manual: now() - lastManual < MANUAL_HOLD_SECONDS || !!down?.dragging }; },
@@ -1115,7 +1116,7 @@ function pickAt(clientX, clientY) {
     // Nearest wins, then the one in front.
     if (d < target.radius && (d < bestDistance - 4 || (Math.abs(d - bestDistance) <= 4 && target.depth < best.depth))) { best = target; bestDistance = d; }
   }
-  emit('select', { kind: best?.kind ?? null, id: best?.id ?? null, token: mapView.token });
+  emit('select', { kind: best?.kind ?? null, id: best?.id ?? null, token: mapView.token, x: clientX, y: clientY });
 }
 // Travel: face the windows, charge the gate, warp, swap the world at the warp's peak, settle on the destination.
 // One timeline in seconds per stage; reduced motion skips the gate and the camera move and only fades the warp.

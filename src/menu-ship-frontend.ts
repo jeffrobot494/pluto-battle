@@ -75,8 +75,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let lastScreen = '', lastRoute = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
   let observedMenu = '';
-  /** The system-map preview (a world tapped on the table), registered as a modal so Back closes it first. */
-  let card: { id: string; unregister: () => void } | undefined;
+  /**
+   * A local preview, registered as a modal so Back closes it first: a world tapped on the system map, or a completed
+   * site on a globe (the controller's mission-details route only opens playable sites; completed ones stay inspectable).
+   */
+  let card: { kind: 'body' | 'site'; id: string; unregister: () => void } | undefined;
   /** Travel in progress (input locked), or the last travel that failed (shown with Retry). */
   let jumping = false, travelFailed: string | undefined;
   let mapToken = 0, mapKey = '', labelKey = '', focusedRoute = '';
@@ -130,7 +133,18 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     scene = createShipScene(view);
     scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
     scene.on('left', () => { phase = 'title'; fadeNext = true; closeCard(); render(); });
-    scene.on('select', selection => void select(selection.kind, selection.id, selection.token));
+    scene.on('select', selection => {
+      // Labels let touches through to the table; a tap on a label's box (not on a world) picks that label's world.
+      let { kind, id } = selection;
+      if (!id) {
+        const label = [...labels.querySelectorAll<HTMLElement>('.bridge-label:not([data-off])')].find(item => {
+          const r = item.getBoundingClientRect();
+          return selection.x >= r.left && selection.x <= r.right && selection.y >= r.top && selection.y <= r.bottom;
+        });
+        if (label) { kind = label.dataset.mapKind as 'body' | 'site'; id = label.dataset.mapId!; }
+      }
+      void select(kind, id, selection.token);
+    });
     scene.on('targets', placeLabels);
     scene.on('pose', pose => {
       const route = lastState?.navigation.current.route;
@@ -212,10 +226,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const { unregister } = card; card = undefined; unregister();
     if (!disposed) render();
   }
-  function openCard(id: string) {
-    if (card?.id === id) return;
+  function openCard(kind: 'body' | 'site', id: string) {
+    if (card?.id === id && card.kind === kind) return;
     if (card) { card.unregister(); card = undefined; }
-    const entry = { id, unregister: () => {} };
+    const entry = { kind, id, unregister: () => {} };
     entry.unregister = controller.registerModal(() => { if (card === entry) { card = undefined; render(); } });
     card = entry;
     travelFailed = undefined;
@@ -227,9 +241,15 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (disposed || jumping || phase !== 'room' || settings || state.busy || token !== mapToken) return;
     if (!['home', 'campaign'].includes(state.screen)) return;
     const route = state.navigation.current.route;
-    if (kind === 'body' && id) openCard(id);
+    if (kind === 'body' && id) openCard('body', id);
     else if (kind === 'site' && id && 'planetId' in route) {
       if (route.id === 'mission-details' && route.missionId === id) return;
+      const site = bridgeSites(controller, state, route.planetId).find(item => item.id === id);
+      if (site?.status === 'won') { // inspect only: no route, no Deploy
+        if (route.id === 'mission-details' && await controller.back() !== 'back') return;
+        scene?.focusSite(id); openCard('site', id); return;
+      }
+      if (card) closeCard();
       // One preview at a time: replace an open one, so Back still leads straight to the globe.
       if (route.id === 'mission-details' && await controller.back() !== 'back') return;
       await controller.open({ id: 'mission-details', planetId: route.planetId, missionId: id });
@@ -297,7 +317,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   /** The map's view data for the scene, from the controller's state (rebuilt only when it changes). */
   function updateMap(state: FrontendState, bodies: BridgeBody[], sites: BridgeSite[] | undefined, planetId: string | undefined) {
     const route = state.navigation.current.route;
-    const selectedId = planetId ? (route.id === 'mission-details' ? route.missionId : undefined) : card?.id;
+    const selectedId = planetId ? (route.id === 'mission-details' ? route.missionId : card?.kind === 'site' ? card.id : undefined)
+      : card?.kind === 'body' ? card.id : undefined;
     const key = JSON.stringify([bodies.map(b => [b.id, b.status, b.here]), planetId, sites?.map(s => [s.id, s.status]), selectedId, state.bridge.location]);
     if (key === mapKey) return;
     mapKey = key; mapToken++;
@@ -323,15 +344,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     labels.innerHTML = html;
     if (labelTargets) placeLabels(labelTargets);
   }
-  // Label buttons: a deliberate tap (or Enter/Space) selects; a drag that starts on one never does.
-  let labelPress: { x: number; y: number } | undefined;
-  labels.addEventListener('pointerdown', event => { labelPress = { x: event.clientX, y: event.clientY }; }, { signal: events.signal });
+  // Label buttons are the keyboard and screen-reader route (Enter or Space); touches and clicks pass through them to the
+  // table, which tells taps from drags and reports a tap on a label's box (above).
   labels.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('.bridge-label');
-    if (!button) return;
-    const press = labelPress; labelPress = undefined;
-    if (press && event.detail > 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) return;
-    void select(button.dataset.mapKind as 'body' | 'site', button.dataset.mapId!, mapToken);
+    if (button) void select(button.dataset.mapKind as 'body' | 'site', button.dataset.mapId!, mapToken);
   }, { signal: events.signal });
   // Keyboard focus on a far-side site turns the globe to it.
   labels.addEventListener('focusin', event => {
@@ -399,17 +416,18 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const subtitle = jumping ? 'Jumping…' : planetId ? `${sites!.filter(site => site.status === 'won').length} of ${sites!.length} sites won`
       : `${SHIP_GLYPH} Above ${safe(here)}`;
     let panel = '';
-    if (route.id === 'mission-details' && sites) {
-      const site = sites.find(item => item.id === route.missionId);
-      if (site && focusedRoute !== routeKey(route)) { focusedRoute = routeKey(route); scene?.focusSite(site.id); }
+    const siteId = route.id === 'mission-details' ? route.missionId : card?.kind === 'site' ? card.id : undefined;
+    if (siteId && sites) {
+      const site = sites.find(item => item.id === siteId);
+      if (site && route.id === 'mission-details' && focusedRoute !== routeKey(route)) { focusedRoute = routeKey(route); scene?.focusSite(site.id); }
       panel = site ? `<section class="bridge-card holo" aria-label="${safe(site.label)}">
         <header><h2>${GLYPHS[site.status]}${safe(site.label)}</h2><span class="bridge-status" data-status="${site.status}">${safe(site.statusLabel)}</span>
-          <button type="button" class="bridge-close" data-close-site aria-label="Close">×</button></header>
-        <div class="campaign-block">${site.details}</div>
+          <button type="button" class="bridge-close" ${route.id === 'mission-details' ? 'data-close-site' : 'data-close-card'} aria-label="Close">×</button></header>
+        <div class="bridge-card-body"><div class="campaign-block">${site.details}</div>
         ${site.status === 'ready'
-          ? `<div class="ship-launch bridge-launch"><button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy<small>Losses are permanent</small></button></div>`
-          : '<p class="campaign-muted">Completed. This site stays on the map; it cannot be fought again.</p>'}</section>` : '';
-    } else if (card && !planetId) {
+          ? `</div><div class="ship-launch bridge-launch"><button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy<small>Losses are permanent</small></button></div>`
+          : '<p class="campaign-muted">Completed. This site stays on the map; it cannot be fought again.</p></div>'}</section>` : '';
+    } else if (card?.kind === 'body' && !planetId) {
       const body = bodies.find(item => item.id === card!.id);
       if (body) {
         const open = canTravel(controller, state, body.id);
@@ -421,7 +439,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         panel = `<section class="bridge-card holo" aria-label="${safe(body.label)}">
           <header><h2>${GLYPHS[body.status]}${safe(body.label)}</h2><span class="bridge-status" data-status="${body.status}">${safe(body.statusLabel)}${body.here ? ' · Ship here' : ''}</span>
             <button type="button" class="bridge-close" data-close-card aria-label="Close">×</button></header>
-          <div class="bridge-preview">${bodyPreview(controller, state, body)}</div>
+          <div class="bridge-card-body bridge-preview">${bodyPreview(controller, state, body)}</div>
           <div class="bridge-actions">${action}<button type="button" class="holo" data-close-card>Cancel</button></div></section>`;
       }
     } else if (travelFailed) {
@@ -457,7 +475,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const route = state.navigation.current.route;
     if (routeKey(route) !== lastRoute) {
       lastRoute = routeKey(route);
-      if (route.id !== 'home' && card) { const { unregister } = card; card = undefined; unregister(); }
+      if (card) { const { unregister } = card; card = undefined; unregister(); } // a preview belongs to the route it opened on
       if (route.id !== 'mission-details') focusedRoute = '';
     }
     // The windows always show where the ship is (outside a jump, which swaps them itself).
