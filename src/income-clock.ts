@@ -3,8 +3,13 @@ import type { IncomeClock } from './income.ts';
 /** How long to wait for trusted time before deferring settlement (the win and its immediate reward never wait on it). */
 const TIME_TIMEOUT_MS = 4000;
 
-const withTimeout = <T>(promise: Promise<T>) => Promise.race([promise,
-  new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), TIME_TIMEOUT_MS))]);
+/** `promise`, or undefined once TIME_TIMEOUT_MS passes first. The timer is cleared either way. */
+async function withTimeout<T>(promise: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([promise, new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), TIME_TIMEOUT_MS); })]);
+  } finally { clearTimeout(timer); }
+}
 
 /**
  * RUN host server time (epoch ms). See node_modules/@series-inc/rundot-game-sdk docs TIME.md. Undefined on timeout or
@@ -14,10 +19,12 @@ export function rundotClock(): IncomeClock {
   return {
     async now() {
       try {
-        const { default: api } = await import('@series-inc/rundot-game-sdk/api');
-        const time = await withTimeout(api.requestTimeAsync());
+        // RundotGameAPI.requestTimeAsync() → ServerTimeData { serverTime: epoch ms, ... } (SDK 5.36 TIME.md).
+        const time = await withTimeout(import('@series-inc/rundot-game-sdk/api').then(({ default: api }) => api.requestTimeAsync()));
         const ms = time?.serverTime;
-        return typeof ms === 'number' && Number.isSafeInteger(ms) && ms > 0 ? ms : undefined;
+        // Whole milliseconds: a fractional server time must not leave income unsettleable.
+        const whole = typeof ms === 'number' && Number.isFinite(ms) ? Math.floor(ms) : NaN;
+        return Number.isSafeInteger(whole) && whole > 0 ? whole : undefined;
       } catch (reason) { console.warn('Trusted time unavailable; income deferred', reason); return undefined; }
     },
   };

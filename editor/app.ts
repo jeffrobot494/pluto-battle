@@ -1,6 +1,7 @@
-import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS, newDeployPlan } from '../src/campaign.ts';
+import { campaignRates } from '../src/income.ts';
 import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { COVER_KINDS, MAX_HILLS_MAGNITUDE, type CoverKind, type CoverStyle, type CoverPlacement, type CoverSettings } from '../src/cover.ts';
@@ -338,6 +339,15 @@ export async function mountEditors(root: HTMLElement) {
       if (!Number.isInteger(value) || value < 0 || value > MAX_CREDIT_REWARD) { field.value = String(planet.creditReward ?? 0); return; }
       if (value) planet.creditReward = value; else delete planet.creditReward;
       changed(); return;
+    }
+    if (editor === 'campaign-editor' && planet && (key === 'campaign-credits-per-hour' || key === 'campaign-recruits-per-hour')) {
+      // Both rates are stored together, so a campaign never keeps one explicit rate and one silent default.
+      const rates = campaignRates(planet), credits = key === 'campaign-credits-per-hour', value = Number(field.value);
+      const max = credits ? MAX_CREDITS_PER_HOUR : MAX_RECRUITS_PER_HOUR;
+      if (!Number.isInteger(value) || value < 0 || value > max) { field.value = String(credits ? rates.creditsPerHour : rates.recruitsPerHour); return; }
+      planet.creditsPerHour = credits ? value : rates.creditsPerHour;
+      planet.recruitsPerHour = credits ? rates.recruitsPerHour : value;
+      changed(); renderEditor(`[data-field="${key}"]`); return;
     }
     if (editor === 'campaign-editor' && planet && (key === 'campaign-available' || key.startsWith('campaign-reward-')) && field instanceof HTMLInputElement) {
       if (key === 'campaign-available') planet.published = field.checked;
