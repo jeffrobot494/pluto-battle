@@ -68,7 +68,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       honorsView?.dispose(); honorsView = undefined; honorsReport = undefined;
       generation++;
       disposeSession?.(); disposeSession = undefined; sessionBack = undefined; results = undefined;
-      session.replaceChildren(); delete session.dataset.resultCard; session.removeAttribute('data-minimized');
+      session.replaceChildren(); delete session.dataset.resultCard; session.removeAttribute('data-minimized'); session.removeAttribute('data-battle-ready');
     },
     closeModal() {
       const dialogs = root.querySelectorAll<HTMLDialogElement>('dialog[open]');
@@ -88,8 +88,15 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
         leaveLabel: 'Return to menu',
         onControlStyleChange: style => writeSetting(key, style),
         finish(result, _replay, overlay) { results = overlay; options.finish(result); },
+        // The transition's single cover lifts on this (menu-ship-frontend waits for data-battle-ready, bounded).
+        onReady() { if (!disposed && current === generation) { session.setAttribute('data-battle-ready', ''); options.onReady?.(); } },
+        onLoadFailed(reason) { if (!disposed && current === generation) { session.setAttribute('data-battle-ready', ''); journey.event('navigation_error', { stage: 'battle_load', reason }); } },
       });
       sessionBack = (disposeSession as ReturnType<typeof mountMissionBattle>).back;
+      // Placement deployment has no load gate of its own: it is ready once mounted and drawn.
+      if (options.deployment !== 'hatch') requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!disposed && current === generation) session.setAttribute('data-battle-ready', '');
+      }));
       session.querySelector<HTMLButtonElement>('[data-deploy]')?.focus({ preventScroll: true });
     },
     async simulator(unlocks, back) {
@@ -164,7 +171,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
         card.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => controller.dismissReceipt();
         receiptHost.hidden = false;
         unregisterReceipt?.(); unregisterReceipt = controller.registerModal(() => controller.dismissReceipt());
-        journey.checkpoint('campaign_results_viewed', { campaign_id: receipt.campaign.id, mode: 'live' });
+        journey.checkpoint('capture_viewed', { campaign_id: receipt.campaign.id, mode: 'live' });
       }
     } else if (receiptHost.dataset.resultCard) {
       receiptHost.replaceChildren(); delete receiptHost.dataset.resultCard; receiptHost.hidden = true;

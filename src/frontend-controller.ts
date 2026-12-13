@@ -35,7 +35,7 @@ export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | '
 /** Simulate: nothing the battle does is kept. Live: the result is saved, win or lose, and leaving a started battle is a retreat. */
 export type MissionMode = 'simulate' | 'live';
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'squads' | 'settings' | 'tuning' | 'plan' | 'rules'
-  | 'savePlan' | 'onStarted' | 'onStartFailed' | 'onSoldiersPlaced' | 'onDeployClicked' | 'leave' | 'mode' | 'retreat' | 'deployment'> & { finish(result: MissionResult): void };
+  | 'savePlan' | 'onStarted' | 'onStartFailed' | 'onSoldiersPlaced' | 'onDeployClicked' | 'leave' | 'mode' | 'retreat' | 'deployment' | 'onReady' | 'onTargetSet'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
   squads?(army: HangarArmy, back: () => void, management: SquadManagement, context: SquadSessionContext): Promise<void>;
   mission(options: MissionSession): Promise<void>;
@@ -201,6 +201,7 @@ export class FrontendController {
     if (screen === 'campaign' && route.id === 'planet' && mode === 'push') {
       this.journey.checkpoint('planet_selected', { campaign_id: route.planetId });
     }
+    if (route.id === 'mission-details' && mode === 'push') this.journey.checkpoint('site_selected', { campaign_id: route.planetId, mission_id: route.missionId });
   }
   navigate(destination: FrontendDestination | 'home') {
     return this.open({ id: destination });
@@ -355,6 +356,7 @@ export class FrontendController {
     const route = { id: 'deploy', planetId: campaign.id, missionId: level.id } as const;
     this.setRoute(route, retry ? 'replace' : 'push'); this.publish();
     this.journey.checkpoint('mission_selected', context);
+    if (mode === 'live') this.journey.checkpoint('deploy_tapped', context);
     try {
       await this.sessions.mission({
         level: playerMission(level, campaign), plan, army: data.army, squads: data.squads, settings: this.content.settings,
@@ -366,6 +368,12 @@ export class FrontendController {
         },
         onDeployClicked: () => {
           if (!this.disposed && this.attempt === attempt && this.screen === 'mission') this.journey.checkpoint('deploy_clicked', context);
+        },
+        onReady: () => {
+          if (!this.disposed && this.attempt === attempt && this.screen === 'mission') this.journey.checkpoint('cockpit_ready', context);
+        },
+        onTargetSet: () => {
+          if (!this.disposed && this.attempt === attempt && this.screen === 'mission') this.journey.checkpoint('target_set', context);
         },
         onStarted: () => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
@@ -400,7 +408,7 @@ export class FrontendController {
           this.report = { result, heading, finale, mode, honors: mode === 'live' ? battleHonors(result) : [],
             actions: { saved: mode !== 'live', returnPrimary: !won || finale } };
           this.setRoute({ ...route, id: 'results' }, 'replace');
-          this.journey.view('mission_results', context);
+          this.journey.view('mission_results', context); this.journey.checkpoint('results_viewed', context);
           this.journey.event('mission_finished', { ...context, outcome: result.outcome });
           this.publish();
           // A live result is saved the moment the battle ends, so closing the game on the results screen cannot undo it.
@@ -515,6 +523,7 @@ export class FrontendController {
       if (target === PLUTO) { this.menu('home', { id: 'home' }, 'reset'); return; }
       this.navigation.reset({ id: 'home' });
       this.menu('campaign', { id: 'planet', planetId: target }, 'push');
+      this.journey.checkpoint('globe_arrived', { campaign_id: target });
     });
   }
   /** The capture receipt was read; it never comes back and granted nothing when shown. */

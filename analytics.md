@@ -1,9 +1,33 @@
 # Starter campaign observation
 
-The existing `PlayerJourney` now emits the versioned **`starter_campaign_v2`** funnel and schema-2 events.
-The full [player-observation roadmap](player-observation-plan.md) still separates checkpoints from later input/replay viewing.
+The `PlayerJourney` emits the versioned **`starter_campaign_v3`** funnel (the Pluto loop: bridge map → globe → cockpit)
+and schema-2 events. The full [player-observation roadmap](player-observation-plan.md) still separates checkpoints from
+later input/replay viewing.
 
-## Implemented funnel
+## Current funnel: `starter_campaign_v3`
+
+| Step | Event | Actual trigger |
+| --- | --- | --- |
+| 1 | `game_loaded` | The analytics module executes, before settings/title rendering. |
+| 2 | `start_screen_viewed` | The ship title and Start button are mounted. |
+| 3 | `start_clicked` | Start is tapped. |
+| 4 | `map_ready` | The bridge's system map is visible and selectable after the arrival in C&C (ship view only). |
+| 5 | `destination_confirmed` | Confirm Attack on a planet preview (before the jump plays). |
+| 6 | `globe_arrived` | The controller has moved the ship and opened that planet's globe (`travel`). |
+| 7 | `site_selected` | A mission site's preview opens (pushed `mission-details`; Next Mission also counts). |
+| 8 | `deploy_tapped` | The single live **Deploy** action opens the mission. |
+| 9 | `cockpit_ready` | The battle reports its first complete frame (`onReady`), cockpit and arms included. |
+| 10 | `target_set` | The first valid landing mark (X) of the battle (`onTargetSet`). |
+| 11 | `mission_started` | The first accepted launch: the battle clock starts. |
+| 12 | `results_viewed` | The finished battle's results first become visible (live only). |
+| 13 | `capture_viewed` | The capture receipt mounts on the bridge (live only; never on re-renders or a restored view). |
+
+Steps 5–13 are filtered to Epsilon IV's content ID. Every step counts once per page open; nothing is synthesized for an
+action that no longer exists (there is no mode choice, placement step or separate Deploy click in this flow). Mode stays
+in the context (`live`). The v2 names below are still emitted as plain events where their behaviour still exists (for
+example `mission_selected`, `deploy_clicked` from the placement path), and stored sessions keep both name sets.
+
+## Previous funnel: `starter_campaign_v2` (interpret older records with this table)
 
 | Step | Event | Actual trigger |
 | --- | --- | --- |

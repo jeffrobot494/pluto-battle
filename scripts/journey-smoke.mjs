@@ -179,7 +179,7 @@ try {
     const messages = await hostPage.evaluate(() => window.__hostMessages);
     assert.deepEqual(messages.filter(message => message.type === 'H5_TRACK_FUNNEL_STEP').map(message => message.data.stepNumber), [1, 2, 5]);
     assert.ok(messages.some(message => message.type === 'H5_LOG_ANALYTICS_EVENT' && message.data.eventName === 'game_loaded'));
-    assert.ok(messages.filter(message => message.type === 'H5_TRACK_FUNNEL_STEP').every(message => message.data.funnelName === 'starter_campaign_v2'));
+    assert.ok(messages.filter(message => message.type === 'H5_TRACK_FUNNEL_STEP').every(message => message.data.funnelName === 'starter_campaign_v3'));
     if (mobile) {
       await hostPage.waitForFunction(() => window.__hostMessages.some(message => message.type === 'H5_LEADERBOARD_SUBMIT_SCORE'), undefined, { timeout: 5000 })
         .catch(async error => { console.log('Storage test messages:', await hostPage.evaluate(() => window.__hostMessages)); throw error; });

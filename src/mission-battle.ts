@@ -67,6 +67,8 @@ export interface BattleOptions {
   deployment?: 'hatch' | 'plan';
   /** The first complete frame (cockpit, arms and hit regions included) is on screen; the transition may lift its cover. */
   onReady?: () => void;
+  /** Hatch deployment: the player set a valid landing mark (the X) for the first time in this battle. */
+  onTargetSet?: () => void;
   /** Essential assets failed to load. The view offers Retry (remount) and Back to map; nothing was spent. */
   onLoadFailed?: (reason: string) => void;
   /** Campaign missions: shown on the deploy screen. A live battle that has started is left by retreating. */
