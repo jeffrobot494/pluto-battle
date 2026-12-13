@@ -1,0 +1,135 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html,body{margin:0;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const renderer = new T.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+document.body.append(renderer.domElement);
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.16;
+
+const scene = new T.Scene();
+const hemi = new T.HemisphereLight(0xe9ddff, 0x8f5b88, 1.85);
+scene.add(hemi);
+const key = new T.DirectionalLight(0xffedd7, 2.8);
+key.position.set(-3, 4, 3);
+scene.add(key);
+const rim = new T.DirectionalLight(0xb9a3ff, 2.8);
+rim.position.set(4, 1, -4);
+scene.add(rim);
+const bounce = new T.DirectionalLight(0xffbed1, 0.8);
+bounce.position.set(2, -3, 3);
+scene.add(bounce);
+const vec = ([x,y,z]) => new T.Vector3(x,z,-y);
+
+function canyon() {
+  const landscape = new T.Group();
+  const positions = [], colors = [];
+  const grain = (x,z) => { const f = Math.sin(x*56.731 + z*91.317)*43210.119; return f - Math.floor(f); };
+  const field = (x,z) => (Math.sin(x*.24 + Math.cos(z*.18)*1.6)
+    + Math.cos(z*.33 + Math.sin(x*.20))*.65 + Math.sin(x*.08-z*.14)*.8);
+  const height = (x,z) => {
+    const shelf = Math.floor((field(x,z)+2.2)*1.65)/1.65;
+    return -16 + shelf*2.6 + grain(x,z)*.49;
+  };
+  const point = (i,j) => {
+    const x = (i + (grain(i,j)-.5)*.62)*1.05;
+    const z = (j + (grain(j,i)-.5)*.62)*1.05;
+    return [x,height(x,z),z];
+  };
+  const normal = new T.Vector3();
+  const col = new T.Color();
+  for(let i=-45;i<45;i++) for(let j=-20;j<95;j++) {
+    const a=point(i,j), b=point(i,j+1), c=point(i+1,j), d=point(i+1,j+1);
+    for(const tri of [[a,b,c],[c,b,d]]) {
+      positions.push(...tri.flat());
+      const [p,q,r]=tri.map((x)=>new T.Vector3(...x));
+      normal.crossVectors(q.sub(p),r.sub(p)).normalize();
+      const face = 1-normal.y;
+      col.setHSL(.033+grain(i,j)*.024,.51+face*.12,.39-face*.16+grain(p.x,p.z)*.13,T.SRGBColorSpace);
+      for(let k=0;k<3;k++) colors.push(col.r,col.g,col.b);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  landscape.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})));
+  const darkRock = new T.MeshStandardMaterial({color:0x885047,flatShading:true});
+  const rockGeo = new T.DodecahedronGeometry(1,0);
+  for(let i=0;i<140;i++) {
+    const x=(grain(i,10)-.5)*55,z=grain(i,20)*72-5;
+    const size=.08+Math.pow(grain(i,30),3)*.71;
+    const rock=new T.Mesh(rockGeo,darkRock);
+    rock.scale.set(size,size*.63,size*.76);
+    rock.position.set(x,height(x,z)+size*.05,z);
+    rock.rotation.y=grain(i,40)*Math.PI;
+    landscape.add(rock);
+  }
+  return landscape;
+}
+
+const exportPath = new URLSearchParams(location.search).get('model');
+const gltf = await new GLTFLoader().loadAsync('/piece/' + exportPath);
+scene.add(gltf.scene);
+const stats = { triangles:0, meshes:0, materials:{}, nodes:[] };
+gltf.scene.traverse((node) => {
+  stats.nodes.push(node.name);
+  if(!node.isMesh) return;
+  stats.meshes++;
+  stats.triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count)/3;
+  const m = node.material;
+  stats.materials[m.name] = { transparent:m.transparent, opacity:m.opacity };
+});
+
+const box = new T.Box3().setFromObject(gltf.scene);
+stats.bounds = [box.min.toArray(),box.max.toArray()];
+const mid = box.getCenter(new T.Vector3());
+const stage = canyon();
+stage.visible = false;
+scene.add(stage);
+window.asset = stats;
+window.renderView = (view) => {
+  const aspect = view.w / view.h;
+  let camera;
+  stage.visible = view.name === 'pilot';
+  scene.fog = stage.visible ? new T.FogExp2(0xa35340, .008) : null;
+  scene.background = new T.Color(view.name === 'pilot' ? 0xad6a66 : view.name === 'exterior' ? 0x231d30 : 0x68676b);
+  if(view.name === 'pilot') {
+    camera = new T.PerspectiveCamera(66,aspect,.03,160);
+    camera.position.copy(vec([0,.85,1.2]));
+    camera.lookAt(vec([0,.248185,.401365]));
+  } else if(view.name === 'exterior') {
+    camera = new T.PerspectiveCamera(28,aspect,.05,100);
+    camera.position.copy(vec([3.45,-9.85,-3.3]));
+    camera.lookAt(vec([0,-.61,-.20]));
+  } else {
+    const d = vec(view.dir).normalize();
+    camera = new T.OrthographicCamera(-1,1,1,-1,.03,100);
+    camera.up.copy(vec(view.up));
+    camera.position.copy(mid).addScaledVector(d,15);
+    camera.lookAt(mid);
+    camera.updateMatrixWorld();
+    let x=0,y=0;
+    const local = new T.Vector3();
+    gltf.scene.traverse((node)=>{
+      if(!node.isMesh) return;
+      const points=node.geometry.attributes.position;
+      for(let i=0;i<points.count;i++){
+        local.fromBufferAttribute(points,i).applyMatrix4(node.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        x=Math.max(x,Math.abs(local.x)); y=Math.max(y,Math.abs(local.y));
+      }
+    });
+    const s=Math.max(y,x/aspect)*1.13;
+    Object.assign(camera,{left:-s*aspect,right:s*aspect,top:s,bottom:-s});
+    camera.updateProjectionMatrix();
+  }
+  renderer.setSize(view.w,view.h,false);
+  renderer.render(scene,camera);
+  return renderer.domElement.toDataURL();
+};
+</script>
