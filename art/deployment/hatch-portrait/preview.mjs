@@ -19,6 +19,27 @@ const screenshot = name => page.locator('canvas').screenshot({ path: resolve(fol
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 
+async function checkCameraInput(preset) {
+  const canvas = page.locator('canvas');
+  const { x, y, width, height } = await canvas.boundingBox();
+  const startX = x + width / 2;
+  const startY = y + height / 2;
+  for (const action of ['rotate', 'zoom', 'pan']) {
+    await page.getByRole('button', { name: preset, exact: true }).click();
+    const before = await canvas.screenshot();
+    await page.mouse.move(startX, startY);
+    if (action === 'zoom') {
+      await page.mouse.wheel(0, -130);
+    } else {
+      const button = action === 'pan' ? 'right' : 'left';
+      await page.mouse.down({ button });
+      await page.mouse.move(startX + 18, startY + 12, { steps: 5 });
+      await page.mouse.up({ button });
+    }
+    assert.notDeepEqual(await canvas.screenshot(), before, `${preset} camera should ${action}`);
+  }
+}
+
 try {
   const file = await new NodeIO().read(resolve(folder, 'cargo-hatch.glb'));
   const nodes = file.getRoot().listScenes()[0].listChildren().map(node => node.getName());
@@ -31,8 +52,10 @@ try {
   await page.getByRole('button', { name: 'Hold', exact: true }).click();
   assert.equal(await page.locator('#hold').getAttribute('aria-pressed'), 'true');
   await screenshot('hold-390x844.png');
+  await checkCameraInput('Cabin');
   await page.getByRole('button', { name: 'Orbit', exact: true }).click();
   await screenshot('orbit.png');
+  await checkCameraInput('Orbit');
   await page.getByRole('button', { name: 'Cabin', exact: true }).click();
   await page.getByRole('button', { name: 'Clear to jump', exact: true }).click();
   await page.setViewportSize({ width: 320, height: 820 });
@@ -47,7 +70,7 @@ try {
     <figure style="margin:0"><figcaption>Portrait model</figcaption><img width="390" height="844" src="${asImage(resolve(folder, 'clear-390x844.png'))}"></figure>
     </main></body>`);
   await page.locator('main').screenshot({ path: resolve(folder, 'portrait-comparison.png') });
-  console.log('Verified both portrait sizes, orbit view, switchable lamps, and named GLB groups.');
+  console.log('Verified both portrait sizes, rotation, zoom and pan in both camera presets, switchable lamps, and named GLB groups.');
 } finally {
   await browser.close();
 }

@@ -39,16 +39,17 @@ function setView(next) {
   mode = next;
   mark('cabin', mode === 'cabin');
   mark('orbit', mode === 'orbit');
-  controls.enabled = mode === 'orbit';
+  controls.enableDamping = false;
+  controls.update();
   if (mode === 'cabin') {
     camera.position.set(0, 2.17, -5.65);
     controls.target.set(0, 2.29, 0);
-    camera.lookAt(controls.target);
   } else {
     camera.position.set(5.35, 5.85, 12.5);
     controls.target.set(0, 1.62, -2.9);
-    controls.update();
   }
+  controls.update();
+  controls.enableDamping = true;
   frame();
 }
 
@@ -82,7 +83,7 @@ try {
   setSignal(true);
   document.getElementById('status').textContent = '';
   renderer.setAnimationLoop(() => {
-    if (mode === 'orbit') controls.update();
+    controls.update();
     renderer.render(scene, camera);
   });
 } catch (error) {
