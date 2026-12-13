@@ -93,7 +93,12 @@ try {
   await sharp({create:{width:1032,height:rows.length*542,channels:3,background:'#201d26'}})
     .composite(rows.map((input,i)=>({input,left:0,top:i*542}))).png().toFile(join(preview,'turnaround-comparison.png'));
   const primary = join(repository,'art/plutonian-dropship-mouth-cockpit-controls/cockpit-deployment-controls.png');
-  await pair(await sharp(primary).resize(540,960).png().toBuffer(),await readFile(join(preview,'pilot.png')),540,960,'PRIMARY CONCEPT','pilot-comparison.png');
+  const conceptPortrait = await sharp(primary).resize(540,960).png().toBuffer();
+  const pilotPortrait = await readFile(join(preview,'pilot.png'));
+  await pair(conceptPortrait,pilotPortrait,540,960,'PRIMARY CONCEPT','pilot-comparison.png');
+  const roofCrop = {left:0,top:0,width:540,height:170};
+  await pair(await sharp(conceptPortrait).extract(roofCrop).png().toBuffer(),
+    await sharp(pilotPortrait).extract(roofCrop).png().toBuffer(),540,170,'ROOF CONCEPT','roof-comparison.png');
   const exteriorRef = await sharp(join(repository,'art/plutonian-dropship-concept-v6/dropship.png'))
     .extract({left:377,top:252,width:552,height:245}).resize(648,432,{fit:'contain',background:'#231d30'}).png().toBuffer();
   const exteriorModel = await sharp(join(preview,'exterior.png')).resize(648,432).png().toBuffer();

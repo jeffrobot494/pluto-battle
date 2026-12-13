@@ -16,7 +16,8 @@ const cockpit = doc.createNode('dropmouth_cockpit');
 scene.addChild(cockpit);
 
 const partsBySegment = {
-  roof: ['brow', 'header', 'top_rail', 'upper_teeth', 'fangs', 'roof_lights'],
+  roof: ['brow', 'header', 'roof_bevels', 'roof_recesses', 'top_rail', 'roof_gasket', 'upper_teeth',
+    'fangs', 'fang_edges', 'fang_sides', 'roof_lights'],
   glazing: ['glass', 'glazing_frame'],
   bottom: ['jaw', 'sill', 'console', 'lower_teeth', 'chin', 'chin_recess', 'chin_lights',
     'key_launch', 'key_machine_gun', 'key_sniper', 'key_rocket'],
