@@ -69,6 +69,30 @@ function normalize(samples: Float32Array, sampleRate: number) {
   return samples;
 }
 
+export function synthesizeBattleEffect(kind: 'impact' | 'explosion' | 'engine', rate: number) {
+  const duration = kind === 'engine' ? 1 : kind === 'impact' ? 0.15 : 0.8;
+  const samples = new Float32Array(Math.ceil(duration * rate));
+  let seed = 57883, low = 0, phase = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate, turn = 2 * Math.PI * t;
+    if (kind === 'engine') {
+      const cycles = 76 * turn + 0.9 * Math.sin(3 * turn);
+      samples[i] = (0.49 * Math.sin(cycles) + 0.25 * Math.sin(2 * cycles) + 0.20 * Math.sin(3 * cycles))
+        * (0.82 + 0.18 * Math.sin(5 * turn));
+      continue;
+    }
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = seed / 2147483648 - 1;
+    low += (noise - low) * Math.min(1, (kind === 'impact' ? 8500 : 2100) / rate);
+    const explosion = kind === 'explosion';
+    phase += 2 * Math.PI * ((explosion ? 48 : 115) + (explosion ? 129 : 400) * Math.exp(-t * 38)) / rate;
+    const thud = Math.sin(phase) + 0.38 * Math.sin(phase * 2);
+    samples[i] = (thud * 0.28 + low * (explosion ? 1.65 : 0.9) + noise * Math.exp(-t * 125) * 0.3)
+      * Math.exp(-t * (explosion ? 7.4 : 33));
+  }
+  return kind === 'engine' ? samples : normalize(samples, rate);
+}
+
 export const SNIPER_SHOT_SECONDS = 0.34;
 /**
  * The sniper rifle's kinetic report, played on the weapon-firing channel: a bright supersonic crack, a short

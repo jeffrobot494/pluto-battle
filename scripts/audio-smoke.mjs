@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { launchBattleBrowser, serveBattleBuild } from './battle-browser.mjs';
 
-const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1';
+const url = process.env.BATTLE_URL ?? 'http://localhost:5181/?sandbox=1&flat=1';
 const browser = await launchBattleBrowser();
 const errors = [], report = {};
 const ids = ['laser', 'plutonianHit', 'sectoidHit', 'plutonianDeath', 'sectoidDeath', 'firework', 'purchase', 'music'];
@@ -101,23 +101,115 @@ try {
   });
   assert.ok(report.effectsBus.full > 0.0001 && report.effectsBus.quiet < report.effectsBus.full * 0.3, `effects slider: ${JSON.stringify(report.effectsBus)}`);
   await page.screenshot({ path: 'artifacts/sound-panel-desktop.png' });
-  await page.evaluate(() => window.__battle.restart());
+  const shotStart = await page.evaluate(() => {
+    const { restart, renderer, audio } = window.__battle;
+    restart();
+    renderer.controls.target.set(0, 0, 0);
+    renderer.camera.position.set(0, 28, 22);
+    renderer.controls.update();
+    return audio.snapshot().played.laser;
+  });
   assert.equal(await page.evaluate(() => window.__battle.audio.snapshot().activeVoices), 0);
-  await page.waitForFunction(() => window.__battle.audio.snapshot().played.laser > 2 && window.__battle.sim.totalShots > 10, null, { timeout: 30000 });
+  await page.waitForFunction(before => window.__battle.audio.snapshot().played.laser >= before + 3 && window.__battle.sim.totalShots > 10, shotStart, { timeout: 30000 });
   report.combat = await page.evaluate(() => {
-    const g = window.__battle; g.setPaused(true); const before = g.audio.snapshot().played;
-    for (const slot of [0, g.sim.used / 2]) g.sim.damage(g.sim.id[slot], 1);
-    g.audio.update(g.sim); const hits = g.audio.snapshot().played;
-    g.audio.stop();
-    for (const slot of [0, g.sim.used / 2]) g.sim.damage(g.sim.id[slot], 10000);
-    g.audio.update(g.sim); const deaths = g.audio.snapshot().played;
-    g.audio.stop(); return { before, hits, deaths, stopped: g.audio.snapshot().activeVoices };
+    const g = window.__battle; g.setPaused(true);
+    const { sim, audio, renderer } = g, camera = renderer.camera, position = camera.position.clone(), rotation = camera.quaternion.clone();
+    const slots = [0, 1].map(team => {
+      let closest = -1, distance = Infinity;
+      for (let i = 0; i < sim.used; i++) if (sim.team[i] === team && sim.hp[i] > 1) {
+        const d = Math.hypot(sim.x[i], sim.z[i]);
+        if (d < distance) { closest = i; distance = d; }
+      }
+      return closest;
+    });
+    const lookAt = slot => {
+      camera.position.set(sim.x[slot], sim.y[slot] + 12, sim.z[slot] + 10);
+      camera.lookAt(sim.x[slot], sim.y[slot], sim.z[slot]);
+    };
+    const before = audio.snapshot().played;
+    for (const slot of slots) {
+      lookAt(slot); sim.damage(sim.id[slot], 1); audio.update(sim); audio.stop();
+    }
+    const hits = audio.snapshot().played;
+    for (const slot of slots) {
+      lookAt(slot); sim.damage(sim.id[slot], 10000); audio.update(sim); audio.stop();
+    }
+    camera.position.copy(position); camera.quaternion.copy(rotation);
+    return { before, hits, deaths: audio.snapshot().played, stopped: audio.snapshot().activeVoices };
   });
   assert.ok(report.combat.hits.plutonianHit > report.combat.before.plutonianHit);
   assert.ok(report.combat.hits.sectoidHit > report.combat.before.sectoidHit);
   assert.ok(report.combat.deaths.plutonianDeath > report.combat.hits.plutonianDeath);
   assert.ok(report.combat.deaths.sectoidDeath > report.combat.hits.sectoidDeath);
   assert.equal(report.combat.stopped, 0);
+  await page.waitForFunction(() => window.__battle.audio.snapshot().bundledReactions);
+  report.spatial = await page.evaluate(async () => {
+    const { audio, renderer, sim: original } = window.__battle;
+    const camera = renderer.camera, position = camera.position.clone(), target = renderer.controls.target.clone();
+    const sim = new original.constructor(0);
+    for (let i = 0; i < 300; i++) sim.spawn(i % 2, (i % 20 - 9.5) * 2, (Math.floor(i / 20) - 7) * 2);
+    const look = (x, y, z) => {
+      camera.position.set(x, y, z); renderer.controls.target.set(x, 0, 0);
+      camera.lookAt(renderer.controls.target);
+    };
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    // The live sandbox RAF owns this audio instance. Use a second instance to drive deterministic events onto
+    // the same Web Audio bus without the RAF resetting its simulation between camera moves.
+    const fixture = new audio.constructor(camera);
+    await fixture.unlock();
+    const update = (x, y, z, events) => {
+      look(x, y, z); events?.(); fixture.update(sim);
+    };
+    try {
+      const emit = (kind, x, z, soldier = 0, weapon = 0, at = sim.time) =>
+        sim.events.emit(kind, soldier % 2, at, x, 0.7, z, weapon, soldier);
+      update(0, 62, 34);
+      update(0, 62, 34, () => {
+        for (let i = 299; i >= 1; i--) emit('death', (i % 20 - 9.5) * 2, -23 + (i % 3), i);
+        emit('death', 1, 24, 300);
+        emit('shot', 0, 0, 0, 2);
+      });
+      const volley = fixture.snapshot();
+      const winners = [...fixture.voices].filter(voice => voice.cue.soldier).map(voice => voice.cue.soldier);
+      fixture.stop();
+      update(0, 62, 34, () => emit('death', 0, 24, 301, 0, sim.time - 1));
+      const startsAfterOldEvent = fixture.snapshot().vocalStarts;
+      // Establish two pockets, then measure automation on the original loop nodes as the camera moves.
+      for (let frame = 0; frame < 12; frame++) {
+        update(0, 40, 22, () => {
+          for (let i = 0; i < 8; i++) { emit('shot', -22, 0); emit('shot', 22, 0); }
+        });
+        await wait(40);
+      }
+      const layers = [...fixture.bedLoops.values()].map(loop => loop.voice).sort((a, b) => a.cue.point.x - b.cue.point.x);
+      const levels = async (x, y, z) => {
+        update(x, y, z); await wait(320);
+        return layers.map(voice => voice.gain.gain.value);
+      };
+      const nearLeft = await levels(-22, 9, 6), pulledBack = await levels(-22, 62, 34), nearRight = await levels(22, 9, 6);
+      const filler = fixture.effect('laser');
+      for (let i = 0; i < 40; i++) fixture.start(filler, true);
+      const ordinaryLimit = fixture.snapshot().activeVoices;
+      for (let i = 0; i < 10; i++) fixture.start({ ...filler, distinctive: true }, true);
+      return {
+        spawned: sim.alive[0] + sim.alive[1], volley, winners, startsAfterOldEvent,
+        nearLeft, pulledBack, nearRight, ordinaryLimit, totalLimit: fixture.snapshot().activeVoices,
+      };
+    } finally {
+      fixture.dispose();
+      camera.position.copy(position); renderer.controls.target.copy(target); renderer.controls.update();
+    }
+  });
+  assert.equal(report.spatial.spawned, 300);
+  assert.equal(report.spatial.volley.sniperShots, 1);
+  assert.equal(report.spatial.ordinaryLimit, 20);
+  assert.equal(report.spatial.totalLimit, 24);
+  assert.ok(report.spatial.volley.activeVocals === 4 && report.spatial.winners[0] === 300, JSON.stringify(report.spatial));
+  assert.equal(report.spatial.startsAfterOldEvent, 0);
+  assert.equal(report.spatial.nearLeft.length, 2);
+  assert.ok(report.spatial.nearLeft[0] > report.spatial.nearLeft[1]);
+  assert.ok(report.spatial.pulledBack[0] < report.spatial.nearLeft[0]);
+  assert.ok(report.spatial.nearRight[1] > report.spatial.nearRight[0]);
   await page.reload(); await page.waitForFunction(() => window.__battle?.ready);
   await page.evaluate(() => window.__battle.setPaused(true));
   for (const [i, id] of ids.entries()) assert.equal(await page.locator(`#volume-${id}`).inputValue(), String(levels[i]));
@@ -150,6 +242,7 @@ try {
   await mute.tap();
   assert.equal(await mute.getAttribute('aria-pressed'), 'false');
   await phone.waitForFunction(() => window.__battle.audio.state === 'running');
+  await phone.waitForFunction(() => window.__battle.audio.snapshot().bundledReactions);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await phone.evaluate(async () => {
     const audio = window.__battle.audio;

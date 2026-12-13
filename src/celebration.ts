@@ -4,7 +4,7 @@ import type { BattleSimulation } from './simulation.ts';
 import { GUNNER, TRUCK } from './vehicle-types.ts';
 
 /** A celebration sound: `x` is the world position it comes from, for panning. */
-export type CelebrationSound = (id: 'laser' | 'firework', x: number) => void;
+export type CelebrationSound = (id: 'laser' | 'firework', x: number, y: number, z: number) => void;
 
 const MAX_SHOOTERS = 32, MAX_FIREWORKS = 8, SPARKS = 26, TRAIL = 6;
 const SHOT_LIFE = 0.12, LAUNCH = 0.85, BURST = 1.6;
@@ -146,7 +146,7 @@ export class Celebration {
     }
     if (this.shots.length >= MAX_SHOOTERS * 2) this.shots.shift();
     this.shots.push({ x, y, z, dx, dy, dz, length: 14 + Math.random() * 10, at: now });
-    this.sound('laser', x);
+    this.sound('laser', x, y, z);
   }
 
   private draw(now: number) {
@@ -181,7 +181,7 @@ export class Celebration {
         }
         continue;
       }
-      if (!fw.popped) { fw.popped = true; this.sound('firework', fw.x); }
+      if (!fw.popped) { fw.popped = true; this.sound('firework', fw.x, fw.y + fw.height, fw.z); }
       // Sparks fly out on a sphere, slow under drag, fall, flicker and fade.
       const t = age - LAUNCH, fade = 1 - t / BURST, reach = 3.2 * (1 - Math.exp(-t * 3));
       for (let k = 0; k < SPARKS; k++) {

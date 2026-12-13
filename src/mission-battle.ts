@@ -128,7 +128,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const app = host.querySelector<HTMLElement>('#battle-app')!;
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
   const renderer = new BattleRenderer(find('#viewport'), sim.tuning);
-  const audio = new BattleAudio();
+  const audio = new BattleAudio(renderer.camera);
   music.setContext('mission');
   const listeners = new AbortController();
   const pause = find<HTMLButtonElement>('[data-pause]');
@@ -449,7 +449,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (!player) { pause.disabled = true; menu.element.hidden = true; find('[data-back]').hidden = true; inspect(0); }
     if (sim.result === 'draw' || outcome === 'running') return;
     const winner = outcome === 'plutonians' ? 0 : 1;
-    renderer.celebrate(sim, winner, (id, x) => audio.cue(id, x / sim.grid.halfWidth, id === 'firework' ? 0.85 + Math.random() * 0.3 : 1));
+    renderer.celebrate(sim, winner, (id, x, y, z) => audio.cue(id, { x, y, z }, id === 'firework' ? 0.85 + Math.random() * 0.3 : 1));
     audio.playMusic(winner === 0 ? 'victory' : 'defeat');
   }
   /** After the celebration's first moments, the results open over the battlefield, which keeps celebrating behind them. */
@@ -669,8 +669,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     // Inputs recorded while the battle was paused still play back.
     if (player) { player.feed(); if (!paused) player.applyCamera(renderer, sim.tick + accumulator / CONFIG.step); }
     else recorder?.camera(renderer);
-    audio.update(sim, !paused);
     renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);
+    audio.update(sim, !paused);
     drawGoOrders();
     drawAim(now);
     floats.frame(project);

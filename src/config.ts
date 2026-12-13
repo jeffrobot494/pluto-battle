@@ -1,3 +1,5 @@
+export const BATTLE_CAMERA_FOV = 48;
+
 export const CONFIG = {
   step: 1 / 60,
   // Full 5,000 vs 5,000 deployment plus room for reinforcements.

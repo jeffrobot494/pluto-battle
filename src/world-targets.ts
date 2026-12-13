@@ -76,7 +76,7 @@ export function fireWorldTarget(s: BattleSimulation, i: number, target: CombatTa
     }
   }
   s.lastFire[i] = s.time; s.totalShots++; s.shots.emit(mx, mz, mx, mz, s.team[i] as 0 | 1, s.time, my, my, weapon);
-  s.events.emit('shot', s.team[i] as 0 | 1, x, s.time, weapon);
+  s.events.emit('shot', s.team[i] as 0 | 1, s.time, mx, my, mz, weapon, s.id[i]);
   return true;
 }
 
@@ -109,6 +109,6 @@ function fireWalkerVolley(s: BattleSimulation, i: number, walker: number, weapon
     s.shots.emit(muzzle.x, muzzle.z, muzzle.x, muzzle.z, s.team[i] as 0 | 1, s.time, muzzle.y, muzzle.y, weapon);
   }
   s.lastFire[i] = s.time; s.totalShots += 2;
-  s.events.emit('shot', s.team[i] as 0 | 1, x, s.time, weapon);
+  s.events.emit('shot', s.team[i] as 0 | 1, s.time, x, y, z, weapon, s.id[i]);
   return true;
 }
