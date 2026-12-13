@@ -242,14 +242,14 @@ export class HatchDeploy {
       const label = this.labels.get(weapon)!;
       label.style.transform = `translate(${Math.min(x, width - 4)}px, ${y}px)`;
     }
-    // The buzzer is the model's GO cap: the button is an invisible tap area over it, and the readout sits below it, on the deck.
+    // The buzzer is the model's GO cap: the button is an invisible tap area over it, and the readout sits just above it.
     // While the cap is out of view, the buzzer is drawn on screen: a green dome in the bottom-right corner, within thumb reach.
     const cap = this.scene.buzzerSpot(width, height);
     this.buzzer.classList.toggle('dome', !cap);
     if (cap) {
       const size = Math.max(BUZZER_MIN_TAP, cap.radius * 2.4);
       Object.assign(this.buzzer.style, { left: `${cap.x - size / 2}px`, top: `${cap.y - size / 2}px`, width: `${size}px`, height: `${size}px` });
-      this.next.style.transform = `translate(${Math.max(8, cap.x - size / 2)}px, ${cap.y + size / 2 + 4}px)`;
+      this.next.style.transform = `translate(${Math.max(8, cap.x - size / 2)}px, calc(${cap.y - size / 2}px - 100%))`;
     } else {
       const size = DOME_SIZE, left = width - size - 16, top = height - size - 22;
       Object.assign(this.buzzer.style, { left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });

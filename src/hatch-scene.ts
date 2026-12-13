@@ -11,36 +11,29 @@ import {
 
 /**
  * Dev prototype (?ramp): the inside of the dropship's cargo bay, looking out of its open rear hatch at the battlefield.
- * The bay is the cargo hatch model (art/deployment/hatch/cargo-hatch.glb, built to the approved concept
- * art/deployment/deploy-concept.png). It is drawn as the renderer's foreground layer, with its own fixed camera, so the
- * battlefield behind the opening keeps its own pan and zoom.
+ * The bay is the portrait cargo hatch model (art/deployment/hatch-portrait/cargo-hatch.glb), drawn with its own
+ * materials as the renderer's foreground layer, with its own fixed camera, so the battlefield behind the opening keeps
+ * its own pan and zoom.
  *
- * The model's parts do the work: the three guns on the right-wall rack (its `laser`, `sniper` and `rocket` groups) are
- * the weapon selectors, and the cap of the GO pedestal on the left (`go-cap`) is the jump buzzer; it sinks while held.
- * A few troops aboard wait by the lip on the rack side; the one at the front holds the selected weapon and runs off the
- * lip at each jump.
+ * The model's parts do the work: the three guns in the rack on the right (its `laser`, `sniper` and `rocket` groups) are
+ * the weapon selectors, and the cap of the GO pedestal on the left (`go-cap`) is the jump buzzer; it sinks while held
+ * and goes dim, with the header's red `jump-hold` lamp lit instead of the green `jump-safe` one, while no jump can go.
+ * A few troops aboard wait by the lip; the one at the front holds the selected weapon and runs off the lip at each jump.
  *
  * Model space (the GLB's): metres, y up, the exit toward +z, the ramp lip at z = 0 and the walking surface at y = 0.
  * Bay -x is screen right when looking out.
  */
-const modelURL = new URL('../art/deployment/hatch/cargo-hatch.glb', import.meta.url).href;
-
-/** Colours by the model's material names, read off the concept: plum-charcoal hull, amber hazard, lime lamps. */
-const COLORS: Record<string, string> = {
-  hull: '#6a4c66', plate: '#7a5873', metal: '#4e4054', dark: '#2a2030', canopy: '#5a4258', bronze: '#d6952e', red: '#9a2a2a', lime: '#c8ff4a',
-};
+const modelURL = new URL('../art/deployment/hatch-portrait/cargo-hatch.glb', import.meta.url).href;
 
 /**
- * Camera: it stands at the left corner of the ramp's outer lip and turns right, looking across the opening and down at the
- * battlefield, with the gun rack on the far (right) wall in view. The GO pedestal is behind it, so the buzzer is drawn on
- * screen instead (hatch-deploy.ts) while the cap is out of view. Chosen by screenshot for a portrait phone (390x844) and
- * a wide screen (1280x800); aspects in between blend the two. Eye in model space; yaw (degrees right of straight out) and
- * pitch (degrees, down negative); `hfov` is the horizontal field of view (degrees), with the vertical one kept within
- * MIN/MAX_VERTICAL_FOV.
+ * Camera: the model's portrait preset (its STATE.md and viewer's Cabin view), centred in the bay looking straight out.
+ * VERTICAL_FOV (degrees) holds at 390x844 and on wider screens; narrower screens keep its horizontal field of view, so the
+ * pedestal and the rack at the edges stay in view.
  */
-const PORTRAIT = { aspect: 390 / 844, eye: new THREE.Vector3(2.2, 1.8, -0.3), yaw: 86, pitch: -26, hfov: 90 };
-const WIDE = { aspect: 1.6, eye: new THREE.Vector3(2.2, 1.8, -0.3), yaw: 62, pitch: -20, hfov: 100 };
-const MIN_VERTICAL_FOV = 50, MAX_VERTICAL_FOV = 110;
+const EYE = new THREE.Vector3(0, 2.17, -5.65), TARGET = new THREE.Vector3(0, 2.29, 0);
+const VERTICAL_FOV = 52, DESIGN_ASPECT = 390 / 844;
+/** Lamp colours (the model viewer's): lit, and the unlit lens. */
+const LAMP = { safe: 0x94d739, hold: 0xc84229, off: 0x281d24, capDim: 0x6b8348 };
 
 /** The rack's gun groups in the model, as inventory slots. */
 const RACK_GROUPS = [
@@ -49,17 +42,19 @@ const RACK_GROUPS = [
   { name: 'rocket', weapon: WEAPON_ID.rocket },
 ] as const;
 /** How far (m) a gun's tap box reaches past the gun itself, so the small guns are easy to hit. */
-const RACK_TAP_MARGIN = 0.1;
+const RACK_TAP_MARGIN = 0.05;
 /** How far (m) the GO cap sinks while held. */
-const CAP_TRAVEL = 0.045;
+const CAP_TRAVEL = 0.02;
 
 /** Troops waiting by the lip, front first (model x, z). The front one jumps next. */
-const TROOP_SPOTS: readonly (readonly [number, number])[] = [[-1.3, -0.15], [-1.85, -0.12], [-1.55, -0.45], [-2.1, -0.4]];
+const TROOP_SPOTS: readonly (readonly [number, number])[] = [[-0.3, -0.3], [0.05, -0.45], [-0.45, -0.75], [-0.1, -0.9]];
+/** The troops are drawn at this fraction of battle size, to suit the bay (its sill is under 2 m wide). */
+const TROOP_SCALE = 0.42;
 const TROOPS = TROOP_SPOTS.length;
 /** Seconds a jumper takes to run off the lip and drop out of sight, and for the queue to step up. */
 const LEAVE_TIME = 0.42, STEP_UP_TIME = 0.35;
 
-interface RackSlot { weapon: number; group: THREE.Object3D; hit: THREE.Mesh; glow: THREE.Mesh; anchor: THREE.Object3D; tinted: THREE.MeshLambertMaterial[] }
+interface RackSlot { weapon: number; group: THREE.Object3D; hit: THREE.Mesh; glow: THREE.Mesh; anchor: THREE.Object3D; tinted: THREE.MeshStandardMaterial[] }
 
 export class HatchScene implements ForegroundLayer {
   readonly scene = new THREE.Scene();
@@ -74,7 +69,8 @@ export class HatchScene implements ForegroundLayer {
   private readonly slots: RackSlot[] = [];
   private selected: number = WEAPON_ID.rifle;
   private cap?: THREE.Object3D;
-  private capLime?: THREE.MeshBasicMaterial;
+  private capLime?: THREE.MeshStandardMaterial;
+  private readonly lamps: { safe: THREE.MeshStandardMaterial[]; hold: THREE.MeshStandardMaterial[] } = { safe: [], hold: [] };
   private readonly capCentre = new THREE.Vector3(); private capRadius = 0;
   private pressed = false; private ready = false;
 
@@ -90,11 +86,10 @@ export class HatchScene implements ForegroundLayer {
 
   constructor() {
     this.scene.add(this.bay);
-    // Flat, matte light so the faceted faces read as a few plain tones: daylight in through the hatch from outside and
-    // above, a fill from the cabin behind the camera so the troops' backs are not black, and a soft sky/ground wash.
-    this.scene.add(new THREE.HemisphereLight('#ffe9f2', '#4a3040', 1.6));
-    const sun = new THREE.DirectionalLight('#fff0e2', 1.5); sun.position.set(-1.5, 3, 6); this.scene.add(sun);
-    const fill = new THREE.DirectionalLight('#ffd6e6', 1.1); fill.position.set(0.5, 1.5, -4); this.scene.add(fill);
+    // The model viewer's light: a sky wash, daylight in through the hatch from outside and above, and a cabin fill.
+    this.scene.add(new THREE.HemisphereLight(0xf1e8ff, 0xbeb1cc, 2.5));
+    const daylight = new THREE.DirectionalLight(0xffe4bf, 2.1); daylight.position.set(-2, 6, 7); this.scene.add(daylight);
+    const cabin = new THREE.DirectionalLight(0xccbdff, 1.2); cabin.position.set(0.6, 2.2, -6.4); this.scene.add(cabin);
     this.troopMeshes = this.buildTroops();
     void new GLTFLoader().loadAsync(modelURL).then(gltf => {
       if (this.disposed) return;
@@ -106,46 +101,40 @@ export class HatchScene implements ForegroundLayer {
 
   // ---- Model --------------------------------------------------------------------------------------------------------
 
-  /** Swaps the model's materials for flat game ones, and finds the rack guns and the GO cap. */
+  /** Finds the rack guns, the GO cap and the jump lamps, with materials of their own so each can light up alone. */
   private dress(model: THREE.Object3D) {
-    const shared = new Map<string, THREE.Material>();
-    const material = (name: string) => {
-      let m = shared.get(name);
-      if (!m) {
-        const color = COLORS[name] ?? COLORS.hull;
-        m = name === 'lime' ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : new THREE.MeshLambertMaterial({ color, flatShading: true, toneMapped: false });
-        shared.set(name, m);
-      }
-      return m;
+    const own = (root: THREE.Object3D, keep: (m: THREE.MeshStandardMaterial) => boolean = () => true) => {
+      const materials: THREE.MeshStandardMaterial[] = [];
+      root.traverse(object => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh || !(mesh.material instanceof THREE.MeshStandardMaterial) || !keep(mesh.material)) return;
+        mesh.material = mesh.material.clone();
+        materials.push(mesh.material as THREE.MeshStandardMaterial);
+      });
+      return materials;
     };
-    model.traverse(object => {
-      const mesh = object as THREE.Mesh;
-      if (mesh.isMesh) mesh.material = material((mesh.material as THREE.Material).name);
-    });
     model.updateMatrixWorld(true);
+    for (const key of ['safe', 'hold'] as const) {
+      const lamp = model.getObjectByName(`jump-${key}`);
+      if (lamp) this.lamps[key] = own(lamp); else console.warn(`Cargo hatch model: no "jump-${key}" lamp`);
+    }
 
     for (const { name, weapon } of RACK_GROUPS) {
       const group = model.getObjectByName(name);
       if (!group) { console.warn(`Cargo hatch model: no "${name}" gun`); continue; }
       // Each gun gets its own (non-lime) materials, so the selected one can glow.
-      const tinted: THREE.MeshLambertMaterial[] = [];
-      group.traverse(object => {
-        const mesh = object as THREE.Mesh;
-        if (!mesh.isMesh || !(mesh.material instanceof THREE.MeshLambertMaterial)) return;
-        mesh.material = mesh.material.clone();
-        tinted.push(mesh.material as THREE.MeshLambertMaterial);
-      });
+      const tinted = own(group, m => m.name !== 'lime');
       const box = new THREE.Box3().setFromObject(group), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-      // A lime backing just behind the gun (toward the wall), shown when selected.
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.01, size.y + 0.12, size.z + 0.16),
-        new THREE.MeshBasicMaterial({ color: '#8dff3c', transparent: true, opacity: 0.4, toneMapped: false, depthWrite: false }));
-      glow.position.set(box.min.x - 0.01, centre.y, centre.z);
+      // A lime backing just behind the gun (the guns lie across the rack, facing the camera), shown when selected.
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(size.x + 0.06, size.y + 0.08, 0.005),
+        new THREE.MeshBasicMaterial({ color: '#8dff3c', transparent: true, opacity: 0.45, toneMapped: false, depthWrite: false }));
+      glow.position.set(centre.x, centre.y, box.max.z + 0.01);
       glow.visible = false;
       // An invisible box for taps, a little larger than the gun (part of the bay, so it also blocks ground picks).
       const m = RACK_TAP_MARGIN;
       const hit = new THREE.Mesh(new THREE.BoxGeometry(size.x + 2 * m, size.y + 2 * m, size.z + 2 * m), new THREE.MeshBasicMaterial({ visible: false }));
       hit.position.copy(centre);
-      const anchor = new THREE.Object3D(); anchor.position.set(box.min.x, box.min.y, box.min.z - 0.05);
+      const anchor = new THREE.Object3D(); anchor.position.set(box.max.x, centre.y, box.min.z);
       this.bay.add(glow, hit, anchor);
       this.slots.push({ weapon, group, hit, glow, tinted, anchor });
     }
@@ -157,11 +146,7 @@ export class HatchScene implements ForegroundLayer {
       box.getCenter(this.capCentre);
       this.capRadius = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
       // Its own lime, so the cap can dim while the buzzer is disabled.
-      this.capLime = new THREE.MeshBasicMaterial({ color: COLORS.lime, toneMapped: false });
-      this.cap.traverse(object => {
-        const mesh = object as THREE.Mesh;
-        if (mesh.isMesh && mesh.material instanceof THREE.MeshBasicMaterial) mesh.material = this.capLime!;
-      });
+      this.capLime = own(this.cap, m => m.name === 'lime')[0];
       this.setBuzzer(this.ready, this.pressed);
     } else console.warn('Cargo hatch model: no "go-cap"');
   }
@@ -187,6 +172,7 @@ export class HatchScene implements ForegroundLayer {
       shadow: make(soldierShadowGeometry(), soldierShadowMaterial()),
     };
     meshes.shadow.renderOrder = 1;
+    troops.scale.setScalar(TROOP_SCALE); // poses are in battle-size units: bay positions / TROOP_SCALE
     this.scene.add(troops);
     return meshes;
   }
@@ -199,7 +185,7 @@ export class HatchScene implements ForegroundLayer {
     for (const slot of this.slots) {
       const on = slot.weapon === weapon;
       slot.glow.visible = on;
-      for (const m of slot.tinted) m.emissive.set(on ? '#3d6b12' : '#000000');
+      for (const m of slot.tinted) { m.emissive.set(on ? '#5d9a1c' : '#000000'); m.emissiveIntensity = on ? 0.6 : 0; }
     }
   }
   /** The GO cap: lit when a jump is possible, dim otherwise; sunk while held. */
@@ -207,7 +193,12 @@ export class HatchScene implements ForegroundLayer {
     this.ready = ready; this.pressed = pressed;
     if (!this.cap || !this.capLime) return;
     this.cap.position.y = pressed ? -CAP_TRAVEL : 0;
-    this.capLime.color.set(!ready ? '#4f5f2a' : pressed ? '#f0ffc8' : COLORS.lime);
+    this.capLime.color.setHex(ready ? LAMP.safe : LAMP.capDim);
+    this.capLime.emissiveIntensity = !ready ? 0 : pressed ? 1.8 : 1;
+    for (const [key, lit] of [['safe', ready], ['hold', !ready]] as const) for (const m of this.lamps[key]) {
+      m.color.setHex(lit ? LAMP[key] : LAMP.off);
+      m.emissiveIntensity = lit ? 1.6 : 0;
+    }
   }
   /** How many troops are aboard (up to TROOPS of them are drawn by the lip). */
   setAboard(count: number) { this.aboard = Math.max(0, count); }
@@ -268,16 +259,10 @@ export class HatchScene implements ForegroundLayer {
   private aim(aspect: number) {
     if (aspect === this.aspect) return;
     this.aspect = aspect;
-    const t = THREE.MathUtils.clamp((aspect - PORTRAIT.aspect) / (WIDE.aspect - PORTRAIT.aspect), 0, 1);
-    const hfov = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(PORTRAIT.hfov, WIDE.hfov, t));
-    const vertical = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / aspect)), MIN_VERTICAL_FOV, MAX_VERTICAL_FOV);
-    this.camera.fov = vertical; this.camera.aspect = aspect;
-    this.camera.position.lerpVectors(PORTRAIT.eye, WIDE.eye, t);
-    const yaw = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(PORTRAIT.yaw, WIDE.yaw, t));
-    const pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(PORTRAIT.pitch, WIDE.pitch, t));
-    // Turning right (toward the rack) is toward -x: the camera looks along +z, which puts -x on screen right.
-    const look = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    this.camera.lookAt(look.add(this.camera.position));
+    const tan = Math.tan(THREE.MathUtils.degToRad(VERTICAL_FOV / 2)) * Math.max(1, DESIGN_ASPECT / aspect);
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tan)); this.camera.aspect = aspect;
+    this.camera.position.copy(EYE);
+    this.camera.lookAt(TARGET);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
@@ -290,15 +275,16 @@ export class HatchScene implements ForegroundLayer {
     const step = Math.min(1, (now - this.stepUpAt) / STEP_UP_TIME), ease = step * step * (3 - 2 * step);
     // Index 0..shown-1: waiting troops (moving up from the spot behind while stepping up); then the jumpers.
     const items: { x: number; y: number; z: number; weapon: number }[] = [];
+    const spot = (i: number) => [TROOP_SPOTS[i][0] / TROOP_SCALE, TROOP_SPOTS[i][1] / TROOP_SCALE] as const;
     for (let i = 0; i < shown; i++) {
-      const [x0, z0] = TROOP_SPOTS[i], [x1, z1] = TROOP_SPOTS[Math.min(TROOPS - 1, i + 1)];
+      const [x0, z0] = spot(i), [x1, z1] = spot(Math.min(TROOPS - 1, i + 1));
       const bob = Math.sin(now * 2.1 + i * 1.7) * 0.01;
       items.push({ x: x1 + (x0 - x1) * ease, y: bob, z: z1 + (z0 - z1) * ease, weapon: i === 0 ? this.selected : WEAPON_ID.rifle });
     }
     for (const at of this.leaving) {
-      const t = (now - at) / LEAVE_TIME, [x0, z0] = TROOP_SPOTS[0];
+      const t = (now - at) / LEAVE_TIME, [x0, z0] = spot(0), lip = 0.15 / TROOP_SCALE;
       // Run to the lip, then out and down past it.
-      const z = z0 + (0.7 - z0) * t, y = z > 0.15 ? -((z - 0.15) ** 2) * 6 : 0;
+      const z = z0 + (lip + 0.8 - z0) * t, y = z > lip ? -((z - lip) ** 2) * 6 : 0;
       items.push({ x: x0, y, z, weapon: this.selected });
     }
     let sniperCount = 0;
