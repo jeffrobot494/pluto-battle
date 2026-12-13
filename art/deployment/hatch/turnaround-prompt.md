@@ -1,0 +1,8 @@
+# Reference sheet
+
+Image 1 is the approved concept at ../deploy-concept.png.
+Image 2 is the supplied C-130 rear cargo-door image, rear-door-hercules-c-130-footage-083978144_iconl.webp.
+
+## Image generation prompt
+
+Technical five-view orthographic turnaround for the exact cargo hatch assembly from image 1, for a modeler. Image 2 is the aircraft architecture inspiration only. Landscape grid of five equally sized rectangular cells in a fixed THREE COLUMNS TWO ROWS layout on neutral flat gray. Top row left to right FRONT (looking from inside through the open aft doorway), RIGHT SIDE cutaway for clarity, BACK (looking in from outside), bottom row TOP cutaway with ceiling omitted for clarity, 3/4 from inside, blank sixth cell. Caption FRONT, RIGHT, BACK, TOP, 3/4 small and legible. Each view framed with equal padding. Reconstruct only a short 9-meter section of the rear cargo bay at human-scale, 6.6 meters wide and 4.5 high, no cockpit/full plane/no wings/no people/battlefield. Retain a genuinely open tapered polygon aperture with wide lower elbow corners and narrow upper edge under the sagging but lifted belly of the exit door above, diag trusses, outer shell, angular armored side cheeks, centered cargo track rollers with dark plum slabs and amber hazard on the lip, compact flush right-wall rack with laser rifle, scoped rifle and burgundy rocket tube in a vertically spaced stack, and the small green GO pedestal on a square base to the left of the ramp. Light gray behind all open areas. Hard faceted charcoal and muted purple, sparse bright lime, some amber, exact style of first image. Only the view layout and unseen structure are extrapolated from the hero perspective. Avoid radically new design details.
