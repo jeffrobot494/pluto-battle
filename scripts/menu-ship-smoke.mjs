@@ -65,7 +65,7 @@ try {
   await page.waitForTimeout(250); await shot('13-return-wipe');
   await site.waitFor({ timeout: 15000 });
   await page.waitForTimeout(1200); await shot('14-after-mission');
-  assert.equal(await page.locator('[data-launch]').count(), 0, 'Back from deployment reaches the globe.');
+  assert.equal(await page.locator('[data-launch="live"]').count(), 1, 'Before Launch, return to the same mission preview.');
   // Main menu Back returns to the title through the window.
   for (let i = 0; i < 4 && !(await page.getByRole('button', { name: 'Start', exact: true }).isVisible()); i++) {
     const back = page.getByRole('button', { name: 'Back' });
