@@ -70,8 +70,26 @@
 }
 /* Floating credit changes (CreditFloats): "−30" over each soldier equipped, "+30" under the total for a refund. */
 /* Hatch deployment: black over the view until the dropship models are in (mission-battle.ts), then a fade. */
-.hatch-curtain { position: absolute; inset: 0; z-index: 4; background: #000; pointer-events: auto; transition: opacity .6s ease-out; }
+/* Hatch deployment: opaque black over the whole battle (and every touch) until the cockpit's first whole frame is up. */
+.hatch-curtain { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: #000; pointer-events: auto; transition: opacity .6s ease-out; }
 .hatch-curtain.lifted { opacity: 0; pointer-events: none; }
+.hatch-curtain-status { margin: 0; color: var(--holo-ink-dim, #9fb48a); font: 600 13px/1.3 system-ui, sans-serif; opacity: 0; animation: hatch-curtain-status .3s 1.5s ease-out forwards; }
+@keyframes hatch-curtain-status { to { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .hatch-curtain { transition: none; } }
+/* Load failure (on the curtain) and an army that cannot launch (over the cockpit): Retry and Back to map. */
+.hatch-failed { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 41; box-sizing: border-box; width: min(320px, calc(100% - 32px)); display: grid; gap: 10px;
+  padding: 18px; border: 1px solid var(--holo-dim, #5a7a2a); border-radius: 10px; background: var(--holo-tint-strong, #10160bee); color: var(--holo-ink, #eaffd0); text-align: center; font: 500 14px/1.35 system-ui, sans-serif; }
+.hatch-failed h2 { margin: 0; font-size: 17px; }
+.hatch-failed p { margin: 0; }
+.hatch-failed .hatch-failed-note { color: var(--holo-ink-dim, #9fb48a); font-size: 12px; }
+.hatch-failed button { min-height: 44px; }
+.hatch-empty { z-index: 7; }
+/* Supplies: the cockpit's compact way to the battle's purchase rail, once the first soldier has launched. */
+.mission-battle > .mission-supplies { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 8px); z-index: 4; min-height: 44px; padding: 6px 12px; pointer-events: auto; font: 700 13px system-ui, sans-serif; }
+.mission-battle > .mission-supplies[aria-expanded="true"] { border-color: var(--holo, #b8ff1a); box-shadow: var(--holo-glow-strong); }
+.hatch-supplies-open .hatch-ui .hatch-arm, .hatch-supplies-open .hatch-ui .hatch-buzzer, .hatch-supplies-open .hatch-ui .hatch-price { visibility: hidden; pointer-events: none; }
+.mission-battle.hatch-mode > .mission-pause { top: calc(var(--safe-top) + 62px); bottom: auto; left: auto; right: calc(var(--safe-right) + 12px); }
+.mission-plan-note { margin: 0; font-size: 12px; color: var(--holo-ink-dim, #9fb48a); }
 .credit-floats { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
 .credit-float { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); color: var(--money); white-space: nowrap;
   font: 800 .85rem system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 6px #000; animation: credit-float 1.1s ease-out both; }
