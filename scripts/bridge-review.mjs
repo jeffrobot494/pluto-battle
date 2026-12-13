@@ -110,6 +110,12 @@ try {
       const first = (await targets(page)).filter(t => t.visible);
       assert.ok(first.length >= 1, 'the first ready site faces the camera');
 
+      await page.locator('[data-go="settings"]').click();
+      await page.locator('[data-audio]').waitFor();
+      await page.getByRole('button', { name: 'Back' }).click();
+      await page.locator('[data-next-site]').waitFor();
+      assert.ok(await page.evaluate(() => window.__menu.map.globe), 'Settings returns to the same globe');
+
       // Rear site: turn the globe until the hidden one comes round, then tap it.
       let rear = (await targets(page)).find(t => !t.visible) ?? (await targets(page))[1];
       for (let i = 0; i < 10 && !(await target(page, rear.id)).visible; i++) {
@@ -144,6 +150,14 @@ try {
       await page.keyboard.press('Escape');
       await page.locator(`.bridge-label[data-map-id="${EPSILON}"][data-status="captured"]`).waitFor({ timeout: 10000 });
       await page.waitForTimeout(800); await shot(page, '10-captured-marker');
+      await page.locator(`.bridge-label[data-map-id="${EPSILON}"]`).focus(); await page.keyboard.press('Enter');
+      await page.locator('.bridge-card [data-travel]').click();
+      await page.locator('[data-next-site]').click();
+      await page.locator('.bridge-status[data-status="won"]').waitFor();
+      const completed = await page.locator('.bridge-card h2').innerText();
+      await page.locator('[data-next-site]').click();
+      assert.notEqual(await page.locator('.bridge-card h2').innerText(), completed, 'cycle past completed sites');
+      assert.equal(await page.locator('[data-launch]').count(), 0, 'a completed site cannot be replayed');
       await context.close();
     }
     // --- Three-site fixture: the globe with three sites ---
