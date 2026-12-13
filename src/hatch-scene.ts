@@ -147,6 +147,9 @@ export class HatchScene implements ForegroundLayer {
 
   /** Selects the arm of soldier type `id` (it leans in and glows). */
   select(id: string) { this.arms.select(id); }
+  /** Remove the painted key with its tap target once the battlefield becomes a spectator view. */
+  hideLaunch() { if (this.launch) this.launch.visible = false; }
+
   /** The LAUNCH key: lit when a jump is possible, dim otherwise; sunk while held. */
   setBuzzer(ready: boolean, pressed: boolean) {
     this.ready = ready; this.pressed = pressed;

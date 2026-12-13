@@ -60,4 +60,3 @@
   box-shadow: 0 2px 0 #0b0f0c, 0 4px 8px #000c, inset 0 6px 14px #0a3a02cc, 0 0 30px #8dff3caa; }
 .hatch-buzzer.dome[aria-disabled="true"] { filter: saturate(.25) brightness(.65); box-shadow: 0 9px 0 #0b0f0c, 0 12px 18px #000c, inset 0 -8px 14px #0006; }
 .hatch-message.anchored { left: 0; right: auto; bottom: auto; top: 0; max-width: min(300px, calc(100% - 16px)); }
-.hatch-ui.ended .hatch-buzzer, .hatch-ui.ended .hatch-arms, .hatch-ui.ended .hatch-message, .hatch-ui.ended .hatch-price { display: none; }
