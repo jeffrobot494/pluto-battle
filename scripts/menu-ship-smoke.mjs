@@ -25,7 +25,7 @@ try {
   await shot('01-title');
   await tap('Start');
   for (const [i, ms] of [400, 500, 400, 300, 500].entries()) { await page.waitForTimeout(ms); await shot(`02-dive-${i}`); }
-  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Armory' }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(600);
   await shot('03-main-menu');
 
@@ -37,31 +37,35 @@ try {
   assert.equal(await page.locator('.ship-error:not([hidden])').count(), 0, 'reset profile reported an error');
   await tap('Back'); await page.getByRole('button', { name: 'Armory' }).waitFor();
   await tap('Armory'); await page.waitForTimeout(500); await shot('05-armory');
-  await tap('Back'); await page.getByRole('button', { name: 'Attack' }).waitFor();
+  await tap('Back'); await page.getByRole('button', { name: 'Armory' }).waitFor();
 
-  await tap('Squad Management');
+  await tap('Squads');
   await page.waitForTimeout(300); await shot('06-squads-green');
   await page.waitForTimeout(3000); await shot('07-squads');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Armory' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(800); await shot('08-back-from-squads');
 
-  await tap('Attack'); await page.waitForTimeout(500); await shot('09-campaigns');
-  await page.locator('[data-campaign]:not([disabled])').first().click();
-  await page.locator('[data-mission]:not([disabled])').first().waitFor();
-  await page.locator('[data-mission]:not([disabled])').first().click();
+  const planet = page.locator('.bridge-label[data-status="available"]').first();
+  await planet.focus(); await page.keyboard.press('Enter');
+  await page.locator('[data-travel]').waitFor(); await shot('09-campaigns');
+  await page.locator('[data-travel]').click();
+  const site = page.locator('.bridge-label[data-status="ready"]').first();
+  await site.waitFor(); await site.focus(); await page.keyboard.press('Enter');
+  await page.locator('[data-launch="live"]').waitFor();
   await page.waitForTimeout(300); await shot('10-mission');
-  await page.locator('[data-launch="simulate"]').click();
+  assert.equal(await page.locator('[data-launch="simulate"]').count(), 0);
+  await page.locator('[data-launch="live"]').click();
   await page.waitForTimeout(250); await shot('11-mission-wipe');
-  await page.waitForFunction(() => window.__mission, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__mission?.hatch?.ready, null, { timeout: 60000 });
   await page.waitForTimeout(1500); await shot('12-deployment');
-  // Leave deployment with its Back button and land on mission select.
-  await page.locator('[data-deploy-back]').click({ timeout: 15000 });
+  // Before Launch, leave the cockpit with no retreat or charge.
+  await page.keyboard.press('Escape');
+  await page.locator('[data-leave]').click({ timeout: 15000 });
   await page.waitForTimeout(250); await shot('13-return-wipe');
-  await page.getByRole('button', { name: 'Back' }).waitFor({ timeout: 15000 });
+  await site.waitFor({ timeout: 15000 });
   await page.waitForTimeout(1200); await shot('14-after-mission');
-  assert.ok(await page.locator('[data-mission]').count() > 0, 'Back from deployment reaches mission select.');
-
+  assert.equal(await page.locator('[data-launch]').count(), 0, 'Back from deployment reaches the globe.');
   // Main menu Back returns to the title through the window.
   for (let i = 0; i < 4 && !(await page.getByRole('button', { name: 'Start', exact: true }).isVisible()); i++) {
     const back = page.getByRole('button', { name: 'Back' });
