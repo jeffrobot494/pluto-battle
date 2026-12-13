@@ -118,7 +118,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   const shop = persistent ? await rundotCreditShop().catch(reason => { console.warn('RUN shop unavailable', reason); return undefined; }) : undefined;
   const incomeEvents = new AbortController();
   // Income needs trusted time: hosted builds use the RUN server clock; elsewhere a dev-only clock may be injected.
-  const clock = hosted ? rundotClock() : import.meta.env.DEV || import.meta.env.MODE === 'browser-test' ? devClock() : undefined;
+  const clock = import.meta.env.VITE_PAUSE_INCOME === '1' ? undefined : hosted ? rundotClock() : import.meta.env.DEV || import.meta.env.MODE === 'browser-test' ? devClock() : undefined;
   const controller = new FrontendController(content, store, sessions, journey, undefined, shop, { clock });
   // Desktop: menu screens lay their UI out in a centred phone column (src/ui-frame.css); battles use the whole window.
   let desktop = false;
@@ -182,7 +182,8 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
         receiptHost.hidden = false;
         card.querySelector<HTMLButtonElement>('[data-return]')!.focus({ preventScroll: true });
         unregisterReceipt?.(); unregisterReceipt = controller.registerModal(() => controller.dismissReceipt());
-        journey.checkpoint('capture_viewed', { campaign_id: receipt.campaign.id, mode: 'live' });
+        journey.view('campaign_victory', receipt.journey);
+        journey.checkpoint('capture_viewed', receipt.journey);
       }
     } else if (receiptHost.dataset.resultCard) {
       receiptHost.replaceChildren(); delete receiptHost.dataset.resultCard; receiptHost.hidden = true;

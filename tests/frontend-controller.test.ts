@@ -120,7 +120,7 @@ test('campaign completion keeps its separate promotion bonus before individual h
   await f.controller.promoteSoldier(1);
   assert.equal(f.store.save.army.soldiers[0].level, 3, 'honors add one rank independently');
   assert.equal(f.store.save.army.soldiers[1].level, 2);
-  await f.controller.acceptResult(); assert.equal(f.controller.state.screen, 'home');
+  await f.controller.acceptResult(); assert.equal(f.controller.state.navigation.current.route.id, 'planet');
   assert.equal(f.controller.state.bridge.receipt?.campaign.id, campaign.id, 'the capture receipt waits on the bridge');
 });
 
@@ -312,10 +312,12 @@ test('simulations keep nothing and return to the same mission; live acceptance h
   await settled();
   const closes = f.closes;
   await f.controller.acceptResult();
-  assert.equal(f.controller.state.screen, 'home', 'a capture returns to the bridge');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: campaign.id }, 'a capture returns to the completed globe');
   assert.ok(f.closes > closes, 'Returning to the ship closes the settled battle.');
   assert.ok(f.store.save.completed.includes(campaign.id));
   assert.equal(f.controller.state.bridge.location, campaign.id);
+  f.controller.dismissReceipt();
+  assert.equal(await f.controller.back(), 'back', 'Back returns to the system map');
   assert.equal(await f.controller.back(), 'root', 'Back cannot re-enter a settled battle');
 });
 

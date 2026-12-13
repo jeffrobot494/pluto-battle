@@ -1,7 +1,7 @@
 import { VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
 import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
 import { STARTER_CAMPAIGN_ID, campaignStatus, missionStatus, openCampaigns, wonMissions, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
-import { campaignRates, ownedRates } from './income.ts';
+import { campaignRates, ownedRates, INCOME_CATCH_UP_HOURS } from './income.ts';
 import { PLUTO, type PlanetRates } from './pluto-loop.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
 import { campaignPreview, credits, facts, rewardBadge, safe, upgradeName } from './campaign-views.ts';
@@ -14,6 +14,14 @@ import { DEFAULT_PLANET, CAMPAIGN_PRICES, MAX_DIFFICULTY, enemyCount, type Campa
 import { CREDIT_PACKS } from './credit-shop.ts';
 import { levelMapImage } from './level-map-images.ts';
 import { CREDITS_ICON, SOLDIER_ICON, iconSvg } from './ui-icons.ts';
+
+export function incomeNotice({ bridge }: FrontendState) {
+  const grant = bridge.income;
+  if (!grant || bridge.receipt) return '';
+  const clipped = grant.clippedHours ? ` · ${INCOME_CATCH_UP_HOURS}h limit, up to ${grant.clippedHours}h skipped per planet` : '';
+  return `<button type="button" class="holo income-notice" data-dismiss-income>
+    Planet income · +${credits(grant.credits)} · +${grant.recruits} recruit${grant.recruits === 1 ? '' : 's'}${grant.armyFull ? ' · Army full' : ''}${clipped} · Dismiss</button>`;
+}
 
 /** A mission's description (plain, no label) above its facts; with a saved map, the map on the left and these stacked beside it. */
 const missionOverview = (level: { id: string; name: string; description?: string }, facts: string) => {

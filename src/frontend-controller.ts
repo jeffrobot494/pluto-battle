@@ -5,7 +5,7 @@ import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay
   recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
 import { nextReadyMission, openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
 import { empireRates, ownedRates, settleIncome, startIncome, type IncomeClock } from './income.ts';
-import { LOOP_PRESENTATION, NO_RATES, PLUTO, type BridgeState, type CaptureReceipt, type ResultActions, type ShipLocation } from './pluto-loop.ts';
+import { LOOP_PRESENTATION, NO_RATES, PLUTO, type BridgeState, type CaptureReceipt, type IncomeGrant, type ResultActions, type ShipLocation } from './pluto-loop.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
@@ -13,7 +13,7 @@ import { ownedVehicles, withVehicles, assignOwnedWalker } from './owned-vehicles
 import { DEFAULT_TUNING } from './tuning.ts';
 import type { BattleOptions } from './mission-battle.ts';
 import type { MissionResult } from './mission.ts';
-import type { PlayerJourney } from './journey.ts';
+import type { JourneyContext, PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
 import { VEHICLE_KINDS, changeSquadVehicles, vehiclePreview } from './squad-vehicles.ts';
@@ -65,7 +65,7 @@ export interface FrontendOptions {
 /** Thrown inside a commit to cancel a write that turned out to change nothing. */
 class NothingDue extends Error {}
 type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint' | 'describePlayer'>;
-type Attempt = { revision: number; plan: NonNullable<CampaignSave['deployment']>['plan']; mission: MissionRef; acceptanceId: string; mode: MissionMode;
+type Attempt = { revision: number; plan: NonNullable<CampaignSave['deployment']>['plan']; mission: MissionRef; acceptanceId: string; mode: MissionMode; context: JourneyContext;
   /** A live result once it is saved; `victory` when it won the campaign. */
   saved?: { victory?: FrontendState['victory']; receipt?: CaptureReceipt } };
 export type BackResult = 'modal' | 'session' | 'back' | 'root' | 'blocked';
@@ -104,6 +104,7 @@ export class FrontendController {
   /** Session-only: every visit starts above Pluto; conquests and income are in the save. */
   private bridge: BridgeState = { location: PLUTO };
   private clock?: IncomeClock;
+  private pendingIncome?: { operation: string; grant: IncomeGrant };
 
   constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop, options: FrontendOptions = {}) {
     this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id; this.shop = shop; this.clock = options.clock;
@@ -350,7 +351,7 @@ export class FrontendController {
     const plan = structuredClone(planOverride ?? saved);
     const retry = this.screen === 'results';
     this.closeSession(); this.report = undefined;
-    const attempt: Attempt = { revision: data.revision, plan, mission, acceptanceId: attemptId, mode };
+    const attempt: Attempt = { revision: data.revision, plan, mission, acceptanceId: attemptId, mode, context };
     this.lastPlanet = campaign.id;
     this.attempt = attempt;
     const route = { id: 'deploy', planetId: campaign.id, missionId: level.id } as const;
@@ -548,9 +549,11 @@ export class FrontendController {
    * whole hours owed. Never during an attempt, results or another write; skipped when nothing is due.
    */
   async checkIncome() {
-    if (!this.clock || this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
+    if (!this.store.save.completed.length || !this.clock || this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
     const now = await this.trustedNow();
-    if (now === undefined || this.disposed || this.attempt || !settleIncome(this.store.save, this.content, now)) return;
+    if (this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
+    try { if (!this.pendingIncome && (now === undefined || !settleIncome(this.store.save, this.content, now))) return; }
+    catch (reason) { console.warn('Income settlement deferred', reason); return; }
     // A background checkpoint never shows the player an error: a conflict or lost response reloads the save, and the
     // next checkpoint recomputes what is still due (never reapplying a stale delta).
     await this.work(async () => {
@@ -563,17 +566,25 @@ export class FrontendController {
   }
   /** Inside work(): commit any income owed at `now` as one atomic write with a stable operation id. */
   private async settleDue(now?: number) {
-    now ??= await this.trustedNow();
-    if (now === undefined || !settleIncome(this.store.save, this.content, now)) return;
-    let grant: NonNullable<ReturnType<typeof settleIncome>>['grant'] | undefined;
+    if (!this.store.save.completed.length) return;
+    if (this.pendingIncome && !this.store.hasPendingOperation(this.pendingIncome.operation)) this.pendingIncome = undefined;
+    const timestamp = now ?? await this.trustedNow();
+    if (!this.pendingIncome && (timestamp === undefined || !settleIncome(this.store.save, this.content, timestamp))) return;
+    const operation = this.pendingIncome?.operation ?? `income:${this.store.save.revision}:${timestamp}`;
     try {
       await this.trackWrite(this.store.commit(previous => {
-        const due = settleIncome(previous, this.content, now!);
+        const due = timestamp === undefined ? undefined : settleIncome(previous, this.content, timestamp);
         if (!due) throw new NothingDue();
-        grant = due.grant; return due.next;
-      }, `income:${this.store.save.revision}:${now}`));
-    } catch (reason) { if (reason instanceof NothingDue) return; throw reason; }
-    if (grant && (grant.credits > 0 || grant.recruits > 0)) this.bridge = { ...this.bridge, income: grant };
+        this.pendingIncome = { operation, grant: due.grant };
+        return due.next;
+      }, operation));
+      const grant = this.pendingIncome?.grant;
+      if (grant && (grant.credits || grant.recruits || grant.clippedHours || grant.armyFull)) this.bridge = { ...this.bridge, income: grant };
+    } catch (reason) {
+      if (!(reason instanceof NothingDue)) throw reason;
+    } finally {
+      if (!this.store.hasPendingOperation(operation)) this.pendingIncome = undefined;
+    }
   }
   /** Save one individually selected live Battle Honor, independently of the battle's already committed rewards. */
   promoteSoldier(id: number) {
@@ -610,7 +621,7 @@ export class FrontendController {
       return accepted.victory ? startIncome(accepted.next, this.content, accepted.victory.campaign.id, now) : accepted.next;
     }, attempt.acceptanceId);
     attempt.revision = updated.revision;
-    attempt.saved = { victory, receipt: victory ? captureReceipt(victory, updated, this.content) : undefined };
+    attempt.saved = { victory, receipt: victory ? captureReceipt(victory, updated, attempt.context) : undefined };
     if (this.report && this.attempt === attempt) {
       const next = won && !victory ? nextReadyMission(updated, this.content.library, attempt.mission) : undefined;
       this.report.actions = { saved: true, next, returnPrimary: !next };
@@ -631,10 +642,7 @@ export class FrontendController {
     if (this.disposed || this.attempt !== attempt) return;
     const { campaignId } = attempt.mission, receipt = attempt.saved?.receipt;
     this.bridge = { ...this.bridge, location: campaignId, ...(receipt ? { receipt } : {}) };
-    if (receipt) {
-      this.menu('home', { id: 'home' }, 'reset');
-      this.journey.view('campaign_victory', { campaign_id: campaignId, mode: 'live' });
-    } else if (openCampaigns(this.store.save, this.content.library).some(campaign => campaign.id === campaignId)) {
+    if (receipt || openCampaigns(this.store.save, this.content.library).some(campaign => campaign.id === campaignId)) {
       this.navigation.reset({ id: 'home' });
       this.menu('campaign', { id: 'planet', planetId: campaignId }, 'push');
     } else this.menu('home', { id: 'home' }, 'reset');
@@ -736,8 +744,10 @@ export class FrontendController {
   /** Settings → Reset profile: wipes all progress, unlocks and bought credits back to a new player's save. */
   resetProfile() {
     return this.work(async () => {
-      if (this.screen !== 'home') throw new Error('Open Settings to reset the profile.');
+      if (this.screen !== 'home' && this.screen !== 'campaign') throw new Error('Open Settings to reset the profile.');
       await this.store.commit(previous => resetProfile(previous, this.content.settings));
+      this.bridge = { location: PLUTO }; this.lastPlanet = undefined; this.pendingIncome = undefined;
+      this.menu('home', { id: 'home' }, 'reset');
       this.journey.event('profile_reset');
     });
   }
@@ -754,11 +764,11 @@ export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'ba
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
 /** The bridge receipt for a capture, from the victory and the save that recorded it. */
-function captureReceipt(victory: NonNullable<FrontendState['victory']>, save: CampaignSave, content: CampaignContent): CaptureReceipt {
+function captureReceipt(victory: NonNullable<FrontendState['victory']>, save: CampaignSave, journey: JourneyContext): CaptureReceipt {
   const { campaign } = victory;
-  return { campaign, planet: campaign.planet ?? campaign.name, accepted: victory.accepted, creditReward: victory.creditReward,
+  return { campaign, journey, planet: campaign.planet ?? campaign.name, accepted: victory.accepted, creditReward: victory.creditReward,
     unlocked: victory.unlocked, owned: (campaign.rewards ?? []).filter(id => !victory.unlocked.includes(id)), promoted: victory.promoted,
-    rates: ownedRates(save, campaign.id) ?? NO_RATES, totalRates: empireRates(save, content.library),
+    rates: ownedRates(save, campaign.id) ?? NO_RATES, totalRates: empireRates(save), incomePending: save.incomeByCampaign?.[campaign.id]?.throughMs === null,
     balance: save.army.credits, soldiers: save.army.soldiers.length };
 }
 function freezeSnapshot<T>(value: T): T {

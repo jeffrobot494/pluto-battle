@@ -1,6 +1,6 @@
 # Pluto Battle visual reference library
 
-Current implementation evidence, captured locally on **2026-12-10 (America/Chicago)**. Start here before visual work, then **open the relevant images**. Current source and user direction take precedence when a capture becomes stale.
+The campaign loop references were refreshed locally on **2026-12-13 (America/Chicago)**. The existing battlefield and equipment sets date from December 10. Start here before visual work, then **open the relevant images**. Current source and user direction take precedence when a capture becomes stale.
 
 These are actual game renders and screenshots, not generated concepts. This is a standalone Windows Chromium capture, not evidence of deployment, hosted RUN support, or physical-phone rendering/performance. Capture builds include existing developer tools solely to prepare progression, ranks, loadouts and outcomes; they must never be deployed.
 
@@ -8,11 +8,11 @@ These are actual game renders and screenshots, not generated concepts. This is a
 
 | Need | Start with | Source of truth |
 | --- | --- | --- |
-| Ship, title, current UI | [Title](screens/title.png), [main menu](screens/main-menu.png), [desktop](screens/main-menu-desktop.png), [Settings](screens/settings.png) | `src/menu-ship-frontend.ts`, `src/menu-ship/`, `src/holo-theme.css` |
-| Campaign and missions | [Locked planets](screens/campaigns-locked.png), [completed](screens/campaigns-completed.png), [mission details](screens/mission-details.png) | `src/frontend-menu.ts`, `content/library.json` |
-| Deployment and battle | [Empty](screens/deployment-empty.png), [placed](screens/deployment-placed.png), [battle HUD](screens/battle-hud.png), [menu](screens/battle-menu.png), [live retreat](screens/battle-retreat-warning.png) | `src/mission-deploy.ts`, `src/mission-battle.ts` |
+| Ship, title, current UI | [Above Pluto](screens/pluto-loop-title.png), [bridge](screens/pluto-loop-bridge.png), [desktop](screens/pluto-loop-bridge-desktop.png), [Settings](screens/settings.png) | `src/menu-ship-frontend.ts`, `src/menu-ship/`, `src/holo-theme.css` |
+| Campaign and missions | [Locked preview](screens/pluto-loop-locked-preview.png), [planet preview](screens/pluto-loop-planet-preview.png), [authored globe](screens/pluto-loop-globe.png), [two-site fixture](screens/pluto-loop-globe-two-sites.png), [320px mission briefing](screens/pluto-loop-briefing-narrow.png) | `src/frontend-menu.ts`, `content/library.json` |
+| Deployment and battle | [Live cockpit](screens/pluto-loop-cockpit.png), [alternate placement](screens/deployment-empty.png), [alternate placed state](screens/deployment-placed.png), [battle HUD](screens/battle-hud.png), [menu](screens/battle-menu.png), [live retreat](screens/battle-retreat-warning.png) | `src/mission-deploy.ts`, `src/mission-battle.ts` |
 | Squads | [Unassigned](screens/squads-unassigned.png), [assembly](screens/squads-recruit.png), [equipment](screens/squads-equipment.png), [manage](screens/squads-manage.png) | `src/squad-hangar.ts`, `src/squad-hangar-scene.ts` |
-| Results | [Simulated victory](screens/results-victory-simulated.png), [defeat](screens/results-defeat-simulated.png) | `src/campaign-views.ts`, `src/report.css` |
+| Results | [Next Mission](screens/pluto-loop-next-mission.png), [final victory](screens/pluto-loop-final-results.png), [capture receipt](screens/pluto-loop-receipt.png) | `src/campaign-views.ts`, `src/report.css` |
 | Battle Honors | [Before promotion](screens/results-honors-before-390.png), [after](screens/results-honors-after-390.png), [armor reveal](screens/results-honors-reveal-390.png), [desktop](screens/results-honors-after-1280.png), [narrow phone](screens/results-honors-after-320.png) | `src/battle-honors-view.ts`, `src/battle-honors.ts`; actual live-mode results with test-fixture content and seeded casualties, captured by `scripts/promotion-smoke.mjs` |
 | Level layouts | [All level captures](catalog.md#battlefieldslevels) (published campaign missions and editor-only playtests) | `content/library.json`; existing `public/level-maps/` images are linked in the asset index |
 | Biomes and landforms | [Biome captures](catalog.md#battlefieldsbiomes), [11 terrain archetypes](catalog.md#battlefieldsterrain) | `src/biomes.ts`, `src/terrain-archetypes.ts` |
@@ -23,6 +23,8 @@ These are actual game renders and screenshots, not generated concepts. This is a
 | Effects | [Effect captures](catalog.md#effects) | `src/ability-renderer.ts`, `src/renderer.ts`, `src/simulation.ts` |
 | Icons | [Canonical glyph sheet](icons/canonical-glyphs.png) and their in-context deployment/Armory/rail captures | `src/ui-icons.ts`, `src/upgrades.ts`; reuse exact SVGs |
 | Components and development UI | [Component captures](catalog.md#ui-components), [level editor](screens/editor/level-editor.png), [campaign editor](screens/editor/campaign-editor.png), [game settings](screens/editor/game-settings.png) | `editor/`, `src/tuning-panel.ts` |
+
+The December 10 [title](screens/title.png), [main menu](screens/main-menu.png), [mission actions](screens/mission-details.png) and [campaign victory](screens/campaign-victory.png) document the previous campaign flow.
 
 ## Read before using
 

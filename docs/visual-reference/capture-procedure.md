@@ -42,11 +42,13 @@ Run the capture scripts sequentially because they share the manifest and stable 
 
 1. Run `npm run dev` and open the printed URL with `?frontend=ship`. If loopback is unavailable, use the automated disk-routing workflow above.
 2. Set a 390×844 portrait viewport at scale 1 for comparison; also check a wide desktop viewport. Wait for boot, ship arrival, cover fade, fonts and model loading to finish.
-3. Capture title → Start → Command & Control → Attack → planet → selected mission → Simulate/Live → deployment → battle → pause/menu → results. Inspect Settings/audio, Armory at top and scrolled, Squad Management and its subpages.
+3. Capture title → Start → Command & Control → planet preview → Attack → globe → selected mission → Deploy → cockpit → Launch → battle → results → capture receipt. Inspect Settings/audio, Armory at top and scrolled, Squad Management and its subpages.
 4. Use isolated throwaway profiles for progression, destructive confirmations and forced outcomes. Cancel reset/delete dialogs. Do not touch a real hosted save or make a credit purchase just to obtain a screenshot.
 5. Pause the simulator for composition. Use `?sandbox=1&map=canyon&terrain=74319`, `?biome=jungle`, or `?flat=1` for a known scene. Existing dev APIs are described by `src/main.ts`, `src/mission-battle.ts` and the browser smoke scripts.
 6. For the editor run `npm run editor`, open the printed URL, choose a saved level and Test level. Do not press Save or Generate terrain unless separately authorized to change content.
 7. Save each new capture under the appropriate category, add its route/state/viewport and provenance to the manifest, regenerate the index, and review it at full size.
+
+The campaign-loop browser test can refresh the fixture sequence with `npm run build:browser-fixture` and `node scripts/pluto-loop-smoke.mjs`. It writes screenshots into `artifacts/pluto-loop/run-2`. `node scripts/bridge-review.mjs` exercises travel, rear sites, and tap regions and also captures the authored single-site globe. Review files before copying them into the library. Label borrowed missions and seeded outcomes in the manifest.
 
 ## Review and verification
 

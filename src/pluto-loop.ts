@@ -5,6 +5,7 @@
  */
 import type { AcceptedLevel, MissionRef } from './campaign-progress.ts';
 import type { Campaign } from './content.ts';
+import type { JourneyContext } from './journey.ts';
 import type { PricedUpgradeId } from './upgrades.ts';
 
 /**
@@ -28,6 +29,7 @@ export const NO_RATES: PlanetRates = Object.freeze({ creditsPerHour: 0, recruits
  */
 export interface CaptureReceipt {
   campaign: Campaign;
+  journey: JourneyContext;
   /** Display name (`planet ?? name`). */
   planet: string;
   /** The won missions' summaries, in the order won. */
@@ -42,6 +44,7 @@ export interface CaptureReceipt {
   /** This planet's contribution, as stored at capture, and the empire total including it. */
   rates: PlanetRates;
   totalRates: PlanetRates;
+  incomePending: boolean;
   /** Balance and army size after the save that captured it. */
   balance: number;
   soldiers: number;

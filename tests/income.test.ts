@@ -273,6 +273,7 @@ test('a capture without trusted time keeps the win and reward; income starts at 
   assert.equal(f.store.save.army.credits, credits + 25);
   assert.equal(f.store.save.incomeByCampaign![B].throughMs, null);
   await f.controller.returnToShip(); await settled();
+  assert.equal(f.controller.state.bridge.receipt?.incomePending, true);
   clock.at = at(18);
   await f.controller.checkIncome();
   assert.equal(f.store.save.incomeByCampaign![B].throughMs, at(18));
@@ -341,10 +342,11 @@ test('a response lost after the write is reconciled: the grant lands once', asyn
     { const store = await CampaignStore.open(memory, content); await store.commit(save => startIncome({ ...save, completed: [A] }, content, A, at(12))); }
     const clock = fakeClock(at(14, 30)), f = await frontend(clock, flaky(memory, [step])), credits = f.store.save.army.credits;
     await f.controller.checkIncome();
-    clock.at = at(14, 45); // a later checkpoint uses a new operation id
+    clock.at = at(14, 45); // reconciliation keeps the pending operation despite a newer clock sample
     await f.controller.checkIncome(); await f.controller.checkIncome();
     const final = (await CampaignStore.open(memory, content)).save;
     assert.equal(final.army.credits, credits + 20, `paid once (${step})`);
+    assert.equal(f.controller.state.bridge.income?.credits, 20, `the confirmed grant is announced (${step})`);
     assert.equal(final.army.soldiers.length, f.store.save.army.soldiers.length);
     assert.ok(unique(final));
   }
@@ -363,6 +365,7 @@ test('a duplicate completion cannot capture twice; reset clears income with prog
   await f.controller.resetProfile();
   assert.equal(f.store.save.incomeByCampaign, undefined);
   assert.deepEqual(f.store.save.completed, []);
+  assert.deepEqual(f.controller.state.bridge, { location: 'pluto' });
   clock.at = at(20);
   await f.controller.checkIncome();
   assert.equal(f.store.save.army.credits, initialCampaign().army.credits, 'no income after reset');

@@ -137,6 +137,7 @@
 .ship-bar h1 small svg, .bridge-label svg, .bridge-card h2 svg, .bridge-locked svg { width: 12px; height: 12px; flex: none; }
 .ship-menu-ui[data-map] { gap: 8px; }
 .ship-menu-ui[data-map] > .bridge-space { flex: 1 1 auto; min-height: 0; pointer-events: none; }
+.ship-menu-ui .income-notice { flex: 0 0 auto; min-height: 44px; white-space: normal; font-size: 13px; padding: 7px; }
 .bridge-dock { margin-top: 0 !important; display: flex !important; gap: 8px !important; }
 .bridge-dock button.holo { flex: 1 1 0; min-width: 0; min-height: 44px !important; padding: 0 6px; font-size: 12px !important; letter-spacing: .06em; }
 .bridge-card { flex: 0 1 auto; min-height: 0; max-height: 62%; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;

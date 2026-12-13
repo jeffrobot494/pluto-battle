@@ -1,7 +1,7 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
-import { armoryMenu, bodyPreview, bridgeBodies, bridgeSites, canTravel, confirmResetProfile, locationName, lockedReason,
+import { armoryMenu, incomeNotice, bodyPreview, bridgeBodies, bridgeSites, canTravel, confirmResetProfile, locationName, lockedReason,
   type BridgeBody, type BridgeSite, type FrontendView } from './frontend-menu.ts';
 import { routeKey } from './frontend-navigation.ts';
 import { DEFAULT_PLANET } from './content.ts';
@@ -363,7 +363,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (!button || button.disabled || !element.contains(button)) return;
     if (button.closest('dialog, .game-audio, .bridge-labels')) return;
     const data = button.dataset;
-    if (data.start !== undefined) start();
+    if (data.dismissIncome !== undefined) controller.dismissIncome();
+    else if (data.start !== undefined) start();
     else if (data.back !== undefined) void back();
     else if (data.go === 'armory') { closeCard(); fadeNext = true; void controller.navigate('armory'); }
     else if (data.continue !== undefined) { fadeNext = true; void controller.continueCampaign(); }
@@ -380,7 +381,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       const route = lastState.navigation.current.route;
       if ('planetId' in route) void nextSite(bridgeSites(controller, lastState, route.planetId));
     } else if (data.launch === 'live') void startMission('live');
-    else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => hints.reset());
+    else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => {
+      hints.reset(); visited.clear(); globePoses.clear(); settings = false; fadeNext = true; render();
+    });
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
     else if (button.hasAttribute('data-assign-walker')) {
@@ -455,7 +458,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       <button type="button" class="holo" data-go="armory">Armory</button>
       <button type="button" class="holo" data-go="squads">Squads</button>
       <button type="button" class="holo" data-go="settings" aria-label="Settings">Settings</button></nav>`;
-    return { html: `${bar(title, state, true, subtitle)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
+    return { html: `${bar(title, state, true, subtitle)}${panel || jumping ? '' : incomeNotice(state)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
   }
 
   function render(state = lastState) {

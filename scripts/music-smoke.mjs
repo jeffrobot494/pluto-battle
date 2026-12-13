@@ -253,7 +253,8 @@ try {
   await win();
   await advance('return');
   await page.locator('.capture-receipt').waitFor();
-  await playing(page, 'title');
+  // Returning to the captured globe uses the same UI track as other planet views.
+  await playing(page, 'ui');
   await page.keyboard.press('Escape');
   await page.locator('.capture-receipt').waitFor({ state: 'hidden' });
   await page.waitForFunction(() => !window.__music.snapshot().ducked, null, { timeout: 10000 });
@@ -261,7 +262,7 @@ try {
   await page.evaluate(() => window.__music.setHidden(true));
   const hidden = await snapshot(page); await page.waitForTimeout(150);
   assert.equal((await snapshot(page)).position, hidden.position);
-  await page.evaluate(() => window.__music.setHidden(false)); await playing(page, 'title');
+  await page.evaluate(() => window.__music.setHidden(false)); await playing(page, 'ui');
   await controls(page).locator('summary').click(); await controls(page).getByRole('button', { name: 'Mute audio', exact: true }).click();
   await page.reload(); await page.waitForFunction(() => !!window.__music);
   assert.equal((await snapshot(page)).muted, true);

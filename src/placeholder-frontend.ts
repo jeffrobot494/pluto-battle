@@ -2,7 +2,7 @@ import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
 import { FRONTEND_DESTINATIONS, type FrontendPresenter } from './frontend-controller.ts';
 import { LOOP_PRESENTATION } from './pluto-loop.ts';
-import { armoryMenu, campaignMenu, type FrontendView } from './frontend-menu.ts';
+import { armoryMenu, incomeNotice, campaignMenu, type FrontendView } from './frontend-menu.ts';
 import './placeholder-frontend.css';
 
 /** Deliberately plain: adding a destination does not require placing it in a 3D scene. */
@@ -20,6 +20,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
     if (!button || button.disabled || controller.state.busy) return;
     controller.remember({ scrollTop: element.scrollTop,
       selectedId: button.dataset.campaign || button.dataset.mission || controller.state.navigation.current.view.selectedId });
+    if (button.hasAttribute('data-dismiss-income')) { controller.dismissIncome(); return; }
     const destination = FRONTEND_DESTINATIONS.find(item => item.id === button.dataset.destination);
     if (destination) void controller.navigate(destination.id);
     else if (button.hasAttribute('data-home')) void controller.navigate('home');
@@ -64,7 +65,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
           ${state.screen === 'home' ? '' : '<button type="button" data-home>Main menu</button>'}
           ${FRONTEND_DESTINATIONS.map(item => `<button type="button" data-destination="${item.id}" aria-pressed="${item.id === state.screen}">${item.label}</button>`).join('')}
         </nav><p class="campaign-error" role="alert" ${state.error ? '' : 'hidden'}>${safe(state.error ?? '')}</p>
-        <div class="placeholder-content">${body}</div>`;
+        <div class="placeholder-content">${incomeNotice(state)}${body}</div>`;
       element.setAttribute('aria-busy', String(state.busy));
       if (state.busy) for (const button of element.querySelectorAll('button')) button.disabled = true;
       if (focusKey) {

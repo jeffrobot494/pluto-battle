@@ -1769,6 +1769,186 @@
         "width": 390,
         "height": 844
       }
+    },
+    {
+      "file": "screens/pluto-loop-title.png",
+      "note": "Exterior over Pluto with the mothership, Sun, and Start",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-bridge.png",
+      "note": "Forward bridge pose over Pluto and interactive campaign map",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-bridge-desktop.png",
+      "note": "Forward bridge at 1280 × 800",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-locked-preview.png",
+      "note": "Locked world preview explains the Epsilon IV requirement",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-planet-preview.png",
+      "note": "Epsilon IV preview before travel",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-globe.png",
+      "note": "Epsilon IV globe with the single authored site",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-briefing-narrow.png",
+      "note": "Mission briefing and Deploy at 320 × 568",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "targeted standalone Chromium browser-test capture"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-globe-two-sites.png",
+      "note": "Epsilon IV globe in the two-site test catalog",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
+      "viewport": {
+        "width": 412,
+        "height": 915
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-cockpit.png",
+      "note": "Cockpit before Launch, with one rifle arm and the landing X",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
+      "viewport": {
+        "width": 412,
+        "height": 915
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-next-mission.png",
+      "note": "Compact victory with Next Mission primary; browser-seeded enemy casualties",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
+      "viewport": {
+        "width": 412,
+        "height": 915
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-final-results.png",
+      "note": "Compact final victory with Return to Ship primary; browser-seeded enemy casualties",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
+      "viewport": {
+        "width": 412,
+        "height": 915
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
+      }
+    },
+    {
+      "file": "screens/pluto-loop-receipt.png",
+      "note": "Capture receipt over the completed globe; battle outcome seeded by the browser smoke",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
+      "viewport": {
+        "width": 412,
+        "height": 915
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "dirtyIntegration": true,
+        "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
+      }
     }
   ],
   "failures": [],

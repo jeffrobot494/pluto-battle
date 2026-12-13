@@ -248,6 +248,7 @@ export function captureReceiptView(receipt: CaptureReceipt, promotions: ReturnTy
       ${receipt.creditReward ? `<div class="receipt-grant" data-receipt="grant"><span>Capture bonus</span><strong>+${credits(receipt.creditReward)}</strong></div>` : ''}
       ${receipt.unlocked.length ? `<div class="receipt-unlock equipment-sheen" data-receipt="unlocked" data-new-equipment="${receipt.unlocked.length}"><span>New equipment</span><p class="campaign-reward">${receipt.unlocked.map(rewardBadge).join('')}</p></div>` : ''}
       <div class="receipt-rates" data-receipt="rates"><span>${safe(receipt.planet)} now gives</span><p>${perHour(receipt.rates)}</p></div>
+      ${receipt.incomePending ? '<p class="campaign-muted">Income starts when trusted time is available.</p>' : ''}
       <div class="receipt-empire" data-receipt="empire"><span>Empire total</span><p>${perHour(receipt.totalRates)}</p></div>
     </div>
     <details class="report-section receipt-details">

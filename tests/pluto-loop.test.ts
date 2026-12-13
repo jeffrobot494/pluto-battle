@@ -97,13 +97,13 @@ test('first win of a two-site planet leads with Next Mission and captures nothin
   const revision = f.store.save.revision;
   await f.controller.returnToShip();
   assert.equal(f.store.save.revision, revision, 'Return to Ship does not save the capture twice');
-  assert.equal(f.controller.state.screen, 'home');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: planet.id });
   const receipt = f.controller.state.bridge.receipt!;
   assert.equal(receipt.campaign.id, planet.id);
   assert.deepEqual(receipt.unlocked, ['sniper', 'rocket']);
   assert.equal(receipt.balance, f.store.save.army.credits);
-  assert.equal(await f.controller.back(), 'root');
   f.controller.dismissReceipt();
+  assert.equal(await f.controller.back(), 'back');
   assert.equal(f.controller.state.bridge.receipt, undefined);
   assert.equal(f.store.save.revision, revision, 'reading the receipt grants nothing');
   assert.equal(f.controller.state.bridge.location, planet.id, 'the ship waits above the captured planet');

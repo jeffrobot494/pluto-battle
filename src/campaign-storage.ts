@@ -52,6 +52,7 @@ export class CampaignStore {
   }
 
   get save(): CampaignSave { return this.state; }
+  hasPendingOperation(operation: string) { return this.pending?.operation === operation; }
 
   private parse(raw: string | null) {
     return decodeCampaign(raw, this.content.settings);

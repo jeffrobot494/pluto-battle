@@ -171,6 +171,34 @@
         "width": 1280,
         "height": 900
       }
+    },
+    {
+      "file": "screens/editor/levels/797194171-2189682439-2688798292-1302314456.png",
+      "note": "Editor-only authored level overview: Deadly Hills",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff21",
+        "method": "Targeted read-only editor capture"
+      }
+    },
+    {
+      "file": "battlefields/levels/797194171-2189682439-2688798292-1302314456.png",
+      "note": "Editor playtest of unpublished/unassigned level: Deadly Hills",
+      "url": "editor (read-only routed APIs)",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "provenance": {
+        "capturedOn": "2026-12-13",
+        "sourceHead": "0fbff21",
+        "method": "Targeted read-only editor capture"
+      }
     }
   ],
   "failures": [],

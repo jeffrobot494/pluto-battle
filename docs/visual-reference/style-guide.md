@@ -1,5 +1,7 @@
 # Observed implementation style
 
+The December 13 campaign capture starts above faceted Pluto and moves into a forward bridge view. The lime hologram is the campaign navigation, with the occupied world marked separately. In live deployment the dark cockpit frames the battlefield and the landing X. Compact results keep most of the battlefield open, and the capture receipt lists immediate gold currency and hourly contributions over the globe.
+
 This guide describes the captured working tree. Open the linked images; prose and color tokens alone do not establish the look. See [coverage](coverage.md) for scope and [verification](verification.json) for source hashes.
 
 ## Characters and equipment
