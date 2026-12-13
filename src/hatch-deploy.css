@@ -1,6 +1,5 @@
-/* Hatch deployment (dev prototype, ?ramp; src/hatch-deploy.ts): the landing X, the gun-rack labels, the green buzzer.
-   The opening onto the battlefield stays free of controls: the buzzer and its readout sit on the deck in the bottom-right
-   corner, the rack labels on the far wall. */
+/* Hatch deployment (dev prototype, ?ramp; src/hatch-deploy.ts): the landing X, the weapon-key labels, the LAUNCH buzzer.
+   The windows onto the battlefield stay free of controls: the buzzer and the key labels sit on the cockpit console. */
 .hatch-ui { position: absolute; inset: 0; pointer-events: none; z-index: 3; font-family: system-ui, sans-serif; }
 
 /* The landing X: small, flashing, centred on its ground point. */
@@ -28,12 +27,7 @@
   padding: 7px 10px; border: 1px solid var(--holo-threat); border-radius: 6px; background: var(--holo-tint-strong);
   color: var(--holo-ink); font: 600 12px/1.3 system-ui, sans-serif; text-shadow: 0 1px 2px #000; }
 
-/* The buzzer is the cockpit model's LAUNCH key (hatch-scene.ts); this is the invisible tap area over it, placed by script.
-   The readout of the next jump sits just above it. */
-.hatch-next { position: absolute; left: 0; top: 0; margin: 0; max-width: 200px; padding: 5px 8px; border-radius: 5px;
-  background: var(--holo-tint); border: 1px solid var(--holo-dim); color: var(--holo-ink-dim); font: 600 11px/1.25 system-ui, sans-serif; }
-.hatch-next:empty { display: none; }
-.hatch-next b { color: var(--holo-money); }
+/* The buzzer is the cockpit model's LAUNCH key (hatch-scene.ts); this is the invisible tap area over it, placed by script. */
 .hatch-buzzer, .mission-battle .hatch-ui .hatch-buzzer { pointer-events: auto; position: absolute; appearance: none; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; outline: none; min-width: 0; min-height: 0; cursor: var(--cursor-dart, pointer);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .hatch-buzzer:focus-visible { outline: 2px solid var(--holo); }
@@ -47,4 +41,4 @@
 .hatch-buzzer.dome.pressed { transform: translateY(7px); filter: brightness(.86);
   box-shadow: 0 2px 0 #0b0f0c, 0 4px 8px #000c, inset 0 6px 14px #0a3a02cc, 0 0 30px #8dff3caa; }
 .hatch-buzzer.dome[aria-disabled="true"] { filter: saturate(.25) brightness(.65); box-shadow: 0 9px 0 #0b0f0c, 0 12px 18px #000c, inset 0 -8px 14px #0006; }
-.hatch-ui.ended .hatch-buzzer, .hatch-ui.ended .hatch-next, .hatch-ui.ended .hatch-racks, .hatch-ui.ended .hatch-message { display: none; }
+.hatch-ui.ended .hatch-buzzer, .hatch-ui.ended .hatch-racks, .hatch-ui.ended .hatch-message { display: none; }

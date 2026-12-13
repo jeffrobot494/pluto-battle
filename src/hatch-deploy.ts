@@ -60,7 +60,6 @@ export class HatchDeploy {
   private readonly ground: LandingGround;
   private readonly root = document.createElement('div');
   private readonly buzzer: HTMLButtonElement;
-  private readonly next: HTMLElement;
   private readonly message: HTMLElement;
   private readonly mark: HTMLElement;
   private readonly labels = new Map<number, HTMLButtonElement>();
@@ -85,12 +84,10 @@ export class HatchDeploy {
       <div class="hatch-target" data-hatch-target hidden aria-hidden="true"><span></span><span></span></div>
       <div class="hatch-racks" data-hatch-racks></div>
       <p class="hatch-message" role="status" data-hatch-message hidden></p>
-      <p class="hatch-next" data-hatch-next></p>
       <button type="button" class="hatch-buzzer" data-hatch-buzzer aria-label="Jump: send a soldier out of the hatch"><span>GO</span></button>`;
     viewport.append(this.root);
     this.mark = this.root.querySelector('[data-hatch-target]')!;
     this.message = this.root.querySelector('[data-hatch-message]')!;
-    this.next = this.root.querySelector('[data-hatch-next]')!;
     this.buzzer = this.root.querySelector('[data-hatch-buzzer]')!;
     const racks = this.root.querySelector('[data-hatch-racks]')!;
     for (const weapon of HATCH_WEAPONS) {
@@ -241,18 +238,16 @@ export class HatchDeploy {
       const label = this.labels.get(weapon)!;
       label.style.transform = `translate(${Math.min(x, width - 4)}px, ${y}px)`;
     }
-    // The buzzer is the model's GO cap: the button is an invisible tap area over it, and the readout sits just above it.
+    // The buzzer is the model's LAUNCH key: the button is an invisible tap area over it.
     // While the cap is out of view, the buzzer is drawn on screen: a green dome in the bottom-right corner, within thumb reach.
     const cap = this.scene.buzzerSpot(width, height);
     this.buzzer.classList.toggle('dome', !cap);
     if (cap) {
       const size = Math.max(BUZZER_MIN_TAP, cap.radius * 2.4);
       Object.assign(this.buzzer.style, { left: `${cap.x - size / 2}px`, top: `${cap.y - size / 2}px`, width: `${size}px`, height: `${size}px` });
-      this.next.style.transform = `translate(${Math.max(8, cap.x - size / 2)}px, calc(${cap.y - size / 2}px - 100%))`;
     } else {
       const size = DOME_SIZE, left = width - size - 16, top = height - size - 22;
       Object.assign(this.buzzer.style, { left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });
-      this.next.style.transform = `translate(calc(${width - 12}px - 100%), calc(${top - 10}px - 100%))`;
     }
     if (this.message.textContent && now > this.messageUntil) this.say('');
   }
@@ -274,11 +269,6 @@ export class HatchDeploy {
       label.setAttribute('aria-pressed', String(weapon === this.weapon));
       label.setAttribute('aria-label', `${WEAPON_NAMES[weapon]}, ${status}`);
     }
-    const candidate = attempt.hatchCandidate(this.weapon);
-    const next = this.ended ? '' : 'soldier' in candidate
-      ? candidate.price ? `Next jump buys a ${WEAPON_NAMES[this.weapon].toLowerCase()} · <b>${candidate.price} cr</b>` : `Next jump: ${candidate.soldier.name} · carries a ${WEAPON_NAMES[this.weapon].toLowerCase()}`
-      : candidate.reason;
-    if (this.next.innerHTML !== next) this.next.innerHTML = next;
     this.buzzer.setAttribute('aria-disabled', String(!this.ready.ok));
     this.scene.setBuzzer(this.ready.ok, !!this.hold);
     this.buzzer.title = this.ready.ok ? 'Press to send one soldier; hold to send a stream.' : this.ready.reason;
