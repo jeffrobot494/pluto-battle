@@ -1,8 +1,8 @@
 import type { CampaignContent } from './campaign.ts';
 import { CampaignStore, isHostedRundotGame, memoryCampaignStorage, rundotCampaignStorage } from './campaign-storage.ts';
-import { reportView, victoryView } from './campaign-views.ts';
+import { captureReceiptView, reportView, victoryView } from './campaign-views.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
-import { FrontendController, type FrontendSessions, type FrontendState } from './frontend-controller.ts';
+import { FrontendController, type FrontendSessions } from './frontend-controller.ts';
 import { rundotCreditShop } from './credit-shop.ts';
 import { devClock, rundotClock } from './income-clock.ts';
 import type { FrontendView } from './frontend-menu.ts';
@@ -12,8 +12,8 @@ import { readSetting, writeSetting } from './settings-store.ts';
 import { music } from './music.ts';
 import { journey } from './analytics.ts';
 import { mountHintOverlay } from './hint-overlay.ts';
-import { renderResultCard, restoreMinimizedResultCard } from './result-card.ts';
-import { mountBattleHonors } from './battle-honors-view.ts';
+import { mountLiveResults, renderResultCard, restoreMinimizedResultCard, type LiveResults } from './result-card.ts';
+import { capturePromotions, resultsLayout } from './result-summary.ts';
 import './holo-theme.css';
 import './ui-frame.css';
 import './mission.css';
@@ -57,15 +57,16 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   let disposeSession: (() => void) | undefined, results: HTMLElement | undefined;
   let sessionBack: (() => boolean | void) | undefined;
   let generation = 0, disposed = false;
-  let honorsView: ReturnType<typeof mountBattleHonors> | undefined;
-  let honorsReport: FrontendState['report'];
+  // Live results (result-card.ts) and the Battle Honors their battle raised, kept for that planet's capture receipt.
+  let liveResults: LiveResults | undefined;
+  let honorsRaised: { campaignId: string; ids: number[] } | undefined;
   let observedVictory = '';
   // A4: the victory whose equipment sheen has started, and when. Re-renders replace the card, so each one resumes the sweep
   // at its elapsed time (negative delay) until it has finished; after that, and under reduced motion, it never plays.
   let sheen = { key: '', start: -Infinity };
   const sessions: FrontendSessions = {
     close() {
-      honorsView?.dispose(); honorsView = undefined; honorsReport = undefined;
+      liveResults?.dispose(); liveResults = undefined;
       generation++;
       disposeSession?.(); disposeSession = undefined; sessionBack = undefined; results = undefined;
       session.replaceChildren(); delete session.dataset.resultCard; session.removeAttribute('data-minimized'); session.removeAttribute('data-battle-ready');
@@ -136,29 +137,33 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     if (presentation !== 'ship' && state.screen === 'home' && !journey.hasReached('start_screen_viewed')) {
       journey.view('start_screen'); journey.checkpoint('start_screen_viewed');
     }
-    if (state.screen === 'results' && state.report && results) {
-      const reportScroll = results.querySelector<HTMLElement>('.report-page')?.scrollTop;
-      renderResultCard(results, `results:${state.navigation.generation}`, reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode, state.report.mode === 'live' ? state.report.actions : undefined), 'Show results');
-      if (state.report.mode === 'live' && state.report.honors.length) {
-        if (honorsReport !== state.report) {
-          honorsView?.dispose();
-          honorsView = mountBattleHonors(GAME_SETTINGS, id => { void controller.promoteSoldier(id); });
-          honorsReport = state.report;
-        }
-        results.querySelector('.campaign-heading')!.after(honorsView!.element);
-        honorsView!.update(state.report.honors, state.busy);
+    if (state.screen === 'results' && state.report?.mode === 'live' && results) {
+      // Live results open minimized over the battlefield (plan §6 E1); the presenter keeps its state across publications.
+      const report = state.report, route = state.navigation.current.route;
+      const campaignId = 'planetId' in route ? route.planetId : undefined;
+      const key = `results:${state.navigation.generation}`;
+      if (liveResults?.key !== key || liveResults.host !== results) {
+        liveResults?.dispose();
+        liveResults = mountLiveResults(results, key, () => resultsLayout(location.search, import.meta.env.DEV || import.meta.env.MODE === 'browser-test'), GAME_SETTINGS, {
+          next: () => controller.nextMission(), returnToShip: () => controller.returnToShip(), promoteAll: () => controller.promoteAll(),
+          promote: id => controller.promoteSoldier(id),
+          retrySave: () => controller.retryResultSave(),
+        });
       }
-      // Restore after reattaching the 3D card: the shorter intermediate report would clamp its saved scroll to zero.
-      if (reportScroll !== undefined) results.querySelector<HTMLElement>('.report-page')!.scrollTop = reportScroll;
+      const campaign = campaignId ? content.library.campaigns.find(item => item.id === campaignId) : undefined;
+      liveResults.update({ result: report.result, heading: report.heading, actions: report.actions, honors: report.honors, busy: state.busy, error: state.error,
+        savedCredits: state.save.army.credits, captureReward: report.finale ? campaign?.creditReward ?? 0 : 0 });
+      if (campaignId) honorsRaised = { campaignId, ids: liveResults.promoted() };
+    } else if (state.screen === 'results' && state.report && results) {
+      // Simulated results (dormant: Simulate is hidden) keep their full card and Retry / Back to missions / Fight live.
+      renderResultCard(results, `results:${state.navigation.generation}`, reportView(state.report.result, state.report.heading, state.report.finale, state.report.mode), 'Show results');
       const error = results.querySelector<HTMLElement>('[data-report-error]')!;
       error.textContent = state.error ?? ''; error.hidden = !state.error;
       for (const button of results.querySelectorAll<HTMLButtonElement>('[data-report-action]')) {
         button.disabled = state.busy;
         const action = button.dataset.reportAction;
-        // Navigation never forces a tour of the honors (plan §6 E2); Package E adds Promote All & Continue.
         button.onclick = () => {
-          void (action === 'retry' ? controller.retryMission() : action === 'live' ? controller.playLive()
-            : action === 'missions' ? controller.returnToMissions() : action === 'next' ? controller.nextMission() : controller.returnToShip());
+          void (action === 'retry' ? controller.retryMission() : action === 'live' ? controller.playLive() : controller.returnToMissions());
         };
       }
     }
@@ -167,9 +172,15 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
     if (receipt && ['home', 'campaign'].includes(state.screen)) {
       const key = `receipt:${receipt.campaign.id}`;
       if (receiptHost.dataset.resultCard !== key) {
-        const card = renderResultCard(receiptHost, key, victoryView(receipt, receipt.soldiers, receipt.balance, 'Continue'), 'Show capture');
+        // Display only: the capture's grants were saved with the win. Battle Honors from the capturing battle count once.
+        const honorIds = honorsRaised?.campaignId === receipt.campaign.id ? honorsRaised.ids : [];
+        receiptHost.innerHTML = captureReceiptView(receipt, capturePromotions(receipt, honorIds));
+        receiptHost.dataset.resultCard = key;
+        const card = receiptHost.firstElementChild as HTMLElement;
         card.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => controller.dismissReceipt();
+        card.querySelector<HTMLElement>('.receipt-unlock')?.addEventListener('animationend', event => { if (event.animationName === 'equipment-sheen') (event.currentTarget as HTMLElement).classList.remove('equipment-sheen'); });
         receiptHost.hidden = false;
+        card.querySelector<HTMLButtonElement>('[data-return]')!.focus({ preventScroll: true });
         unregisterReceipt?.(); unregisterReceipt = controller.registerModal(() => controller.dismissReceipt());
         journey.checkpoint('capture_viewed', { campaign_id: receipt.campaign.id, mode: 'live' });
       }
@@ -178,7 +189,6 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       unregisterReceipt?.(); unregisterReceipt = undefined;
     }
     if (state.screen === 'victory' && state.victory) {
-      honorsView?.dispose(); honorsView = undefined; honorsReport = undefined;
       // Over the final level, which is still rendered behind the results overlay; on its own page if that battle is gone.
       const host = results ?? session;
       const key = `${state.navigation.generation}:${state.victory.campaign.id}`;

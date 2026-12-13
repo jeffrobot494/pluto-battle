@@ -12,8 +12,31 @@ import { makeRankBody, makeSoldierBody, soldierBodyMaterial, soldierRankMaterial
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
 import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
 
-/** A single shared 3D stage, regardless of the number of tied honorees. */
-export function mountBattleHonors(settings: GameSettings, promote: (id: number) => void) {
+/** Called in the tap, so the browser lets the shared audio engine start before a promotion's fanfare. */
+export const unlockPromotionSound = () => { if (effectsAudible() && audioBus()) void resumeAudio().catch(() => {}); };
+/** A short local fanfare on the shared effects bus (mute and the Sound effects slider); no asset download. */
+export function promotionFanfare() {
+  if (!effectsAudible()) return;
+  try {
+    const bus = audioBus(); if (!bus) return;
+    void resumeAudio().catch(() => {});
+    const context = bus.context;
+    [523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
+      const voice = context.createOscillator(), gain = context.createGain(), start = context.currentTime + i * .1;
+      voice.type = 'triangle'; voice.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(.045, start + .015);
+      gain.gain.exponentialRampToValueAtTime(.001, start + .3);
+      voice.connect(gain); gain.connect(bus.effects); voice.start(start); voice.stop(start + .32);
+    });
+  } catch { /* Promotion remains usable without audio support. */ }
+}
+
+/**
+ * A single shared 3D stage, regardless of the number of tied honorees. `sound: false` leaves the fanfare to the caller
+ * (live results play one per confirmed save, so a batch of fourteen celebrates once). The card's Promote button
+ * promotes the shown soldier; it appears only while that soldier can still gain a rank.
+ */
+export function mountBattleHonors(settings: GameSettings, promote: (id: number) => void, options: { sound?: boolean } = {}) {
   const element = document.createElement('section'); element.className = 'battle-honors';
   element.innerHTML = `<h2>Battle Honors</h2><article class="honor-card">
     <nav class="honor-navigation" aria-label="Recognized soldiers"><button data-prev aria-label="Previous soldier">‹</button><span data-count></span><button data-next aria-label="Next soldier">›</button></nav>
@@ -21,6 +44,7 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     <dl class="honor-kills"><div><dt>Mission kills</dt><dd data-mission></dd></div><div><dt>Lifetime kills</dt><dd data-lifetime></dd></div></dl></div>
     <h3 data-name></h3><p data-rank></p>
     <dl class="honor-stats">${(['health', 'aim', 'speed'] as const).map(key => `<div><dt>${key}</dt><dd data-bonus="${key}"></dd></div>`).join('')}</dl>
+    <button type="button" class="honor-promote" data-honor-promote hidden><span aria-hidden="true">★</span> Promote</button>
     <p class="honor-status" role="status" aria-live="polite"></p>
     </article>`;
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => element.querySelector<T>(selector)!;
@@ -114,24 +138,8 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     model(shownLevel, shownLevel - 1, reduced() || elapsed >= 175 ? 1 : 0);
     if (!reduced()) frame = requestAnimationFrame(animate); else { animationFrom = undefined; card.classList.remove('celebrating'); }
   }
-  // A short local fanfare on the shared effects bus (mute and the Sound effects slider); no asset download.
-  /** Called in the tap, so the browser lets the engine start. */
-  const unlockSound = () => { if (effectsAudible() && audioBus()) void resumeAudio().catch(() => {}); };
-  function celebrateSound() {
-    if (!effectsAudible()) return;
-    try {
-      const bus = audioBus(); if (!bus) return;
-      void resumeAudio().catch(() => {});
-      const context = bus.context;
-      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
-        const voice = context.createOscillator(), gain = context.createGain(), start = context.currentTime + i * .1;
-        voice.type = 'triangle'; voice.frequency.value = frequency;
-        gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(.045, start + .015);
-        gain.gain.exponentialRampToValueAtTime(.001, start + .3);
-        voice.connect(gain); gain.connect(bus.effects); voice.start(start); voice.stop(start + .32);
-      });
-    } catch { /* Promotion remains usable without audio support. */ }
-  }
+  const unlockSound = unlockPromotionSound;
+  const celebrateSound = () => { if (options.sound !== false) promotionFanfare(); };
   function render() {
     const honor = honors[selected]; element.hidden = !honor; if (!honor) return;
     const { soldier } = honor, changed = shownId !== soldier.id, promoted = !changed && soldier.level > shownLevel && honor.promoted;
@@ -164,13 +172,23 @@ export function mountBattleHonors(settings: GameSettings, promote: (id: number) 
     find<HTMLButtonElement>('[data-prev]').disabled = busy || selected === 0;
     find<HTMLButtonElement>('[data-next]').disabled = busy || selected === honors.length - 1;
     find('nav').hidden = honors.length === 1;
+    const promoteButton = find<HTMLButtonElement>('[data-honor-promote]');
+    promoteButton.hidden = !eligible(honor); promoteButton.disabled = busy;
+    promoteButton.setAttribute('aria-label', `Promote ${soldier.name}`);
     if (startCelebration) frame = requestAnimationFrame(animate);
     else if (!animationFrom) { stats(nextStats); model(soldier.level); }
   }
   find('[data-prev]').onclick = () => { if (selected > 0) { selected--; render(); } };
   find('[data-next]').onclick = () => { if (selected < honors.length - 1) { selected++; render(); } };
-  const eligible = (honor: BattleHonor) => !honor.promoted && honor.soldier.level < rankCap(settings);
-  return { element, hasPending: () => honors.some(eligible), promoteNext() {
+  find<HTMLButtonElement>('[data-honor-promote]').onclick = () => {
+    const honor = honors[selected];
+    if (!busy && honor && eligible(honor)) { unlockSound(); promote(honor.soldier.id); }
+  };
+  function eligible(honor: BattleHonor) { return !honor.promoted && honor.soldier.level < rankCap(settings); }
+  return { element, hasPending: () => honors.some(eligible),
+  /** Shows the first soldier still waiting for a rank (Review one by one), if any. */
+  showOutstanding() { const index = honors.findIndex(eligible); if (index >= 0 && index !== selected) { selected = index; render(); } },
+  promoteNext() {
     if (busy) return;
     const index = eligible(honors[selected]) ? selected : honors.findIndex(eligible);
     if (index < 0) return;
