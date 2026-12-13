@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /**
- * The dropship's cannon arms around the mouth cockpit (dev prototype, ?ramp). They float gently on their joints while
- * their nozzles stay trained on the landing X, and each hatch jump leaves from one of their muzzles.
+ * The dropship's four cannon arms around the mouth cockpit (dev prototype, ?ramp), one reaching in from each corner of
+ * the view. They float on their joints while their nozzles stay trained on the landing X, and each hatch jump leaves
+ * from one of their muzzles in turn, with a flash, sparks and smoke.
  *
  * The arms live in the cockpit's own space (HatchScene's foreground scene: the mouth-cockpit GLB's metres, y up, front
  * +z, pilot's right toward -x). The ship is the battlefield camera, so a point in the world is brought into cockpit
@@ -17,18 +18,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const modelURL = new URL('../art/plutonian-dropship-pieces/arm/arm.glb', import.meta.url).href;
 
 /**
- * Where each arm's root mounting face sits on the cockpit (cockpit metres), and how its rest pose is turned there
- * (radians, XYZ). Provisional, like the cockpit's own hull mounting: on the outside of each cheek (the model is 4.5 m
- * wide) a little below the brow, so the arm bodies stay out past the window frame and only the nozzles reach into the
- * outer edges of the view; the center pane stays clear. Found by a search over mounts with the aiming below run on the
- * view's center at the 9:19.5 portrait pilot camera, keeping every visible part of the arm beyond the glass (so it
- * never passes through the cockpit) and the muzzle at about 0.7 of the half-width from the center. `mirror` builds the
- * left-hand copy (x and the y and z turns negated).
+ * Where each arm's root mounting face sits (cockpit metres), and how its rest pose is turned there (radians, XYZ): top
+ * right, top left, bottom right, bottom left of the view. The exterior is never seen, so the roots float free of the
+ * hull. Each arm comes in from its corner of the view near the eye, curves away from it and down, and holds its nozzle
+ * about 10 m out, at about half the half-width from the center, aimed at the ground. Found by a search over mounts with
+ * the aiming below run on the view's center at the 9:19.5 portrait pilot camera, keeping every visible part of each
+ * arm beyond the glass (so it never passes through the cockpit), its joints farther from the eye toward the tip, and
+ * its body along the line from the center through the nozzle. `mirror` builds a left-hand copy (x and the y and z
+ * turns negated).
  */
 export interface ArmMount { readonly position: readonly [number, number, number]; readonly rotation: readonly [number, number, number]; readonly mirror: boolean }
 export const ARM_MOUNTS: ArmMount[] = [
-  { position: [-2.2, 0.6, 2.5], rotation: [0, -0.6, 0.6], mirror: false },
-  { position: [2.2, 0.6, 2.5], rotation: [0, 0.6, -0.6], mirror: true },
+  { position: [-2.25, -0.35, 4.5], rotation: [-0.8, 1.2, 0.8], mirror: false },
+  { position: [2.25, -0.35, 4.5], rotation: [-0.8, -1.2, -0.8], mirror: true },
+  { position: [-2.6, -4.55, -0.8], rotation: [-0.8, -0.8, 0.8], mirror: false },
+  { position: [2.6, -4.55, -0.8], rotation: [-0.8, 0.8, -0.8], mirror: true },
 ];
 
 /**
@@ -37,13 +41,20 @@ export const ARM_MOUNTS: ArmMount[] = [
  * is left, within its own limit.
  */
 const WEIGHT = [0.08, 0.12, 0.16, 0.2, 0.28, 0.45];
-const LIMIT = [0.3, 0.45, 0.5, 0.5, 0.55, 0.9];
-const PASSES = 3;
-/** Floating: each joint sways this far (radians) on two slow axes, with these angular speeds (rad/s); the root least. */
-const SWAY = [0.025, 0.04, 0.05, 0.055, 0.05, 0.04];
-const SWAY_SPEED = 0.55;
-/** Muzzle flash on a shot: length of the glow (seconds) and its size at the start (metres). */
-const FLASH_SECONDS = 0.22, FLASH_SIZE = 0.55;
+const LIMIT = [0.4, 0.6, 0.7, 0.75, 0.85, 1.4];
+const PASSES = 5;
+/**
+ * Floating: each joint sways this far (radians) on slow axes, with these angular speeds (rad/s); the nozzle stays on the
+ * aim regardless (the aiming takes the sway up). The whole arm also drifts up to BOB metres about its mount.
+ */
+const SWAY = [0.07, 0.1, 0.12, 0.13, 0.11, 0.08];
+const SWAY_SPEED = 0.6, BOB = 0.18;
+/** Muzzle flash on a shot: a brief yellow core (seconds, metres), a spray of SPARKS sparks and SMOKE puffs of smoke. */
+const FLASH_SECONDS = 0.08, FLASH_SIZE = 0.4;
+const SPARKS = 16, SPARK_SPEED = [5, 12], SPARK_LIFE = [0.18, 0.4], SPARK_SPREAD = 0.5, SPARK_THICKNESS = 0.05, GRAVITY = 9;
+const SPARK_HOT = new THREE.Color(0xfff07a), SPARK_COOL = new THREE.Color(0xff8a1a);
+const SMOKE = 6, SMOKE_LIFE = [0.9, 1.5], SMOKE_SIZE = [0.5, 1.9], SMOKE_OPACITY = 0.75, SMOKE_COLOR = 0xd6cad2;
+const SPARK_POOL = 128, SMOKE_POOL = 32;
 /** Recoil on a shot: the nozzle segment kicks back this far (radians) and settles over RECOIL_SECONDS. */
 const RECOIL = 0.08, RECOIL_SECONDS = 0.3;
 
@@ -60,6 +71,7 @@ const COLORS: Record<string, { color: number; emissive?: number; roughness: numb
 
 interface Arm {
   readonly root: THREE.Object3D;
+  readonly base: THREE.Vector3;
   readonly joints: THREE.Object3D[];
   readonly muzzle: THREE.Object3D;
   readonly flash: THREE.Mesh;
@@ -71,6 +83,10 @@ const ZERO_Q = new THREE.Quaternion();
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
 const euler = new THREE.Euler();
+const rand = (range: readonly number[]) => range[0] + Math.random() * (range[1] - range[0]);
+
+interface Spark { position: THREE.Vector3; velocity: THREE.Vector3; age: number; life: number }
+interface Puff { sprite: THREE.Sprite; velocity: THREE.Vector3; age: number; life: number }
 const FORWARD = new THREE.Vector3(0, 0, 1);
 
 export class CockpitArms {
@@ -79,8 +95,22 @@ export class CockpitArms {
   private arms: Arm[] = [];
   private next = 0;
   private disposed = false;
+  private lastTime = -1;
+  private readonly sparkMesh: THREE.InstancedMesh;
+  private readonly sparks: Spark[] = [];
+  private readonly puffs: Puff[] = [];
+  private readonly smokeTexture = smokeTexture();
+  private readonly dummy = new THREE.Object3D();
+  private readonly tint = new THREE.Color();
 
   constructor(private readonly mounts: readonly ArmMount[] = ARM_MOUNTS) {
+    // Sparks: thin additive streaks along their flight, fading to black in their instance colour.
+    this.sparkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, -0.5),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), SPARK_POOL);
+    this.sparkMesh.count = 0; this.sparkMesh.frustumCulled = false; this.sparkMesh.renderOrder = 3;
+    this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.setColorAt(0, SPARK_HOT);
+    this.group.add(this.sparkMesh);
     void new GLTFLoader().loadAsync(modelURL).then(gltf => {
       if (this.disposed) return;
       const source = gltf.scene.getObjectByName('droparm');
@@ -121,10 +151,10 @@ export class CockpitArms {
     const joints = [0, 1, 2, 3, 4, 5].map(n => arm.getObjectByName('s' + n)!);
     const muzzle = arm.getObjectByName('muzzle')!;
     const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xd8ff6a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     flash.visible = false;
     muzzle.add(flash);
-    return { root, joints, muzzle, flash, phase: index * 2.1 + 0.7, firedAt: -Infinity };
+    return { root, base: root.position.clone(), joints, muzzle, flash, phase: index * 2.1 + 0.7, firedAt: -Infinity };
   }
 
   /**
@@ -132,10 +162,14 @@ export class CockpitArms {
    * `aim` (cockpit space). With no aim the arms just float.
    */
   update(time: number, aim: THREE.Vector3 | null) {
+    const dt = this.lastTime < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
     for (const arm of this.arms) {
+      const b = SWAY_SPEED * 0.5, p0 = arm.phase;
+      arm.root.position.copy(arm.base).add(va.set(BOB * Math.sin(b * time + p0), BOB * 0.8 * Math.sin(0.77 * b * time + 2.3 * p0), BOB * 0.6 * Math.sin(0.61 * b * time + 1.1 * p0)));
       for (let j = 0; j < arm.joints.length; j++) {
         const w = SWAY_SPEED * (1 + j * 0.13), a = SWAY[j], p = arm.phase + j * 0.9;
-        euler.set(a * Math.sin(w * time + p), a * 0.6 * Math.sin(0.71 * w * time + 1.7 * p), a * Math.sin(0.83 * w * time + 0.4 * p));
+        euler.set(a * Math.sin(w * time + p), a * 0.7 * Math.sin(0.71 * w * time + 1.7 * p), a * Math.sin(0.83 * w * time + 0.4 * p));
         arm.joints[j].quaternion.setFromEuler(euler);
       }
       const recoil = time - arm.firedAt;
@@ -153,6 +187,62 @@ export class CockpitArms {
         arm.flash.position.set(0, 0, 0.15 * (1 - k));
         (arm.flash.material as THREE.MeshBasicMaterial).opacity = 0.9 * k;
       }
+    }
+    this.effects(dt);
+  }
+
+  /** A shot's sparks and smoke out of the muzzle at `position` along `direction` (cockpit space). */
+  private burst(position: THREE.Vector3, direction: THREE.Vector3) {
+    for (let i = 0; i < SPARKS; i++) {
+      if (this.sparks.length >= SPARK_POOL) this.sparks.shift();
+      const velocity = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 * SPARK_SPREAD)
+        .add(direction).normalize().multiplyScalar(rand(SPARK_SPEED));
+      this.sparks.push({ position: position.clone().addScaledVector(direction, 0.1), velocity, age: 0, life: rand(SPARK_LIFE) });
+    }
+    for (let i = 0; i < SMOKE; i++) {
+      if (this.puffs.length >= SMOKE_POOL) { const old = this.puffs.shift()!; old.sprite.removeFromParent(); old.sprite.material.dispose(); }
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTexture, color: SMOKE_COLOR, transparent: true, opacity: 0, depthWrite: false }));
+      sprite.position.copy(position).addScaledVector(direction, 0.15 + 0.2 * i);
+      sprite.material.rotation = Math.random() * Math.PI * 2;
+      sprite.renderOrder = 2;
+      this.group.add(sprite);
+      const velocity = direction.clone().multiplyScalar(0.8 + Math.random() * 1.2)
+        .add(vb.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(0.6));
+      this.puffs.push({ sprite, velocity, age: 0, life: rand(SMOKE_LIFE) });
+    }
+  }
+
+  /** Moves and fades the sparks and smoke by `dt` seconds. */
+  private effects(dt: number) {
+    const { dummy, tint } = this;
+    let n = 0;
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const spark = this.sparks[i];
+      spark.age += dt;
+      if (spark.age >= spark.life) { this.sparks.splice(i, 1); continue; }
+      spark.velocity.y -= GRAVITY * dt;
+      spark.position.addScaledVector(spark.velocity, dt);
+      const k = spark.age / spark.life, speed = spark.velocity.length();
+      dummy.position.copy(spark.position);
+      dummy.lookAt(va.copy(spark.position).sub(spark.velocity));
+      dummy.scale.set(SPARK_THICKNESS, SPARK_THICKNESS, 0.08 + speed * 0.035);
+      dummy.updateMatrix();
+      this.sparkMesh.setMatrixAt(n, dummy.matrix);
+      this.sparkMesh.setColorAt(n, tint.copy(SPARK_HOT).lerp(SPARK_COOL, k).multiplyScalar(1 - k * k));
+      n++;
+    }
+    this.sparkMesh.count = n;
+    this.sparkMesh.instanceMatrix.needsUpdate = true;
+    if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const puff = this.puffs[i];
+      puff.age += dt;
+      if (puff.age >= puff.life) { puff.sprite.removeFromParent(); puff.sprite.material.dispose(); this.puffs.splice(i, 1); continue; }
+      const k = puff.age / puff.life;
+      puff.velocity.multiplyScalar(Math.exp(-2.5 * dt));
+      puff.sprite.position.addScaledVector(puff.velocity, dt);
+      puff.sprite.scale.setScalar(SMOKE_SIZE[0] + (SMOKE_SIZE[1] - SMOKE_SIZE[0]) * Math.sqrt(k));
+      puff.sprite.material.opacity = SMOKE_OPACITY * Math.min(1, k / 0.08) * (1 - k) ** 1.5;
     }
   }
 
@@ -184,7 +274,12 @@ export class CockpitArms {
   }
 
   /** Remembers a shot from arm `index` at `time` (seconds, the clock update() runs on): muzzle flash and recoil. */
-  fired(index: number, time: number) { const arm = this.arms[index]; if (arm) arm.firedAt = time; }
+  fired(index: number, time: number) {
+    const arm = this.arms[index];
+    if (!arm) return;
+    arm.firedAt = time;
+    if (this.muzzle(index, vc, vb)) this.burst(vc.clone(), vb.clone());
+  }
 
   /** The arm that fires next (they take turns), or -1 before the model is in. */
   take() {
@@ -214,8 +309,22 @@ export class CockpitArms {
       for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m);
     });
     geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose());
+    for (const puff of this.puffs) puff.sprite.material.dispose();
+    this.smokeTexture.dispose();
     this.group.removeFromParent();
   }
+}
+
+/** A soft round puff for the smoke sprites: white, fading out from the middle. */
+function smokeTexture() {
+  const size = 64, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d')!, gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)'); gradient.addColorStop(0.45, 'rgba(255,255,255,0.55)'); gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient; context.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 /**

@@ -26,7 +26,7 @@ import { UPGRADES, type UpgradeId } from './upgrades.ts';
  * streamTotal). Every jump goes through MissionAttempt.jump, which commits the soldier, any weapon bought for them and its
  * price together; the battle (simulation `jump`) lands them and they fight at once.
  *
- * Each jump is fired out of one of the cockpit's two cannon arms (cockpit-arms.ts; they take turns): the arms keep their
+ * Each jump is fired out of one of the cockpit's four cannon arms (cockpit-arms.ts; they take turns): the arms keep their
  * nozzles on the X as the ship flies, the flight starts at the firing muzzle's opening in the world, leaves along its
  * bore and is timed from there.
  *
@@ -48,7 +48,11 @@ const UP = new THREE.Vector3(0, 1, 0), IDENTITY = new THREE.Quaternion();
  * Tracer beam behind each jumper fired from an arm: how far back along the path it reaches (fraction of the flight's
  * path parameter), its radius (m, about the bore's), colour and brightness (additive).
  */
-const TRACER_TAIL = 0.35, TRACER_RADIUS = 0.2, TRACER_COLOR = new THREE.Color(0xb8ff1a), TRACER_GLOW = 0.8;
+/**
+ * The tracer: a thin lime streak behind a jumper for the first TRACER_SECONDS out of the muzzle, at most TRACER_LENGTH
+ * metres long and TRACER_RADIUS thick, fading out as it goes.
+ */
+const TRACER_SECONDS = 0.12, TRACER_LENGTH = 1.6, TRACER_RADIUS = 0.035, TRACER_COLOR = new THREE.Color(0xb8ff1a), TRACER_GLOW = 1;
 
 export interface HatchHost {
   sim(): BattleSimulation;
@@ -322,8 +326,7 @@ export class HatchDeploy {
  *
  * The path is a quadratic Bézier from the muzzle (body center at the opening) through a point out along the bore to
  * standing height over the spot, so it starts exactly on the bore's axis whatever the X's spread puts the spot.
- * A lime tracer beam (as in the cockpit concept) trails each one out of the muzzle, so the shot reads even where the
- * jumper is a speck far below.
+ * A thin lime tracer flicks behind each one for an instant as they leave the muzzle.
  */
 class AirborneJumpers {
   private readonly group = new THREE.Group();
@@ -374,16 +377,18 @@ class AirborneJumpers {
         const along = (v: number, out: THREE.Vector3) => out.set(0, 0, 0).addScaledVector(flight.from, (1 - v) * (1 - v))
           .addScaledVector(this.control, 2 * (1 - v) * v).addScaledVector(this.end, v * v);
         along(u, this.at);
-        // The tracer: from TRACER_TAIL behind the jumper (never before the muzzle) up to them, fading over the last part.
-        if (beams < AIR_CAPACITY) {
-          along(Math.max(0, u - TRACER_TAIL), this.tail);
-          const length = this.tail.distanceTo(this.at);
+        // The tracer: just out of the muzzle, from the muzzle (or TRACER_LENGTH behind the jumper) up to them, fading.
+        const age = time - flight.start;
+        if (beams < AIR_CAPACITY && age < TRACER_SECONDS) {
+          this.tail.copy(flight.from);
+          const length = Math.min(TRACER_LENGTH, this.tail.distanceTo(this.at));
           if (length > 1e-3) {
-            dummy.position.copy(this.tail);
-            dummy.quaternion.setFromUnitVectors(UP, this.tangent.subVectors(this.at, this.tail).normalize());
+            this.tangent.subVectors(this.at, this.tail).normalize();
+            dummy.position.copy(this.at).addScaledVector(this.tangent, -length);
+            dummy.quaternion.setFromUnitVectors(UP, this.tangent);
             dummy.scale.set(TRACER_RADIUS, length, TRACER_RADIUS); dummy.updateMatrix();
             this.tracer.setMatrixAt(beams, dummy.matrix);
-            this.tracer.setColorAt(beams, this.glow.copy(TRACER_COLOR).multiplyScalar(TRACER_GLOW * Math.min(1, (1 - t) / 0.3)));
+            this.tracer.setColorAt(beams, this.glow.copy(TRACER_COLOR).multiplyScalar(TRACER_GLOW * (1 - age / TRACER_SECONDS)));
             beams++;
           }
         }

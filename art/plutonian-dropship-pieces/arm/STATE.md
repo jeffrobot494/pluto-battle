@@ -1,6 +1,6 @@
 # Plutonian dropship cannon arm
 
-**Status** Articulated and in use: two copies are mounted on the mouth cockpit in the hatch deployment prototype (`?ramp`, `src/cockpit-arms.ts`), where they float, track the landing X and fire the jumpers. The V6 concept's large foreground arm is the design source. The cockpit's pilot concept supplies the secondary view of the faceted sleeves, orange collars and inset lime nozzle.
+**Status** Articulated and in use: four copies (two mirrored) are mounted around the mouth cockpit in the hatch deployment prototype (`?ramp`, `src/cockpit-arms.ts`), where they float, track the landing X and fire the jumpers. The V6 concept's large foreground arm is the design source. The cockpit's pilot concept supplies the secondary view of the faceted sleeves, orange collars and inset lime nozzle.
 
 - Forma uses metres, Z up and front −Y. The local origin is the provisional mounting-face center. Convert a point to glTF as (x, z, −y).
 - Six segments (`s0` root sleeve and collar … `s5` nozzle). Each is one part per material (`droparm_s<i>_<hull|dark|bronze|lime>`), baked in the rest pose. Each part carries its share of the spine, its own joint ribs at its pivot, and its light strips.
@@ -25,13 +25,12 @@
 
 ## Mounting and clearance (provisional)
 
-The game mounts the arms in cockpit model space (`ARM_MOUNTS` in `src/cockpit-arms.ts`) on the outside of each cheek: (∓2.2, 0.6, 2.5), turned (0, ∓0.6, ±0.6) rad. The mount was found by a search that ran the game's own aiming from the 66° portrait pilot camera. It requires every visible part of an arm to lie beyond the cockpit's first surface along the line of sight, and the nozzles to sit at about 0.75 of the half-width.
+The game mounts four arms in cockpit model space (`ARM_MOUNTS` in `src/cockpit-arms.ts`), one per corner of the view. The exterior is never seen, so the roots float free of the hull: top (∓2.25, −0.35, 4.5) turned (−0.8, ±1.2, ±0.8) rad, bottom (∓2.6, −4.55, −0.8) turned (−0.8, ∓0.8, ±0.8) rad. Each arm comes in from its corner near the eye and curves away and down to a nozzle about 10 m out. The mounts were found by a search that ran the game's own aiming from the 66° portrait pilot camera. It requires every visible part of an arm to lie beyond the cockpit's first surface along the line of sight, the joints to get farther from the eye toward the tip, the body to lie along the line from the view's center through the nozzle, and the nozzles to sit at about half the half-width. The cockpit's lower side pods, which filled the bottom corners, are cut out at load (`src/hatch-scene.ts`).
 
 `scripts/hatch-arms-check.mjs` verifies the following at 390×844, 450×800 and 1280×800:
 - No arm is inside the cockpit, across a sweep of the X over the view and while the ship flies.
-- The middle of the view (|ndc x| < 0.4) stays clear.
+- The middle of the view (|ndc x| < 0.25) stays clear, except that with the X in a far bottom corner the opposite top nozzle reaches toward it.
 
-The final hull mounting needs the assembled ship.
 
 ## Rebuild
 

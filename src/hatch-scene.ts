@@ -49,6 +49,11 @@ const KEY_TRAVEL = 0.012;
  * by a 'screen' blend) that also glows, tinted LIT_TINT at LIT_GLOW. Unlit keys keep their own legend and glow, a little dimmer (UNLIT_GLOW).
  */
 const LIT_WASH = 'rgba(120, 230, 40, 0.42)', LIT_TINT = new THREE.Color(0.75, 1, 0.5), LIT_GLOW = 1.25, UNLIT_GLOW = 0.75;
+/**
+ * The lower hull's side pods (hull, dark and lime parts of dropmouth_bottom) are every triangle of these meshes ahead of
+ * POD_FRONT (model z); the console and its shell sit behind it (z -1 to -0.5).
+ */
+const POD_MESHES = ['dropmouth_bottom_hull', 'dropmouth_bottom_dark', 'dropmouth_bottom_lime'], POD_FRONT = -0.3;
 /** How fast (1/s) the arms' aim point follows a new landing X: a switch sweeps the nozzles over rather than snapping. */
 const AIM_RATE = 5;
 
@@ -109,6 +114,11 @@ export class HatchScene implements ForegroundLayer {
   private dress(model: THREE.Object3D) {
     // The cheeks and keel are for exterior fit checks; the pilot cannot see them (STATE.md).
     model.getObjectByName('dropmouth_exterior')?.removeFromParent();
+    // The lower hull's two side pods out past the glass, in the bottom corners of the view: the lower arms come in there.
+    for (const name of POD_MESHES) {
+      const mesh = model.getObjectByName(name) as THREE.Mesh | undefined;
+      if (mesh?.isMesh) dropTriangles(mesh, (a, b, c) => (a.z + b.z + c.z) / 3 > POD_FRONT);
+    }
     model.traverse(object => {
       const mesh = object as THREE.Mesh;
       if (mesh.isMesh && (mesh.material as THREE.Material).name === 'glass') mesh.raycast = () => {};
@@ -285,6 +295,20 @@ export class HatchScene implements ForegroundLayer {
     for (const m of materials) m.dispose();
     for (const slot of this.slots) slot.lit?.dispose();
   }
+}
+
+/** Removes the triangles of an indexed mesh that `drop` picks (their corners in the mesh's own space); hides it if none are left. */
+function dropTriangles(mesh: THREE.Mesh, drop: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => boolean) {
+  const geometry = mesh.geometry, index = geometry.index, position = geometry.attributes.position;
+  if (!index) return;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const ia = index.getX(i), ib = index.getX(i + 1), ic = index.getX(i + 2);
+    if (!drop(a.fromBufferAttribute(position, ia), b.fromBufferAttribute(position, ib), c.fromBufferAttribute(position, ic))) kept.push(ia, ib, ic);
+  }
+  geometry.setIndex(kept);
+  geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+  if (!kept.length) mesh.visible = false;
 }
 
 /** A lit copy of a key's legend texture: the same pixels washed with lime light ('screen' blend), same UVs and settings. */
