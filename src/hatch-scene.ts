@@ -11,19 +11,20 @@ import {
 
 /**
  * Dev prototype (?ramp): the inside of the dropship's cargo bay, looking out of its open rear hatch at the battlefield.
- * The bay is the portrait cargo hatch model (art/deployment/hatch-portrait/cargo-hatch.glb), drawn with its own
+ * The bay is the lower half of the portrait cargo hatch model (art/deployment/hatch-portrait/cargo-hatch-lower.glb, cut
+ * at the top of the gun rack by cut-top.mjs there, so the battlefield shows above it), drawn with its own
  * materials as the renderer's foreground layer, with its own fixed camera, so the battlefield behind the opening keeps
  * its own pan and zoom.
  *
  * The model's parts do the work: the three guns in the rack on the right (its `laser`, `sniper` and `rocket` groups) are
  * the weapon selectors, and the cap of the GO pedestal on the left (`go-cap`) is the jump buzzer; it sinks while held
- * and goes dim, with the header's red `jump-hold` lamp lit instead of the green `jump-safe` one, while no jump can go.
+ * and goes dim while no jump can go (as do the header's `jump-safe` / `jump-hold` lamps, in a model that still has them).
  * A few troops aboard wait by the lip; the one at the front holds the selected weapon and runs off the lip at each jump.
  *
  * Model space (the GLB's): metres, y up, the exit toward +z, the ramp lip at z = 0 and the walking surface at y = 0.
  * Bay -x is screen right when looking out.
  */
-const modelURL = new URL('../art/deployment/hatch-portrait/cargo-hatch.glb', import.meta.url).href;
+const modelURL = new URL('../art/deployment/hatch-portrait/cargo-hatch-lower.glb', import.meta.url).href;
 
 /**
  * Camera: the model's portrait preset (its STATE.md and viewer's Cabin view), centred in the bay looking straight out.
@@ -116,7 +117,7 @@ export class HatchScene implements ForegroundLayer {
     model.updateMatrixWorld(true);
     for (const key of ['safe', 'hold'] as const) {
       const lamp = model.getObjectByName(`jump-${key}`);
-      if (lamp) this.lamps[key] = own(lamp); else console.warn(`Cargo hatch model: no "jump-${key}" lamp`);
+      if (lamp) this.lamps[key] = own(lamp); // the lower-half model has none: they were above the cut
     }
 
     for (const { name, weapon } of RACK_GROUPS) {
