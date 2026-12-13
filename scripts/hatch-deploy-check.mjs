@@ -1,54 +1,32 @@
-// Local check for the dev-only hatch deployment prototype (src/hatch-deploy.ts, ?ramp) on a real live campaign mission.
-// Needs the dev server: `npx vite --port 5287 --host 127.0.0.1` (or set HATCH_ORIGIN). Writes screenshots to art/hatch-deploy/.
-// Checks: the hatch draws in portrait; taps on the far-wall guns select them; a tap through the opening sets the X; the
-// buzzer sends one soldier on a quick press and a stream on a hold; landed soldiers fight in the same battle; moving the
-// X only moves later jumps; leaving after a jump is a retreat.
+// Local check for hatch deployment (src/hatch-deploy.ts) on a real live campaign mission.
+// Needs the dev server: `npx vite --port 5287 --host 127.0.0.1` (or set HATCH_ORIGIN); `--ramp` for builds with
+// LOOP_PRESENTATION.hatchCampaign off. Writes screenshots to artifacts/pluto-loop/cockpit/deploy-check/ (the reference
+// art in art/hatch-deploy/ stays as it is).
+// Checks: the cockpit draws in portrait with the glazing open; a tap through it sets the X; LAUNCH sends one soldier on a
+// quick press and a stream on a hold; landed soldiers fight in the same battle; moving the X only moves later jumps;
+// leaving after a jump is a retreat. (Arms, prices, hints and load failures: scripts/cockpit-check.mjs.)
 import { mkdirSync } from 'node:fs';
 import { launchBattleBrowser } from './battle-browser.mjs';
+import { groundPoint, openCockpit } from './cockpit-browser.mjs';
 
-const origin = process.env.HATCH_ORIGIN ?? 'http://127.0.0.1:5287';
-const out = 'art/hatch-deploy';
+const ramp = process.argv.includes('--ramp');
+const out = 'artifacts/pluto-loop/cockpit/deploy-check';
 mkdirSync(out, { recursive: true });
 const browser = await launchBattleBrowser();
 const failures = [];
 const check = (ok, message) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${message}`); if (!ok) failures.push(message); };
 
 async function mission(width, height) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, deviceScaleFactor: 1 });
-  const page = await context.newPage();
-  page.on('pageerror', error => failures.push(`page error: ${error.message}`));
-  page.on('console', message => { if (message.type() === 'error') console.log('console:', message.text()); });
-  await page.goto(`${origin}/?frontend=ship&ramp`);
-  await page.locator('[data-start]').waitFor({ timeout: 90000 });
-  await page.waitForFunction(() => !document.querySelector('#boot'), null, { timeout: 90000 });
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('button', { name: 'Attack', exact: true }).click({ timeout: 30000 });
-  await page.locator('[data-campaign]').first().click();
-  await page.locator('[data-launch="live"]').click();
-  await page.waitForFunction(() => window.__mission?.hatch, null, { timeout: 30000 });
-  await page.waitForFunction(() => !document.querySelector('.ship-cover[data-on]'), null, { timeout: 30000 });
-  await page.waitForTimeout(1500);
-  return { context, page };
+  const opened = await openCockpit(browser, { width, height, ramp, failures });
+  await opened.page.evaluate(() => document.querySelectorAll('.hint-overlay').forEach(layer => { layer.style.visibility = 'hidden'; }));
+  await opened.page.waitForTimeout(1200);
+  return opened;
 }
 const state = page => page.evaluate(() => {
   const m = window.__mission, a = m.attempt;
   return { field: m.sim.alive[0], landed: m.sim.jumps.landed.size, air: a.airborne.length, aboard: a.reserve.length, tick: m.sim.tick, result: m.sim.result, committed: m.hatch.committed,
     credits: a.available, jumps: m.sim.jumps.nextId - 1, airborneTargets: m.sim.jumps.airborne.map(j => [j.x, j.z]) };
 });
-/** A canvas point that picks valid landing ground through the opening. */
-const groundPoint = (page, fromY = 420) => page.evaluate(fromY => {
-  const { renderer, sim, hatch } = window.__mission, r = renderer.webgl.domElement.getBoundingClientRect();
-  // Rows nearest fromY first, anywhere on the screen the bay leaves open.
-  const rows = []; for (let y = 120; y < r.height - 60; y += 16) rows.push(y);
-  rows.sort((a, b) => Math.abs(a - fromY) - Math.abs(b - fromY));
-  for (const y of rows) for (const x of [150, 190, 110, 230, 80, 260, 300]) {
-    if (hatch.scene.covers(x, y, r.width, r.height)) continue;
-    const p = renderer.pickGround(r.left + x, r.top + y, sim);
-    if (p && !hatch.targetIssue(p)) return { x: r.left + x, y: r.top + y };
-  }
-  return null;
-}, fromY);
-
 const { context, page } = await mission(390, 844);
 await page.screenshot({ path: `${out}/hatch-portrait-390x844.png` });
 const opening = await page.evaluate(() => {
@@ -58,9 +36,6 @@ const opening = await page.evaluate(() => {
   return open / total;
 });
 check(opening > 0.1, `the opening shows ${(opening * 100).toFixed(0)}% of the screen`);
-// Weapon selection: tap the rocket launcher on the rack.
-const rack = await page.evaluate(() => { const { hatch, renderer } = window.__mission, r = renderer.webgl.domElement.getBoundingClientRect(); return hatch.scene.rackAnchors(r.width, r.height); });
-console.log('rack anchors', JSON.stringify(rack.map(a => [a.weapon, Math.round(a.x), Math.round(a.y)])));
 // Before a target, the buzzer is disabled.
 check(await page.locator('[data-hatch-buzzer]').getAttribute('aria-disabled') === 'true', 'buzzer disabled before a landing X is set');
 const spot = await groundPoint(page);

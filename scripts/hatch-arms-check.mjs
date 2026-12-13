@@ -1,16 +1,19 @@
-// Local check for the dropship's cannon arms on the hatch deployment prototype (src/cockpit-arms.ts, src/hatch-scene.ts,
-// src/hatch-deploy.ts; ?ramp) on a real live campaign mission, from the fixed pilot camera.
-// Needs the dev server: `npx vite --port 5287 --host 127.0.0.1` (or set HATCH_ORIGIN). Writes screenshots to art/hatch-deploy/arms/.
-// Checks: all four arms load, one per corner, their nozzles in view clear of the center; no visible part of an arm is
-// ever inside the cockpit (in front of the glazing) while they aim around the view; the bores stay trained on the X while the
-// ship pans and turns; a new X sweeps them over; every jump leaves from a real muzzle (its flight starts at the muzzle and is
-// drawn there) and the arms take turns; repeated presses send one soldier each; a held stream sends a batch; every landed
-// soldier stands on the spot their flight was given.
+// Local check for the dropship's cannon arms in hatch deployment (src/cockpit-arms.ts, src/hatch-scene.ts,
+// src/hatch-deploy.ts) on a real live campaign mission, from the fixed pilot camera, with all three arms unlocked.
+// Needs the dev server: `npx vite --port 5287 --host 127.0.0.1` (or set HATCH_ORIGIN); `--ramp` for builds with
+// LOOP_PRESENTATION.hatchCampaign off. Writes screenshots to artifacts/pluto-loop/cockpit/arms-check/ (the reference art
+// in art/hatch-deploy/ stays as it is).
+// Checks: the rifle, sniper and rocket arms load in their corners (bottom right, bottom left, top right), nozzles in view
+// clear of the center; no visible part of an arm is ever inside the cockpit (in front of the glazing) while they aim around
+// the view; the bores stay trained on the X while the ship pans and turns; a new X sweeps them over; every jump leaves from
+// the selected arm's muzzle opening (its flight starts there and is drawn there); repeated presses send one soldier each;
+// a held stream sends a batch; every landed soldier stands on the spot their flight was given.
 import { mkdirSync } from 'node:fs';
 import { launchBattleBrowser } from './battle-browser.mjs';
+import { openCockpit } from './cockpit-browser.mjs';
 
-const origin = process.env.HATCH_ORIGIN ?? 'http://127.0.0.1:5287';
-const out = 'art/hatch-deploy/arms';
+const ramp = process.argv.includes('--ramp');
+const out = 'artifacts/pluto-loop/cockpit/arms-check';
 mkdirSync(out, { recursive: true });
 const browser = await launchBattleBrowser();
 const failures = [];
@@ -19,19 +22,8 @@ const clearMiddle = c => c.center <= 0.005 * c.visible;
 const check = (ok, message) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${message}`); if (!ok) failures.push(message); };
 
 async function mission(width, height) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, deviceScaleFactor: 1 });
-  const page = await context.newPage();
-  page.on('pageerror', error => failures.push(`page error: ${error.message}`));
-  page.on('console', message => { if (message.type() === 'error') console.log('console:', message.text()); });
-  await page.goto(`${origin}/?frontend=ship&ramp`);
-  await page.locator('[data-start]').waitFor({ timeout: 90000 });
-  await page.waitForFunction(() => !document.querySelector('#boot'), null, { timeout: 90000 });
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('button', { name: 'Attack', exact: true }).click({ timeout: 30000 });
-  await page.locator('[data-campaign]').first().click();
-  await page.locator('[data-launch="live"]').click();
-  await page.waitForFunction(() => window.__mission?.hatch?.scene.arms.ready, null, { timeout: 60000 });
-  await page.waitForFunction(() => !document.querySelector('.ship-cover[data-on]'), null, { timeout: 30000 });
+  const { context, page } = await openCockpit(browser, { width, height, ramp, failures, commands: ['complete epsilon', 'complete zenovia', 'reopen epsilon'] });
+  await page.evaluate(() => document.querySelectorAll('.hint-overlay').forEach(layer => { layer.style.visibility = 'hidden'; }));
   await page.waitForTimeout(1200);
   // Diagnostics run inside the page: muzzles in the world, aim error, clearance against the cockpit.
   await page.evaluate(() => {
@@ -107,7 +99,7 @@ const groundPoint = (page, fromY = 420, fromX = 195) => page.evaluate(([fromY, f
   const cols = []; for (let x = 40; x < r.width - 40; x += 20) cols.push(x);
   cols.sort((a, b) => Math.abs(a - fromX) - Math.abs(b - fromX));
   for (const y of rows) for (const x of cols) {
-    if (hatch.scene.covers(x, y, r.width, r.height)) continue;
+    if (hatch.scene.covers(x, y, r.width, r.height) || hatch.blocks(r.left + x, r.top + y)) continue;
     const p = renderer.pickGround(r.left + x, r.top + y, sim);
     if (p && !hatch.targetIssue(p)) return { x: r.left + x, y: r.top + y, point: p };
   }
@@ -128,11 +120,12 @@ const shipPose = page => page.evaluate(() => window.__mission.hatch.scene.ship.e
 {
   const { context, page } = await mission(390, 844);
   await raycasterIn(page);
-  check(await page.evaluate(() => window.__mission.hatch.scene.arms.count) === 4, 'four cannon arms loaded');
+  check(await page.evaluate(() => window.__mission.hatch.scene.arms.ids.join()) === 'rifle,sniper,rocket', 'the rifle, sniper and rocket arms loaded');
   const screen = await page.evaluate(() => window.__arms.screen());
   console.log('muzzles on screen (ndc)', JSON.stringify(screen.map(s => s.map(v => +v.toFixed(2)))));
-  check(screen.every(([x, y]) => Math.abs(x) > 0.4 && Math.abs(x) < 1 && Math.abs(y) > 0.15 && Math.abs(y) < 0.9), 'every nozzle is in view, out toward its corner');
-  check(screen[0][0] > 0 && screen[0][1] > 0 && screen[1][0] < 0 && screen[1][1] > 0 && screen[2][0] > 0 && screen[2][1] < 0 && screen[3][0] < 0 && screen[3][1] < 0, 'one arm in each corner (top right, top left, bottom right, bottom left)');
+  // The sniper's long barrel reaches furthest in (its tip about 0.4 from the middle); the middle itself stays clear (below).
+  check(screen.every(([x, y]) => Math.abs(x) > 0.3 && Math.abs(x) < 1 && Math.abs(y) < 0.9), 'every nozzle is in view, out toward its side');
+  check(screen[0][0] > 0 && screen[0][1] < 0 && screen[1][0] < 0 && screen[1][1] < 0 && screen[2][0] > 0 && screen[2][1] > 0, 'rifle bottom right, sniper bottom left, rocket top right');
   let c = await clearance(page);
   console.log('clearance at rest', JSON.stringify(c));
   check(c.inside === 0, `no visible arm point inside the cockpit (${c.inside} of ${c.visible})`);
@@ -193,18 +186,19 @@ const shipPose = page => page.evaluate(() => window.__mission.hatch.scene.ship.e
   // camera's pose, worked out here independently of HatchScene.shot) and on the canvas.
   await page.evaluate(() => {
     const { hatch, renderer } = window.__mission, scene = hatch.scene, original = scene.shot.bind(scene);
-    scene.shot = (view, position, direction) => {
+    scene.shot = (id, view, position, direction) => {
       const ship = view.matrixWorld.clone().multiply(scene.camera.matrixWorld.clone().invert());
       const canvas = renderer.webgl.domElement, muzzles = [];
       scene.arms.group.updateMatrixWorld(true);
       // Each muzzle where the cockpit layer draws it (its own camera) and its world point through the battlefield camera.
-      scene.arms.group.traverse(o => { if (o.name === 'muzzle') muzzles.push(o.getWorldPosition(position.clone())); });
+      // The arms' muzzle openings: each attachment's tip.
+      for (const arm of scene.arms.arms) muzzles.push(arm.tip.getWorldPosition(position.clone()));
       const px = v => ({ x: (v.x + 1) / 2 * canvas.clientWidth, y: (1 - v.y) / 2 * canvas.clientHeight });
       window.__shotMuzzles = muzzles.map(m => {
         const world = m.clone().applyMatrix4(ship);
         return { world: world.toArray(), layer: px(m.clone().project(scene.camera)), battle: px(world.clone().project(view)) };
       });
-      return original(view, position, direction);
+      return original(id, view, position, direction);
     };
   });
   let b = await buzzerBox();
@@ -225,7 +219,7 @@ const shipPose = page => page.evaluate(() => window.__mission.hatch.scene.ship.e
   let s = await state(page);
   check(s.landed === 1 && s.committed, `the first soldier landed and the battle runs (landed ${s.landed}, field ${s.field})`);
 
-  // Repeated presses: each press is one jump, and the arms take turns.
+  // Repeated presses: each press is one jump, every one from the selected arm.
   const pressesBefore = (await state(page)).jumps;
   const used = [];
   for (let n = 0; n < 6; n++) {
@@ -236,7 +230,8 @@ const shipPose = page => page.evaluate(() => window.__mission.hatch.scene.ship.e
   }
   const pressed = (await state(page)).jumps - pressesBefore;
   check(pressed === 6, `six presses sent six soldiers (${pressed})`);
-  check(used.every((arm, i) => i === 0 || arm !== used[i - 1]), `the arms take turns (${used.join(',')})`);
+  const selectedIndex = await page.evaluate(() => window.__mission.hatch.scene.arms.index(window.__mission.hatch.category));
+  check(used.every(arm => arm === selectedIndex), `every press left from the selected arm (${used.join(',')})`);
   await page.screenshot({ path: `${out}/arms-presses-390x844.png` });
 
   // Watch landings as they happen: where each landed soldier stands on the frame they appear, against their flight's spot.
