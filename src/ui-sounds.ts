@@ -1,3 +1,4 @@
+import type { CockpitEvent } from './hatch-deploy.ts';
 import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
 
 /** Short synthesized menu feedback sounds (no downloads), on the shared effects bus (audio-bus.ts). */
@@ -89,39 +90,70 @@ export function playPurchaseSound() {
   }
 }
 
-/**
- * Hatch deployment's green buzzer (dev prototype, ?ramp): a short game-show buzz, two detuned square waves through a
- * low-pass, with a hard start and a quick fade. Call inside the press (a user gesture).
- */
-export function playBuzzerSound() {
-  const ctx = audio();
-  if (!ctx) return;
-  const start = ctx.currentTime, length = 0.22, filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-  filter.type = 'lowpass'; filter.frequency.value = 1900; filter.Q.value = 2;
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(0.11, start + 0.006);
-  gain.gain.setValueAtTime(0.11, start + length * 0.6);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-  filter.connect(gain); gain.connect(output);
-  for (const frequency of [196, 203.5]) {
-    const osc = ctx.createOscillator();
-    osc.type = 'square'; osc.frequency.value = frequency;
-    osc.connect(filter); osc.start(start); osc.stop(start + length + 0.02);
-  }
-}
-
-let lastJump = -Infinity;
-/** One soldier leaving the hatch: a quick falling whistle. A fast stream shares one every 70 ms. */
-export function playJumpSound() {
-  const ctx = audio();
-  if (!ctx || ctx.currentTime - lastJump < 0.07) return;
-  const start = lastJump = ctx.currentTime, length = 0.16, osc = ctx.createOscillator(), gain = ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(1250 + Math.random() * 200, start);
-  osc.frequency.exponentialRampToValueAtTime(420, start + length);
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(0.05, start + 0.01);
+/** Short pitch sweeps. Every voice has a finite stop time, including after mute. */
+function sweep(ctx: AudioContext, wave: OscillatorType, from: number, to: number, length: number, level: number, delay = 0) {
+  const start = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(from, start);
+  osc.frequency.exponentialRampToValueAtTime(to, start + length);
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(level, start + Math.min(0.025, length * 0.06));
   gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
   osc.connect(gain); gain.connect(output);
-  osc.start(start); osc.stop(start + length + 0.02);
+  osc.start(start); osc.stop(start + length);
+  return osc;
+}
+
+/** Spool up, then pass through the gate. Only for an accepted trip. */
+export function playGateSound() {
+  try {
+    const ctx = audio();
+    if (!ctx) return;
+    sweep(ctx, 'triangle', 148, 870, 0.72, 0.095);
+    sweep(ctx, 'sine', 510, 74, 0.65, 0.125, 0.37);
+  } catch { /* Travel never depends on audio. */ }
+}
+
+/** One cockpit owns its cue tails and rate limits. Fast streams coalesce irrespective of the simulation tick rate. */
+export class CockpitSound {
+  private sources = new Set<OscillatorNode>();
+  private last = new Map<string, number>();
+
+  play(event: CockpitEvent) {
+    if (event.type === 'stream' || event.type === 'denied') return;
+    try {
+      const ctx = audio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      if (now - (this.last.get(event.type) ?? -Infinity) < (event.type === 'landing' ? 0.15 : 0.08)) return;
+      this.last.set(event.type, now);
+      const cue = (wave: OscillatorType, from: number, to: number, length: number, level: number, delay = 0) => {
+        const source = sweep(ctx, wave, from, to, length, level, delay);
+        this.sources.add(source);
+        source.onended = () => this.sources.delete(source);
+      };
+      switch (event.type) {
+        case 'select': {
+          const pitch = event.category === 'sniper' ? 820 : event.category === 'rocket' ? 430 : 610;
+          cue('triangle', pitch, pitch * 1.45, 0.1, 0.075);
+          break;
+        }
+        case 'target': cue('sine', 760, 990, 0.075, 0.055); break;
+        case 'launch':
+          // A short two-part latch on a new press, then a pitched departure on the stream.
+          if (!event.streamed) {
+            cue('triangle', 1180, 255, 0.052, 0.12);
+            cue('sine', 350, 93, 0.115, 0.155, 0.021);
+          }
+          cue('triangle', 1110 + Math.random() * 175, 345, 0.155, event.streamed ? 0.045 : 0.072, 0.025);
+          break;
+        case 'landing': cue('sine', 264, 105, 0.13, 0.056); break;
+      }
+    } catch { /* Feedback cannot interrupt a committed jump. */ }
+  }
+
+  dispose() {
+    for (const source of this.sources) { source.stop(); source.disconnect(); }
+    this.sources.clear();
+  }
 }

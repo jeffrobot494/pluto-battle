@@ -840,7 +840,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
         event: cockpitEvent,
       }, categories);
       return hatch.scene.loading;
-    }, reason => { console.warn('Hatch deployment failed to load', reason); return 'The cockpit could not be loaded.'; });
+    }).catch(reason => { console.warn('Hatch deployment failed to load', reason); return 'The cockpit could not be loaded.'; });
     void Promise.race([load, limit]).then(reason => {
       clearTimeout(timer);
       if (disposed || token !== loadToken) return;
