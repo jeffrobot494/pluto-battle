@@ -21,6 +21,14 @@ not committed here). This log is refreshed at every integration checkpoint.
 (painted zone one-seat dozer), and `every published campaign mission deploys its full starting army outside the enemy
 clearance` (77 s). `tsc --noEmit` clean.
 
+### Baseline browser smokes (measured on `task/hatch-deploy` 7e4f5fa)
+
+- `frontend-smoke.mjs` fails at baseline (timeout at line 48, "Choose a planet" after keyboard activation): pre-existing.
+- `campaign-smoke.mjs` fails at baseline (timeout at line 196): pre-existing; on integration it now stops earlier (line 172)
+  on an old-flow assertion.
+- `promotion-smoke.mjs` and `frontend-navigation-smoke.mjs` assert the old flow (forced Promote button, Simulate
+  buttons) and must be rewritten for the new behaviour in G.
+
 ## Packages
 
 | Package | Owner | Branch | Status | Notes |
