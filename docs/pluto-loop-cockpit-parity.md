@@ -67,3 +67,27 @@ The battle root (`#battle-app`) dispatches a bubbling `cockpit` DOM event whose 
 `streamed`), `stream` (`on` true at the second jump of a hold, false on stop), `landing` (running count), `denied`
 (reason). `BattleOptions`: `onReady` (first whole frame), `onTargetSet` (first X), `onStarted` (first accepted launch),
 `onLoadFailed(reason)`.
+
+## Cockpit and gate sound
+
+Run `node scripts/cockpit-sound-check.mjs` in this Git checkout to generate `mix-baseline.wav`, `mix-A.wav` and
+`mix-B.wav` in `artifacts/pluto-loop/cockpit/`. Baseline reads the pre-mix audio sources from `ae25dd4`. Each
+seven-second trial uses Chromium OfflineAudioContext at 24 kHz, a fixed noise seed, mono output and equal gain.
+The sequence includes idle, 85% thrust at 1 s, selection at 2.5 s, target at 2.8 s, launch at 3.1 s, a crowded
+stream from 3.6 s, landings from 4.2 s and an isolated gate trip at 5.6 s. The baseline lacks selection, target,
+landing and gate cues. These clips isolate the ship from battle audio and music.
+
+| Mix | Hover RMS | Thrust RMS | Launch RMS | Stream RMS | Peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | .063 | .285 | .118 | .063 | .659 |
+| A, selected | .091 | .304 | .095 | .090 | .710 |
+| B | .075 | .290 | .078 | .076 | .671 |
+
+Use A provisionally for the stronger idle and faster response to movement. It replaces the sustained buzzer with a
+short mechanical latch on a successful press. B reduces that latch and gives the falling departure tone more space.
+The 80 ms departure and 150 ms landing limits coalesced six simultaneous requests per launch throughout the test.
+All 25 sources in each trial had stop calls, including the two engine loops. Mute and zero effects volume created
+no new voices. The game keeps its existing effects bus and independent music level.
+
+This measures the isolated waveform and source scheduling only. Human comparison on speakers/headphones,
+masking against combat, results transitions on real devices and playback inside Run remain unverified.

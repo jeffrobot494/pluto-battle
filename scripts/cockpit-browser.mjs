@@ -42,7 +42,7 @@ export const groundPoint = (page, fromY = 420, xs = [150, 190, 110, 230, 80, 260
   const rows = []; for (let y = 120; y < r.height - 60; y += 16) rows.push(y);
   rows.sort((a, b) => Math.abs(a - fromY) - Math.abs(b - fromY));
   for (const y of rows) for (const x of xs) {
-    if (x >= r.width || hatch.scene.covers(x, y, r.width, r.height) || hatch.blocks?.(r.left + x, r.top + y)) continue;
+    if (x >= r.width || hatch.scene.covers(x, y, r.width, r.height) || hatch.scene.pickArm?.(x, y, r.width, r.height) !== undefined || hatch.blocks?.(r.left + x, r.top + y)) continue;
     const p = renderer.pickGround(r.left + x, r.top + y, sim);
     if (p && !hatch.targetIssue(p)) return { x: r.left + x, y: r.top + y };
   }

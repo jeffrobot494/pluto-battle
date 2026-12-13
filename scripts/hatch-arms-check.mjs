@@ -99,7 +99,7 @@ const groundPoint = (page, fromY = 420, fromX = 195) => page.evaluate(([fromY, f
   const cols = []; for (let x = 40; x < r.width - 40; x += 20) cols.push(x);
   cols.sort((a, b) => Math.abs(a - fromX) - Math.abs(b - fromX));
   for (const y of rows) for (const x of cols) {
-    if (hatch.scene.covers(x, y, r.width, r.height) || hatch.blocks(r.left + x, r.top + y)) continue;
+    if (hatch.scene.covers(x, y, r.width, r.height) || hatch.scene.pickArm?.(x, y, r.width, r.height) !== undefined || hatch.blocks(r.left + x, r.top + y)) continue;
     const p = renderer.pickGround(r.left + x, r.top + y, sim);
     if (p && !hatch.targetIssue(p)) return { x: r.left + x, y: r.top + y, point: p };
   }
@@ -224,7 +224,7 @@ const shipPose = page => page.evaluate(() => window.__mission.hatch.scene.ship.e
   const used = [];
   for (let n = 0; n < 6; n++) {
     b = await buzzerBox();
-    await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up();
+    await page.mouse.click(b.x, b.y);
     used.push(await page.evaluate(() => { const f = [...window.__mission.hatch.flights.values()].at(-1); const a = window.__arms.aim(f.to); let best = 0, d = Infinity; a.forEach((m, i) => { const g = Math.hypot(m.muzzle[0] - f.from.x, m.muzzle[1] - f.from.y, m.muzzle[2] - f.from.z); if (g < d) { d = g; best = i; } }); return best; }));
     await page.waitForTimeout(140);
   }
