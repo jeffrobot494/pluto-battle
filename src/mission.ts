@@ -107,7 +107,14 @@ export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
 /** A player-drawn spawn zone: centre in battlefield percent (fractions allowed), radius in world units, soldiers it takes. */
 export interface SpawnZone { x: number; z: number; radius: number; count: number; soldierIds?: number[]; squadId?: string; go?: boolean }
 /** Where the player's army starts: one point (fixed or chosen zone) or the zones the player drew. */
-export interface CountedSpawn { counts: number[]; zones: SpawnZone[] }
+/**
+ * `hatch`: nobody starts on the field; the player sends soldiers one by one from the dropship's hatch during the battle
+ * (dev prototype, ?ramp; hatch-jumps.ts). Counts and zones are then empty.
+ */
+export interface CountedSpawn { counts: number[]; zones: SpawnZone[]; hatch?: true }
+/** The spawn of a hatch deployment: an empty field, everyone in reserve. */
+export const hatchSpawn = (): CountedSpawn => ({ counts: [], zones: [], hatch: true });
+export const isHatchSpawn = (spawn: PlayerSpawn): boolean => !Array.isArray(spawn) && 'counts' in spawn && spawn.hatch === true;
 export function deploymentAssignmentIssue(zones: readonly SpawnZone[], soldiers: readonly MissionSoldier[]): string | undefined {
   const living = new Set(soldiers.map(s => s.id)), used = new Set<number>();
   for (const zone of zones) {
@@ -174,7 +181,8 @@ function presetDeployment(mission: PreparedMission, total: number) {
     && centers.some(center => (x - center.x) ** 2 + (z - center.z) ** 2 <= reach ** 2);
 }
 
-function deploymentNodes(mission: PreparedMission, total: number) {
+/** Ground a player soldier may start on in this mission: free deployment ground, or the preset starting positions. */
+export function deploymentNodes(mission: PreparedMission, total: number) {
   return freeSpawnNodes(mission.level, mission.defaults, mission.level.spawnMode === 'free' ? undefined : presetDeployment(mission, total));
 }
 /** How many free spawn nodes lie inside a circle (world units), skipping nodes earlier zones already claimed. */
@@ -532,6 +540,7 @@ function assignedSoldiers(level: Level, army: MissionArmy, spawn: PlayerSpawn, c
 
 /** Adds the player's army to a prepared mission, which starts the battle. A prepared mission takes one army. */
 export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: PlayerSpawn, ai?: MissionAi, nextTruck = 1) {
+  if (isHatchSpawn(spawn)) return deployHatch(mission, army, ai, nextTruck);
   const { sim, level } = mission;
   const total = deployedCount(spawn, army.soldiers.length);
   if (!Number.isInteger(total) || total < 1) throw new Error('Deploy at least one soldier.');
@@ -577,6 +586,30 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   }
   reserve.vehicles = carried.filter(v => ![...trucks.values()].includes(v.id));
   return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues, squadOrders };
+}
+
+/**
+ * A hatch deployment (hatchSpawn): the battle starts with the player's whole army in reserve and nobody on the field. Each
+ * soldier joins through a hatch jump (simulation `jump` command), takes their rank's stats and AI as they land, and is
+ * tracked by MissionAttempt from reserve to the air to the field. Vehicles stay out of this flow: owned vehicles and their
+ * crew assignments are carried through untouched, and crew members are ordinary infantry in the reserve.
+ */
+function deployHatch(mission: PreparedMission, army: MissionArmy, ai: MissionAi | undefined, nextTruck: number) {
+  const { sim, level } = mission;
+  const soldiers = new Map<number, MissionSoldier>();
+  const reserve: Reserve = { soldiers: [...army.soldiers], crews: army.crews.filter(crew => crew.length) };
+  const carried = ownedVehicles(army);
+  const trucks = new Map<number, number>();
+  const truckIds = { next: Math.max(nextTruck, ...carried.map(truck => truck.id + 1)) };
+  sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) {
+    const persistent = carriedId ?? truckIds.next++; trucks.set(id, persistent); sim.vehicles.persistentId[sim.vehicles.byId.get(id)!] = persistent;
+  } };
+  // The AI's arrival hook replaces configureDrop, so it goes first and the rank grants wrap it.
+  if (ai) installMissionAi(sim, level, soldiers, ai, true);
+  applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
+  sim.jumps.open = army.soldiers.length > 0;
+  reserve.vehicles = carried;
+  return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues: [] as string[], squadOrders: new Map<string, number[]>() };
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */

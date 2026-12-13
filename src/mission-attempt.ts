@@ -4,13 +4,14 @@ import type { GroundPoint } from './battle-input.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD } from './content.ts';
 import { withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
 import { ARMY_ITEMS } from './equipment.ts';
-import { WEAPONS } from './config.ts';
+import { WEAPON_ID, WEAPONS } from './config.ts';
 import { killCategory } from './kill-cause.ts';
 import { JUST_TAP, justTapAbilityRadius, type JustTapAbilitySettings } from './just-tap.ts';
 import type { deployArmy, MissionArmy, MissionResult, MissionSoldier } from './mission.ts';
 import { specialtyOf } from './progression.ts';
 import type { BattleSimulation } from './simulation.ts';
 import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
+import { DEPLOY_CATEGORIES, deployCategoryOf } from './deploy-categories.ts';
 import { TRUCK_TYPE, VEHICLE_KEYS, VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf } from './vehicle-types.ts';
 
 export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
@@ -31,6 +32,10 @@ export interface AttemptReport {
   soldiers: SoldierReport[]; gear: Gear[];
 }
 type Receipt = { item: UpgradeId; cost: number; state: 'pending' | 'charged' | 'refunded' };
+/** The weapons a hatch jump can be made with (the deploy screen's soldier types), by inventory slot. */
+export const HATCH_WEAPONS: readonly number[] = DEPLOY_CATEGORIES.map(category => category.weapon);
+/** Who the next hatch jump with a weapon would send, and what it costs; or why nobody can go. */
+export type HatchCandidate = { soldier: MissionSoldier; price: number; bought?: number } | { reason: string };
 /** A command ability queued while the battle is paused (see `MissionAttempt.plan`): its cost is reserved, not charged. */
 export interface PlannedOrder { readonly upgrade: AbilityUpgrade; readonly point: GroundPoint; readonly aim: number | 'just-tap'; readonly radius: number; readonly cost: number }
 
@@ -53,6 +58,9 @@ export function nearestEligible(sim: BattleSimulation, point: GroundPoint, limit
   return ids;
 }
 
+/** The weapon upgrade that adds inventory slot `weapon`, if any. */
+const weaponUpgrade = (weapon: number) => UPGRADES.find((item): item is Extract<Upgrade, { kind: 'weapon' }> => item.kind === 'weapon' && item.weapon === weapon);
+
 export class MissionAttempt {
   private receipts: Receipt[] = [];
   private casts = new Map<number, { receipt: Receipt; passengers: MissionSoldier[] }>();
@@ -62,6 +70,8 @@ export class MissionAttempt {
   private balance: number;
   private completed?: MissionResult;
   private planned: PlannedOrder[] = [];
+  /** Hatch jumps in the air: jump id → the soldier (with what they jumped with). They left the reserve on jumping. */
+  private readonly jumping = new Map<number, MissionSoldier>();
   private readonly battle: ReturnType<typeof deployArmy>;
   private readonly opening: MissionArmy;
   private readonly rules: AttemptRules;
@@ -92,6 +102,16 @@ export class MissionAttempt {
     sim.vehicles.onDeploy = (id, team, carriedId, type) => {
       mapTruck?.(id, team, carriedId, type);
       if (team === 0 && carriedId === undefined) { const key = vehicleKeyOf(type ?? TRUCK_TYPE); this.charge(key, CAMPAIGN_PRICES[key]); }
+    };
+    // A hatch jump commits its soldier and any weapon bought for it together, the moment the battle accepts it.
+    sim.jumpAccepted = jump => {
+      if (jump.drop.team !== 0) return;
+      const { reserve } = this.battle, index = reserve.soldiers.findIndex(soldier => soldier.id === jump.drop.tag);
+      if (index < 0) return;
+      const [soldier] = reserve.soldiers.splice(index, 1);
+      this.jumping.set(jump.id, { ...soldier, inventory: jump.drop.inventory ?? soldier.inventory });
+      const item = jump.bought === undefined ? undefined : weaponUpgrade(jump.bought);
+      if (item) this.charge(item.id, CAMPAIGN_PRICES[item.id]);
     };
     sim.abilityAccepted = (id, command) => {
       if (!(command.teams & 1)) return;
@@ -214,8 +234,72 @@ export class MissionAttempt {
     return cast;
   }
 
+  /** Soldiers in the air from the hatch, in jump order. */
+  get airborne(): readonly MissionSoldier[] { return [...this.jumping.values()]; }
+  /** The reserve: soldiers who have not left the ship (shared by hatch jumps and the drop pod ability). */
+  get reserve(): readonly MissionSoldier[] { return this.battle.reserve.soldiers; }
+
+  /**
+   * Who the next hatch jump with `weapon` (inventory slot) sends: first a reserve soldier who already carries it (one whose
+   * type it is, then anyone with it), then one who can be given it now at its campaign price, plain riflemen first. The
+   * selected weapon's own headcount never caps this: with credits and an eligible soldier, anyone can be equipped.
+   */
+  hatchCandidate(weapon: number): HatchCandidate {
+    if (this.completed || this.sim.result !== 'running') return { reason: 'The battle is over.' };
+    const reserve = this.battle.reserve.soldiers;
+    if (!reserve.length) return { reason: 'No soldiers left aboard.' };
+    const carries = (soldier: MissionSoldier) => !!(soldier.inventory & (1 << weapon));
+    const own = reserve.find(soldier => deployCategoryOf(soldier.inventory).weapon === weapon && carries(soldier)) ?? reserve.find(carries);
+    if (own) return { soldier: own, price: 0 };
+    const item = weaponUpgrade(weapon);
+    if (!item) return { reason: 'Nobody aboard carries that weapon.' };
+    if (!this.allowed.has(item.id)) return { reason: `${item.name} is locked.` };
+    const price = CAMPAIGN_PRICES[item.id];
+    if (price > this.available) return { reason: `Need ${price} cr to buy a ${item.name.toLowerCase()}.` };
+    const plain = reserve.find(soldier => deployCategoryOf(soldier.inventory).weapon === WEAPON_ID.rifle) ?? reserve[0];
+    return { soldier: plain, price, bought: weapon };
+  }
+  /** Whether any hatch jump is possible now with some weapon (landing ground aside). */
+  canJump() { return HATCH_WEAPONS.some(weapon => 'soldier' in this.hatchCandidate(weapon)); }
+
+  /**
+   * Sends one soldier out of the hatch with `weapon`, landing at x/z after `flight` seconds. The soldier, any weapon bought
+   * for the jump and its price are committed together when the battle accepts the jump (jumpAccepted). Returns the jump id,
+   * soldier and price, or undefined if nothing happened (nothing is spent, and the soldier stays aboard).
+   */
+  jump(weapon: number, x: number, z: number, flight: number) {
+    this.settle();
+    const candidate = this.hatchCandidate(weapon);
+    if (!('soldier' in candidate)) return;
+    const { soldier, price, bought } = candidate, { sim } = this, before = sim.jumps.nextId;
+    sim.queue({ type: 'jump', x, z, flight, ...(bought === undefined ? {} : { bought }),
+      drop: { team: 0, inventory: soldier.inventory | (1 << weapon), rank: soldier.level, specialty: specialtyOf(soldier), tag: soldier.id } });
+    sim.flushCommands();
+    const id = before < sim.jumps.nextId ? sim.jumps.nextId - 1 : 0;
+    const jumped = this.jumping.get(id);
+    if (!jumped) return;
+    this.syncHatch();
+    return { id, soldier: jumped, price };
+  }
+  /** Tells the battle whether the player can still send someone, so an empty field is or is not yet a defeat. */
+  syncHatch() {
+    const { sim } = this, open = this.canJump();
+    if (sim.result !== 'running' || this.completed || sim.jumps.open === open) return;
+    sim.queue({ type: 'hatch', open });
+    sim.flushCommands();
+  }
+
   settle(onReinforcementsLanded?: () => void) {
     const { sim, soldiers, reserve } = this.battle;
+    let arrived = false;
+    for (const [jumpId, soldier] of this.jumping) {
+      const id = sim.jumps.landed.get(jumpId);
+      if (id === undefined) continue;
+      this.jumping.delete(jumpId);
+      // No room anywhere near: they stay aboard, keeping what they bought.
+      if (id) { soldiers.set(id, soldier); arrived = true; } else reserve.soldiers.push(soldier);
+    }
+    if (arrived) onReinforcementsLanded?.();
     while (this.casualtyCursor < sim.casualties.length) if (sim.casualties[this.casualtyCursor++].team === 1) {
       this.defeated++;
       this.balance += ENEMY_REWARD;
@@ -297,6 +381,12 @@ export class MissionAttempt {
       soldiers.push({ ...soldier });
       for (const item of gear) if (soldier.inventory & item.bit) item.retained++;
       soldierReport.push({ id: soldier.id, name: soldier.name, status: 'In reserve', kills: 0 });
+    }
+    // Still in the air when the army left: they jumped, so they are lost with the field.
+    for (const soldier of this.jumping.values()) {
+      leftBehind++;
+      for (const item of gear) if (soldier.inventory & item.bit) item.lost++;
+      soldierReport.push({ id: soldier.id, name: soldier.name, status: 'Left behind', kills: 0 });
     }
     const deployed = new Set(trucks.values()), surviving = new Set(soldiers.map(soldier => soldier.id));
     const inventory: OwnedVehicle[] = [];

@@ -17,6 +17,7 @@ import { KILL_CAUSE } from './kill-cause.ts';
 import { GUNNER, groundType, PASSENGER, VEHICLE_TYPES } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, PLASMA, castRadius, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
+import { HatchJumps, type Jump } from './hatch-jumps.ts';
 import { CRATER_SMOKE, biomeById, type CraterSmoke } from './biomes.ts';
 import { BASE_STATS, type SoldierStats } from './progression.ts';
 import { COVER_APPROACH, COVER_HIDE, COVER_HOLD_TICKS, COVER_PEEK, COVER_RELEASE, IntentBuffer, MOVE, type InfantryController, type InfantryObserver } from './ai/intent.ts';
@@ -102,6 +103,13 @@ export type Command =
    * team. `drop` lists reinforcement pod passengers, in landing order. `strength` overrides total plasma damage or smoke duration.
    */
   | { type: 'ability'; ability: AbilityId; teams: number; x: number; z: number; radius: number; drop?: readonly DropSoldier[]; strength?: number }
+  /**
+   * One soldier jumps from the dropship's hatch (hatch-jumps.ts) and lands at x/z after `flight` seconds. `bought` is the
+   * inventory slot the player paid for on this jump (already in `drop.inventory`), for the client's accounts.
+   */
+  | { type: 'jump'; drop: DropSoldier; x: number; z: number; flight: number; bought?: number }
+  /** Whether the player can still send someone from the hatch: while open, an empty field is not a defeat. */
+  | { type: 'hatch'; open: boolean }
   | ({ type: 'explode' } & Explosion);
 
 /** Vehicle identity for new commands and saved legacy commands; undefined for other inputs. */
@@ -331,6 +339,10 @@ export class BattleSimulation {
   readonly intents: IntentBuffer;
   /** Ability zones, cooldowns and the per-soldier smoke and slow marks they leave. */
   readonly abilities: AbilityZones;
+  /** Soldiers jumping from the dropship's hatch: in the air, landed, and whether more may come (hatch-jumps.ts). */
+  readonly jumps = new HatchJumps();
+  /** A hatch jump was accepted: the soldier has left the ship. */
+  jumpAccepted?: (jump: Jump) => void;
   totalDecisions = 0;
   /** Slot of the soldier whose rocket is exploding, for hit attribution (-1 otherwise). */
   private blastOwner = -1;
@@ -549,7 +561,8 @@ export class BattleSimulation {
     if (this.commands.length >= 4096) throw new Error('Battle command queue is full.');
     // Own the ID list: callers cannot change a queued command after submission.
     this.commands.push('ids' in command ? { ...command, ids: Array.from(command.ids) }
-      : command.type === 'ability' ? { ...command, drop: command.drop?.map(d => ({ ...d })) } : { ...command });
+      : command.type === 'ability' ? { ...command, drop: command.drop?.map(d => ({ ...d })) }
+      : command.type === 'jump' ? { ...command, drop: { ...command.drop } } : { ...command });
   }
   /** Applies noncombat commands between steps so upgrades and the first truck batch can show while paused. */
   flushCommands() {
@@ -1475,6 +1488,7 @@ export class BattleSimulation {
     }
     this.applyCommands();
     this.updateAbilities();
+    if (this.jumps.airborne.length) this.landJumps();
     fleet.place(true);
     this.updateNavigation();
     fleet.updateNavigation();
@@ -1631,7 +1645,7 @@ export class BattleSimulation {
     this.advanceRockets();
     this.settleDamage();
     this.commitCover();
-    if ((!this.alive[0] || !this.alive[1]) && !fleet.pendingDestructions && !this.projectiles.count && !this.rockets.count) {
+    if ((!this.alive[0] || !this.alive[1]) && !fleet.pendingDestructions && !this.projectiles.count && !this.rockets.count && !this.hatchHolds()) {
       this.result = !this.alive[0] && !this.alive[1] ? 'draw' : this.alive[0] ? 'plutonians' : 'sectoids';
       this.endedAt = this.time; fleet.place();
     }
@@ -1992,6 +2006,51 @@ export class BattleSimulation {
     a.landed.set(zoneId, landed);
   }
 
+  /**
+   * Hatch jumps keep the battle open: it is not decided while anyone is still in the air (victory waits for them to land,
+   * so they are counted), nor while the player's field is empty but they can still send someone.
+   */
+  private hatchHolds() {
+    const jumps = this.jumps;
+    return jumps.airborne.length > 0 || jumps.open && !this.alive[0] && this.alive[1] > 0;
+  }
+
+  private acceptJump(c: Extract<Command, { type: 'jump' }>) {
+    const jumps = this.jumps, drop = c.drop;
+    if (this.result !== 'running' || !drop || (drop.team !== 0 && drop.team !== 1) || !Number.isFinite(c.x) || !Number.isFinite(c.z)
+      || Math.abs(c.x) > this.grid.halfWidth || Math.abs(c.z) > this.grid.halfDepth || !(c.flight >= 0) || !Number.isFinite(c.flight)) { jumps.rejected++; return; }
+    const jump: Jump = { id: jumps.nextId++, drop: { ...drop }, x: c.x, z: c.z, landAt: this.time + c.flight, ...(c.bought === undefined ? {} : { bought: c.bought }) };
+    // Kept in landing order, so landJumps only looks at the front.
+    let index = jumps.airborne.length;
+    while (index && jumps.airborne[index - 1].landAt > jump.landAt) index--;
+    jumps.airborne.splice(index, 0, jump);
+    this.jumpAccepted?.(jump);
+  }
+
+  /** Jumpers whose flight is over touch down: on their spot, or the nearest open ground around it if someone took it. */
+  private landJumps() {
+    const airborne = this.jumps.airborne;
+    while (airborne.length && airborne[0].landAt <= this.time + 1e-9) {
+      const { id: jumpId, drop, x, z } = airborne.shift()!;
+      let id: number | null = null;
+      for (let spot = 0; spot < 200 && id === null; spot++) {
+        const r = 0.62 * Math.sqrt(spot), angle = spot * 2.399963;
+        if (r > 6) break;
+        id = this.spawn(drop.team, x + Math.cos(angle) * r, z + Math.sin(angle) * r);
+      }
+      if (id !== null) {
+        const slot = this.byId.get(id)!;
+        if (drop.inventory !== undefined) {
+          this.inventory[slot] = drop.inventory;
+          this.weapon[slot] = this.selectWeapon(slot, Infinity);
+          if (this.weapon[slot] !== NO_WEAPON) this.nextFire[slot] = this.time + (this.nextFire[slot] - this.time) * this.weaponFor(this.weapon[slot]).interval / this.rifle.interval;
+        }
+        this.configureDrop?.(slot, drop);
+      }
+      this.jumps.landed.set(jumpId, id ?? 0);
+    }
+  }
+
   private applyCommands(combat = true) {
     let deferred = 0;
     for (const command of this.commands) {
@@ -2001,6 +2060,8 @@ export class BattleSimulation {
         else if (this.result === 'running') this.explode(command);
       }
       else if (command.type === 'ability') this.cast(command);
+      else if (command.type === 'jump') this.acceptJump(command);
+      else if (command.type === 'hatch') this.jumps.open = command.open === true;
       else if (command.type === 'squadGo') {
         if (this.result !== 'running') continue;
         for (const id of command.ids) {
