@@ -175,7 +175,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     phase = 'leaving'; render();
   }
   async function back() {
-    if (settings && lastState?.screen === 'home') { settings = false; fadeNext = true; render(); return; }
+    if (settings) { settings = false; fadeNext = true; render(); return; }
     if (jumping) return;
     // A preview card, a capture receipt or a dialog closes before anything navigates.
     if (controller.closeModal()) return;
@@ -284,7 +284,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   async function nextSite(sites: BridgeSite[]) {
     const route = controller.state.navigation.current.route;
     if (!('planetId' in route) || !sites.length) return;
-    const current = route.id === 'mission-details' ? sites.findIndex(site => site.id === route.missionId) : -1;
+    const selected = route.id === 'mission-details' ? route.missionId : card?.kind === 'site' ? card.id : undefined;
+    const current = sites.findIndex(site => site.id === selected);
     const next = sites[(current + 1) % sites.length];
     scene?.focusSite(next.id);
     await select('site', next.id, mapToken);
@@ -504,7 +505,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
             <path class="ship-title-start-edge" d="M-14 72L6 92H412L432 72" fill="none" stroke-width="5"/>
           </svg>
         </button>` : '';
-    } else if (phase === 'room' && state.screen === 'home' && settings) {
+    } else if (phase === 'room' && (state.screen === 'home' || state.screen === 'campaign') && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
         ${canPin ? '<h2>Home screen</h2><button type="button" class="holo" data-pin>Add to Home Screen</button>' : ''}
         <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
