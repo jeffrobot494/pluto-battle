@@ -93,3 +93,40 @@ export function playPurchaseSound() {
     bell(ctx, root, at, 0.55, 0.06); bell(ctx, root * 2.76, at, 0.25, 0.02); bell(ctx, root * 5.4, at, 0.1, 0.01);
   }
 }
+
+/**
+ * Hatch deployment's green buzzer (dev prototype, ?ramp): a short game-show buzz, two detuned square waves through a
+ * low-pass, with a hard start and a quick fade. Call inside the press (a user gesture).
+ */
+export function playBuzzerSound() {
+  const ctx = audio();
+  if (!ctx) return;
+  const start = ctx.currentTime, length = 0.22, filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  filter.type = 'lowpass'; filter.frequency.value = 1900; filter.Q.value = 2;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.11, start + 0.006);
+  gain.gain.setValueAtTime(0.11, start + length * 0.6);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  filter.connect(gain); gain.connect(output);
+  for (const frequency of [196, 203.5]) {
+    const osc = ctx.createOscillator();
+    osc.type = 'square'; osc.frequency.value = frequency;
+    osc.connect(filter); osc.start(start); osc.stop(start + length + 0.02);
+  }
+}
+
+let lastJump = -Infinity;
+/** One soldier leaving the hatch: a quick falling whistle. A fast stream shares one every 70 ms. */
+export function playJumpSound() {
+  const ctx = audio();
+  if (!ctx || ctx.currentTime - lastJump < 0.07) return;
+  const start = lastJump = ctx.currentTime, length = 0.16, osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(1250 + Math.random() * 200, start);
+  osc.frequency.exponentialRampToValueAtTime(420, start + length);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.05, start + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  osc.connect(gain); gain.connect(output);
+  osc.start(start); osc.stop(start + length + 0.02);
+}

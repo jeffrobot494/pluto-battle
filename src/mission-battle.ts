@@ -14,7 +14,8 @@ import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { justTapAbilityRadius } from './just-tap.ts';
-import { deployArmy, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
+import { deployArmy, hatchSpawn, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
+import type { HatchDeploy } from './hatch-deploy.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { PausedOrderMarkers } from './paused-orders.ts';
 import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
@@ -87,6 +88,12 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const dev = import.meta.env.DEV || import.meta.env.MODE === 'browser-test';
   const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: UPGRADES.map(upgrade => upgrade.id) };
   const unlocked = new Set(rules.unlocks);
+  /**
+   * Dev prototype (?ramp): live deployment from the dropship's hatch (hatch-deploy.ts) replaces placement planning. The
+   * battle is built at once with everyone aboard and its clock starts at the first jump. Release builds drop this branch.
+   */
+  const hatchMode = import.meta.env.DEV && !options.spawn && !replay && new URLSearchParams(location.search).has('ramp');
+  let hatch: HatchDeploy | undefined;
   /** Builds the battle from a spawn; replays rebuild it from the same inputs. */
   function launch(spawn: PlayerSpawn) {
     // Dev builds record every live battle; the header is copied before the mission can touch its inputs.
@@ -95,14 +102,16 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       recordedAt: new Date().toISOString(), screen: { width: innerWidth, height: innerHeight },
     } : undefined;
     const model = replay ? replayedModels(replay.header) : header ? recordingModels(aiModel, header.models) : aiModel;
-    const made = deployArmy(prepareMission(level, tuning, settings), army, spawn, { settings, model }, rules.nextTruck);
-    return { ...made, attempt: replay?.header.version === 1 ? undefined : new MissionAttempt(made, army, rules, settings.justTapAbilities),
+    const mission = prepareMission(level, tuning, settings);
+    const made = deployArmy(mission, army, spawn, { settings, model }, rules.nextTruck);
+    return { ...made, mission, attempt: replay?.header.version === 1 ? undefined : new MissionAttempt(made, army, rules, settings.justTapAbilities),
       recorder: header ? new ReplayRecorder(header, made.sim) : null };
   }
   // The deploy phase shows a prepared mission; deploying builds the battle afresh, with the same enemy layout.
-  const prepared = options.spawn ? undefined : prepareMission(level, tuning, settings);
-  let { sim, soldiers, attempt, recorder, squadOrders } = options.spawn ? launch(options.spawn)
-    : { sim: prepared!.sim, soldiers: new Map<number, MissionSoldier>(), attempt: undefined, recorder: null as ReplayRecorder<MissionReplayHeader> | null, squadOrders: new Map<string, number[]>() };
+  const prepared = options.spawn || hatchMode ? undefined : prepareMission(level, tuning, settings);
+  const hatchBattle = hatchMode ? launch(hatchSpawn()) : undefined;
+  let { sim, soldiers, attempt, recorder, squadOrders } = hatchBattle ?? (options.spawn ? launch(options.spawn)
+    : { sim: prepared!.sim, soldiers: new Map<number, MissionSoldier>(), attempt: undefined, recorder: null as ReplayRecorder<MissionReplayHeader> | null, squadOrders: new Map<string, number[]>() });
   const player = replay ? new ReplayPlayer(replay, sim, () => {}) : null;
   host.innerHTML = `<main id="battle-app" class="mission-battle">
     <header class="mission-hud">
@@ -235,7 +244,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     inspect(0);
     audio.reset(sim);
     showRanks();
-    menu.element.hidden = !!player;
+    // The hatch keeps the view through the opening clear: no purchase rail (vehicles are out of this prototype too).
+    menu.element.hidden = !!player || hatchMode;
     watchUpgrades();
     // Replays keep the playback toggle even though equipment purchases are hidden.
     if (player) app.append(pause);
@@ -243,7 +253,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     find('[data-back]').hidden = !paused;
     lastFrame = 0; accumulator = 0;
     updateHud();
-    if (!player) options.onStarted?.();
+    if (!player && !hatchMode) options.onStarted?.();
   }
   function start(spawn: PlayerSpawn) {
     if (disposed || !deploy) return;
@@ -375,7 +385,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !dialog.open && (!deploy && !paused || buying()) && !justTap && !canScale(),
+    canHold: () => !hatchMode && !dialog.open && (!deploy && !paused || buying()) && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
@@ -389,6 +399,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     tap(x, y) {
       void audio.unlock();
       if (dialog.open) return;
+      if (hatchMode) { if (!player) hatch?.tap(x, y); return; }
       const scaling = canScale();
       if (deploy?.tap || scaling) {
         const point = renderer.pickGround(x, y, sim);
@@ -443,6 +454,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   /** The battle is decided: the survivors celebrate (a draw just goes quiet) and the battle controls go away. */
   function endBattle(now: number) {
     result = attempt?.finish();
+    hatch?.end();
     const outcome = result?.outcome ?? sim.result;
     showResultsAt = now + (outcome === 'plutonians' ? VICTORY_RESULTS_DELAY : RESULTS_DELAY);
     input.reset(); clearAim();
@@ -462,7 +474,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   function setPaused(value: boolean) {
     if (result && !player || deploy) return;
     const resuming = paused && !value;
-    paused = value; accumulator = 0; lastFrame = 0; input.reset(); clearAim();
+    paused = value; accumulator = 0; lastFrame = 0; input.reset(); clearAim(); hatch?.stop();
     if (paused) audio.stop();
     pause.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
     pause.setAttribute('aria-label', paused ? 'Resume battle' : 'Pause battle'); pause.setAttribute('aria-pressed', String(paused));
@@ -473,7 +485,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     updateTiles();
   }
   function updateHud() {
-    find('[data-allies]').textContent = `Plutonians ${deploy ? deploy.preview.records.size : sim.alive[0]}`;
+    find('[data-allies]').textContent = hatchMode && attempt
+      ? `Field ${sim.alive[0]} · Air ${attempt.airborne.length} · Aboard ${attempt.reserve.length}`
+      : `Plutonians ${deploy ? deploy.preview.records.size : sim.alive[0]}`;
     credits.set(buyer()?.available ?? army.credits);
     card.update(sim);
     updateTiles();
@@ -526,7 +540,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     const leave = dialog.querySelector('[data-leave]');
     if (leave) leave.textContent = options.leaveLabel ?? 'Return to ship';
     if (leave && retreating()) {
-      const field = sim.alive[0], warning = document.createElement('p');
+      const field = sim.alive[0] + (hatchMode ? attempt?.airborne.length ?? 0 : 0), warning = document.createElement('p');
       warning.className = 'mission-retreat-warning';
       warning.textContent = `This is a live battle. Retreating loses all ${field} soldier${field === 1 ? '' : 's'} on the field.`;
       leave.before(warning); leave.textContent = 'Retreat'; leave.classList.add('danger');
@@ -547,7 +561,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-control-style') && isTouchControlStyle(select.value)) changeControlStyle(select.value);
   }, eventOptions);
   /** Leaving now would be a retreat: a live battle that has started and is not yet decided. */
-  const retreating = () => options.mode === 'live' && !!options.retreat && !deploy && !player && !result && !!attempt && sim.result === 'running';
+  const retreating = () => options.mode === 'live' && !!options.retreat && !deploy && !player && !result && !!attempt && sim.result === 'running'
+    && (!hatchMode || !!hatch?.committed);
   function leave() {
     if (retreating()) { options.retreat!(attempt!.retreat()); return; }
     // A decided live battle cannot be walked away from during its celebration: its results open now instead.
@@ -600,7 +615,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   app.addEventListener('pointerdown', () => void audio.unlock(), eventOptions);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { input.reset(); clearAim(); setPaused(true); } }, eventOptions);
-  window.addEventListener('blur', clearAim, eventOptions);
+  window.addEventListener('blur', () => { clearAim(); hatch?.stop(); }, eventOptions);
   document.addEventListener('keydown', event => {
     if (event.repeat || dialog.open || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
     if (event.code === 'Escape') { event.preventDefault(); requestBack(); }
@@ -652,6 +667,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
       frame = requestAnimationFrame(animate);
       return;
     }
+    // A hatch battle waits, clock stopped, until the first soldier jumps.
+    if (hatchMode && !hatch?.committed) {
+      hatch?.frame(now, 1);
+      renderer.update(sim, 1, sim.time);
+      if (now - lastHud >= 160) { updateHud(); lastHud = now; }
+      frame = requestAnimationFrame(animate);
+      return;
+    }
     // Once the results are up the battle itself stops; only the celebration keeps moving.
     const running = !paused && !shown && !dialog.open;
     if (running) {
@@ -662,6 +685,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         if (player && sim.tick >= player.endTick) { accumulator = 0; break; }
         sim.step(); accumulator -= CONFIG.step;
         attempt?.settle(showRanks);
+        // Credits from kills can make another jump affordable, and a landing can use up the last one.
+        if (hatchMode && attempt && !player) attempt.syncHatch();
         if (!showResultsAt && sim.result !== 'running') endBattle(now);
       }
       renderer.adapt(dt * 1000);
@@ -670,6 +695,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     if (player) { player.feed(); if (!paused) player.applyCamera(renderer, sim.tick + accumulator / CONFIG.step); }
     else recorder?.camera(renderer);
     audio.update(sim, !paused);
+    hatch?.frame(now, running ? accumulator / CONFIG.step : 1);
     renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);
     drawGoOrders();
     drawAim(now);
@@ -704,13 +730,29 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
   }
   if (deploy) updateHud(); else begin();
+  if (hatchBattle) void import('./hatch-deploy.ts').then(({ HatchDeploy }) => {
+    if (disposed) return;
+    hatch = new HatchDeploy(find('#viewport'), renderer, hatchBattle.mission, army.soldiers.length, {
+      sim: () => sim, attempt: () => attempt!,
+      canAct: () => !paused && !dialog.open && !shown && !result && sim.result === 'running',
+      jumped(price, at, first) {
+        if (first) {
+          // The first jump starts the battle's clock: from here, leaving is a retreat.
+          lastFrame = 0; accumulator = 0;
+          options.onDeployClicked?.(); options.onSoldiersPlaced?.(1); options.onStarted?.();
+        }
+        if (price) showSpends([{ cost: price, at }]);
+        updateHud();
+      },
+    }, id => unlocked.has(id));
+  });
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
-  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, get recorder() { return recorder; }, audio, renderer };
+  if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, get recorder() { return recorder; }, audio, renderer, get attempt() { return attempt; }, get hatch() { return hatch; } };
   return Object.assign(() => {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
-    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose(); orders?.dispose();
+    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose(); orders?.dispose(); hatch?.dispose();
     // Leaving mid-pause: unexecuted orders are dropped and their reservations released (nothing was charged).
     for (const order of [...attempt?.plans ?? []]) attempt?.cancelPlan(order);
     planned.dispose();
