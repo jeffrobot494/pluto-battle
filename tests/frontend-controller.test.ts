@@ -145,6 +145,32 @@ test('retrying a promotion after a lost storage acknowledgement reconciles the s
   const revision = f.store.save.revision;
   await f.controller.promoteSoldier(1); assert.equal(f.store.save.revision, revision);
 });
+test('a fourteen-way batch survives a lost response and rapid repeat with one save and one celebration', async () => {
+  const memory = memoryCampaignStorage();
+  let lose = false, failRead = false;
+  const f = await fixture({}, {
+    async read() { if (failRead) { failRead = false; throw new Error('Offline'); } return memory.read(); },
+    async swap(expected, value) {
+      const response = await memory.swap(expected, value);
+      if (lose) { lose = false; failRead = true; throw new Error('Lost batch acknowledgement'); }
+      return response;
+    },
+  });
+  await begin(f); await f.controller.openMission('live', ref());
+  const result = victory(f);
+  result.report = { soldiers: result.army.soldiers.slice(0, 14).map(({ id, name }) => ({ id, name, status: 'Survived', kills: 3 })) } as MissionResult['report'];
+  f.missions.at(-1)!.finish(result); await settled();
+  const revision = f.store.save.revision;
+  lose = true;
+  await f.controller.promoteAll();
+  assert.match(f.controller.state.error!, /Lost batch/);
+  assert.equal(f.controller.state.report!.honors.filter(h => h.promoted).length, 0);
+  await Promise.all([f.controller.promoteAll(), f.controller.promoteAll()]);
+  await f.controller.promoteAll();
+  assert.equal(f.store.save.revision, revision + 1);
+  assert.equal(f.controller.state.report!.honors.filter(h => h.promoted && h.soldier.level === 2).length, 14);
+  assert.deepEqual(f.telemetry.filter(e => e.name === 'honors_promoted').map(e => e.payload.count), [14]);
+});
 test('squad commands commit to the campaign and closed or stale screens cannot edit it', async () => {
   let management: Parameters<NonNullable<FrontendSessions['squads']>>[2] | undefined;
   const f = await fixture({ async squads(_army, _back, actions) { management = actions; } });
