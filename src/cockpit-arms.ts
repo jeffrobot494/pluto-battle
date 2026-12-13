@@ -112,7 +112,7 @@ export class CockpitArms {
     this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparkMesh.setColorAt(0, SPARK_HOT);
     this.group.add(this.sparkMesh);
-    void new GLTFLoader().loadAsync(modelURL).then(gltf => {
+    this.loading = new GLTFLoader().loadAsync(modelURL).then(gltf => {
       if (this.disposed) return;
       const source = gltf.scene.getObjectByName('droparm');
       if (!source) { console.warn('Dropship arm model: no "droparm" node'); return; }
@@ -120,6 +120,9 @@ export class CockpitArms {
       this.mounts.forEach((mount, index) => this.arms.push(this.build(source, mount, index)));
     }).catch(reason => console.warn('Dropship arm model failed to load', reason));
   }
+
+  /** Settles once the arm model has loaded and the arms are built, or failed to (never rejects). */
+  readonly loading: Promise<void>;
 
   get ready() { return this.arms.length > 0; }
   get count() { return this.arms.length; }

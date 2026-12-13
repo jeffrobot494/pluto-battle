@@ -730,6 +730,13 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
   }
   if (deploy) updateHud(); else begin();
+  // The hatch view starts black and fades in once the dropship is drawn, so the bare battlefield never shows first.
+  const curtain = hatchBattle ? document.createElement('div') : undefined;
+  if (curtain) { curtain.className = 'hatch-curtain'; find('#viewport').append(curtain); }
+  const liftCurtain = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    curtain?.classList.add('lifted');
+    curtain?.addEventListener('transitionend', () => curtain.remove(), { once: true });
+  }));
   if (hatchBattle) void import('./hatch-deploy.ts').then(({ HatchDeploy }) => {
     if (disposed) return;
     hatch = new HatchDeploy(find('#viewport'), renderer, hatchBattle.mission, army.soldiers.length, {
@@ -745,7 +752,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
         updateHud();
       },
     }, id => unlocked.has(id));
-  });
+    void hatch.scene.loading.then(liftCurtain);
+  }).catch(reason => { console.warn('Hatch deployment failed to load', reason); liftCurtain(); });
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
   if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, get recorder() { return recorder; }, audio, renderer, get attempt() { return attempt; }, get hatch() { return hatch; } };

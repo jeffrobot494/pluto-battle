@@ -92,6 +92,8 @@ export class HatchScene implements ForegroundLayer {
   private aimPrimed = false;
   private readonly aimModel = new THREE.Vector3();
   private lastFit = 0;
+  /** Settles once the cockpit and the arm models are both in (or failed to load): the view is whole from here. */
+  readonly loading: Promise<void>;
 
   constructor() {
     this.scene.add(this.cockpit, this.arms.group);
@@ -100,12 +102,13 @@ export class HatchScene implements ForegroundLayer {
     const key = new THREE.DirectionalLight(0xffedd7, 2.8); key.position.set(-3, 4, 3); this.scene.add(key);
     const rim = new THREE.DirectionalLight(0xb9a3ff, 2.8); rim.position.set(4, 1, -4); this.scene.add(rim);
     const bounce = new THREE.DirectionalLight(0xffbed1, 0.8); bounce.position.set(2, -3, 3); this.scene.add(bounce);
-    void new GLTFLoader().loadAsync(modelURL).then(gltf => {
+    const cockpit = new GLTFLoader().loadAsync(modelURL).then(gltf => {
       if (this.disposed) return;
       this.cockpit.add(gltf.scene);
       this.dress(gltf.scene);
       this.loaded = true;
     }).catch(reason => console.warn('Mouth cockpit model failed to load', reason));
+    this.loading = Promise.all([cockpit, this.arms.loading]).then(() => {});
   }
 
   // ---- Model --------------------------------------------------------------------------------------------------------
