@@ -7,7 +7,7 @@ import { routeKey } from './frontend-navigation.ts';
 import { DEFAULT_PLANET } from './content.ts';
 import { PLUTO } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
-import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
+import { playDeniedSound, playGateSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
 import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
@@ -267,6 +267,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     }
     if (target !== PLUTO) journey.checkpoint('destination_confirmed', { campaign_id: target });
     jumping = true; render();
+    playGateSound();
     const arrived = await scene.jump(worldFor(target));
     if (disposed) return;
     if (arrived) { fadeNext = true; await controller.travel(target); }
