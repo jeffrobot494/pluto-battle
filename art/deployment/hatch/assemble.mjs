@@ -2,8 +2,8 @@ import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { dedup, joinPrimitives, mergeDocuments, prune, transformPrimitive } from '@gltf-transform/functions';
 
-const [input, outputDirectory] = process.argv.slice(2);
-if (!input || !outputDirectory) throw new Error('Usage: node assemble.mjs <Forma scene.glb> <output directory>');
+const [input, outputDirectory, prefix = 'hatch26'] = process.argv.slice(2);
+if (!input || !outputDirectory) throw new Error('Usage: node assemble.mjs <Forma scene.glb> <output directory> [part prefix]');
 
 const io = new NodeIO();
 const source = await io.read(input);
@@ -16,11 +16,13 @@ async function build(selectedPieces, destination) {
   const imported = mergeDocuments(document, source);
   const groups = new Map();
   for (const node of source.getRoot().listNodes()) {
-    const match = /^hatch26_(frame|deck|fittings)_(.+)$/.exec(node.getName());
+    if (!node.getName().startsWith(`${prefix}_`)) continue;
+    const match = /^(frame|deck|fittings)_(.+)$/.exec(node.getName().slice(prefix.length + 1));
     if (!match || !selectedPieces.includes(match[1])) continue;
     const [, piece, part] = match;
     const movingPart = /^(go_button|go_letter_[go])$/.test(part) ? 'go-cap' : /^(laser|sniper|rocket)_/.exec(part)?.[1];
-    const group = movingPart ?? piece;
+    const signal = /^signal_(safe|hold)$/.exec(part)?.[1];
+    const group = signal ? `jump-${signal}` : movingPart ?? piece;
     if (!groups.has(group)) groups.set(group, new Map());
     const batches = groups.get(group);
     for (const primitive of imported.get(node).getMesh().listPrimitives()) {
