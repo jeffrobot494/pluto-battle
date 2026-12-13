@@ -1,0 +1,7 @@
+[
+  {"name":"Front, from cabin","box":[15,22,500,474],"dir":[0,1,0],"up":[0,0,1],"interior":{"eye":[0,7.53,2.28],"target":[0,0,1.96]}},
+  {"name":"Right side cutaway","box":[518,28,1013,472],"dir":[1,0,0],"up":[0,0,1],"section":[-1,0,0,0]},
+  {"name":"Back, from outside","box":[1030,17,1526,472],"dir":[0,-1,0],"up":[0,0,1]},
+  {"name":"Top cutaway","box":[12,531,501,977],"dir":[0,0,1],"up":[-1,0,0],"section":[0,-1,0,3.55]},
+  {"name":"Three-quarter, from cabin","box":[521,529,1017,979],"dir":[1,1.2,0.5],"up":[0,0,1],"interior":{"eye":[1.67,7.57,2.52],"target":[-0.85,0.56,1.92]}}
+]
