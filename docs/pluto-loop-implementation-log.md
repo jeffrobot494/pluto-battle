@@ -36,8 +36,8 @@ clearance` (77 s). `tsc --noEmit` clean.
 | A · Foundation | lead | `codex/pluto-loop-integration` | contracts landed | see below |
 | B · Bridge | worker | `codex/pluto-loop-bridge` | — | |
 | C · Cockpit | worker | `codex/pluto-loop-cockpit` | — | |
-| D · Progression | worker | `codex/pluto-loop-progression` | — | |
-| E · Results | worker | `codex/pluto-loop-results` | — | |
+| D · Progression | worker | `codex/pluto-loop-progression` | merged (7b5ff82) | `incomeByCampaign` additive save field; 10 cr + 1 recruit/h test rates; 24 h catch-up cap; Epsilon IV `creditReward: 30` (proposal); 19 income tests + 2 campaign tests; `docs/pluto-loop-balance.md`. Lead follow-up f06b451: background income conflicts no longer show an error. Hosted time/storage unverified until run in the RUN host. |
+| E · Results | worker | `codex/pluto-loop-results` | started from f06b451 | |
 | F · Sound & guidance | worker | `codex/pluto-loop-sound` | — | |
 | G · End-to-end | lead | integration | — | |
 
