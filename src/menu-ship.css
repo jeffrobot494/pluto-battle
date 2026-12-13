@@ -129,3 +129,60 @@
   .ship-menu-ui[data-fade] { animation: none; }
   .ship-menu-dim { transition: none; }
 }
+
+/* The bridge map: the hologram table is the menu. A bar on top, the room clear in the middle (taps go to the table),
+   a short preview card when something is chosen, and a compact dock for the ship's other rooms. */
+.ship-bar h1 small { display: flex; align-items: center; gap: 5px; margin-top: 4px; font: 600 11px/1.1 system-ui, sans-serif; letter-spacing: .08em;
+  text-transform: none; color: var(--holo-soft); text-shadow: 0 1px 3px #000; }
+.ship-bar h1 small svg, .bridge-label svg, .bridge-card h2 svg, .bridge-locked svg { width: 12px; height: 12px; flex: none; }
+.ship-menu-ui[data-map] { gap: 8px; }
+.ship-menu-ui[data-map] > .bridge-space { flex: 1 1 auto; min-height: 0; pointer-events: none; }
+.bridge-dock { margin-top: 0 !important; display: flex !important; gap: 8px !important; }
+.bridge-dock button.holo { flex: 1 1 0; min-width: 0; min-height: 44px !important; padding: 0 6px; font-size: 12px !important; letter-spacing: .06em; }
+.bridge-card { flex: none; max-height: 58%; overflow: auto; overscroll-behavior: contain; padding: 10px 12px; display: grid; gap: 8px;
+  border-radius: 8px; animation: holo-in .25s ease-out both; }
+.bridge-card > header { display: flex; align-items: center; gap: 8px; }
+.bridge-card h2 { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 6px; font: 800 15px/1.2 system-ui, sans-serif;
+  letter-spacing: .1em; text-transform: uppercase; }
+.bridge-card p { margin: 2px 0; font-size: 13px; line-height: 1.35; }
+.bridge-card .campaign-block { padding: 8px; border: 1px solid var(--holo-dim); border-radius: 6px; background: var(--holo-tint-strong); }
+.bridge-card .campaign-preview img, .bridge-card .campaign-preview-placeholder { max-height: 96px; }
+.bridge-card .mission-map { height: 120px; }
+.bridge-status { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--holo-soft); }
+.bridge-status[data-status="captured"], .bridge-status[data-status="won"] { color: #ffd36a; }
+.bridge-status[data-status="locked"], .bridge-status[data-status="unavailable"] { color: #b9c2bb; }
+.bridge-close { flex: none; width: 44px; height: 44px; margin: -8px -8px -8px 0; border: 0; background: transparent; color: var(--holo-ink);
+  font: 400 26px/1 system-ui, sans-serif; cursor: var(--cursor-dart, pointer); }
+.bridge-close:focus-visible { outline: 2px solid var(--holo); outline-offset: -4px; }
+.bridge-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.bridge-actions > button { flex: 1 1 8em; min-height: 52px !important; margin: 0 !important; }
+.bridge-actions > p { flex: 1 1 100%; }
+.bridge-launch { grid-template-columns: 1fr; }
+.bridge-locked { display: flex; align-items: center; gap: 6px; color: #d9dfda; }
+
+/* Map labels: one button per world or site, placed over it every frame by the scene. They are the accessible list too:
+   Tab reaches every one, Enter or Space opens its preview, and focus turns the globe to a far-side site. */
+.bridge-labels { position: absolute; inset: 0 var(--frame-side, 0px); pointer-events: none; overflow: hidden; }
+.bridge-labels[hidden] { display: none; }
+.bridge-label { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; display: flex; align-items: center; gap: 5px;
+  min-height: 30px; padding: 3px 8px; border: 1px solid #b8ff1a55; border-radius: 5px; background: #071002b8; color: var(--holo-ink);
+  font: 800 11px/1.05 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; text-align: left;
+  text-shadow: 0 0 6px #b8ff1a88; cursor: var(--cursor-dart, pointer); transition: opacity .15s; will-change: transform; }
+.bridge-label > span { display: grid; gap: 2px; }
+.bridge-label small { display: flex; align-items: center; gap: 3px; font: 600 9.5px/1 system-ui, sans-serif; letter-spacing: .06em; color: var(--holo-soft); text-shadow: none; }
+.bridge-label small svg { width: 9px; height: 9px; }
+.bridge-label[data-off] { opacity: 0; pointer-events: none; }
+.bridge-label[data-off]:focus-visible { opacity: 1; } /* a far-side site still shows while the globe turns to it */
+.bridge-label:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
+.bridge-label[data-status="captured"], .bridge-label[data-status="won"] { border-color: #ffc23a88; color: #ffe2a0; text-shadow: 0 0 6px #ffc23a88; }
+.bridge-label[data-status="locked"], .bridge-label[data-status="unavailable"] { border-color: #8a948c66; color: #c6ccc7; text-shadow: none; background: #0a0d0bb0; }
+.bridge-label[data-status="home"] { border-color: #f4fff099; }
+@media (max-height: 600px) {
+  .bridge-card { max-height: 52%; }
+  .bridge-card .mission-map { height: 96px; }
+  .bridge-dock button.holo { min-height: 40px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bridge-card { animation: none; }
+  .bridge-label { transition: none; }
+}

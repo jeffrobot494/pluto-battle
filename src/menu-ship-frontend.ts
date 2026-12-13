@@ -1,16 +1,18 @@
 import { ARMORY } from './campaign.ts';
-import { STARTER_CAMPAIGN_ID } from './campaign-progress.ts';
 import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
-import { armoryMenu, campaignMenu, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
+import { armoryMenu, bodyPreview, bridgeBodies, bridgeSites, canTravel, confirmResetProfile, locationName, lockedReason,
+  type BridgeBody, type BridgeSite, type FrontendView } from './frontend-menu.ts';
 import { routeKey } from './frontend-navigation.ts';
-import { LOOP_PRESENTATION } from './pluto-loop.ts';
+import { DEFAULT_PLANET } from './content.ts';
+import { PLUTO } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
 import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
 import { BOOT_STAGES, bootFailed, bootProgress, isBooting, revealBoot } from './boot-screen.ts';
+import type { ExteriorWorld, GlobePose, MapTargets, MapView } from './menu-ship/ship-scene.js';
 import './holo-theme.css';
 import './menu-ship.css';
 
@@ -20,33 +22,64 @@ type Scene = ReturnType<typeof import('./menu-ship/ship-scene.js').createShipSce
 /** title: outside the ship; entering/leaving: the window dive; room: inside C&C, where the controller's screens show. */
 type Phase = 'title' | 'entering' | 'room' | 'leaving';
 const MENU_SCREENS = ['home', 'campaign', 'armory'];
-/** Inside C&C the clear room shows for this long before the menu and its dim layer fade in. */
+/** Inside C&C the clear room shows for this long before the map's controls fade in. */
 const ROOM_MENU_DELAY_MS = 150;
+/** The battle's first complete frame lifts the wipe; this bounds the wait so a failed load can never leave it stuck. */
+const BATTLE_READY_TIMEOUT_MS = 15000;
 const nextFrames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 /**
- * The ship menu: the 3D mothership and C&C room (src/menu-ship/ship-scene.js) with flat 2D hologram buttons on top.
- * Title → Start flies in through the C&C window → main menu (Campaigns, Armory, Squad Management, Settings).
+ * Session memory of the bridge, kept across remounts within this page load: the planets visited and each globe's
+ * orientation (restored on Return to Ship). The ship's location itself is the controller's (`state.bridge.location`).
+ */
+const visited = new Set<string>();
+const globePoses = new Map<string, GlobePose>();
+
+/** Status glyphs for labels, so status never depends on colour alone. */
+const GLYPHS: Record<string, string> = {
+  home: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4.3 2.5v5L6 11 1.7 8.5v-5z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+  available: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  'in-progress': '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 1.7a4.3 4.3 0 0 1 0 8.6z" fill="currentColor"/></svg>',
+  captured: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.3l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+  locked: '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="5.2" width="7.6" height="5.4" rx="1" fill="currentColor"/><path d="M3.8 5.2V3.8a2.2 2.2 0 0 1 4.4 0v1.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  unavailable: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5"/></svg>',
+  ready: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l5 5-5 5-5-5z" fill="currentColor"/></svg>',
+  won: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 11V1.5h6l-1.5 2.2L9 6H3" fill="currentColor"/></svg>',
+};
+const SHIP_GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3h9L6 10z" fill="currentColor"/></svg>';
+
+/**
+ * The ship menu: the 3D mothership and C&C room (src/menu-ship/ship-scene.js) with a thin 2D layer on top.
+ * Title → Start flies in through the C&C window and round the table to the commander's forward view. The hologram table
+ * is the menu: Pluto and every campaign world (system map, route `home`), or one planet's globe and its mission sites
+ * (routes `planet` and `mission-details`). Armory, Squad Management and Settings sit in a compact dock.
  */
 export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
   element.className = 'ship-menu';
-  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-dim" aria-hidden="true"></div><div class="ship-menu-ui"></div><dialog aria-label="Confirm"></dialog>`;
+  element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-dim" aria-hidden="true"></div>
+    <div class="bridge-labels" role="group" aria-label="Map" hidden></div><div class="ship-menu-ui"></div><dialog aria-label="Confirm"></dialog>`;
   host.replaceChildren(element);
   const view = element.querySelector<HTMLElement>('.ship-menu-scene')!;
   const ui = element.querySelector<HTMLElement>('.ship-menu-ui')!;
   const dim = element.querySelector<HTMLElement>('.ship-menu-dim')!;
+  const labels = element.querySelector<HTMLElement>('.bridge-labels')!;
   const dialog = element.querySelector('dialog')!;
   const cover = document.createElement('div');
   cover.className = 'ship-cover'; cover.dataset.kind = 'green';
   document.body.append(cover);
   const session = () => host.nextElementSibling as HTMLElement | null;
   const events = new AbortController();
-  let scene: Scene | undefined, phase: Phase = 'title', settings = false, missionId: string | undefined;
+  let scene: Scene | undefined, phase: Phase = 'title', settings = false;
   let lastScreen = '', lastRoute = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
   let observedMenu = '';
+  /** The system-map preview (a world tapped on the table), registered as a modal so Back closes it first. */
+  let card: { id: string; unregister: () => void } | undefined;
+  /** Travel in progress (input locked), or the last travel that failed (shown with Retry). */
+  let jumping = false, travelFailed: string | undefined;
+  let mapToken = 0, mapKey = '', labelKey = '', focusedRoute = '';
   /** Settings shows Add to Home Screen only while the RUN host says its prompt would work. */
   let canPin = false;
   function checkPin() {
@@ -54,7 +87,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }
   /** Hints wait until the cover and the menu fade have finished moving. */
   let coverUntil = 0, fadeUntil = 0, hintScreen: HintScreen | undefined;
-  const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || performance.now() < Math.max(coverUntil, fadeUntil));
+  const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || jumping || performance.now() < Math.max(coverUntil, fadeUntil));
   function showHints(screen: HintScreen | undefined, state: FrontendState) {
     if (screen !== hintScreen && hintScreen) hints.screenHidden(hintScreen);
     if (screen && screen !== hintScreen) hints.screenShown(screen, { fewTroops: state.save.army.soldiers.length < FEW_TROOPS });
@@ -67,19 +100,43 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (!on) coverUntil = performance.now() + ms;
     return wait(on ? ms : 0);
   }
-  /** Lift the cover once the session (a battle or the hangar) has drawn, so its loading freeze stays hidden. */
+  /**
+   * Lift the cover once the session has drawn, so its loading freeze stays hidden. A battle says so itself
+   * (`data-battle-ready` on the session element, set from its onReady); the hangar has drawn once it has content.
+   * Bounded: a failed or silent load lifts the cover after the timeout, never leaving it stuck.
+   */
   async function revealWhenDrawn(kind: 'green' | 'dark') {
     const ticket = ++covering, start = performance.now();
-    while (!disposed && ticket === covering && !session()?.childElementCount && performance.now() - start < 8000) await wait(50);
+    const drawn = () => {
+      const target = session();
+      return kind === 'dark' ? !!target?.hasAttribute('data-battle-ready') : !!target?.childElementCount;
+    };
+    const limit = kind === 'dark' ? BATTLE_READY_TIMEOUT_MS : 8000;
+    while (!disposed && ticket === covering && !drawn() && performance.now() - start < limit) await wait(50);
+    // Fallback only: a battle that never reported ready still waits (briefly) for something to be mounted before the lift.
+    if (kind === 'dark' && !drawn()) while (!disposed && ticket === covering && !session()?.childElementCount && performance.now() - start < limit + 2000) await wait(50);
     await nextFrames(); await wait(kind === 'green' ? 350 : 150);
     if (!disposed && ticket === covering) void setCover(kind, false, 500);
   }
+
+  const worldFor = (id: string): ExteriorWorld => {
+    if (id === PLUTO) return { id: PLUTO };
+    const campaign = controller.campaigns.find(item => item.id === id);
+    return { id, appearance: campaign?.appearance ?? DEFAULT_PLANET };
+  };
 
   void import('./menu-ship/ship-scene.js').then(async ({ createShipScene }) => {
     if (disposed) return;
     scene = createShipScene(view);
     scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
-    scene.on('left', () => { phase = 'title'; fadeNext = true; render(); });
+    scene.on('left', () => { phase = 'title'; fadeNext = true; closeCard(); render(); });
+    scene.on('select', selection => void select(selection.kind, selection.id, selection.token));
+    scene.on('targets', placeLabels);
+    scene.on('pose', pose => {
+      const route = lastState?.navigation.current.route;
+      if (pose && route && 'planetId' in route) globePoses.set(route.planetId, pose);
+    });
+    if (lastState) scene.setWorld(worldFor(lastState.bridge.location));
     await scene.ready;
     bootProgress(BOOT_STAGES.modelReady);
     render();
@@ -100,18 +157,24 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }
   function leave() {
     if (settings) { settings = false; fadeNext = true; render(); return; }
-    if (phase !== 'room' || !scene?.leaveCommand()) return;
+    if (phase !== 'room' || jumping || !scene?.leaveCommand()) return;
     phase = 'leaving'; render();
   }
   async function back() {
+    if (settings && lastState?.screen === 'home') { settings = false; fadeNext = true; render(); return; }
+    if (jumping) return;
+    // A preview card, a capture receipt or a dialog closes before anything navigates.
+    if (controller.closeModal()) return;
+    if (travelFailed) { travelFailed = undefined; render(); return; }
     if (lastState?.screen === 'home') leave();
     else {
-      missionId = undefined; fadeNext = true;
-      // After a mission the controller resets to the Armory, so it has no caller: Back goes to the C&C main menu.
+      fadeNext = true;
+      // Back from a planet's globe returns to the system map without flying home (the ship stays where it is).
       if (await controller.back() === 'root' && controller.state.screen !== 'home') await controller.navigate('home');
     }
   }
   async function squads() {
+    closeCard();
     await setCover('green', true, 280);
     await controller.navigate('squads');
     if (controller.state.screen !== 'squads') void setCover('green', false, 400);
@@ -134,32 +197,170 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     flash(ui.querySelector(`[data-recruit="${count}"]`));
     if (saved) flash(ui.querySelector('[data-soldier-count]'));
   }
+  /** Deploy: the one live launch action. The dark wipe covers the bridge until the battle's first frame. */
   async function startMission(mode: MissionMode) {
-    const menu = campaignMenu(controller, controller.state);
-    if (menu.kind !== 'missions' || missionId === undefined) return;
+    const route = controller.state.navigation.current.route;
+    if (route.id !== 'mission-details' || jumping) return;
     await setCover('dark', true, 350);
-    await controller.openMission(mode, { campaignId: menu.campaignId, levelId: missionId });
+    await controller.openMission(mode, { campaignId: route.planetId, levelId: route.missionId });
     if (controller.state.screen !== 'mission') void setCover('dark', false, 300);
   }
+
+  // ---- The map: selection, preview cards and travel ----
+  function closeCard() {
+    if (!card) return;
+    const { unregister } = card; card = undefined; unregister();
+    if (!disposed) render();
+  }
+  function openCard(id: string) {
+    if (card?.id === id) return;
+    if (card) { card.unregister(); card = undefined; }
+    const entry = { id, unregister: () => {} };
+    entry.unregister = controller.registerModal(() => { if (card === entry) { card = undefined; render(); } });
+    card = entry;
+    travelFailed = undefined;
+    render();
+  }
+  /** A tap on the table, or a label: `kind`/`id` of what was hit (nothing: an empty spot), against map view `token`. */
+  async function select(kind: 'body' | 'site' | null, id: string | null, token: number | undefined) {
+    const state = controller.state;
+    if (disposed || jumping || phase !== 'room' || settings || state.busy || token !== mapToken) return;
+    if (!['home', 'campaign'].includes(state.screen)) return;
+    const route = state.navigation.current.route;
+    if (kind === 'body' && id) openCard(id);
+    else if (kind === 'site' && id && 'planetId' in route) {
+      if (route.id === 'mission-details' && route.missionId === id) return;
+      // One preview at a time: replace an open one, so Back still leads straight to the globe.
+      if (route.id === 'mission-details' && await controller.back() !== 'back') return;
+      await controller.open({ id: 'mission-details', planetId: route.planetId, missionId: id });
+    } else if (card) closeCard();
+    else if (route.id === 'mission-details') await controller.back();
+  }
+  /** Confirm Attack / Travel / Return Home: jump first, then tell the controller where the ship is. */
+  async function travelTo(target: string) {
+    const state = controller.state, from = state.bridge.location;
+    if (jumping || !scene || state.busy || !canTravel(controller, state, target)) return;
+    closeCard(); travelFailed = undefined;
+    if (target === from) { // already here: open the globe without travelling
+      if (target !== PLUTO) { fadeNext = true; await controller.travel(target); }
+      return;
+    }
+    if (target !== PLUTO) journey.checkpoint('destination_confirmed', { campaign_id: target });
+    jumping = true; render();
+    const arrived = await scene.jump(worldFor(target));
+    if (disposed) return;
+    if (arrived) { fadeNext = true; await controller.travel(target); }
+    jumping = false;
+    if (disposed) return;
+    if (!arrived || controller.state.bridge.location !== target) {
+      // Travel was refused (or interrupted): put the windows back where the ship really is and offer Retry.
+      travelFailed = target;
+      void scene?.jump(worldFor(controller.state.bridge.location), { quick: true });
+    } else visited.add(target);
+    render();
+  }
+  /** Focus cycling: turn the globe to the next site (authored order) and open its preview. */
+  async function nextSite(sites: BridgeSite[]) {
+    const route = controller.state.navigation.current.route;
+    if (!('planetId' in route) || !sites.length) return;
+    const current = route.id === 'mission-details' ? sites.findIndex(site => site.id === route.missionId) : -1;
+    const next = sites[(current + 1) % sites.length];
+    scene?.focusSite(next.id);
+    await select('site', next.id, mapToken);
+  }
+
+  // Label positions follow the scene every frame; their content changes only with the map data.
+  let labelTargets: MapTargets | undefined;
+  function placeLabels(targets: MapTargets) {
+    labelTargets = targets;
+    if (labels.hidden) return;
+    const boxes: { l: number; t: number; r: number; b: number }[] = [];
+    const items = [...labels.children] as HTMLElement[];
+    const byId = new Map(targets.list.map(target => [`${target.kind}:${target.id}`, target]));
+    // Nearest first, so a label in front keeps its place and one behind it moves or hides.
+    const order = items.map(item => ({ item, target: byId.get(`${item.dataset.mapKind}:${item.dataset.mapId}`) }))
+      .sort((a, b) => (a.target?.depth ?? 9) - (b.target?.depth ?? 9));
+    for (const { item, target } of order) {
+      if (!target || !target.visible || targets.moving || targets.token !== mapToken) { item.dataset.off = ''; continue; }
+      const w = item.offsetWidth, h = item.offsetHeight;
+      const x = Math.max(4, Math.min(labels.clientWidth - w - 4, Math.round(target.labelX - w / 2)));
+      let y = Math.round(target.labelY - h);
+      const overlaps = (top: number) => boxes.some(box => x < box.r && x + w > box.l && top < box.b && top + h > box.t);
+      if (overlaps(y)) y = !overlaps(y - h - 2) ? y - h - 2 : !overlaps(y + h + 2) ? y + h + 2 : NaN;
+      if (Number.isNaN(y)) { item.dataset.off = ''; continue; }
+      boxes.push({ l: x, t: y, r: x + w, b: y + h });
+      delete item.dataset.off;
+      const transform = `translate(${x}px, ${y}px)`;
+      if (item.style.transform !== transform) item.style.transform = transform;
+    }
+  }
+  /** The map's view data for the scene, from the controller's state (rebuilt only when it changes). */
+  function updateMap(state: FrontendState, bodies: BridgeBody[], sites: BridgeSite[] | undefined, planetId: string | undefined) {
+    const route = state.navigation.current.route;
+    const selectedId = planetId ? (route.id === 'mission-details' ? route.missionId : undefined) : card?.id;
+    const key = JSON.stringify([bodies.map(b => [b.id, b.status, b.here]), planetId, sites?.map(s => [s.id, s.status]), selectedId, state.bridge.location]);
+    if (key === mapKey) return;
+    mapKey = key; mapToken++;
+    const planet = planetId ? bodies.find(body => body.id === planetId) : undefined;
+    const mapView: MapView = Object.freeze({
+      token: mapToken, mode: planet && sites ? 'globe' as const : 'system' as const, location: state.bridge.location, selectedId,
+      bodies: bodies.map(({ id, kind, label, status, appearance }) => ({ id, kind, label, status, appearance })),
+      ...(planet && sites ? { globe: { id: planet.id, appearance: planet.appearance, pose: globePoses.get(planet.id),
+        sites: sites.map(({ id, label, status, lat, lon }) => ({ id, label, status, lat, lon })) } } : {}),
+    });
+    scene?.setMap(mapView);
+  }
+  function renderLabels(bodies: BridgeBody[], sites: BridgeSite[] | undefined, show: boolean) {
+    labels.hidden = !show;
+    if (!show) { labelKey = ''; labels.replaceChildren(); return; }
+    const html = sites
+      ? sites.map(site => `<button type="button" class="bridge-label" data-map-kind="site" data-map-id="${safe(site.id)}" data-status="${site.status}" data-off
+          aria-label="${safe(`${site.label}, ${site.statusLabel}`)}">${GLYPHS[site.status]}<span>${safe(site.label)}</span></button>`).join('')
+      : bodies.map(body => `<button type="button" class="bridge-label" data-map-kind="body" data-map-id="${safe(body.id)}" data-status="${body.status}" data-off
+          aria-label="${safe(`${body.label}, ${body.statusLabel}${body.here ? ', ship is here' : ''}`)}">${GLYPHS[body.status]}<span>${safe(body.label)}<small>${body.here ? `${SHIP_GLYPH} Ship here` : safe(body.statusLabel)}</small></span></button>`).join('');
+    if (html === labelKey) return;
+    labelKey = html;
+    labels.innerHTML = html;
+    if (labelTargets) placeLabels(labelTargets);
+  }
+  // Label buttons: a deliberate tap (or Enter/Space) selects; a drag that starts on one never does.
+  let labelPress: { x: number; y: number } | undefined;
+  labels.addEventListener('pointerdown', event => { labelPress = { x: event.clientX, y: event.clientY }; }, { signal: events.signal });
+  labels.addEventListener('click', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('.bridge-label');
+    if (!button) return;
+    const press = labelPress; labelPress = undefined;
+    if (press && event.detail > 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) return;
+    void select(button.dataset.mapKind as 'body' | 'site', button.dataset.mapId!, mapToken);
+  }, { signal: events.signal });
+  // Keyboard focus on a far-side site turns the globe to it.
+  labels.addEventListener('focusin', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('.bridge-label[data-map-kind="site"]');
+    if (button) scene?.focusSite(button.dataset.mapId!);
+  }, { signal: events.signal });
 
   element.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
     if (!button || button.disabled || !element.contains(button)) return;
-    if (button.closest('dialog, .game-audio')) return;
+    if (button.closest('dialog, .game-audio, .bridge-labels')) return;
     const data = button.dataset;
     if (data.start !== undefined) start();
     else if (data.back !== undefined) void back();
-    else if (data.go === 'campaign' || data.go === 'armory') { fadeNext = true; void controller.navigate(data.go); }
+    else if (data.go === 'armory') { closeCard(); fadeNext = true; void controller.navigate('armory'); }
     else if (data.continue !== undefined) { fadeNext = true; void controller.continueCampaign(); }
     else if (data.go === 'squads') void squads();
-    else if (data.go === 'settings') { settings = true; fadeNext = true; render(); checkPin(); }
+    else if (data.go === 'settings') { closeCard(); settings = true; fadeNext = true; render(); checkPin(); }
     else if (data.pin !== undefined) void addToHomeScreen().then(checkPin);
     else if (data.go === 'simulator') void controller.navigate('simulator');
     else if (data.resetHints !== undefined) hints.reset();
-    else if (controller.state.busy) return;
-    else if (data.campaign) { fadeNext = true; void controller.open({ id: 'planet', planetId: data.campaign }); }
-    else if (data.mission) { missionId = data.mission; render(); }
-    else if (data.launch === 'live' || data.launch === 'simulate' && LOOP_PRESENTATION.simulate) void startMission(data.launch);
+    else if (data.closeCard !== undefined) closeCard();
+    else if (data.closeSite !== undefined) void controller.back();
+    else if (controller.state.busy || jumping) return;
+    else if (data.travel) void travelTo(data.travel);
+    else if (data.nextSite !== undefined && lastState) {
+      const route = lastState.navigation.current.route;
+      if ('planetId' in route) void nextSite(bridgeSites(controller, lastState, route.planetId));
+    } else if (data.launch === 'live') void startMission('live');
     else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => hints.reset());
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
@@ -181,33 +382,60 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     void back();
   }, { capture: true, signal: events.signal });
 
-  const bar = (title: string, state: FrontendState, money = true) => `<header class="ship-bar">
-    <button type="button" class="holo" data-back aria-label="Back">‹ Back</button><h1>${safe(title)}</h1>
+  const bar = (title: string, state: FrontendState, money = true, subtitle = '') => `<header class="ship-bar">
+    <button type="button" class="holo" data-back aria-label="Back">‹ Back</button><h1>${safe(title)}${subtitle ? `<small>${subtitle}</small>` : ''}</h1>
     ${money ? `<span class="ship-money">${credits(state.save.army.credits)}</span>` : ''}</header>
     <p class="ship-error" role="alert" ${state.error ? '' : 'hidden'}>${safe(state.error ?? '')}</p>`;
 
-  function campaignBody(state: FrontendState) {
-    const menu = campaignMenu(controller, state);
-    if (menu.kind === 'planets') {
-      // Every planet is a card with its own preview (image, difficulty, description, reward); it opens the planet's missions.
-      // Locked planets keep their card, but their button stays disabled until the starter campaign is won.
-      const starter = menu.entries.find(entry => entry.id === STARTER_CAMPAIGN_ID)?.label ?? 'the first campaign';
-      return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
-        `<article class="ship-campaign campaign-block"><header><h2>${safe(entry.label)}</h2><span>${safe(entry.status)}</span></header>${entry.details}
-          ${entry.status === 'Locked'
-            ? `<button type="button" class="holo ship-start-mission" disabled>Beat ${safe(starter)} to unlock</button>`
-            : `<button type="button" class="holo ship-start-mission" data-campaign="${safe(entry.id)}">View missions</button>`}</article>`).join('')
-        || '<p>No published campaigns are available.</p>'}</div></section>`;
+  /** The bridge's map screen: what the table shows, a preview card, and the compact dock. */
+  function bridgeBody(state: FrontendState) {
+    const route = state.navigation.current.route;
+    const planetId = 'planetId' in route ? route.planetId : undefined;
+    const bodies = bridgeBodies(controller, state, visited);
+    const sites = planetId ? bridgeSites(controller, state, planetId) : undefined;
+    updateMap(state, bodies, sites, planetId);
+    const location = state.bridge.location, here = locationName(controller, location);
+    const title = planetId ? locationName(controller, planetId) : 'Command & Control';
+    const subtitle = jumping ? 'Jumping…' : planetId ? `${sites!.filter(site => site.status === 'won').length} of ${sites!.length} sites won`
+      : `${SHIP_GLYPH} Above ${safe(here)}`;
+    let panel = '';
+    if (route.id === 'mission-details' && sites) {
+      const site = sites.find(item => item.id === route.missionId);
+      if (site && focusedRoute !== routeKey(route)) { focusedRoute = routeKey(route); scene?.focusSite(site.id); }
+      panel = site ? `<section class="bridge-card holo" aria-label="${safe(site.label)}">
+        <header><h2>${GLYPHS[site.status]}${safe(site.label)}</h2><span class="bridge-status" data-status="${site.status}">${safe(site.statusLabel)}</span>
+          <button type="button" class="bridge-close" data-close-site aria-label="Close">×</button></header>
+        <div class="campaign-block">${site.details}</div>
+        ${site.status === 'ready'
+          ? `<div class="ship-launch bridge-launch"><button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy<small>Losses are permanent</small></button></div>`
+          : '<p class="campaign-muted">Completed. This site stays on the map; it cannot be fought again.</p>'}</section>` : '';
+    } else if (card && !planetId) {
+      const body = bodies.find(item => item.id === card!.id);
+      if (body) {
+        const open = canTravel(controller, state, body.id);
+        const action = body.kind === 'home'
+          ? (body.here ? '<p class="campaign-muted">The ship is here.</p>' : `<button type="button" class="holo ship-start-mission" data-travel="${PLUTO}">Return Home</button>`)
+          : !open ? `<p class="bridge-locked">${GLYPHS.locked}${lockedReason(controller)}</p>`
+          : body.here ? `<button type="button" class="holo ship-start-mission" data-travel="${safe(body.id)}">Open globe</button>`
+          : `<button type="button" class="holo ship-start-mission${body.status === 'captured' ? '' : ' danger'}" data-travel="${safe(body.id)}">${body.status === 'captured' ? 'Travel' : 'Attack'}</button>`;
+        panel = `<section class="bridge-card holo" aria-label="${safe(body.label)}">
+          <header><h2>${GLYPHS[body.status]}${safe(body.label)}</h2><span class="bridge-status" data-status="${body.status}">${safe(body.statusLabel)}${body.here ? ' · Ship here' : ''}</span>
+            <button type="button" class="bridge-close" data-close-card aria-label="Close">×</button></header>
+          <div class="bridge-preview">${bodyPreview(controller, state, body)}</div>
+          <div class="bridge-actions">${action}<button type="button" class="holo" data-close-card>Cancel</button></div></section>`;
+      }
+    } else if (travelFailed) {
+      panel = `<section class="bridge-card holo" role="alert"><p>Couldn't jump to ${safe(locationName(controller, travelFailed))}. The ship is still above ${safe(here)}.</p>
+        <div class="bridge-actions"><button type="button" class="holo ship-start-mission" data-travel="${safe(travelFailed)}">Retry</button><button type="button" class="holo" data-back>Cancel</button></div></section>`;
+    } else if (!planetId && bodies.length === 1) {
+      panel = '<section class="bridge-card holo"><p>No worlds are charted yet. New campaigns will appear on this table.</p></section>';
     }
-    // Missions can be played in any order: every unwon mission can be chosen.
-    const chosen = menu.entries.find(entry => entry.id === missionId && entry.status === 'Ready');
-    return `${bar(menu.title, state)}<section class="ship-panel holo"><div class="ship-list">${menu.entries.map(entry =>
-      `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
-        ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
-      ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
-        <div class="ship-launch">${LOOP_PRESENTATION.simulate ? `<button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>Retry freely</small></button>
-          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Deaths are final</small></button>`
-          : '<button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy<small>Losses are permanent</small></button>'}</div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}</section>`;
+    const dock = `<nav class="ship-main-menu bridge-dock" aria-label="Ship">
+      ${planetId && sites && sites.length > 1 ? '<button type="button" class="holo" data-next-site aria-label="Next site">Next site ›</button>' : ''}
+      <button type="button" class="holo" data-go="armory">Armory</button>
+      <button type="button" class="holo" data-go="squads">Squads</button>
+      <button type="button" class="holo" data-go="settings" aria-label="Settings">Settings</button></nav>`;
+    return { html: `${bar(title, state, true, subtitle)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
   }
 
   function render(state = lastState) {
@@ -228,18 +456,19 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     }
     const route = state.navigation.current.route;
     if (routeKey(route) !== lastRoute) {
-      // A new planet (or leaving the Campaign screen) clears the chosen mission; Back from a simulation keeps it chosen.
       lastRoute = routeKey(route);
-      missionId = route.id === 'mission-details' ? route.missionId : undefined;
-      // Otherwise open the planet with its first playable mission already chosen, as if its button had been clicked.
-      if (missionId === undefined && state.screen === 'campaign') {
-        const menu = campaignMenu(controller, state);
-        if (menu.kind === 'missions') missionId = menu.entries.find(entry => entry.status === 'Ready')?.id;
-      }
+      if (route.id !== 'home' && card) { const { unregister } = card; card = undefined; unregister(); }
+      if (route.id !== 'mission-details') focusedRoute = '';
     }
+    // The windows always show where the ship is (outside a jump, which swaps them itself).
+    if (!jumping) scene?.setWorld(worldFor(state.bridge.location));
+    if ('planetId' in route) visited.add(state.bridge.location);
     scene?.setActive(inMenu);
-    if (!inMenu) { observedMenu = ''; ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); showHints(undefined, state); return; }
-    let html = '';
+    if (!inMenu) {
+      observedMenu = ''; ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); renderLabels([], undefined, false);
+      showHints(undefined, state); return;
+    }
+    let html = '', map: ReturnType<typeof bridgeBody> | undefined;
     if (phase === 'title') {
       html = scene ? `<h1 class="ship-title"><img src="${titleLogoUrl}" alt="Plutonian Tactics" width="1000" height="510" draggable="false"></h1>
         <button type="button" class="ship-title-start" data-start aria-label="Start">
@@ -262,20 +491,19 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
         <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button>
         <h2>Profile</h2><button type="button" class="holo danger" data-reset-profile>Reset profile</button></section>`;
-    } else if (phase === 'room' && state.screen === 'home') {
+    } else if (phase === 'room' && (state.screen === 'home' || state.screen === 'campaign')) {
       const delay = Math.max(0, menuShownAt - performance.now());
       if (delay > 0) { setTimeout(() => render(), delay + 10); html = ''; }
-      else html = `${bar('Command & Control', state)}<nav class="ship-main-menu" aria-label="Main menu">
-        <button type="button" class="holo" data-go="campaign">Attack</button>
-        <button type="button" class="holo" data-go="armory">Armory</button>
-        <button type="button" class="holo" data-go="squads">Squad Management</button>
-        <button type="button" class="holo" data-go="settings">Settings</button></nav>`;
-    } else if (phase === 'room' && state.screen === 'campaign') html = campaignBody(state);
+      else { map = bridgeBody(state); html = map.html; }
+    }
     // The shop scrolls inside its own panel, so Continue below it always stays on screen.
     else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>
       <button type="button" class="holo ship-continue" data-continue>Continue</button>`;
-    dim.toggleAttribute('data-on', phase === 'room' && html !== '');
-    const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${html}`;
+    renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping);
+    // The map keeps the room clear; full-screen panels (Armory, Settings) soften it behind them.
+    dim.toggleAttribute('data-on', phase === 'room' && html !== '' && !map);
+    ui.toggleAttribute('data-map', !!map);
+    const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${jumping}|${html}`;
     if (ui.dataset.key !== key) {
       disposeAudio?.(); disposeAudio = undefined;
       ui.innerHTML = html; ui.dataset.key = key;
@@ -288,24 +516,23 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       const panel = ui.querySelector('.ship-panel');
       if (panel && !fadeNext) panel.scrollTop = scroll;
     }
-    ui.setAttribute('aria-busy', String(state.busy));
+    ui.setAttribute('aria-busy', String(state.busy || jumping));
     // Observe actual mounted controls after arrival/delay, not the controller's shared home state.
-    const shown = isBooting() ? '' : ui.querySelector('[data-start]') ? 'start_screen' : ui.querySelector('.ship-main-menu') ? 'main_menu' : '';
+    const shown = isBooting() ? '' : ui.querySelector('[data-start]') ? 'start_screen' : map && !('planetId' in route) ? 'map' : '';
     if (shown && shown !== observedMenu) {
-      journey.view(shown);
-      journey.checkpoint(shown === 'start_screen' ? 'start_screen_viewed' : 'main_menu_viewed');
+      if (shown === 'start_screen') { journey.view('start_screen'); journey.checkpoint('start_screen_viewed'); }
+      else { journey.view('main_menu'); journey.checkpoint('map_ready'); }
     }
     observedMenu = shown;
-    const missionChosen = !!ui.querySelector('[data-launch]');
-    showHints(!html || phase !== 'room' ? undefined : state.screen === 'home' ? (settings ? undefined : 'MainMenu')
-      : state.screen === 'campaign' ? (missionChosen ? 'MissionSelect' : 'Campaign') : undefined, state);
-    if (state.busy) for (const button of ui.querySelectorAll<HTMLButtonElement>('button:not([data-back])')) button.disabled = true;
+    showHints(!html || phase !== 'room' ? undefined : map ? (ui.querySelector('[data-launch]') ? 'MissionSelect' : 'planetId' in route ? 'Campaign' : 'MainMenu')
+      : undefined, state);
+    if (state.busy || jumping) for (const button of ui.querySelectorAll<HTMLButtonElement>('button:not([data-back])')) button.disabled = true;
   }
 
   return {
     render(state) { render(state); },
     dispose() {
-      disposed = true; events.abort(); disposeAudio?.(); scene?.dispose(); scene = undefined;
+      disposed = true; events.abort(); disposeAudio?.(); card?.unregister(); card = undefined; scene?.dispose(); scene = undefined;
       showHints(undefined, lastState!); removeHintBlocker();
       cover.remove(); element.remove();
     },
