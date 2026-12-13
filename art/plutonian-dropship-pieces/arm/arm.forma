@@ -31,38 +31,51 @@ def light_pair(l,a,b)=add(box(0.045,0.021,l*0.39,at=(0,-(a+b)*0.451,-l*0.50)),
 def rib(z,r)=loft([(z-0.036,octagon(r*0.96,r*0.87)),(z-0.022,octagon(r,r*0.93)),(z+0.021,octagon(r,r*0.93)),(z+0.035,octagon(r*0.96,r*0.87))])
 def knuckle(r)=add(add(rib(-0.092,r),rib(-0.020,r)),rib(0.052,r))
 
-_root_shell = pose0(move(sleeve(_length0-0.21,0.31,0.27),0,0,-0.19))
-_upper = pose1(move(sleeve_panel(_length1-0.18,0.32,0.36),0,0,-0.105))
-_middle = pose2(move(sleeve_panel(_length2-0.15,0.36,0.33),0,0,-0.074))
-_elbow = pose3(move(sleeve_panel(_length3-0.16,0.32,0.29),0,0,-0.084))
-_return = pose4(move(sleeve_panel(_length4-0.14,0.30,0.32),0,0,-0.058))
-_nozzle_shell = pose5(cut(move(sleeve_panel(_length5-0.085,0.36,0.43),0,0,-0.08),band(-1.08,-0.678,0.326)))
-droparm_hull = armor(add(add(add(_root_shell,_upper),add(_middle,_elbow)),add(_return,_nozzle_shell)))
+# Articulated build: one part per segment and material, baked in the rest pose (the posed chain above).
+# Segment i rotates about joint center i (_c<i>); build.mjs re-parents them into a chain with those pivots.
+# The root sleeve and collar (s0) sit on the mounting face; the nozzle segment (s5) carries the muzzle.
+_c0 = (0,0,-0.025)
+_c1 = (-0.40,-0.03,-0.70)
+_c2 = (-1.07,-0.11,-1.45)
+_c3 = (-1.52,-0.23,-2.22)
+_c4 = (-1.52,-0.40,-2.89)
+_c5 = (-1.06,-0.67,-3.41)
+_c6 = (-0.52,-1.00,-3.65)
+def bone(a,b)=tube([a,b],r=0.223)
+def flare(z0,z1,z2,z3,r0,r1,r2,r3)=loft([(z0,octagon(r0,r0)),(z1,octagon(r1,r1)),(z2,octagon(r2,r2)),(z3,octagon(r3,r3))])
 
-_spine = tube([(0,0,-0.025),(-0.40,-0.03,-0.70),(-1.07,-0.11,-1.45),(-1.52,-0.23,-2.22),
-  (-1.52,-0.40,-2.89),(-1.06,-0.67,-3.41),(-0.52,-1.00,-3.65)],r=0.223)
-_j1 = pose1(knuckle(0.244))
-_j2 = pose2(knuckle(0.271))
-_j3 = pose3(knuckle(0.248))
-_j4 = pose4(knuckle(0.226))
-_j5 = pose5(knuckle(0.275))
+droparm_s0_hull = armor(pose0(move(sleeve(_length0-0.21,0.31,0.27),0,0,-0.19)))
+droparm_s0_dark = joint(bone(_c0,_c1))
+droparm_s0_bronze = cuff(pose0(cut(flare(-0.24,-0.19,-0.045,0,0.328,0.414,0.414,0.375),band(-0.29,0.06,0.250))))
+
+droparm_s1_hull = armor(pose1(move(sleeve_panel(_length1-0.18,0.32,0.36),0,0,-0.105)))
+droparm_s1_dark = joint(add(bone(_c1,_c2),pose1(knuckle(0.244))))
+droparm_s1_lime = lamp(pose1(move(light_pair(_length1-0.18,0.32,0.36),0,0,-0.105)))
+
+droparm_s2_hull = armor(pose2(move(sleeve_panel(_length2-0.15,0.36,0.33),0,0,-0.074)))
+droparm_s2_dark = joint(add(bone(_c2,_c3),pose2(knuckle(0.271))))
+droparm_s2_lime = lamp(pose2(move(light_pair(_length2-0.15,0.36,0.33),0,0,-0.074)))
+
+droparm_s3_hull = armor(pose3(move(sleeve_panel(_length3-0.16,0.32,0.29),0,0,-0.084)))
+droparm_s3_dark = joint(add(bone(_c3,_c4),pose3(knuckle(0.248))))
+droparm_s3_lime = lamp(pose3(move(light_pair(_length3-0.16,0.32,0.29),0,0,-0.084)))
+
+droparm_s4_hull = armor(pose4(move(sleeve_panel(_length4-0.14,0.30,0.32),0,0,-0.058)))
+droparm_s4_dark = joint(add(bone(_c4,_c5),pose4(knuckle(0.226))))
+droparm_s4_lime = lamp(pose4(move(light_pair(_length4-0.14,0.30,0.32),0,0,-0.058)))
 
 # The octagonal nozzle is a bored cuff. A recessed dark throat ends in a deep cap.
-def flare(z0,z1,z2,z3,r0,r1,r2,r3)=loft([(z0,octagon(r0,r0)),(z1,octagon(r1,r1)),(z2,octagon(r2,r2)),(z3,octagon(r3,r3))])
-_root_collar = pose0(cut(flare(-0.24,-0.19,-0.045,0,0.328,0.414,0.414,0.375),band(-0.29,0.06,0.250)))
 _lip = cut(flare(-1.00,-0.952,-0.808,-0.746,0.398,0.455,0.455,0.373),
   flare(-1.04,-0.98,-0.82,-0.68,0.328,0.328,0.280,0.270))
 _throat = cut(flare(-0.992,-0.953,-0.81,-0.70,0.328,0.333,0.319,0.292),
   flare(-1.033,-0.982,-0.864,-0.749,0.305,0.303,0.262,0.219))
-_well = pose5(_throat)
-droparm_dark = joint(add(add(add(_spine,add(_j1,_j2)),add(_j3,add(_j4,_j5))),_well))
-droparm_bronze = cuff(add(_root_collar,pose5(_lip)))
+_ring = cut(flare(-0.986,-0.976,-0.959,-0.949,0.314,0.320,0.315,0.303),
+  flare(-1.04,-0.984,-0.962,-0.92,0.269,0.269,0.264,0.263))
+droparm_s5_hull = armor(pose5(cut(move(sleeve_panel(_length5-0.085,0.36,0.43),0,0,-0.08),band(-1.08,-0.678,0.326))))
+droparm_s5_dark = joint(add(add(bone(_c5,_c6),pose5(knuckle(0.275))),pose5(_throat)))
+droparm_s5_bronze = cuff(pose5(_lip))
+droparm_s5_lime = lamp(add(pose5(move(light_pair(_length5-0.085,0.36,0.43),0,0,-0.08)),pose5(_ring)))
 
-_l1 = pose1(move(light_pair(_length1-0.18,0.32,0.36),0,0,-0.105))
-_l2 = pose2(move(light_pair(_length2-0.15,0.36,0.33),0,0,-0.074))
-_l3 = pose3(move(light_pair(_length3-0.16,0.32,0.29),0,0,-0.084))
-_l4 = pose4(move(light_pair(_length4-0.14,0.30,0.32),0,0,-0.058))
-_l5 = pose5(move(light_pair(_length5-0.085,0.36,0.43),0,0,-0.08))
-_ring = pose5(cut(flare(-0.986,-0.976,-0.959,-0.949,0.314,0.320,0.315,0.303),
-  flare(-1.04,-0.984,-0.962,-0.92,0.269,0.269,0.264,0.263)))
-droparm_lime = lamp(add(add(add(_l1,_l2),add(_l3,_l4)),add(_l5,_ring)))
+# Muzzle markers (not exported into the model): the opening-plane center and a point 1 m further out along the bore.
+droparm_muzzle = pose5(box(0.02,0.02,0.02,at=(0,0,-1.0)))
+droparm_muzzle_ahead = pose5(box(0.02,0.02,0.02,at=(0,0,-2.0)))

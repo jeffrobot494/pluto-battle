@@ -1,5 +1,5 @@
 import { NodeIO, Document } from '@gltf-transform/core';
-import { mergeDocuments, prune, dedup } from '@gltf-transform/functions';
+import { mergeDocuments, prune, dedup, transformPrimitive, joinPrimitives } from '@gltf-transform/functions';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -8,27 +8,76 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 
+/**
+ * Builds the articulated arm from the Sculta scene export (segments.glb, every `droparm_` part of arm.forma).
+ *
+ * Output hierarchy (glTF, Y up, front +Z, metres; the root is the mounting-face center):
+ *   droparm > s0 > s1 > s2 > s3 > s4 > s5 > muzzle
+ * Each segment node sits at its joint center (translation relative to its parent's joint), with identity rotation in
+ * the rest pose, so rotating it turns that segment and everything after it about the joint. Its meshes are one per
+ * material (hull, dark, bronze, lime), with vertices relative to the joint. `muzzle` is the bore's opening-plane center;
+ * its local +Z is the firing direction. The rest-pose pivots and muzzle are also written to the root's extras.
+ */
 const file = (name) => fileURLToPath(new URL(name, import.meta.url));
 const repo = file('../../../');
 const io = new NodeIO();
 const doc = new Document();
-const arm = doc.createNode('droparm');
-const scene = doc.createScene('Plutonian dropship arm').addChild(arm);
 const buffer = doc.createBuffer();
-for (const material of ['hull', 'dark', 'bronze', 'lime']) {
-  const input = await io.read(file(`materials/${material}.glb`));
-  const part = input.getRoot().listNodes().find(node => node.getName() === 'droparm_' + material);
-  if (!part?.getMesh()) throw new Error('Missing arm part ' + material);
-  const mapping = mergeDocuments(doc, input);
-  for (const parent of mapping.get(part).listParents()) {
-    if (parent.propertyType === 'Scene') parent.removeChild(mapping.get(part));
+const input = await io.read(file('segments.glb'));
+const mapping = mergeDocuments(doc, input);
+const parts = new Map(input.getRoot().listNodes().map(node => [node.getName(), mapping.get(node)]));
+
+// Joint centers from arm.forma (_c0.._c5), converted from Sculta (x, y, z) to glTF (x, z, -y).
+const gltf = ([x, y, z]) => [x, z, -y];
+const PIVOTS = [[0, 0, -0.025], [-0.40, -0.03, -0.70], [-1.07, -0.11, -1.45], [-1.52, -0.23, -2.22],
+  [-1.52, -0.40, -2.89], [-1.06, -0.67, -3.41]].map(gltf);
+const centroid = (name) => {
+  const node = parts.get(name);
+  if (!node?.getMesh()) throw new Error('Missing marker ' + name);
+  const positions = node.getMesh().listPrimitives()[0].getAttribute('POSITION');
+  const world = node.getWorldMatrix(), sum = [0, 0, 0], v = [0, 0, 0];
+  for (let i = 0; i < positions.getCount(); i++) {
+    positions.getElement(i, v);
+    for (let k = 0; k < 3; k++) sum[k] += world[k] * v[0] + world[4 + k] * v[1] + world[8 + k] * v[2] + world[12 + k];
   }
-  arm.addChild(mapping.get(part));
+  return sum.map(s => s / positions.getCount());
+};
+const muzzle = centroid('droparm_muzzle'), ahead = centroid('droparm_muzzle_ahead');
+const forward = ahead.map((a, k) => a - muzzle[k]);
+const flen = Math.hypot(...forward);
+forward.forEach((_, k) => forward[k] /= flen);
+
+const root = doc.createNode('droparm');
+const scene = doc.createScene('Plutonian dropship arm').addChild(root);
+let parent = root, parentPivot = [0, 0, 0], triangles = 0;
+for (let s = 0; s < PIVOTS.length; s++) {
+  const pivot = PIVOTS[s];
+  const segment = doc.createNode('s' + s).setTranslation(pivot.map((p, k) => p - parentPivot[k]));
+  parent.addChild(segment);
+  for (const material of ['hull', 'dark', 'bronze', 'lime']) {
+    const part = parts.get(`droparm_s${s}_${material}`);
+    if (!part) continue;
+    if (part.getWorldMatrix().some((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) > 1e-6)) throw new Error('Expected baked part ' + part.getName());
+    const primitives = part.getMesh().listPrimitives().map(p => p.clone());
+    const joined = primitives.length === 1 ? primitives[0] : joinPrimitives(primitives);
+    transformPrimitive(joined, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -pivot[0], -pivot[1], -pivot[2], 1]);
+    const id = `s${s}_${material}`;
+    segment.addChild(doc.createNode(id).setMesh(doc.createMesh(id).addPrimitive(joined)));
+    triangles += joined.getIndices().getCount() / 3;
+  }
+  parent = segment; parentPivot = pivot;
 }
+// Quaternion turning +Z onto the firing direction.
+const [fx, fy, fz] = forward, w = 1 + fz, qn = Math.hypot(-fy, fx, 0, w);
+const quaternion = w < 1e-6 ? [1, 0, 0, 0] : [-fy / qn, fx / qn, 0, w / qn];
+parent.addChild(doc.createNode('muzzle').setTranslation(muzzle.map((m, k) => m - parentPivot[k])).setRotation(quaternion));
+root.setExtras({ pivots: PIVOTS, muzzle, forward, note: 'glTF metres, rest pose. Muzzle local +Z fires.' });
+for (const node of doc.getRoot().listNodes()) if (node.getName().startsWith('droparm_')) node.dispose();
 for (const oldScene of doc.getRoot().listScenes()) if (oldScene !== scene) oldScene.dispose();
 for (const accessor of doc.getRoot().listAccessors()) accessor.setBuffer(buffer);
-await doc.transform(prune(), dedup());
+await doc.transform(prune({ keepLeaves: true }), dedup());
 await io.write(file('arm.glb'), doc);
+console.log('arm.glb', { triangles, muzzle: muzzle.map(v => +v.toFixed(4)), forward: forward.map(v => +v.toFixed(4)) });
 
 execFileSync(process.execPath, [file('../../viewer/make-viewer.mjs'), file('arm.glb'),
   file('viewer.html'), 'Plutonian dropship · Foreground arm'], {stdio:'inherit'});
