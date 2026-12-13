@@ -543,7 +543,12 @@ export class FrontendController {
     if (!this.clock || this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
     const now = await this.trustedNow();
     if (now === undefined || this.disposed || this.attempt || !settleIncome(this.store.save, this.content, now)) return;
-    await this.work(async () => { if (!this.attempt) await this.settleDue(now); });
+    // A background checkpoint never shows the player an error: a conflict or lost response reloads the save, and the
+    // next checkpoint recomputes what is still due (never reapplying a stale delta).
+    await this.work(async () => {
+      if (this.attempt) return;
+      try { await this.settleDue(now); } catch (reason) { console.warn('Income settlement deferred', reason); }
+    });
   }
   private async trustedNow() {
     try { return await this.clock?.now(); } catch { return undefined; }

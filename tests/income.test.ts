@@ -313,7 +313,7 @@ test('two clients racing: the loser reloads and recomputes, never reapplying a s
   await one.controller.checkIncome();
   assert.equal(one.store.save.army.credits, credits + 20);
   await two.controller.checkIncome();
-  assert.match(two.controller.state.error!, /changed elsewhere/);
+  assert.equal(two.controller.state.error, undefined, 'a background income conflict reloads quietly');
   assert.equal(two.store.save.army.credits, credits + 20, 'the loser adopted the winner’s save');
   await two.controller.checkIncome();
   const final = (await CampaignStore.open(memory, content)).save;
@@ -328,7 +328,7 @@ test('a save rejected before writing changes nothing; the next checkpoint pays o
   const clock = fakeClock(at(14, 30)), f = await frontend(clock, flaky(memory, ['reject']));
   const credits = f.store.save.army.credits;
   await f.controller.checkIncome();
-  assert.match(f.controller.state.error!, /Rejected/);
+  assert.equal(f.controller.state.error, undefined, 'a rejected background settlement shows no error');
   assert.equal((await CampaignStore.open(memory, content)).save.army.credits, credits);
   assert.equal(f.controller.state.bridge.income, undefined, 'nothing announced');
   await f.controller.checkIncome();
