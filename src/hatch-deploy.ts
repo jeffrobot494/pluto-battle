@@ -17,7 +17,7 @@ import {
   soldierGunGeometry, soldierGunMaterial, soldierVisorGeometry, soldierVisorMaterial, sniperBodyGeometry, sniperBodyMaterial,
   sniperLensGeometry, sniperLensMaterial, usesSniperModel,
 } from './soldier-model.ts';
-import { playBuzzerSound, playDeniedSound, playJumpSound } from './ui-sounds.ts';
+import { CockpitSound, playDeniedSound } from './ui-sounds.ts';
 
 /**
  * Live deployment from the dropship's cockpit (hatch deployment), the campaign's way into a live battle: the battle is
@@ -114,6 +114,12 @@ export class HatchDeploy {
   private readonly air: AirborneJumpers;
   private ended = false;
   private landings = 0;
+  private readonly sound = new CockpitSound();
+
+  private notify(event: CockpitEvent) {
+    this.host.event?.(event);
+    if (!this.ended) this.sound.play(event);
+  }
   /** The battlefield camera's field of view before the cockpit took it over (prepare()), put back on dispose. */
   private readonly viewFov: number;
   private readonly occlusion = new THREE.Vector3();
@@ -154,7 +160,7 @@ export class HatchDeploy {
     this.buzzer.addEventListener('keydown', event => {
       if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault(); event.stopPropagation();
-      if (this.check(true)) { playBuzzerSound(); this.send(false); }
+      if (this.check(true)) this.send(false);
     });
     this.buzzer.addEventListener('click', event => event.preventDefault());
     this.buzzer.addEventListener('contextmenu', event => event.preventDefault());
@@ -191,7 +197,7 @@ export class HatchDeploy {
     this.scene.setAim(this.target);
     this.say('');
     this.refresh(true);
-    this.host.event?.({ type: 'target', first, point: this.target });
+    this.notify({ type: 'target', first, point: this.target });
   }
 
   /** Why the X cannot go at `point` ('' when it can). */
@@ -202,7 +208,7 @@ export class HatchDeploy {
 
   /** Chooses the arm of soldier type `id`: selection only, never a target change, launch or charge. */
   choose(id: string) {
-    if (!this.ready || !this.arms.has(id)) return;
+    if (this.ended || !this.ready || !this.host.canAct() || !this.arms.has(id)) return;
     // A held stream never changes type under the finger: it stops, and the next press uses the new arm.
     this.stop();
     this.category = id;
@@ -212,7 +218,7 @@ export class HatchDeploy {
     const anchor = this.anchorOf(id);
     if (!status.ok) this.say(status.reason, anchor);
     else this.say('');
-    this.host.event?.({ type: 'select', category: id });
+    this.notify({ type: 'select', category: id });
   }
 
   private press(event: PointerEvent) {
@@ -224,7 +230,6 @@ export class HatchDeploy {
     this.hold = { at: performance.now(), sent: 0, pointer: event.pointerId, price, category: this.category };
     this.buzzer.classList.add('pressed');
     this.scene.setBuzzer(this.readyState.ok, true);
-    playBuzzerSound();
     // A press sends one at once; holding streams more (prepare()).
     if (this.send(false)) this.hold.sent = 1; else this.stop();
   }
@@ -237,11 +242,11 @@ export class HatchDeploy {
     this.hold = undefined;
     this.buzzer.classList.remove('pressed');
     this.scene.setBuzzer(this.readyState.ok, false);
-    if (streamed) this.host.event?.({ type: 'stream', on: false });
+    if (streamed) this.notify({ type: 'stream', on: false });
   }
 
   /** The battle is decided: the controls go. */
-  end() { this.stop(); this.ended = true; this.root.classList.add('ended'); }
+  end() { this.stop(); this.ended = true; this.sound.dispose(); this.root.classList.add('ended'); }
 
   // ---- Jumps --------------------------------------------------------------------------------------------------------
 
@@ -260,7 +265,7 @@ export class HatchDeploy {
 
   private deny(reason: string, at?: { x: number; y: number }) {
     this.say(reason, at); playDeniedSound();
-    this.host.event?.({ type: 'denied', reason });
+    this.notify({ type: 'denied', reason });
   }
 
   private evaluate(): { ok: boolean; reason: string } {
@@ -292,11 +297,10 @@ export class HatchDeploy {
     const jump = attempt.jump(category.weapon, spot.x, spot.z, flight);
     if (!jump) { const candidate = attempt.hatchCandidate(category.weapon); this.say('reason' in candidate ? candidate.reason : 'That soldier could not jump.'); return false; }
     this.flights.set(jump.id, { id: jump.id, weapon: category.weapon, from, dir: arm === undefined ? null : dir, to, start: sim.time, end: sim.time + flight, spin: (jump.id * 2.399963) % (Math.PI * 2) });
-    playJumpSound();
     const first = !this.committed;
     this.committed = true;
     this.host.jumped(jump.price, { x: to.x, y: to.y, z: to.z }, first);
-    this.host.event?.({ type: 'launch', first, category: category.id, price: jump.price, streamed });
+    this.notify({ type: 'launch', first, category: category.id, price: jump.price, streamed });
     this.refresh(true);
     return true;
   }
@@ -321,13 +325,13 @@ export class HatchDeploy {
         }
         if (!this.send(true)) { this.check(true); this.stop(); break; }
         this.hold.sent++;
-        if (this.hold.sent === 2) this.host.event?.({ type: 'stream', on: true });
+        if (this.hold.sent === 2) this.notify({ type: 'stream', on: true });
       }
     }
     const sim = this.host.sim(), time = sim.time + alpha * CONFIG.step;
     for (const [id, flight] of this.flights) if (sim.jumps.landed.has(id) || sim.time >= flight.end + 1e-9 || !sim.jumps.airborne.some(jump => jump.id === id)) {
       this.flights.delete(id);
-      if (sim.jumps.landed.get(id)) { this.landings++; this.host.event?.({ type: 'landing', count: this.landings }); }
+      if (sim.jumps.landed.get(id)) { this.landings++; this.notify({ type: 'landing', count: this.landings }); }
     }
     this.air.draw([...this.flights.values()], time);
   }
@@ -438,6 +442,7 @@ export class HatchDeploy {
 
   dispose() {
     this.stop();
+    this.sound.dispose();
     this.root.remove();
     this.air.dispose();
     if (this.renderer.foreground === this.scene) {
