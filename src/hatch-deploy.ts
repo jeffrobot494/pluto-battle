@@ -246,7 +246,13 @@ export class HatchDeploy {
   }
 
   /** The battle is decided: the controls go. */
-  end() { this.stop(); this.ended = true; this.sound.dispose(); this.root.classList.add('ended'); }
+  end() {
+    this.stop();
+    this.ended = true;
+    this.sound.dispose();
+    this.scene.hideLaunch();
+    this.root.hidden = true;
+  }
 
   // ---- Jumps --------------------------------------------------------------------------------------------------------
 
@@ -341,6 +347,7 @@ export class HatchDeploy {
    * camera pose and cockpit fit of the frame just drawn.
    */
   place(now: number) {
+    if (this.ended) return;
     this.refresh(false, now);
     const canvas = this.renderer.webgl.domElement, width = canvas.clientWidth, height = canvas.clientHeight;
     const target = this.target, screen = target && this.renderer.worldScreen(target.x, target.y, target.z);
