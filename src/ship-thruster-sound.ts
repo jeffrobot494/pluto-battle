@@ -13,7 +13,7 @@ import { audioPreferences } from './audio-preferences.ts';
  *            wind picking up; make it low and rumbly, like an explosion), with the bass lifted; it swells and spools up
  *            and down behind the throttle like engines winding up.
  * A compressor at the end lets the peak be loud without clipping. update() takes the throttle (0 hovering, 1 full
- * thrust) every frame. Silent while the game is muted. The browser only allows sound after a tap or key press, so it
+ * thrust) every frame. Silent while the game is muted; the sound-effects slider scales it. The browser only allows sound after a tap or key press, so it
  * starts on the first.
  */
 
@@ -39,6 +39,9 @@ const FADE = 0.6;
 const LOOP = 6, CHOP_RATE = 24, CHOP_DEPTH = 1.1, ROAR_CHOP_RATE = 9, ROAR_CHOP_DEPTH = 1.5, CRACKLE_RATE = 90, POP = 0.0006;
 
 const mix = ([idle, full]: number[], amount: number) => idle + (full - idle) * amount;
+
+/** The master level the player's audio settings allow: silent when muted, scaled by the sound-effects slider. */
+const level = () => audioPreferences.muted ? 0 : MASTER * audioPreferences.effectsVolume / 100;
 
 /** One-pole low-pass coefficient for a cutoff (Hz). */
 const pole = (cutoff: number, sampleRate: number) => 1 - Math.exp(-2 * Math.PI * cutoff / sampleRate);
@@ -106,7 +109,7 @@ export class ShipThrusterSound {
     }, { signal: this.gestures.signal });
     this.unsubscribe = audioPreferences.subscribe(() => {
       if (!this.context || !this.master) return;
-      this.master.gain.setTargetAtTime(audioPreferences.muted ? 0 : MASTER, this.context.currentTime, FADE / 4);
+      this.master.gain.setTargetAtTime(level(), this.context.currentTime, FADE / 4);
       if (!audioPreferences.muted) void this.context.resume().catch(() => {});
     });
     // Start now only if the page has already had a tap or key press; otherwise the browser would refuse (and warn).
@@ -154,7 +157,7 @@ export class ShipThrusterSound {
     compressor.connect(context.destination);
     const master = this.master = context.createGain();
     master.gain.setValueAtTime(0, context.currentTime);
-    master.gain.setTargetAtTime(MASTER, context.currentTime, FADE / 3);
+    master.gain.setTargetAtTime(level(), context.currentTime, FADE / 3);
     master.connect(compressor);
     const lowpass = (frequency: number) => {
       const node = context.createBiquadFilter(); node.type = 'lowpass'; node.frequency.value = frequency; node.Q.value = 0.6; return node;
