@@ -1,9 +1,33 @@
 # Starter campaign observation
 
-The existing `PlayerJourney` now emits the versioned **`starter_campaign_v2`** funnel and schema-2 events.
-The full [player-observation roadmap](player-observation-plan.md) still separates checkpoints from later input/replay viewing.
+The `PlayerJourney` emits the versioned **`starter_campaign_v3`** funnel (the Pluto loop: bridge map → globe → cockpit)
+and schema-2 events. The full [player-observation roadmap](player-observation-plan.md) still separates checkpoints from
+later input/replay viewing.
 
-## Implemented funnel
+## Current funnel: `starter_campaign_v3`
+
+| Step | Event | Actual trigger |
+| --- | --- | --- |
+| 1 | `game_loaded` | The analytics module executes, before settings/title rendering. |
+| 2 | `start_screen_viewed` | The ship title and Start button are mounted. |
+| 3 | `start_clicked` | Start is tapped. |
+| 4 | `map_ready` | The bridge's system map is visible and selectable after the arrival in C&C (ship view only). |
+| 5 | `destination_confirmed` | Confirm Attack on a planet preview (before the jump plays). |
+| 6 | `globe_arrived` | The controller has moved the ship and opened that planet's globe (`travel`). |
+| 7 | `site_selected` | A mission site's preview opens (pushed `mission-details`; Next Mission also counts). |
+| 8 | `deploy_tapped` | The single live **Deploy** action opens the mission. |
+| 9 | `cockpit_ready` | The battle reports its first complete frame (`onReady`), cockpit and arms included. |
+| 10 | `target_set` | The first valid landing mark (X) of the battle (`onTargetSet`). |
+| 11 | `mission_started` | The first accepted launch: the battle clock starts. |
+| 12 | `results_viewed` | The finished battle's results first become visible (live only). |
+| 13 | `capture_viewed` | The capture receipt mounts on the bridge, attributed to the live attempt that completed the planet. |
+
+Steps 5–13 are filtered to Epsilon IV's content ID. Every step counts once per page open; nothing is synthesized for an
+action that no longer exists (there is no mode choice, placement step or separate Deploy click in this flow). Mode stays
+in the context (`live`). The v2 names below are still emitted as plain events where their behaviour still exists (for
+example `mission_selected`, `deploy_clicked` from the placement path), and stored sessions keep both name sets.
+
+## Previous funnel: `starter_campaign_v2` (interpret older records with this table)
 
 | Step | Event | Actual trigger |
 | --- | --- | --- |
@@ -27,7 +51,7 @@ frontends lack this ship's Start/arrival sequence and do not fabricate steps 3�
 campaign do not fabricate a new planet selection. Do not treat skipped steps in these paths as proven failures.
 
 Each eligible funnel step counts once per page open. Custom events retain repeat visits, deployments and later missions.
-Mission events carry `campaign_id`, `campaign_run_id`, `mission_id`, `mission_index`, `mode`, `attempt_id`,
+Current mission events carry `campaign_id`, `mission_id`, `mission_index`, `mode`, `attempt_id`,
 `attempt_number_in_open`, and `first_attempt_in_open`. The ordinal counts deployment opens per campaign run/mission/mode
 in this page open, including a deployment left before battle; it is **not** a lifetime first-attempt guarantee.
 `mission_finished` retains the outcome (`plutonians` = win, `sectoids` = loss), mode and attempt context; a loss is not an
@@ -43,14 +67,14 @@ sets the existing `returning` trait. No new player/session identity or lifecycle
 ## Historical compatibility and downloads
 
 `mission_entry_v1` retains its historical nine-step meaning: loaded, title, Campaign, campaign screen, planet, mission,
-deployment, battle, live battle. New builds emit `starter_campaign_v2` rather than renumbering that funnel. The removed
+deployment, battle, live battle. The placement flow used `starter_campaign_v2`. The bridge and cockpit flow uses `starter_campaign_v3`. The removed
 campaign-screen checkpoint is not in v2. Earlier v1 builds sometimes skipped resumed-campaign steps; the December 8
 v1 fix synthesized resumed steps and added the separate live-battle step. Interpret old exports by their original
 funnel/build, not by the table above. Reused custom-event names now carry `schema_version: 2`.
 
 `npm run analytics:fetch` remains the existing aggregate report command. It downloads `funnel.csv`, `exits.csv`,
-`events.csv`, and `timings.csv` under `artifacts/analytics/<fetch timestamp>/`; select **`starter_campaign_v2`** for the
-new funnel, and `mission_entry_v1` only for historical data. Reports aggregate 30 days; they do not provide session
+`events.csv`, and `timings.csv` under `artifacts/analytics/<fetch timestamp>/`; select **`starter_campaign_v3`** for
+the current funnel. The viewer shows v2 when the selected platform has no v3 rows yet. Reports aggregate 30 days; they do not provide session
 playback or automatically split first-attempt win percentages. Warehouse delivery can be delayed and top-event exports
 can truncate events. Run groups by host session, which may span reloads, while our journey ID is one page open.
 

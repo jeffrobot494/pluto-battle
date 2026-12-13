@@ -58,3 +58,11 @@ export function defaultDeployCategory(categories: readonly DeployCategory[], cou
   if (rifle && counts.get(rifle.id)) return rifle.id;
   return (categories.find(category => counts.get(category.id)) ?? categories[0])?.id;
 }
+
+/**
+ * The soldier types the cockpit shows an arm for (hatch deployment): those unlocked, plus any type a soldier aboard
+ * already carries the weapon of (a pre-equipped carrier stays deployable; this grants no unlock). In list order.
+ */
+export function hatchCategories(unlocked: (id: UpgradeId) => boolean, reserve: readonly { inventory: number }[], categories: readonly DeployCategory[] = DEPLOY_CATEGORIES): DeployCategory[] {
+  return categories.filter(category => !category.unlock || unlocked(category.unlock) || reserve.some(soldier => soldier.inventory & (1 << category.weapon)));
+}

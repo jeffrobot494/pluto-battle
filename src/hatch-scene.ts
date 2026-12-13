@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { WEAPON_ID } from './config.ts';
 import type { ForegroundLayer } from './renderer.ts';
-import { CockpitArms } from './cockpit-arms.ts';
+import { CockpitArms, type ArmSpec } from './cockpit-arms.ts';
 
 /**
- * Dev prototype (?ramp): the dropship's mouth cockpit, seen from the pilot's seat, looking down through its windows at
+ * The dropship's mouth cockpit (hatch deployment), seen from the pilot's seat, looking down through its windows at
  * the battlefield. The model is art/plutonian-dropship-pieces/mouth-cockpit/mouth-cockpit.glb (built there; see its
  * STATE.md), drawn with its own materials as the renderer's foreground layer, with its own fixed camera, so the
  * battlefield behind the glazing keeps its own pan and zoom.
  *
- * The model's parts do the work: the console keys `machine_gun`, `sniper` and `rocket` on the right are the weapon
- * selectors, and the `launch` key on the left is the jump buzzer; it sinks while held and goes dim while no jump can go.
- * The glass panes are see-through for taps too: only the frame, roof and console hide the ground.
+ * The `launch` key on the console's left is the jump buzzer; it sinks while held and goes dim while no jump can go. The
+ * console's old weapon keys (`machine_gun`, `sniper`, `rocket`) are hidden: the cannon arms themselves choose the soldier
+ * type now (cockpit-arms.ts). The glass panes are see-through for taps too: only the frame, roof and console hide the
+ * ground.
  *
  * Model space (the GLB's): metres, y up, the front toward +z. Cockpit -x is screen right from the pilot's seat.
  *
@@ -32,23 +32,14 @@ const modelURL = new URL('../art/plutonian-dropship-pieces/mouth-cockpit/mouth-c
 const EYE = new THREE.Vector3(0, 1.2, -0.85), TARGET = new THREE.Vector3(0, 0.401365, -0.248185);
 const VERTICAL_FOV = 66, DESIGN_ASPECT = 9 / 16;
 
-/** The console's weapon keys in the model, as inventory slots. */
-const KEYS = [
-  { name: 'machine_gun', weapon: WEAPON_ID.rifle },
-  { name: 'sniper', weapon: WEAPON_ID.sniper },
-  { name: 'rocket', weapon: WEAPON_ID.rocket },
-] as const;
-/** How far (m) a key's tap box reaches past the key itself. */
-const KEY_TAP_MARGIN = 0.02;
+/** The console's old weapon keys, hidden (the arms choose the soldier type). */
+const OLD_KEYS = ['machine_gun', 'sniper', 'rocket'];
 /** The keys sit on a carrier tilted by this angle (radians; key-layout.json): their faces point along (0, cos, sin). */
 const CARRIER_TILT = 0.6719603141311516;
 /** How far (m) a key sinks into the carrier while pressed. */
 const KEY_TRAVEL = 0.012;
-/**
- * The selected key lights up: its face swaps to a lit copy of its legend (the legend washed with lime light, LIT_WASH,
- * by a 'screen' blend) that also glows, tinted LIT_TINT at LIT_GLOW. Unlit keys keep their own legend and glow, a little dimmer (UNLIT_GLOW).
- */
-const LIT_WASH = 'rgba(120, 230, 40, 0.42)', LIT_TINT = new THREE.Color(0.75, 1, 0.5), LIT_GLOW = 1.25, UNLIT_GLOW = 0.75;
+/** Nodes the cockpit model must have (validated on load: a settled load can still be missing geometry). */
+export const COCKPIT_NODES = ['launch', 'dropmouth_bottom_hull'] as const;
 /**
  * The lower hull's side pods (hull, dark and lime parts of dropmouth_bottom) are every triangle of these meshes ahead of
  * POD_FRONT (model z); the console and its shell sit behind it (z -1 to -0.5).
@@ -56,11 +47,6 @@ const LIT_WASH = 'rgba(120, 230, 40, 0.42)', LIT_TINT = new THREE.Color(0.75, 1,
 const POD_MESHES = ['dropmouth_bottom_hull', 'dropmouth_bottom_dark', 'dropmouth_bottom_lime'], POD_FRONT = -0.3;
 /** How fast (1/s) the arms' aim point follows a new landing X: a switch sweeps the nozzles over rather than snapping. */
 const AIM_RATE = 5;
-
-interface KeySlot {
-  weapon: number; key: THREE.Object3D; hit: THREE.Mesh; anchor: THREE.Object3D; material: THREE.MeshStandardMaterial;
-  unlit: { map: THREE.Texture | null; emissiveMap: THREE.Texture | null; emissive: THREE.Color }; lit: THREE.Texture | null;
-}
 
 export class HatchScene implements ForegroundLayer {
   readonly scene = new THREE.Scene();
@@ -72,8 +58,6 @@ export class HatchScene implements ForegroundLayer {
   private aspect = 0;
   private loaded = false;
   private disposed = false;
-  private readonly slots: KeySlot[] = [];
-  private selected: number = WEAPON_ID.rifle;
   private launch?: THREE.Object3D;
   private launchMaterial?: THREE.MeshStandardMaterial;
   private launchColor = new THREE.Color(); private launchEmissive = new THREE.Color();
@@ -81,8 +65,8 @@ export class HatchScene implements ForegroundLayer {
   private readonly press = new THREE.Vector3(0, -Math.cos(CARRIER_TILT), -Math.sin(CARRIER_TILT)).multiplyScalar(KEY_TRAVEL);
   private readonly launchCentre = new THREE.Vector3(); private launchRadius = 0;
   private pressed = false; private ready = false;
-  /** The cannon arms, in model space; not part of `cockpit`, so taps pass between them. */
-  readonly arms = new CockpitArms();
+  /** The cannon arms, in model space; not part of `cockpit` (taps on them choose them: pickArm). */
+  readonly arms: CockpitArms;
   /** Model space → world: the ship's pose as of the last fit(). */
   readonly ship = new THREE.Matrix4();
   private readonly toModel = new THREE.Matrix4();
@@ -92,20 +76,31 @@ export class HatchScene implements ForegroundLayer {
   private aimPrimed = false;
   private readonly aimModel = new THREE.Vector3();
   private lastFit = 0;
+  /**
+   * Settles once the cockpit and the arm models are both in and checked: '' then (the view can be whole from the next
+   * frame), or why not. Never rejects.
+   */
+  readonly loading: Promise<string>;
 
-  constructor() {
+  constructor(arms: readonly ArmSpec[]) {
+    this.arms = new CockpitArms(arms);
     this.scene.add(this.cockpit, this.arms.group);
     // The model's preview light (render.html there): a violet sky wash, a warm key, a cool rim and a pink bounce.
     this.scene.add(new THREE.HemisphereLight(0xe9ddff, 0x8f5b88, 1.85));
     const key = new THREE.DirectionalLight(0xffedd7, 2.8); key.position.set(-3, 4, 3); this.scene.add(key);
     const rim = new THREE.DirectionalLight(0xb9a3ff, 2.8); rim.position.set(4, 1, -4); this.scene.add(rim);
     const bounce = new THREE.DirectionalLight(0xffbed1, 0.8); bounce.position.set(2, -3, 3); this.scene.add(bounce);
-    void new GLTFLoader().loadAsync(modelURL).then(gltf => {
-      if (this.disposed) return;
+    const cockpit = new GLTFLoader().loadAsync(`${modelURL}${modelURL.includes('?') ? '&' : '?'}load=${loads++}`).then(gltf => {
+      if (this.disposed) return 'Disposed.';
+      const missing = COCKPIT_NODES.filter(name => !gltf.scene.getObjectByName(name));
+      if (missing.length) return `The cockpit model is missing ${missing.join(', ')}.`;
       this.cockpit.add(gltf.scene);
       this.dress(gltf.scene);
+      if (!this.launch) return 'The cockpit model has no LAUNCH key.';
       this.loaded = true;
-    }).catch(reason => console.warn('Mouth cockpit model failed to load', reason));
+      return '';
+    }).catch(reason => { console.warn('Mouth cockpit model failed to load', reason); return 'The cockpit model failed to load.'; });
+    this.loading = Promise.all([cockpit, this.arms.loading]).then(reasons => reasons.filter(Boolean).join(' '));
   }
 
   // ---- Model --------------------------------------------------------------------------------------------------------
@@ -134,21 +129,7 @@ export class HatchScene implements ForegroundLayer {
       return material;
     };
 
-    for (const { name, weapon } of KEYS) {
-      const key = model.getObjectByName(name), material = key && own(key);
-      if (!key || !material) { console.warn(`Mouth cockpit model: no "${name}" key`); continue; }
-      const box = new THREE.Box3().setFromObject(key), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-      // An invisible box for taps, a little larger than the key (part of the cockpit, so it also blocks ground picks).
-      const m = KEY_TAP_MARGIN;
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(size.x + 2 * m, size.y + 2 * m, size.z + 2 * m), new THREE.MeshBasicMaterial({ visible: false }));
-      hit.position.copy(centre);
-      // Labels go just above the key's far edge, on screen.
-      const anchor = new THREE.Object3D(); anchor.position.set(centre.x, box.max.y, box.max.z);
-      this.cockpit.add(hit, anchor);
-      const unlit = { map: material.map, emissiveMap: material.emissiveMap, emissive: material.emissive.clone() };
-      this.slots.push({ weapon, key, hit, anchor, material, unlit, lit: litLegend(material.map) });
-    }
-    this.select(this.selected);
+    for (const name of OLD_KEYS) { const key = model.getObjectByName(name); if (key) key.visible = false; }
 
     this.launch = model.getObjectByName('launch');
     this.launchMaterial = this.launch && own(this.launch);
@@ -159,22 +140,16 @@ export class HatchScene implements ForegroundLayer {
       box.getCenter(this.launchCentre);
       this.launchRadius = (box.max.x - box.min.x) / 2;
       this.setBuzzer(this.ready, this.pressed);
-    } else console.warn('Mouth cockpit model: no "launch" key');
+    }
   }
 
   // ---- State --------------------------------------------------------------------------------------------------------
 
-  /** Lights up the key of `weapon` (an inventory slot). */
-  select(weapon: number) {
-    this.selected = weapon;
-    for (const slot of this.slots) {
-      const on = slot.weapon === weapon && !!slot.lit, m = slot.material;
-      m.map = on ? slot.lit : slot.unlit.map;
-      m.emissiveMap = on ? slot.lit : slot.unlit.emissiveMap;
-      if (on) m.emissive.copy(LIT_TINT); else m.emissive.copy(slot.unlit.emissive);
-      m.emissiveIntensity = on ? LIT_GLOW : UNLIT_GLOW;
-    }
-  }
+  /** Selects the arm of soldier type `id` (it leans in and glows). */
+  select(id: string) { this.arms.select(id); }
+  /** Remove the painted key with its tap target once the battlefield becomes a spectator view. */
+  hideLaunch() { if (this.launch) this.launch.visible = false; }
+
   /** The LAUNCH key: lit when a jump is possible, dim otherwise; sunk while held. */
   setBuzzer(ready: boolean, pressed: boolean) {
     this.ready = ready; this.pressed = pressed;
@@ -186,19 +161,19 @@ export class HatchScene implements ForegroundLayer {
     this.launchMaterial.emissiveIntensity = !ready ? 0.15 : pressed ? 1.8 : 1;
   }
 
-  /** The weapon key under a canvas point (CSS pixels), as its weapon's inventory slot; undefined elsewhere. */
-  pickWeapon(x: number, y: number, width: number, height: number) {
+  /** The soldier type of the arm under a canvas point (CSS pixels), or undefined. */
+  pickArm(x: number, y: number, width: number, height: number) {
     this.ray(x, y, width, height);
-    const hits = this.raycaster.intersectObjects(this.slots.map(slot => slot.hit), false);
-    return hits.length ? this.slots.find(slot => slot.hit === hits[0].object)?.weapon : undefined;
+    return this.arms.pick(this.raycaster);
   }
-  /** Each weapon key's label anchor on the canvas (CSS pixels): just above the key. */
-  rackAnchors(width: number, height: number) {
+  /** Each arm's hit-region anchor on the canvas (CSS pixels), with whether it is on screen (as of the last fit). */
+  armAnchors(width: number, height: number) {
     this.aim(width / height);
     const v = new THREE.Vector3();
-    return this.slots.map(slot => {
-      slot.anchor.getWorldPosition(v).project(this.camera);
-      return { weapon: slot.weapon, x: (v.x + 1) / 2 * width, y: (1 - v.y) / 2 * height };
+    return this.arms.ids.map((id, index) => {
+      if (!this.arms.grip(index, v)) return { id, x: 0, y: 0, visible: false };
+      v.project(this.camera);
+      return { id, x: (v.x + 1) / 2 * width, y: (1 - v.y) / 2 * height, visible: v.z < 1 };
     });
   }
   /** The LAUNCH key's centre and half-width on the canvas (CSS pixels), once the model is in. */
@@ -246,11 +221,11 @@ export class HatchScene implements ForegroundLayer {
   }
 
   /**
-   * The next shot: the arm whose turn it is, its muzzle's opening center and firing direction in the world, taken
+   * A shot from the arm of soldier type `id`: its muzzle's opening center and firing direction in the world, taken
    * through the ship's pose from `view` now (so it matches the frame on screen). Undefined before the arms are in.
    */
-  shot(view: THREE.Camera, position: THREE.Vector3, direction: THREE.Vector3) {
-    const arm = this.arms.take();
+  shot(id: string, view: THREE.Camera, position: THREE.Vector3, direction: THREE.Vector3) {
+    const arm = this.arms.index(id);
     if (arm < 0 || !this.arms.muzzle(arm, position, direction)) return undefined;
     this.locate(view);
     position.applyMatrix4(this.ship);
@@ -293,7 +268,6 @@ export class HatchScene implements ForegroundLayer {
       if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(m);
     });
     for (const m of materials) m.dispose();
-    for (const slot of this.slots) slot.lit?.dispose();
   }
 }
 
@@ -311,19 +285,5 @@ function dropTriangles(mesh: THREE.Mesh, drop: (a: THREE.Vector3, b: THREE.Vecto
   if (!kept.length) mesh.visible = false;
 }
 
-/** A lit copy of a key's legend texture: the same pixels washed with lime light ('screen' blend), same UVs and settings. */
-function litLegend(map: THREE.Texture | null) {
-  const image = map?.image as CanvasImageSource & { width: number; height: number } | undefined;
-  if (!map || !image?.width) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width; canvas.height = image.height;
-  const context = canvas.getContext('2d')!;
-  context.drawImage(image, 0, 0);
-  context.globalCompositeOperation = 'screen';
-  context.fillStyle = LIT_WASH;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const lit = map.clone();
-  lit.source = new THREE.Source(canvas); // a clone shares its source: replacing only lit.image would repaint the original too
-  lit.needsUpdate = true;
-  return lit;
-}
+/** Model loads so far: each load asks for a fresh copy, so a Retry after a failed load fetches again. */
+let loads = 0;

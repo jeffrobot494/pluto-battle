@@ -4,17 +4,20 @@
  * (src/hint-overlay.ts) draws whichever hint the manager picks. No DOM here, so tests can drive the manager directly.
  */
 import { readSetting, writeSetting } from './settings-store.ts';
+import { LOOP_PRESENTATION } from './pluto-loop.ts';
 
 /** Screens that report to the hint manager. */
 /** MissionSelect: a campaign's mission list with a mission chosen, so its Simulate and Live buttons are showing. */
-export type HintScreen = 'MainMenu' | 'Campaign' | 'MissionSelect' | 'Deploy';
+/** Cockpit: hatch deployment (the dropship cockpit over a live battle), once its first frame is up. */
+export type HintScreen = 'MainMenu' | 'Campaign' | 'MissionSelect' | 'Deploy' | 'Cockpit';
 /** Extra conditions a screen supplies when it opens. */
-export type HintFlag = 'fewTroops';
+/** cockpitTarget: a landing X is set. cockpitSniper / cockpitRocket: that arm is in the cockpit. */
+export type HintFlag = 'fewTroops' | 'cockpitTarget' | 'cockpitSniper' | 'cockpitRocket';
 /** The player has "few troops" (the fewTroops flag) below this many soldiers. New players start with 100. */
 export const FEW_TROOPS = 50;
 export type HintFlags = Partial<Record<HintFlag, boolean>>;
 /** Game events a hint can wait for; fire them with `hints.notify`. */
-export type HintEvent = 'soldier_deployed';
+export type HintEvent = 'soldier_deployed' | 'cockpit_target_set' | 'cockpit_launched' | 'cockpit_sniper_selected' | 'cockpit_rocket_selected';
 /**
  * What dismisses a hint:
  * - 'tapAnywhere': any tap on the screen. Only for hints that ask nothing of the player.
@@ -69,12 +72,23 @@ export const HINTS: readonly Hint[] = [
   { id: 'deploy_sniper_unlocked', screen: 'Deploy', placement: 'anchored',
     target: '.mission-equipment [data-upgrade="sniper"]', arrowSide: 'down',
     text: 'Equip your soldiers with snipers before battle', dismissOn: 'tapTarget' },
-  { id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
+  // Dormant while Simulate is hidden (LOOP_PRESENTATION.simulate).
+  ...(LOOP_PRESENTATION.simulate ? [{ id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="simulate"]', arrowSide: 'down',
-    text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' },
+    text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' } as const] : []),
+  // Cockpit (hatch deployment): the first launch, step by step, then each new arm once. The bubbles sit clear of the
+  // middle of the glazing and of LAUNCH, and take no touches.
+  { id: 'cockpit_mark_target', screen: 'Cockpit', placement: 'centered', offsetY: -250,
+    text: 'Tap the ground to mark a landing spot.', dismissOn: 'cockpit_target_set' },
+  { id: 'cockpit_launch', screen: 'Cockpit', condition: 'cockpitTarget', placement: 'anchored', target: '.hatch-ui [data-hatch-buzzer]',
+    arrowSide: 'down', text: 'Tap Launch to send one.\nHold to send more.', dismissOn: 'cockpit_launched' },
+  { id: 'cockpit_sniper_arm', screen: 'Cockpit', condition: 'cockpitSniper', placement: 'anchored', target: '.hatch-arm[data-category="sniper"]',
+    arrowSide: 'down', text: 'Tap the new arm to switch troops.', dismissOn: 'cockpit_sniper_selected' },
+  { id: 'cockpit_rocket_arm', screen: 'Cockpit', condition: 'cockpitRocket', placement: 'anchored', target: '.hatch-arm[data-category="rocket"]',
+    arrowSide: 'down', text: 'Tap the new arm to switch troops.', dismissOn: 'cockpit_rocket_selected' },
   { id: 'mission_select_live', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="live"]', arrowSide: 'down',
-    text: 'Fight this battle for real.\nTroops lost in a live battle stay dead.', dismissOn: 'tapAnywhere' },
+    text: 'Deploy to fight this battle.\nTroops lost in battle stay dead.', dismissOn: 'tapAnywhere' },
   { id: 'main_menu_few_troops', screen: 'MainMenu', condition: 'fewTroops', placement: 'anchored',
     target: '.ship-menu-ui .ship-main-menu [data-go="settings"]', arrowSide: 'down',
     text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },

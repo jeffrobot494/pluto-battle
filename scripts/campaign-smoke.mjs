@@ -3,19 +3,18 @@ import { resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { build as buildVite } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
+import { playLoop } from './pluto-loop-smoke.mjs';
 import fixture from '../tests/fixtures/campaign-library.json' with { type: 'json' };
 
 const build = resolve('artifacts/campaign-browser-build');
 if (!process.env.BATTLE_URL) {
   await buildVite({
     mode: 'browser-test',
-    resolve: { alias: { '../content/library.json': resolve('tests/fixtures/campaign-library.json') } },
     build: { outDir: build },
   });
 }
 const browser = await launchBattleBrowser();
-const [primary, secondary] = fixture.campaigns;
-const [first, finale] = primary.levels.map(id => fixture.levels.find(level => level.id === id));
+const primary = { id: '3771915158-661579380-3118479143-1294242304', levels: fixture.campaigns[0].levels };
 const prefix = '/releases/v1/';
 const origin = 'http://localhost:5181';
 const saveKey = 'pluto-battle-campaign-v1';
@@ -42,431 +41,167 @@ const shipUrl = value => { const url = new URL(value); url.searchParams.set('fro
 const shipMenu = game => {
   const button = (name, exact = true) => game.getByRole('button', { name, exact });
   const heading = name => game.getByRole('heading', { name, exact: true });
-  const planet = id => game.locator(`[data-campaign="${id}"]`);
-  const planetStatus = id => game.locator('.ship-campaign').filter({ has: planet(id) }).locator('header > span');
-  const chosenMission = id => game.locator(`[data-mission="${id}"][aria-pressed="true"]`);
+  const planet = id => game.locator(`[data-map-id="${id}"]`);
   return {
-    button, heading, planet, planetStatus, chosenMission,
+    button, heading, planet,
     balance: () => game.locator('.ship-money').textContent(),
     /** The title's Start flies into C&C, where the main menu shows. */
-    async enter() { await button('Start').click(); await button('Attack').waitFor({ timeout: 30000 }); },
+    async enter() { await button('Start').click(); await game.locator('.bridge-dock').waitFor({ timeout: 30000 }); },
     /** The menu bar's Back (Settings, Armory, planets and missions all have one). */
     back: () => game.locator('.ship-menu-ui [data-back]').click(),
     /** C&C → Settings → Combat simulator. */
     async simulator() { await button('Settings').click(); await button('Combat simulator').click(); await button('Start simulation').waitFor(); },
+    async leaveSimulator() { await button('Back to menu').tap(); await heading('Settings').waitFor(); await this.back(); },
   };
 };
 
+/** The detailed report must preserve its data and fit the narrowest supported portrait. */
+async function checkFirstReport(page) {
+  const viewport = page.viewportSize();
+  const report = page.locator('.results-report');
+  const expand = page.locator('[data-expand]');
+  assert.equal(await report.isVisible(), false);
+  await expand.tap();
+  await report.waitFor();
+  for (const label of ['Kills', 'Plutonian deaths', 'Credit change']) {
+    assert.equal(await report.locator('.report-stats dt').getByText(label, { exact: true }).isVisible(), true);
+  }
+  assert.match(await report.locator('[data-stat="credits"] dd').textContent(), /^([+−]\d[\d,]*|0) cr$/);
+  const soldiers = report.locator('summary').filter({ hasText: /^Soldiers/ });
+  const table = report.locator('.report-gear');
+  assert.equal(await table.isVisible(), false);
+  await soldiers.tap();
+  await table.waitFor();
+  await page.setViewportSize({ width: 320, height: 568 });
+  try {
+    await table.scrollIntoViewIfNeeded();
+    const box = await table.evaluate(node => ({
+      overflow: node.scrollWidth - node.parentElement.clientWidth,
+      right: node.getBoundingClientRect().right,
+      width: innerWidth,
+    }));
+    assert.ok(box.overflow <= .5 && box.right <= box.width + .5, 'The equipment table fits a 320 px portrait.');
+    assert.equal(await table.locator('thead th').last().innerText(), 'Kills');
+    await report.locator('[data-collapse]').tap();
+    assert.equal(await expand.evaluate(node => document.activeElement === node), true);
+    await page.keyboard.press('Escape');
+    await report.waitFor();
+    assert.equal(await table.isVisible(), true, 'Escape restores the same expanded report.');
+    await report.locator('[data-collapse]').tap();
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
 try {
   if (!process.env.BATTLE_HOST_ONLY) {
-  const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
-  await ctx.addInitScript(({ key, value }) => {
-    if (!localStorage.getItem(key)) localStorage.setItem(key, value);
-    const controls = 'pluto-battle-controls-mobile-v1';
-    if (!localStorage.getItem(controls)) localStorage.setItem(controls, 'tap-to-scale');
-  }, { key: saveKey, value: staleSave });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  const menu = shipMenu(page);
-  const { button, heading } = menu;
-  // A placed group's remove X is a 44 px touch target just above the spot, so Chromium's touch adjustment snaps a
-  // second finger tap there onto the X. Repeat placements at one point are clicked instead, which hit the ground.
-  const tapAgain = point => page.mouse.click(point.x, point.y);
-  // The ship menu's dark cover hides a battle until it has drawn; it takes taps while it is up.
-  const uncovered = () => page.waitForFunction(() => !document.querySelector('.ship-cover[data-on]'));
-  /** Choose a mission on the open planet, then fight it live. */
-  const launchLive = async level => {
-    await page.locator(`[data-mission="${level.id}"]`).click();
-    await menu.chosenMission(level.id).waitFor();
-    await page.locator('[data-launch="live"]').click();
-    await page.waitForFunction(() => window.__mission?.deploying);
-    await uncovered();
-  };
-  const win = async (aim = false, spawn = first.zones[0]) => {
-    await page.waitForFunction(() => window.__mission?.deploying);
-    await uncovered();
-    for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
-      if (await page.evaluate(() => window.__mission.sim.alive[0]) >= 32) break;
-      const point = await fieldPoint({ x: spawn.x + dx, z: spawn.z + dz });
-      await page.touchscreen.tap(point.x, point.y);
-      for (let i = 0; i < 2; i++) await tapAgain(point);
-    }
-    await page.locator('[data-deploy]:enabled').waitFor();
-    await page.getByRole('button', { name: 'Deploy', exact: true }).tap();
-    await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
-    if (aim) {
-      await page.locator('[data-upgrade="smoke"]').tap();
-      const field = await page.locator('#viewport canvas').boundingBox();
-      const x = field.x + field.width / 2, y = field.y + field.height / 2;
-      await page.touchscreen.tap(x, y);
-      const quote = page.locator('[data-scale-quote]');
-      await quote.waitFor();
-      assert.match(await quote.textContent(), /\d+ cr/);
-      await page.touchscreen.tap(x, y);
-      await page.waitForFunction(() => window.__mission.sim.abilities.totalCasts === 1);
-      await button('Pause battle').tap();
-      assert.equal(await page.getByRole('dialog').isVisible(), false, 'pausing leaves the battlefield open');
-      await page.locator('#battle-app [data-back]').tap();
-      await page.getByRole('dialog').getByRole('button', { name: 'Resume battle', exact: true }).tap();
-    }
-    const result = await page.evaluate(() => {
-      const { sim } = window.__mission;
-      for (let i = 0; i < 2400 && sim.result === 'running'; i++) sim.step();
-      return sim.result;
-    });
-    assert.equal(result, 'plutonians');
-    await heading('Victory').waitFor();
-  };
-  /** Back out of the simulator to the Settings screen it was opened from, then to C&C. */
-  const leaveSimulator = async () => {
-    await button('Back to menu').tap();
-    await heading('Settings').waitFor();
+    const ctx = await context({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    await ctx.addInitScript(({ key, value }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+      const controls = 'pluto-battle-controls-mobile-v1';
+      if (!localStorage.getItem(controls)) localStorage.setItem(controls, 'tap-to-scale');
+    }, { key: saveKey, value: staleSave });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const menu = shipMenu(page);
+    const { button, heading } = menu;
+    // Legacy placement remains covered by the button navigation tests. This run uses the live cockpit.
+    const url = new URL(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
+    url.searchParams.set('catalog', 'epsilon-three-site');
+    await playLoop(page, url.href, 3, { onFirstResults: checkFirstReport });
+    assert.equal(await page.locator('[data-map-kind="site"][data-status="won"]').count(), 3);
     await menu.back();
-    await button('Attack').waitFor();
-  };
+    await menu.planet(primary.id).and(page.locator('[data-status="captured"]')).waitFor();
+    await button('Armory').tap();
+    await heading('Armory').waitFor();
+    await button(/Unlock Smokescreen/, false).tap();
+    await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
+    await menu.back();
+    await menu.simulator();
+    assert.equal(await page.locator('[data-upgrade="sniper"]').isEnabled(), true);
+    assert.equal(await page.locator('[data-upgrade="rocket"]').isEnabled(), false);
+    assert.equal(await page.locator('[data-upgrade="smoke"]').isEnabled(), true);
+    assert.equal(await page.locator('[data-upgrade="truck"]').isDisabled(), true);
+    assert.deepEqual(await page.evaluate(() => {
+      const { equipment, setEquipment, restartMap } = window.__battle;
+      for (const army of equipment) { army.sniper = 60; army.shotgun = 100; }
+      setEquipment(equipment); restartMap();
+      return window.__battle.sim.equipment.map(army => [army.sniper, army.shotgun]);
+    }), [[60, 0], [60, 0]]);
+    await menu.leaveSimulator();
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
+    await page.reload();
+    await menu.enter();
+    assert.equal(await menu.balance(), '100 cr');
+    assert.equal(await page.locator('[data-status="captured"]').count(), 0);
+    await button('Armory').tap();
+    await heading('Armory').waitFor();
+    assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true, 'The Armory is available before a capture.');
+    await menu.back();
 
-  await page.goto(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
-  await button('Start').waitFor({ timeout: 60000 });
-  await menu.enter();
-  await button('Armory').tap();
-  await heading('Armory').waitFor();
-  assert.equal(await menu.balance(), '100 cr');
-  // The Armory has no campaign gate, and nothing bought persists across a reload: 100 cr buys Smokescreen.
-  assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true);
-  await menu.back();
-  await button('Attack').tap();
-  await heading('Choose a planet').waitFor();
-  // The stale version 1 save is replaced by a fresh campaign: every planet starts Available.
-  assert.equal(await menu.planetStatus(primary.id).textContent(), 'Available');
-  assert.equal(await menu.planetStatus(secondary.id).textContent(), 'Available');
-  await menu.planet(primary.id).tap();
-  await heading(primary.name).waitFor();
-  // Back from a planet's missions reaches the planet list, then C&C.
-  await menu.back();
-  await heading('Choose a planet').waitFor();
-  await menu.back();
-  await button('Armory').tap();
-  assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true, 'Opening a planet does not gate the Armory.');
-  await menu.back();
-  // Simulator restores the menu and cannot apply locked loadouts, commands or hotkeys.
-  await menu.simulator();
-  assert.equal(await page.evaluate(() => window.__battle.sim.tick), 0);
-  await page.getByRole('button', { name: 'Battle tuning' }).tap();
-  await page.locator('#tuning-panel').waitFor();
-  await page.getByRole('button', { name: 'Battle tuning' }).tap();
-  await page.keyboard.press('1');
-  assert.equal(await page.evaluate(() => window.__battle.upgrade), null);
-  assert.deepEqual(await page.evaluate(() => window.__battle.sim.equipment.map(side => side.sniper)), [0, 0]);
-  await button('Start simulation').tap();
-  await page.waitForFunction(() => window.__battle.sim.tick > 1);
-  await leaveSimulator();
-  await button('Armory').tap();
-  await heading('Armory').waitFor();
-  assert.equal(await menu.balance(), '100 cr');
-  await menu.back();
-  // Attack opens the planet list; the planet opens its missions with the first playable one already chosen.
-  await button('Attack').tap();
-  await menu.planet(primary.id).tap();
-  await menu.chosenMission(first.id).waitFor();
-  assert.equal(await page.locator('[data-launch="simulate"]').isVisible(), true);
-  await page.locator('[data-launch="live"]').tap();
-  await page.waitForFunction(() => window.__mission?.deploying);
-  await uncovered();
-  const battlefield = page.locator('#viewport');
-  const fieldPoint = position => page.evaluate(position => {
-    const { sim, renderer } = window.__mission;
-    const x = sim.grid.halfWidth * (position.x / 50 - 1), z = sim.grid.halfDepth * (position.z / 50 - 1);
-    const screen = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
-    const rect = document.querySelector('#viewport canvas').getBoundingClientRect();
-    return { x: rect.left + screen.x, y: rect.top + screen.y };
-  }, position);
-  const assertSceneOnly = async () => {
-    // Only the deploy screen's Back button (top left) sits over the scene.
-    assert.deepEqual(await page.locator('#battle-app button:visible').allTextContents(), ['Back'], 'Empty deployment shows only the scene and Back.');
-    assert.equal(await page.locator('.mission-hud').isVisible(), false);
-    assert.equal(await page.locator('.deploy-remove').count(), 0);
-    assert.deepEqual(await page.locator('.deploy-label.enemy').allTextContents(), first.groups.map(group => `${group.name} · ${group.count}`));
-    assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 0);
-  };
-  await assertSceneOnly();
-  const beforePlacement = await battlefield.boundingBox();
-  const point = await fieldPoint(first.zones[0]);
-  await page.touchscreen.tap(point.x, point.y);
-  await page.locator('[data-deploy]:enabled').waitFor();
-  assert.deepEqual(await page.locator('#battle-app button:visible:not(.deploy-remove)').allTextContents(), ['Clear All', 'Deploy', 'Back']);
-  assert.equal(await page.getByRole('button', { name: 'Remove connected group, 5 soldiers', exact: true }).isVisible(), true);
-  assert.deepEqual(await battlefield.boundingBox(), beforePlacement, 'The buttons overlay the scene without shrinking it.');
-  assert.equal(await page.locator('.deploy-panel').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
-  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 5);
-  await tapAgain(point);
-  await page.locator('[data-deploy]:enabled').waitFor();
-  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10);
-  // Repeated placements at one point touch, so they share one X that removes both.
-  assert.equal(await page.locator('.deploy-remove').count(), 1, 'Groups at the same point share one X button.');
-  assert.equal(await page.evaluate(() => window.__mission.deployment.plan.zones.length), 2, 'The plan keeps each placement.');
-  await page.getByRole('button', { name: 'Remove connected group, 10 soldiers', exact: true }).tap();
-  await assertSceneOnly();
-  await page.touchscreen.tap(point.x, point.y);
-  await tapAgain(point);
-  await page.locator('[data-deploy]:enabled').waitFor();
-  // Escape retains the desktop exit path without displaying a menu button on the scene.
-  await page.keyboard.press('Escape');
-  await page.getByRole('dialog').getByRole('button', { name: 'Return to menu' }).tap();
-  await launchLive(first);
-  await page.locator('[data-deploy]:enabled').waitFor();
-  assert.equal(await page.evaluate(() => window.__mission.sim.alive[0]), 10, 'Resuming keeps committed soldiers.');
-  await button('Clear All').tap();
-  await assertSceneOnly();
-  await page.locator('.deploy-panel').waitFor({ state: 'hidden' });
-  await win();
-  const overlay = page.locator('.mission-result');
-  /**
-   * A3: minimize hides the card and its scrim behind one labeled restore control, lets the camera move over the final
-   * battlefield (no buying: the equipment bar stays hidden and pause stays off), and restore (the button or Back)
-   * brings back the same card, sections and scroll. Nothing is accepted, retried, navigated to or granted.
-   */
-  const minimizeAndRestore = async ({ card, minimize, restore, name, keep, scrolls = false }) => {
-    const sections = () => card.evaluate(node => [...node.querySelectorAll('details')].map(details => details.open));
-    const snapshot = () => page.evaluate(() => ({ url: location.href, result: window.__mission.result?.outcome, sim: window.__mission.sim.result, credits: document.querySelector('.mission-hud')?.textContent,
-      cards: document.querySelectorAll('.mission-result > .campaign-page').length, text: document.querySelector('.mission-result > .campaign-page').textContent }));
-    await card.evaluate(node => { node.scrollTop = node.scrollHeight; });
-    const open = await sections(), scroll = await card.evaluate(node => node.scrollTop), before = await snapshot();
-    if (scrolls) assert.ok(scroll > 0, `The ${name} card is scrolled before minimizing.`);
-    await card.getByRole('button', { name: minimize, exact: true }).tap();
-    const restoreButton = page.getByRole('button', { name: restore, exact: true });
-    await restoreButton.waitFor();
-    assert.equal(await card.isVisible(), false, `The minimized ${name} card is hidden.`);
-    assert.equal(await overlay.evaluate(node => [getComputedStyle(node).backgroundImage, getComputedStyle(node).pointerEvents].join()), 'none,none', `The minimized ${name} drops its scrim and lets the battlefield take input.`);
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset.restore), '', 'Focus moves to the restore control.');
-    const restoreBox = await restoreButton.boundingBox();
-    assert.ok(restoreBox.height >= 44 && restoreBox.y + restoreBox.height <= 915, `The restore control is a touch target on screen: ${JSON.stringify(restoreBox)}`);
-    assert.equal(await page.locator('.mission-equipment').isVisible(), false, 'No equipment can be bought on the final battlefield.');
-    assert.equal(await page.locator('.mission-hud [data-pause], .mission-hud .mission-pause').evaluateAll(items => items.every(item => item.disabled || item.hidden)), true, 'Pause cannot resume combat.');
-    await page.screenshot({ path: `artifacts/campaign-${name}-minimized.png` });
-    const camera = () => page.evaluate(() => window.__mission.renderer.camera.position.toArray().map(value => value.toFixed(3)).join());
-    const field = await page.locator('#viewport canvas').boundingBox(), from = await camera();
-    await page.mouse.move(field.x + field.width / 2, field.y + field.height * .6);
-    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 240); await page.waitForTimeout(60); }
-    await page.waitForFunction(from => window.__mission.renderer.camera.position.toArray().map(value => value.toFixed(3)).join() !== from, from, { timeout: 5000 });
-    assert.notEqual(await camera(), from, 'The camera can inspect the battlefield behind a minimized card.');
-    await page.touchscreen.tap(field.x + field.width / 2, field.y + field.height * .6);
-    assert.deepEqual(await snapshot(), before, `Minimizing the ${name} changes nothing behind it.`);
-    // Back restores a minimized card instead of leaving it.
-    await page.keyboard.press('Escape');
-    await card.waitFor();
-    assert.equal(await restoreButton.isVisible(), false);
-    await card.getByRole('button', { name: minimize, exact: true }).tap();
-    await restoreButton.tap();
-    await card.waitFor();
-    assert.deepEqual(await sections(), open, `Restore keeps the ${name}'s open sections.`);
-    assert.equal(await card.evaluate(node => node.scrollTop), scroll, `Restore keeps the ${name}'s scroll.`);
-    assert.equal(await keep(), true);
-    assert.deepEqual(await snapshot(), before, `Restoring the ${name} changes nothing.`);
-    await page.screenshot({ path: `artifacts/campaign-${name}-restored.png` });
-  };
-  const report = overlay.locator('.report-page');
-  const creditSummary = report.locator('summary').filter({ hasText: /^Credits \d[\d,]* cr remaining$/ });
-  const soldierSummary = report.locator('summary').filter({ hasText: /^Soldiers \d[\d,]* remaining$/ });
-  const startingBalance = report.getByText('Starting balance', { exact: true });
-  const equipment = report.getByRole('heading', { name: 'Equipment', exact: true });
-  assert.equal(await button('Menu').count(), 0);
-  // Like the campaign victory: a light vignette over the battlefield and one hologram panel; nothing inside it is filled.
-  const assertTransparent = async () => {
-    const [vignette, panel, ...layers] = await overlay.evaluate(node => [
-      getComputedStyle(node).backgroundImage, getComputedStyle(node.querySelector('.report-page')).backgroundColor,
-      ...[...node.querySelectorAll('.report-section, .report-details')].map(layer => getComputedStyle(layer).backgroundColor)]);
-    assert.match(vignette, /radial-gradient/, 'The results overlay is a vignette.');
-    assert.notEqual(panel, 'rgba(0, 0, 0, 0)', 'The report is a hologram panel.');
-    assert.ok(layers.every(color => color === 'rgba(0, 0, 0, 0)'), `Report sections should be transparent: ${layers.join(', ')}`);
-  };
-  await assertTransparent();
-  // Kills, Plutonian deaths and the signed credit change are readable with both sections collapsed.
-  for (const label of ['Kills', 'Plutonian deaths', 'Credit change']) assert.equal(await report.locator('.report-stats dt').getByText(label, { exact: true }).isVisible(), true, `${label} is always visible`);
-  assert.match(await report.locator('[data-stat="credits"] dd').textContent(), /^([+−]\d[\d,]*|0) cr$/);
-  // A3: the card sits at the top of the safe area, leaving the final battlefield visible below it.
-  const cardBox = await report.boundingBox();
-  assert.ok(cardBox.y <= 24 && cardBox.y + cardBox.height < 915 - 200, `The collapsed results sit at the top: ${JSON.stringify(cardBox)}`);
-  await page.screenshot({ path: 'artifacts/campaign-report.png' });
-  assert.equal(await startingBalance.isVisible(), false);
-  assert.equal(await equipment.isVisible(), false);
-  await creditSummary.tap();
-  await startingBalance.waitFor();
-  assert.equal(await equipment.isVisible(), false);
-  await creditSummary.tap();
-  assert.equal(await startingBalance.isVisible(), false);
-  await soldierSummary.tap();
-  await equipment.waitFor();
-  await assertTransparent();
-  // The equipment table's Kills column stays inside the card on portrait phones (A2).
-  const gearTable = report.locator('table.report-gear');
-  assert.equal(await gearTable.locator('thead th').last().textContent(), 'Kills');
-  assert.equal(await gearTable.locator('thead th').last().isVisible(), true);
-  for (const width of [412, 360, 320]) {
-    await page.setViewportSize({ width, height: 915 });
-    const box = await gearTable.evaluate(table => ({ overflow: table.scrollWidth - table.parentElement.clientWidth, right: table.getBoundingClientRect().right, view: innerWidth }));
-    assert.ok(box.overflow <= .5 && box.right <= box.view + .5, `The equipment table fits a ${width} px portrait phone: ${JSON.stringify(box)}`);
-    if (width === 320) { await gearTable.scrollIntoViewIfNeeded(); await page.screenshot({ path: 'artifacts/campaign-report-equipment.png' }); }
-  }
-  await page.setViewportSize({ width: 412, height: 915 });
-  await page.screenshot({ path: 'artifacts/campaign-report-expanded.png' });
-  // With the long Soldier report open, the card scrolls inside the safe area; minimize keeps that scroll.
-  await report.locator('.report-roster > summary').tap();
-  await minimizeAndRestore({ card: report, minimize: 'Minimize results', restore: 'Show results', name: 'report', keep: () => button('Continue').isEnabled(), scrolls: true });
-  await report.locator('.report-roster > summary').tap();
-  await report.evaluate(node => { node.scrollTop = 0; });
-  assert.equal(await report.getByText('Casualties', { exact: true }).isVisible(), true);
-  assert.equal(await report.getByText('Enemies killed', { exact: true }).isVisible(), true);
-  await soldierSummary.tap();
-  assert.equal(await equipment.isVisible(), false);
-  assert.equal(await button('Continue').isEnabled(), true);
-  assert.equal(await button('Retry').count(), 0, 'Live results cannot be retried.');
-  if (process.argv.includes('--deployment-only')) {
+    await menu.simulator();
+    assert.equal(await page.evaluate(() => window.__battle.sim.tick), 0);
+    await button('Battle tuning').tap();
+    await page.locator('#tuning-panel').waitFor();
+    await button('Battle tuning').tap();
+    await page.keyboard.press('1');
+    assert.equal(await page.evaluate(() => window.__battle.upgrade), null, 'A hotkey cannot activate locked gear.');
+    assert.deepEqual(await page.evaluate(() => window.__battle.sim.equipment.map(side => side.sniper)), [0, 0]);
+    await button('Start simulation').tap();
+    await page.waitForFunction(() => window.__battle.sim.tick > 1);
+    await menu.leaveSimulator();
+    assert.equal(await menu.balance(), '100 cr', 'Training leaves the campaign balance unchanged.');
     assert.deepEqual(errors, []);
     await ctx.close();
-    await browser.close();
-    console.log('Deployment browser smoke passed: scene-only entry, tap placement, floating buttons, clear, resume, launch and live results.');
-    process.exit(0);
-  }
-  await button('Continue').tap();
-  await heading('Armory').waitFor();
-  await button(/Unlock Smokescreen/, false).tap();
-  await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
-  // Back from the post-mission Armory reaches that planet's missions, with the unwon finale chosen; Back again lists the planets.
-  await menu.back();
-  await menu.chosenMission(finale.id).waitFor();
-  await menu.back();
-  await heading('Choose a planet').waitFor();
-  assert.equal(await menu.planetStatus(primary.id).textContent(), 'In progress');
-  await menu.planet(primary.id).tap();
-  await launchLive(finale);
-  await win(true, finale.spawn);
-  /*
-   * A4: newly unlocked equipment gets one brief sheen. Motion is allowed for this victory; every victory card render and
-   * sheen animation event is logged, so the sweep is shown to play exactly once, resume (never restart) across re-renders,
-   * skip the credit award, and stay gone after minimize/restore and reduced-motion toggles.
-   */
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.evaluate(() => {
-    const log = window.__sheenLog = { renders: [], events: [] };
-    for (const type of ['animationstart', 'animationend', 'animationcancel']) document.addEventListener(type, event => {
-      if (event.animationName === 'equipment-sheen') log.events.push({ type, t: performance.now(), pseudo: event.pseudoElement });
-    }, true);
-    new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (node.classList?.contains('victory-page')) {
-      const unlock = node.querySelector('.campaign-unlock');
-      log.renders.push({ t: performance.now(), sheen: unlock?.classList.contains('equipment-sheen') ?? false, delay: unlock?.style.getPropertyValue('--sheen-delay') ?? '',
-        others: node.querySelectorAll('.equipment-sheen:not(.campaign-unlock)').length });
-    } }).observe(document.body, { childList: true, subtree: true });
-  });
-  await button('Accept victory').tap();
-  await heading('Campaign victory').waitFor();
-  const unlock = page.locator('.mission-result > .victory-page .campaign-unlock');
-  assert.equal(await unlock.getByRole('heading', { name: 'Equipment unlocked', exact: true }).isVisible(), true);
-  assert.equal(await unlock.getAttribute('data-new-equipment'), String(primary.rewards.length), 'Every reward is new to this army.');
-  // Mid-sheen frames: the band passes behind the reward text (artifacts/campaign-victory-sheen-*.png).
-  for (const [i, at] of [450, 750, 1050].entries()) {
-    await page.waitForFunction(at => performance.now() - window.__sheenLog.renders[0].t >= at, at);
-    await unlock.screenshot({ path: `artifacts/campaign-victory-sheen-${i + 1}.png` });
-    if (i === 1) await page.screenshot({ path: 'artifacts/campaign-victory-sheen.png' });
-  }
-  await page.waitForFunction(() => window.__sheenLog.events.some(event => event.type === 'animationend'), null, { timeout: 5000 });
-  const sheen = await page.evaluate(() => window.__sheenLog);
-  assert.ok(sheen.renders.length >= 1 && sheen.renders[0].sheen, `The first victory render starts the sheen: ${JSON.stringify(sheen)}`);
-  assert.ok(sheen.renders.every(render => render.others === 0), 'Only the equipment award sheens (not credits).');
-  const delays = sheen.renders.filter(render => render.sheen).map(render => parseInt(render.delay));
-  assert.ok(delays.every((delay, i) => i === 0 || delay <= delays[i - 1]), `Re-renders resume the sweep instead of restarting it: ${delays}`);
-  assert.equal(sheen.events.filter(event => event.type === 'animationend').length, 1, `The sheen finishes exactly once: ${JSON.stringify(sheen.events)}`);
-  assert.equal(await unlock.evaluate(node => node.classList.contains('equipment-sheen')), false, 'The finished sheen is removed.');
-  // Each unlocked item shows its equipment icon, as on the campaign selection card.
-  assert.equal(await page.locator('.campaign-award .campaign-reward strong svg').count(), primary.rewards.length);
-  await page.screenshot({ path: 'artifacts/campaign-victory.png' });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await minimizeAndRestore({ card: page.locator('.mission-result > .victory-page'), minimize: 'Minimize campaign victory', restore: 'Show victory', name: 'victory', keep: () => button('Return to Ship').isEnabled() });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.waitForTimeout(400);
-  const after = await page.evaluate(() => ({ starts: window.__sheenLog.events.filter(event => event.type === 'animationstart').length, renders: window.__sheenLog.renders.slice(),
-    running: document.getAnimations().filter(animation => animation.animationName === 'equipment-sheen').length, classed: document.querySelectorAll('.equipment-sheen').length }));
-  assert.deepEqual([after.starts, after.running, after.classed], [sheen.events.filter(event => event.type === 'animationstart').length, 0, 0], 'Minimize, restore and motion-setting changes never replay the sheen.');
-  assert.ok(after.renders.slice(sheen.renders.length).every(render => !render.sheen), 'Later re-renders of this victory never sheen.');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await button('Return to Ship').tap();
-  await heading('Choose a planet').waitFor();
-  assert.equal(await menu.planetStatus(primary.id).textContent(), 'Completed');
-  await menu.back();
-  await menu.simulator();
-  assert.equal(await page.locator('[data-upgrade="sniper"]').isEnabled(), true);
-  assert.equal(await page.locator('[data-upgrade="rocket"]').isEnabled(), true);
-  assert.equal(await page.locator('[data-upgrade="smoke"]').isEnabled(), true);
-  assert.equal(await page.locator('[data-upgrade="truck"]').isDisabled(), true);
-  assert.deepEqual(await page.evaluate(() => {
-    const { equipment, setEquipment, restartMap } = window.__battle;
-    for (const army of equipment) { army.sniper = 60; army.shotgun = 100; }
-    setEquipment(equipment); restartMap();
-    return window.__battle.sim.equipment.map(army => [army.sniper, army.shotgun]);
-  }), [[60, 0], [60, 0]]);
-  await leaveSimulator();
-  await button('Armory').tap();
-  await heading('Armory').waitFor();
-  const balance = await menu.balance();
-  await menu.back();
-  await button('Attack').tap();
-  // Missions are picked freely from any campaign: another planet opens with nothing to start or abandon.
-  assert.equal(await menu.planetStatus(secondary.id).textContent(), 'Available');
-  await menu.planet(secondary.id).tap();
-  await menu.chosenMission(secondary.levels[0]).waitFor();
-  await menu.back();
-  await menu.back();
-  await button('Armory').tap();
-  await heading('Armory').waitFor();
-  assert.equal(await menu.balance(), balance);
-  assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
-  await page.reload();
-  await button('Start').waitFor({ timeout: 60000 });
-  await menu.enter();
-  await button('Armory').tap();
-  await heading('Armory').waitFor();
-  assert.equal(await menu.balance(), '100 cr');
-  // The Armory has no campaign gate, and nothing bought persists across a reload: 100 cr buys Smokescreen.
-  assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true);
-  await menu.back();
-  await button('Attack').tap();
-  assert.equal(await menu.planetStatus(primary.id).textContent(), 'Available');
-  assert.equal(await menu.planetStatus(secondary.id).textContent(), 'Available');
-  assert.deepEqual(errors, []);
-  await ctx.close();
 
-  // Phone sizes: a small phone upright and a common Android phone turned sideways.
-  for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }]) {
-    const ctx = await context({ viewport, isMobile: true, hasTouch: true });
-    const page = await ctx.newPage();
-    const { button, heading, planet } = shipMenu(page);
-    const inside = (box, message) => assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + .5 && box.y >= 0 && box.y + box.height <= viewport.height + .5,
-      `${message} at ${viewport.width}×${viewport.height}`);
-    await page.goto(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
-    const start = button('Start');
-    await start.waitFor({ timeout: 60000 });
-    inside(await start.boundingBox(), 'Start is on screen');
-    await start.focus(); await page.keyboard.press('Enter');
-    await button('Attack').waitFor({ timeout: 30000 });
-    const controls = await page.locator('.ship-main-menu button').evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
-    assert.equal(controls.length, 4);
-    for (const [i, box] of controls.entries()) {
-      assert.ok(box.width >= 48 && box.height >= 48, 'Main menu buttons are large touch targets.');
-      inside(box, 'Main menu buttons are on screen');
-      if (i) assert.ok(controls[i - 1].bottom <= box.top, 'Main menu buttons should not overlap.');
+    for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }]) {
+      const phone = await context({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      const screen = await phone.newPage();
+      const { button, heading, planet } = shipMenu(screen);
+      const inside = async (locator, label) => {
+        const box = await locator.boundingBox();
+        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width + .5 &&
+          box.y + box.height <= viewport.height + .5, `${label} fits at ${viewport.width}×${viewport.height}`);
+        return box;
+      };
+      await screen.goto(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
+      await button('Start').waitFor({ timeout: 60000 });
+      await inside(button('Start'), 'Start');
+      await button('Start').press('Enter');
+      await screen.locator('.bridge-dock').waitFor({ timeout: 30000 });
+      const dockButtons = await screen.locator('.bridge-dock button').all();
+      assert.equal(dockButtons.length, 3);
+      let right = 0;
+      for (const item of dockButtons) {
+        const box = await inside(item, 'Ship button');
+        assert.ok(box.width >= 44 && box.height >= 40, 'Ship buttons have a usable touch target.');
+        assert.ok(box.x >= right, 'Ship buttons do not overlap.');
+        right = box.x + box.width;
+      }
+      await button('Armory').tap();
+      await heading('Armory').waitFor();
+      await inside(screen.locator('.ship-continue'), 'Armory Continue');
+      await button('Back').press('Enter');
+
+      await planet(primary.id).press('Enter');
+      const travel = screen.locator('[data-travel]');
+      await inside(travel, 'Attack');
+      await inside(button('Cancel'), 'Cancel');
+      await button('Cancel').tap();
+      await screen.locator('.bridge-card').waitFor({ state: 'hidden' });
+      assert.match(await screen.locator('.ship-bar h1').innerText(), /Above Pluto/);
+      await planet(primary.id).press('Enter');
+      await travel.tap();
+      const site = screen.locator('[data-map-kind="site"]:not([data-off])').first();
+      await site.press('Enter');
+      const deploy = screen.locator('[data-launch="live"]');
+      await inside(deploy, 'Deploy');
+      await inside(button('Close'), 'Close');
+      assert.match(await deploy.innerText(), /Losses are permanent/i);
+      assert.equal(await screen.locator('[data-launch="simulate"]').count(), 0);
+      await phone.close();
     }
-    await button('Armory').focus(); await page.keyboard.press('Enter');
-    await heading('Armory').waitFor();
-    inside(await page.locator('.ship-continue').boundingBox(), 'The Armory Continue button stays on screen');
-    await page.locator('.ship-menu-ui [data-back]').focus(); await page.keyboard.press('Enter');
-    await button('Attack').focus(); await page.keyboard.press('Enter');
-    await heading('Choose a planet').waitFor();
-    await planet(primary.id).focus(); await page.keyboard.press('Enter');
-    await heading(primary.name).waitFor();
-    inside(await page.locator('.ship-menu-ui [data-back]').boundingBox(), 'Back is on screen');
-    inside(await page.locator('.ship-menu .ship-panel').boundingBox(), 'The mission panel fits the screen');
-    await ctx.close();
-  }
   }
   for (const host of process.env.BATTLE_URL ? [] : ['native', 'web']) {
     const hostedPrefix = '/releases/test-game/v1/';
@@ -541,15 +276,14 @@ try {
     }
     const game = host === 'web' ? page.frameLocator('iframe') : page;
     const menu = shipMenu(game);
-    const heading = menu.heading('Choose a planet');
-    const campaign = game.getByRole('heading', { name: primary.name, exact: true, level: 1 });
+    const heading = menu.planet(primary.id);
+    const campaign = game.locator('[data-map-kind="site"]:not([data-off])').first();
     const openPlanet = async () => {
       await menu.button('Start').waitFor({ timeout: 60000 });
       await menu.button('Start').press('Enter');
-      await menu.button('Attack').waitFor({ timeout: 30000 });
-      await menu.button('Attack').press('Enter');
       await heading.waitFor();
-      await menu.planet(primary.id).press('Enter');
+      await heading.press('Enter');
+      await game.locator('[data-travel]').click();
       await campaign.waitFor();
     };
     const ui = game.locator('.ship-menu-ui');
@@ -565,7 +299,7 @@ try {
 
     const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
     await menu.back(); await heading.waitFor();
-    await menu.back(); await menu.button('Settings').waitFor();
+    await menu.button('Settings').waitFor();
     await menu.button('Settings').press('Enter');
     await menu.button('Combat simulator').press('Enter');
     await menu.button('Start simulation').waitFor();
@@ -573,14 +307,14 @@ try {
     await menu.button('Back to menu').press('Enter');
     await menu.heading('Settings').waitFor();
     await menu.back();
-    await menu.button('Attack').press('Enter');
-    await menu.planet(primary.id).press('Enter');
-    await menu.chosenMission(first.id).waitFor();
+    await heading.press('Enter');
+    await game.locator('[data-travel]').click();
+    await campaign.press('Enter');
     await game.locator('[data-launch="live"]').press('Enter');
     const mission = game.locator('.mission-battle');
     await mission.waitFor();
     assert.equal(await paddingTop('.mission-battle'), '0px');
-    assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '0px');
+    assert.equal(await mission.evaluate(node => getComputedStyle(node).paddingBottom), '20px');
     await page.setViewportSize({ width: 915, height: 412 });
     assert.equal(await paddingTop('.mission-battle'), '0px');
     // Hosted builds keep the campaign in RUN app storage: each load reads it once, and browsing menus and opening a
@@ -589,7 +323,7 @@ try {
     assert.deepEqual(hostErrors, []);
     await ctx.close();
   }
-  console.log(process.env.BATTLE_HOST_ONLY ? 'Hosted native/web campaign browser smoke passed.' : 'Campaign browser smoke passed at 412×915, 320×568 and 915×412.');
+  console.log(process.env.BATTLE_HOST_ONLY ? 'Hosted native/web campaign browser smoke passed.' : 'Three-site capture, simulator, reload, phone layouts and mock hosts passed.');
 } catch (error) {
   for (const context of browser.contexts()) for (const page of context.pages()) {
     console.log('Campaign failure URL:', page.url());

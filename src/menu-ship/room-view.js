@@ -7,6 +7,7 @@ import { createTicker, TICKER_RING } from './room-ticker.js';
 import { createButtonPanels } from './room-buttons.js';
 import { createRoomCrew } from './room-crew.js';
 import { createMapLife } from './map-life.js';
+import { createHoloMap } from './holo-map.js';
 
 // One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
 // down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
@@ -57,7 +58,7 @@ export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight,
 const HOLO_BODY = /^ccmp_(p\d|sun|beard|eyes)/;
 const holoUniforms = { uHoloT: { value: 0 }, uHoloMotion: { value: 1 } };
 const reduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-function holoPatch(mat, k = 1) { // k scales the glow (the sun's face needs less or it washes out)
+export function holoPatch(mat, k = 1) { // k scales the glow (the sun's face needs less or it washes out)
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, holoUniforms);
     shader.vertexShader = shader.vertexShader
@@ -161,6 +162,8 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   });
   // The map's sun faces the camera and scowls; it and the planets bob (after the holo materials are in place).
   const mapLife = createMapLife(group);
+  // The table is the game's map: real campaign bodies replace the baked decorative planets (holo-map.js).
+  const holoMap = createHoloMap(group, { holoPatch });
   // The ticker ring on the floor round the projector base.
   const projector = group.getObjectByName('projector');
   const box = new THREE.Box3();
@@ -195,6 +198,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
       return Math.max(MAP_CAMERA.minRadius, limit);
     },
     get mapLife() { return mapLife; },
+    get holoMap() { return holoMap; },
     // camera and dt drive the map's sun and planets; without a camera the sun keeps its authored gaze.
     update(lightP, camera = null, dt = 0) {
       group.visible = lightP > 0;
@@ -203,6 +207,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
       ticker.update(lightP);
       if (lightP > 0) crew.update(!reduceMotion?.matches);
       if (lightP > 0) mapLife.update(camera, dt, !reduceMotion?.matches);
+      if (lightP > 0 && camera) holoMap?.update(camera, dt, !reduceMotion?.matches, performance.now() / 1000);
       buttons.update(lightP);
       fill.intensity = 180 * lightP;
       roomKey.intensity = 1.6 * lightP;

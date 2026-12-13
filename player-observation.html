@@ -212,7 +212,7 @@
         return `<td class="po-number">${cell.players}<span class="po-sub">${cell.percent === null ? '—' : cell.percent + '%'}</span></td>`;
       }).join('') + '</tr>').join('')
       : `<tr><td colspan="1" class="po-empty">${data.funnel.downloadedAtUtc
-        ? platform !== 'all' && data.platforms.all.funnel ? `The latest funnel download has no ${PLATFORMS[platform].toLowerCase()} players.` : 'The latest funnel download has no <code>starter_campaign_v2</code> rows yet. Builds with this funnel have to be played first.'
+        ? platform !== 'all' && data.platforms.all.funnel ? `The latest funnel download has no ${PLATFORMS[platform].toLowerCase()} players.` : 'The latest download has no starter campaign funnel rows yet. A build with the funnel has to be played first.'
         : 'No funnel downloaded yet. Press Refresh (needs <code>rundot</code> signed in).'}</td></tr>`;
 
     // Builds come from the data: newest first, "Unknown build" (records saved before builds had IDs) last.

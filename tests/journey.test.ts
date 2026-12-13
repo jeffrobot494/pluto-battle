@@ -14,9 +14,9 @@ test('the entry funnel counts once per open while repeated missions remain obser
   const { journey, events, steps } = setup();
   for (const step of ENTRY_STEPS) journey.checkpoint(step, { campaign_id: STARTER_CAMPAIGN_ID, mode: 'live' });
   journey.checkpoint('mission_started', { campaign_id: STARTER_CAMPAIGN_ID, mission_id: 'second', mode: 'simulate' });
-  assert.deepEqual(steps.map(entry => entry.step), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepEqual(steps.map(entry => entry.step), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   assert.ok(steps.every(entry => entry.funnel === ENTRY_FUNNEL));
-  assert.equal(steps.at(-1)!.name, 'campaign_results_viewed');
+  assert.equal(steps.at(-1)!.name, 'capture_viewed');
   assert.equal(LEGACY_ENTRY_STEPS[3], 'campaign_screen_viewed', 'historical step 4 remains interpretable');
   assert.equal(events.filter(event => event.name === 'mission_started').length, 2);
   assert.equal(events.at(-1)!.payload.mission_id, 'second');
@@ -52,10 +52,10 @@ test('player traits ride on every later event without being replaced by screen c
   const { journey, events } = setup();
   journey.describePlayer({ returning: true });
   journey.view('mission_select', { campaign_id: STARTER_CAMPAIGN_ID });
-  journey.checkpoint('planet_selected', { resumed: true });
+  journey.checkpoint('site_selected', { resumed: true });
   assert.equal(events.at(-1)!.payload.returning, true);
   assert.equal(events.at(-1)!.payload.campaign_id, STARTER_CAMPAIGN_ID);
-  assert.ok(journey.hasReached('planet_selected'));
+  assert.ok(journey.hasReached('site_selected'));
   assert.ok(!journey.hasReached('mission_started'));
 });
 
@@ -63,13 +63,15 @@ test('other campaigns and simulated victories cannot count as starter completion
   const { journey, steps, events } = setup();
   for (const name of ENTRY_STEPS.slice(5)) journey.checkpoint(name, { campaign_id: 'another-campaign', mode: 'live' });
   assert.equal(steps.length, 0);
-  journey.checkpoint('campaign_results_viewed', { campaign_id: STARTER_CAMPAIGN_ID, mode: 'simulate' });
+  journey.checkpoint('capture_viewed', { campaign_id: STARTER_CAMPAIGN_ID, mode: 'simulate' });
   assert.equal(steps.length, 0);
+  journey.checkpoint('deploy_clicked', { campaign_id: STARTER_CAMPAIGN_ID, mode: 'live' });
+  assert.equal(steps.length, 0, 'a v2-only name is an event, never a v3 step');
   journey.checkpoint('mission_started', { campaign_id: STARTER_CAMPAIGN_ID, mode: 'simulate' });
   assert.deepEqual(steps.map(s => s.step), [11]);
   journey.event('mission_finished', { outcome: 'sectoids', mode: 'simulate' });
   journey.end('hidden');
   assert.equal(events.at(-1)!.payload.last_action, 'mission_finished');
   assert.ok(!journey.hasReached('start_clicked'));
-  assert.ok(!journey.hasReached('campaign_results_viewed'));
+  assert.ok(!journey.hasReached('capture_viewed'));
 });

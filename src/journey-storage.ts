@@ -1,4 +1,4 @@
-import { ENTRY_STEPS, LEGACY_ENTRY_STEPS, type JourneyContext } from './journey.ts';
+import { ENTRY_STEPS, LEGACY_ENTRY_STEPS, V2_ENTRY_STEPS, type JourneyContext } from './journey.ts';
 
 /** A small opt-in extension of PlayerJourney, not a second tracker or a replay format. */
 export const JOURNEY_STORAGE_KEY = 'pluto-journey-proof-v1';
@@ -6,7 +6,7 @@ export const JOURNEY_DISCOVERY_MODE = 'player_sessions_v1';
 export const MAX_SESSION_EVENTS = 64;
 export const MAX_STORED_SESSIONS = 3;
 const MAX_BYTES = 131_072;
-const selected = new Set<string>([...ENTRY_STEPS, 'mission_finished', 'mission_retreat', 'session_end', 'navigation_error']);
+const selected = new Set<string>([...ENTRY_STEPS, ...V2_ENTRY_STEPS, 'mission_finished', 'mission_retreat', 'session_end', 'navigation_error']);
 const readableEvents = new Set<string>([...selected, ...LEGACY_ENTRY_STEPS]);
 const contextKeys = ['campaign_id', 'campaign_run_id', 'mission_id', 'mission_index', 'mode', 'attempt_id',
   'attempt_number_in_open', 'first_attempt_in_open', 'soldier_count', 'trigger', 'stage', 'returning',

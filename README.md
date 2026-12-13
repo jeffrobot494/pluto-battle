@@ -35,7 +35,7 @@ Open **http://localhost:5181/**. For a phone on the same Wi-Fi, use the network 
 ```sh
 npm test          # deterministic simulation and collision checks
 npm run build    # TypeScript and production build
-npm run preview  # production preview on port 4180
+npm run preview  # Run-targeted production preview on port 4181
 npm run test:browser
 npm run build:browser-fixture
 npm run test:campaign:browser # builds with a test-only campaign library
@@ -64,13 +64,25 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 ## Play
 
-The default frontend is a simple button menu. Open **Campaign**, choose a planet, and click the ready mission to open deployment. **Main menu**, **Campaign**, **Armory**, and **Simulator** provide navigation without a 3D scene. Allocate soldiers to starting zones, then deploy. A post-battle **Retry level** restores the checkpoint. **Continue** commits the result and opens the Armory between missions. An accepted campaign victory promotes surviving soldiers and unlocks the planet’s equipment rewards. Campaign progress lasts for the current session and resets when the game reloads.
+Start above Pluto and enter Command & Control. Select a planet on the hologram to inspect it, then confirm **Attack** to travel there. Epsilon IV opens first. Rotate the planet to find a mission site or use **Next site** to cycle the markers. Select an available site, read the permanent-loss warning and tap **Deploy**.
 
-**Simulator** opens a paused sandbox using your campaign unlocks. **Back to menu** returns to the previous menu. The plain button menu is available at **http://localhost:5181/?frontend=buttons**. For unrestricted development and QA, open **http://localhost:5181/?sandbox=1**.
+In the cockpit, tap the ground to set the landing X. Tap **Launch** to send one soldier or hold it to send a stream. Combat starts on the first successful launch. Unlocked sniper and rocket arms can be selected directly. The battle menu offers **Plan deployment instead** before your first launch for squad orders, owned crewed vehicles and advance purchase placement. After launch, **Supplies** gives access to unlocked in-battle purchases and abilities.
 
-Frontend navigation now uses typed route context and a shared caller stack. Escape dismisses the current modal first, returns from menus/scenes to their caller, and delegates to the existing battle menu during a mission. Battle Results still require their explicit retry/accept action. See the [phase 1 navigation contract and checks](pluto-battle-ui-phase-1.md) for screen integration details.
+Live results save automatically. The compact result shows casualties, balance and honors while you look around the field. Expand it to review kills, spending and the roster, and promote tied eligible survivors individually or with **Promote All**. After a non-final win, **Next Mission** opens the next available briefing. **Return to Ship** restores the globe and becomes the main action after the final win. A capture shows the bonus, equipment and recurring contribution on the bridge. Closing the page before claiming an honor leaves that honor unclaimed.
 
-**Battle Honors:** after a live victory, the surviving deployed soldiers with the most mission kills appear in Mission Results. All ties qualify, including evacuated survivors; at least one kill is required. Browse tied soldiers and promote each individually. The card uses the canonical 3D soldier and rank armor, with a short fanfare, armor reveal, and animated health/aim/speed bonuses from Game Settings. Maximum-rank soldiers receive recognition without another promotion. The campaign-completion army promotion remains a separate bonus and is applied first, subject to the same rank cap. Live kills are saved with the battle result; each selected promotion is saved separately and only once. Simulated battles offer no promotions and keep no kills. Older soldiers start with zero recorded lifetime kills. Run `npm run test:promotions:browser` for portrait/desktop integration checks and captures under `artifacts/promotion-*.png`.
+The trial economy grants 10 credits and one recruit per captured planet per completed hour, using trusted Run time in the host. Each settlement pays up to 24 hours per planet. Full rosters still receive credits. The first trusted check initializes missing start times. Hosted campaigns use Run app storage. A standalone browser normally keeps progress for its current page session.
+
+The plain button frontend is available at [the local button menu](http://localhost:5181/?frontend=buttons). Open training from **Settings → Combat simulator** on the bridge. For unrestricted development use [the sandbox](http://localhost:5181/?sandbox=1). Dev and browser-test builds also accept `?catalog=epsilon-two-site` or `?catalog=epsilon-three-site` for isolated progression tests with borrowed missions. The authored catalog currently has one Epsilon IV mission.
+
+### Build-time rollback
+
+| Build setting | Effect |
+| --- | --- |
+| `VITE_BUTTON_MENU=1` | Makes the plain button menu the default. |
+| `VITE_PLAN_DEPLOYMENT=1` | Starts live missions on the placement screen. |
+| `VITE_PAUSE_INCOME=1` | Suspends settlement and preserves existing income timestamps, progress and balances. Captures made while paused retain their immediate rewards and start accruing at the first trusted check after income resumes. |
+
+Use [the standalone Vite server](http://localhost:5181/) for local play. The production build targets Run and relies on the host's shared libraries.
 
 ## Dev console
 

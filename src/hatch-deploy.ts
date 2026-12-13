@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import './hatch-deploy.css';
 import { CONFIG, WEAPON_ID } from './config.ts';
-import { CAMPAIGN_PRICES } from './content.ts';
 import type { GroundPoint } from './battle-input.ts';
+import { armSpec, type ArmVariant } from './cockpit-arms.ts';
+import type { DeployCategory } from './deploy-categories.ts';
 import { landingNodes, type PreparedMission } from './mission.ts';
-import { HATCH_WEAPONS, type MissionAttempt } from './mission-attempt.ts';
+import type { MissionAttempt } from './mission-attempt.ts';
 import { jumpFlight } from './hatch-jumps.ts';
 import { HatchScene } from './hatch-scene.ts';
-import { landingSpot, streamTotal, targetIssue, type LandingGround } from './hatch-targeting.ts';
+import { armStatus, landingSpot, streamTotal, targetIssue, type LandingGround } from './hatch-targeting.ts';
 import type { BattleRenderer } from './renderer.ts';
 import type { BattleSimulation } from './simulation.ts';
 import { SoldierPose, setGunScale } from './soldier-pose.ts';
@@ -16,43 +17,58 @@ import {
   soldierGunGeometry, soldierGunMaterial, soldierVisorGeometry, soldierVisorMaterial, sniperBodyGeometry, sniperBodyMaterial,
   sniperLensGeometry, sniperLensMaterial, usesSniperModel,
 } from './soldier-model.ts';
-import { playBuzzerSound, playDeniedSound, playJumpSound } from './ui-sounds.ts';
-import { UPGRADES, type UpgradeId } from './upgrades.ts';
+import { CockpitSound, playDeniedSound } from './ui-sounds.ts';
 
 /**
- * Dev prototype (?ramp): live deployment from the dropship's hatch, replacing placement planning. The player taps ground
- * through the hatch to set a flashing X, taps a gun on the wall rack to choose the weapon, and presses the green buzzer to
- * send soldiers out one at a time. A quick press sends one; holding streams them faster and faster (hatch-targeting.ts
+ * Live deployment from the dropship's cockpit (hatch deployment), the campaign's way into a live battle: the battle is
+ * built at once with everyone aboard and its clock starts at the first accepted launch. The player taps ground through
+ * the glazing to set a flashing X, taps a cannon arm to choose which soldier type goes next, and presses LAUNCH to send
+ * soldiers out one at a time. A quick press sends one; holding streams them faster and faster (hatch-targeting.ts
  * streamTotal). Every jump goes through MissionAttempt.jump, which commits the soldier, any weapon bought for them and its
  * price together; the battle (simulation `jump`) lands them and they fight at once.
  *
- * Each jump is fired out of one of the cockpit's four cannon arms (cockpit-arms.ts; they take turns): the arms keep their
- * nozzles on the X as the ship flies, the flight starts at the firing muzzle's opening in the world, leaves along its
- * bore and is timed from there.
+ * Arms (cockpit-arms.ts): one per soldier type the player can launch (`categories`, from deploy-categories.ts, keyed by
+ * type, never by list order). Each arm has a hit region over it (a real button, so it can be focused and pressed from the
+ * keyboard) with its type and how many are aboard or the price of the next one; tapping the arm itself in the view does
+ * the same. Choosing an arm never moves the X, launches or spends. Jumps leave from the chosen arm's muzzle.
  *
- * mission-battle.ts mounts this instead of the deploy phase when ?ramp is on in a dev build.
+ * The landing X is one immutable world point per accepted ground tap. Its screen position is set in place(), which the
+ * battle calls after the renderer has moved the camera for the frame (prepare() runs before), so the X is drawn with the
+ * same camera pose as the ground under it. It hides when offscreen or behind the cockpit or terrain.
+ *
+ * mission-battle.ts mounts this for `deployment: 'hatch'` (and for ?ramp in dev builds).
  */
 
-const WEAPON_NAMES: Record<number, string> = { [WEAPON_ID.rifle]: 'Laser rifle', [WEAPON_ID.sniper]: 'Sniper rifle', [WEAPON_ID.rocket]: 'Rocket launcher' };
-/** Smallest tap area (CSS px) over the GO cap, however small the cap is drawn; and the on-screen buzzer's size. */
+/** Short names for the arm labels. */
+const SHORT_NAMES: Record<string, string> = { rifle: 'Rifle', sniper: 'Sniper', rocket: 'Rocket' };
+/** Smallest tap area (CSS px) over the LAUNCH key, however small the key is drawn; and the on-screen buzzer's size. */
 const BUZZER_MIN_TAP = 96, DOME_SIZE = 104;
+/** An arm's hit region (CSS px): at least this big, centred on the arm's middle joint. */
+const ARM_TAP = 64;
 /** Most jumps a held buzzer sends in one frame, so a long hold cannot spike a frame. */
 const MAX_PER_FRAME = 4;
 /** Milliseconds a feedback message stays up. */
 const MESSAGE_MS = 2600;
 /** Most jumpers drawn in the air at once. */
 const AIR_CAPACITY = 96;
+/** World units the ground seen at the X's screen point may sit in front of the X before the X counts as hidden by terrain. */
+const OCCLUSION_SLACK = 1.2;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const UP = new THREE.Vector3(0, 1, 0), IDENTITY = new THREE.Quaternion();
-/**
- * Tracer beam behind each jumper fired from an arm: how far back along the path it reaches (fraction of the flight's
- * path parameter), its radius (m, about the bore's), colour and brightness (additive).
- */
 /**
  * The tracer: a thin lime streak behind a jumper for the first TRACER_SECONDS out of the muzzle, at most TRACER_LENGTH
  * metres long and TRACER_RADIUS thick, fading out as it goes.
  */
 const TRACER_SECONDS = 0.12, TRACER_LENGTH = 1.6, TRACER_RADIUS = 0.035, TRACER_COLOR = new THREE.Color(0xb8ff1a), TRACER_GLOW = 1;
+
+/** What the cockpit reports (sound and guidance hooks); see HatchHost.event. */
+export type CockpitEvent =
+  | { type: 'select'; category: string }
+  | { type: 'target'; first: boolean; point: GroundPoint }
+  | { type: 'launch'; first: boolean; category: string; price: number; streamed: boolean }
+  | { type: 'stream'; on: boolean }
+  | { type: 'landing'; count: number }
+  | { type: 'denied'; reason: string };
 
 export interface HatchHost {
   sim(): BattleSimulation;
@@ -61,41 +77,57 @@ export interface HatchHost {
   canAct(): boolean;
   /** A jump left the ship (after it was committed): `price` credits were spent on it. */
   jumped(price: number, at: GroundPoint, first: boolean): void;
+  /** Everything the cockpit reports, for sounds, hints and analytics. */
+  event?(event: CockpitEvent): void;
 }
 
 /**
  * A jumper in the air: from a cannon muzzle (`from`, leaving along `dir`) to their landing spot `to` (feet), between
- * simulation times `start` and `end`. `dir` is null for a jump that left with no arm to fire it (the arm model not in yet).
+ * simulation times `start` and `end`. `dir` is null for a jump that left with no arm to fire it.
  */
 type Flight = { id: number; weapon: number; from: THREE.Vector3; dir: THREE.Vector3 | null; to: THREE.Vector3; start: number; end: number; spin: number };
 
 export class HatchDeploy {
-  readonly scene = new HatchScene();
+  readonly scene: HatchScene;
   /** The first jump has gone: leaving is now a retreat. */
   committed = false;
-  private weapon: number = WEAPON_ID.rifle;
-  private target?: GroundPoint;
+  /** The first complete frame is on screen: input counts from here (mission-battle sets it). */
+  ready = false;
+  /** The chosen soldier type (deploy category id). */
+  category: string;
+  /** The landing X: one frozen world point per accepted ground tap. */
+  target?: Readonly<GroundPoint>;
   private readonly ground: LandingGround;
   private readonly root = document.createElement('div');
   private readonly buzzer: HTMLButtonElement;
+  private readonly price: HTMLElement;
   private readonly message: HTMLElement;
   private readonly mark: HTMLElement;
-  private readonly labels = new Map<number, HTMLButtonElement>();
+  private readonly arms = new Map<string, HTMLButtonElement>();
   private messageUntil = 0;
-  private hold?: { at: number; sent: number; pointer: number };
-  private ready = { ok: false, reason: '' };
+  private messageAt?: { x: number; y: number };
+  private hold?: { at: number; sent: number; pointer: number; price: number; category: string };
+  private readyState = { ok: false, reason: '' };
   private readyAt = 0;
   /** Jumps in the air, with where they were promised to land (so later jumpers spread around them). */
   private readonly flights = new Map<number, Flight>();
   private readonly air: AirborneJumpers;
   private ended = false;
-  private readonly unlocked: (id: UpgradeId) => boolean;
-  /** The battlefield camera's field of view before the cockpit took it over (frame()), put back on dispose. */
-  private readonly viewFov: number;
+  private landings = 0;
+  private readonly sound = new CockpitSound();
 
-  constructor(private readonly viewport: HTMLElement, private readonly renderer: BattleRenderer, mission: PreparedMission, armySize: number,
-    private readonly host: HatchHost, unlocked: (id: UpgradeId) => boolean) {
-    this.unlocked = unlocked;
+  private notify(event: CockpitEvent) {
+    this.host.event?.(event);
+    if (!this.ended) this.sound.play(event);
+  }
+  /** The battlefield camera's field of view before the cockpit took it over (prepare()), put back on dispose. */
+  private readonly viewFov: number;
+  private readonly occlusion = new THREE.Vector3();
+
+  constructor(private readonly viewport: HTMLElement, private readonly renderer: BattleRenderer, mission: PreparedMission,
+    private readonly host: HatchHost, readonly categories: readonly DeployCategory[]) {
+    if (!categories.length) throw new Error('The cockpit needs at least one soldier type.');
+    this.scene = new HatchScene(categories.map(category => armSpec(category.id, category.id as ArmVariant)));
     this.ground = landingNodes(mission);
     this.viewFov = renderer.camera.fov;
     renderer.foreground = this.scene; renderer.setShipView(true);
@@ -103,212 +135,321 @@ export class HatchDeploy {
     this.root.className = 'hatch-ui';
     this.root.innerHTML = `
       <div class="hatch-target" data-hatch-target hidden aria-hidden="true"><span></span><span></span></div>
-      <div class="hatch-racks" data-hatch-racks></div>
+      <div class="hatch-arms" data-hatch-arms role="group" aria-label="Cannon arms: choose who launches next"></div>
       <p class="hatch-message" role="status" data-hatch-message hidden></p>
-      <button type="button" class="hatch-buzzer" data-hatch-buzzer aria-label="Jump: send a soldier out of the hatch"><span>GO</span></button>`;
+      <p class="hatch-price" data-hatch-price hidden></p>
+      <button type="button" class="hatch-buzzer" data-hatch-buzzer aria-label="Launch: send a soldier out of the hatch"><span>GO</span></button>`;
     viewport.append(this.root);
     this.mark = this.root.querySelector('[data-hatch-target]')!;
     this.message = this.root.querySelector('[data-hatch-message]')!;
+    this.price = this.root.querySelector('[data-hatch-price]')!;
     this.buzzer = this.root.querySelector('[data-hatch-buzzer]')!;
-    const racks = this.root.querySelector('[data-hatch-racks]')!;
-    for (const weapon of HATCH_WEAPONS) {
-      const label = document.createElement('button');
-      label.type = 'button'; label.className = 'hatch-rack-label'; label.dataset.weapon = String(weapon);
-      label.addEventListener('click', () => this.choose(weapon));
-      racks.append(label); this.labels.set(weapon, label);
+    const arms = this.root.querySelector('[data-hatch-arms]')!;
+    for (const category of categories) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'hatch-arm'; button.dataset.category = category.id;
+      button.innerHTML = `<span class="hatch-arm-label"><i aria-hidden="true"><svg viewBox="0 0 20 20">${category.icon}</svg></i><strong>${SHORT_NAMES[category.id] ?? category.name}</strong><small></small></span>`;
+      button.addEventListener('click', () => this.choose(category.id));
+      arms.append(button); this.arms.set(category.id, button);
     }
+    // The rifle arm first when it has soldiers, otherwise the first arm that can send someone.
+    this.category = categories[0].id;
     this.buzzer.addEventListener('pointerdown', event => this.press(event));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.buzzer.addEventListener(type, event => { if (this.hold?.pointer === event.pointerId) this.stop(); });
     // Keyboard: Enter or Space on the focused buzzer sends one soldier.
     this.buzzer.addEventListener('keydown', event => {
       if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault(); event.stopPropagation();
-      if (this.check(true)) { playBuzzerSound(); this.send(); }
+      if (this.check(true)) this.send(false);
     });
     this.buzzer.addEventListener('click', event => event.preventDefault());
     this.buzzer.addEventListener('contextmenu', event => event.preventDefault());
-    this.scene.select(this.weapon);
+  }
+
+  /** Picks the arm to start on once the battle's reserve is known: rifles when any can go, else the first that can. */
+  start() {
+    const attempt = this.host.attempt();
+    const first = this.categories.find(category => category.id === 'rifle' && armStatus(attempt, category, this.categories).ok)
+      ?? this.categories.find(category => armStatus(attempt, category, this.categories).ok) ?? this.categories[0];
+    this.category = first.id;
+    this.scene.select(this.category);
     this.refresh(true);
   }
 
   // ---- Input --------------------------------------------------------------------------------------------------------
 
-  /** A battlefield-canvas tap: a gun on the rack chooses it; ground through the hatch moves the X. Always handled. */
+  /**
+   * A battlefield-canvas tap: an arm in view chooses it; ground through the glazing moves the X; the cockpit's own
+   * frame and console take nothing. Before the first frame is up, nothing.
+   */
   tap(clientX: number, clientY: number) {
+    if (!this.ready) return;
     const canvas = this.renderer.webgl.domElement, rect = canvas.getBoundingClientRect(), x = clientX - rect.left, y = clientY - rect.top;
-    const weapon = this.scene.pickWeapon(x, y, rect.width, rect.height);
-    if (weapon !== undefined) { this.choose(weapon); return; }
+    const arm = this.scene.pickArm(x, y, rect.width, rect.height);
+    if (arm !== undefined) { this.choose(arm); return; }
     if (this.scene.covers(x, y, rect.width, rect.height)) return;
     const point = this.renderer.pickGround(clientX, clientY, this.host.sim());
     const issue = targetIssue(this.ground, point);
-    if (issue) { this.say(issue); playDeniedSound(); return; }
+    if (issue) { this.deny(issue, { x, y }); return; }
     // Later jumps use the new X; soldiers already in the air keep the spots they were given.
-    this.target = point!;
-    this.scene.setAim(point);
+    const first = !this.target;
+    this.target = Object.freeze({ x: point!.x, y: point!.y, z: point!.z });
+    this.scene.setAim(this.target);
     this.say('');
     this.refresh(true);
+    this.notify({ type: 'target', first, point: this.target });
   }
 
   /** Why the X cannot go at `point` ('' when it can). */
   targetIssue(point: GroundPoint | null) { return targetIssue(this.ground, point); }
 
-  private choose(weapon: number) {
-    const upgrade = UPGRADES.find(item => item.kind === 'weapon' && item.weapon === weapon);
-    if (upgrade && !this.unlocked(upgrade.id) && !this.host.attempt().reserve.some(s => s.inventory & (1 << weapon))) {
-      this.say(`${WEAPON_NAMES[weapon]} is locked.`); playDeniedSound(); return;
-    }
-    this.weapon = weapon;
-    this.scene.select(weapon);
-    this.say('');
+  /** Whether an element of the cockpit's own controls (not the canvas) is under a client point. */
+  blocks(clientX: number, clientY: number) { return document.elementFromPoint(clientX, clientY) !== this.renderer.webgl.domElement; }
+
+  /** Chooses the arm of soldier type `id`: selection only, never a target change, launch or charge. */
+  choose(id: string) {
+    if (this.ended || !this.ready || !this.host.canAct() || !this.arms.has(id)) return;
+    // A held stream never changes type under the finger: it stops, and the next press uses the new arm.
+    this.stop();
+    this.category = id;
+    this.scene.select(id);
     this.refresh(true);
+    const status = this.status(id);
+    const anchor = this.anchorOf(id);
+    if (!status.ok) this.say(status.reason, anchor);
+    else this.say('');
+    this.notify({ type: 'select', category: id });
   }
 
   private press(event: PointerEvent) {
-    if (event.button !== 0 || this.hold) return;
+    if (event.button !== 0 || this.hold || !this.ready) return;
     event.preventDefault();
     if (!this.check(true)) return;
     this.buzzer.setPointerCapture(event.pointerId);
-    this.hold = { at: performance.now(), sent: 0, pointer: event.pointerId };
+    const price = this.nextPrice();
+    this.hold = { at: performance.now(), sent: 0, pointer: event.pointerId, price, category: this.category };
     this.buzzer.classList.add('pressed');
-    this.scene.setBuzzer(this.ready.ok, true);
-    playBuzzerSound();
-    // A press sends one at once; holding streams more (frame()).
-    if (this.send()) this.hold.sent = 1; else this.stop();
+    this.scene.setBuzzer(this.readyState.ok, true);
+    // A press sends one at once; holding streams more (prepare()).
+    if (this.send(false)) this.hold.sent = 1; else this.stop();
   }
 
   /** Stops a held stream: no more jumps until the next press. */
   stop() {
     if (!this.hold) return;
     if (this.buzzer.hasPointerCapture(this.hold.pointer)) this.buzzer.releasePointerCapture(this.hold.pointer);
+    const streamed = this.hold.sent > 1;
     this.hold = undefined;
     this.buzzer.classList.remove('pressed');
-    this.scene.setBuzzer(this.ready.ok, false);
+    this.scene.setBuzzer(this.readyState.ok, false);
+    if (streamed) this.notify({ type: 'stream', on: false });
   }
 
-  /** The battle is decided: the buzzer goes. */
-  end() { this.stop(); this.ended = true; this.root.classList.add('ended'); }
+  /** The battle is decided: the controls go. */
+  end() {
+    this.stop();
+    this.ended = true;
+    this.sound.dispose();
+    this.scene.hideLaunch();
+    this.root.hidden = true;
+  }
 
   // ---- Jumps --------------------------------------------------------------------------------------------------------
+
+  private selected() { return this.categories.find(category => category.id === this.category)!; }
+  private status(id: string) { return armStatus(this.host.attempt(), this.categories.find(category => category.id === id)!, this.categories); }
+  /** What the next jump from the chosen arm costs (0 for a soldier who carries its weapon already). */
+  private nextPrice() { const candidate = this.host.attempt().hatchCandidate(this.selected().weapon); return 'soldier' in candidate ? candidate.price : 0; }
 
   /** Whether a jump can be made now; with `tell`, says why not (and plays the denied sound). */
   private check(tell: boolean) {
     this.refresh(true);
-    if (this.ready.ok) return true;
-    if (tell) { this.say(this.ready.reason); playDeniedSound(); }
+    if (this.readyState.ok) return true;
+    if (tell) this.deny(this.readyState.reason);
     return false;
+  }
+
+  private deny(reason: string, at?: { x: number; y: number }) {
+    this.say(reason, at); playDeniedSound();
+    this.notify({ type: 'denied', reason });
   }
 
   private evaluate(): { ok: boolean; reason: string } {
     if (this.ended) return { ok: false, reason: 'The battle is over.' };
-    if (!this.host.canAct()) return { ok: false, reason: 'Resume the battle to jump.' };
-    if (!this.target) return { ok: false, reason: 'Tap the ground through the hatch to mark a landing point.' };
-    const candidate = this.host.attempt().hatchCandidate(this.weapon);
+    if (!this.ready) return { ok: false, reason: 'The cockpit is starting up.' };
+    if (!this.host.canAct()) return { ok: false, reason: 'Resume the battle to launch.' };
+    if (!this.target) return { ok: false, reason: 'Tap the ground to mark a landing spot.' };
+    const candidate = this.host.attempt().hatchCandidate(this.selected().weapon);
     if ('reason' in candidate) return { ok: false, reason: candidate.reason };
-    if (!landingSpot(this.host.sim(), this.ground, this.target, this.promised())) return { ok: false, reason: 'No room left around the X. Move it.' };
+    if (!landingSpot(this.host.sim(), this.ground, this.target, this.promised())) return { ok: false, reason: 'The landing area is full. Tap the ground somewhere else.' };
     return { ok: true, reason: '' };
   }
 
   private promised() { return [...this.flights.values()].map(flight => ({ x: flight.to.x, z: flight.to.z })); }
 
-  /** Sends one soldier: checks the soldier, price and landing spot, then commits the jump. False if nothing went. */
-  private send() {
-    const sim = this.host.sim(), attempt = this.host.attempt(), target = this.target;
+  /** Sends one soldier from the chosen arm: checks the soldier, price and landing spot, then commits the jump. False if nothing went. */
+  private send(streamed: boolean) {
+    const sim = this.host.sim(), attempt = this.host.attempt(), target = this.target, category = this.selected();
     if (!target || this.ended || !this.host.canAct()) return false;
     const spot = landingSpot(sim, this.ground, target, this.promised());
-    if (!spot) { this.say('No room left around the X. Move it.'); return false; }
+    if (!spot) { this.say('The landing area is full. Tap the ground somewhere else.', this.markAt()); return false; }
     const camera = this.renderer.camera, to = new THREE.Vector3(spot.x, sim.terrain.heightAt(spot.x, spot.z), spot.z);
-    // They are fired out of a cannon arm's muzzle (the arms take turns) and fly to their spot; the flight is timed from
-    // the muzzle. Before the arm model is in they leave from just ahead of the ship instead.
+    // They are fired out of the chosen arm's muzzle and fly to their spot; the flight is timed from the muzzle. With no
+    // arm in (never once the cockpit is ready) they leave from just ahead of the ship instead.
     const from = new THREE.Vector3(), dir = new THREE.Vector3();
-    const arm = this.scene.shot(camera, from, dir);
+    const arm = this.scene.shot(category.id, camera, from, dir);
     if (arm === undefined) from.copy(camera.position).lerp(to, 0.22);
     const flight = Math.round(jumpFlight(from.distanceTo(to)) / CONFIG.step) * CONFIG.step;
-    const jump = attempt.jump(this.weapon, spot.x, spot.z, flight);
-    if (!jump) { const candidate = attempt.hatchCandidate(this.weapon); this.say('reason' in candidate ? candidate.reason : 'That soldier could not jump.'); return false; }
-    this.flights.set(jump.id, { id: jump.id, weapon: this.weapon, from, dir: arm === undefined ? null : dir, to, start: sim.time, end: sim.time + flight, spin: (jump.id * 2.399963) % (Math.PI * 2) });
-    playJumpSound();
+    const jump = attempt.jump(category.weapon, spot.x, spot.z, flight);
+    if (!jump) { const candidate = attempt.hatchCandidate(category.weapon); this.say('reason' in candidate ? candidate.reason : 'That soldier could not jump.'); return false; }
+    this.flights.set(jump.id, { id: jump.id, weapon: category.weapon, from, dir: arm === undefined ? null : dir, to, start: sim.time, end: sim.time + flight, spin: (jump.id * 2.399963) % (Math.PI * 2) });
     const first = !this.committed;
     this.committed = true;
     this.host.jumped(jump.price, { x: to.x, y: to.y, z: to.z }, first);
+    this.notify({ type: 'launch', first, category: category.id, price: jump.price, streamed });
     this.refresh(true);
     return true;
   }
 
   // ---- Frame --------------------------------------------------------------------------------------------------------
 
-  /** Per frame: the held stream, the X, the rack labels, the buzzer and the jumpers in the air. `alpha`: tick fraction. */
-  frame(now: number, alpha: number) {
+  /**
+   * Per frame, before the renderer moves the camera and draws: the battlefield's field of view, the held stream and the
+   * jumpers in the air. `alpha`: tick fraction.
+   */
+  prepare(now: number, alpha: number) {
     // The battlefield is seen through the pilot camera, so it draws with that camera's field of view (framing kept).
     this.renderer.setViewFov(this.scene.fovFor(this.renderer.camera.aspect));
     if (this.hold) {
       const due = streamTotal((now - this.hold.at) / 1000);
-      for (let n = 0; this.hold.sent < due && n < MAX_PER_FRAME; n++) {
-        if (!this.send()) { playDeniedSound(); this.stop(); break; }
+      for (let n = 0; this.hold && this.hold.sent < due && n < MAX_PER_FRAME; n++) {
+        // A stream never runs on into a different price: when the free carriers run out, the next one needs a new press.
+        const price = this.nextPrice();
+        if (price !== this.hold.price) {
+          this.say(price ? `Next one costs ${price} cr. Press LAUNCH again to buy.` : 'Press LAUNCH again.', this.buzzerAt());
+          this.stop(); break;
+        }
+        if (!this.send(true)) { this.check(true); this.stop(); break; }
         this.hold.sent++;
+        if (this.hold.sent === 2) this.notify({ type: 'stream', on: true });
       }
     }
-    this.refresh(false, now);
     const sim = this.host.sim(), time = sim.time + alpha * CONFIG.step;
-    for (const [id, flight] of this.flights) if (sim.jumps.landed.has(id) || sim.time >= flight.end + 1e-9 || !sim.jumps.airborne.some(jump => jump.id === id)) this.flights.delete(id);
+    for (const [id, flight] of this.flights) if (sim.jumps.landed.has(id) || sim.time >= flight.end + 1e-9 || !sim.jumps.airborne.some(jump => jump.id === id)) {
+      this.flights.delete(id);
+      if (sim.jumps.landed.get(id)) { this.landings++; this.notify({ type: 'landing', count: this.landings }); }
+    }
     this.air.draw([...this.flights.values()], time);
-    this.place(now);
   }
 
-  private place(now: number) {
+  /**
+   * Per frame, after the renderer has drawn: the X, the arms' hit regions and labels, the LAUNCH tap area, all from the
+   * camera pose and cockpit fit of the frame just drawn.
+   */
+  place(now: number) {
+    if (this.ended) return;
+    this.refresh(false, now);
     const canvas = this.renderer.webgl.domElement, width = canvas.clientWidth, height = canvas.clientHeight;
-    // The X, flashing on the ground; hidden where the bay hides the ground.
     const target = this.target, screen = target && this.renderer.worldScreen(target.x, target.y, target.z);
-    const visible = !!screen && !this.ended && !this.scene.covers(screen.x, screen.y, width, height);
+    const visible = !!screen && !this.ended && screen.x >= 0 && screen.y >= 0 && screen.x <= width && screen.y <= height
+      && !this.scene.covers(screen.x, screen.y, width, height) && !this.hiddenByTerrain(target!, screen, canvas);
     this.mark.hidden = !visible;
     if (visible) this.mark.style.transform = `translate(${screen!.x}px, ${screen!.y}px)`;
-    for (const { weapon, x, y } of this.scene.rackAnchors(width, height)) {
-      const label = this.labels.get(weapon)!;
-      label.style.transform = `translate(${Math.min(x, width - 4)}px, ${y}px)`;
-    }
-    // The buzzer is the model's LAUNCH key: the button is an invisible tap area over it.
-    // While the cap is out of view, the buzzer is drawn on screen: a green dome in the bottom-right corner, within thumb reach.
+    // The buzzer is the model's LAUNCH key: the button is an invisible tap area over it. While the key is out of view,
+    // the buzzer is drawn on screen: a green dome in the bottom-right corner, within thumb reach.
     const cap = this.scene.buzzerSpot(width, height);
     this.buzzer.classList.toggle('dome', !cap);
-    if (cap) {
-      const size = Math.max(BUZZER_MIN_TAP, cap.radius * 2.4);
-      Object.assign(this.buzzer.style, { left: `${cap.x - size / 2}px`, top: `${cap.y - size / 2}px`, width: `${size}px`, height: `${size}px` });
-    } else {
-      const size = DOME_SIZE, left = width - size - 16, top = height - size - 22;
-      Object.assign(this.buzzer.style, { left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });
+    let buzzer: { x: number; y: number; size: number };
+    if (cap) buzzer = { x: cap.x, y: cap.y, size: Math.max(BUZZER_MIN_TAP, cap.radius * 2.4) };
+    else buzzer = { x: width - DOME_SIZE / 2 - 16, y: height - DOME_SIZE / 2 - 22, size: DOME_SIZE };
+    // The tap area stays wholly on screen on short phones.
+    buzzer.x = Math.max(buzzer.size / 2, Math.min(width - buzzer.size / 2, buzzer.x));
+    buzzer.y = Math.max(buzzer.size / 2, Math.min(height - buzzer.size / 2, buzzer.y));
+    Object.assign(this.buzzer.style, { left: `${buzzer.x - buzzer.size / 2}px`, top: `${buzzer.y - buzzer.size / 2}px`, width: `${buzzer.size}px`, height: `${buzzer.size}px` });
+    this.price.style.transform = `translate(${buzzer.x}px, ${buzzer.y - buzzer.size / 2}px)`;
+    // Each arm's hit region over its nozzle segment, kept on screen and off the LAUNCH tap area.
+    for (const { id, x, y, visible: shown } of this.scene.armAnchors(width, height)) {
+      const button = this.arms.get(id)!;
+      button.hidden = !shown || this.ended;
+      if (!shown) continue;
+      const half = ARM_TAP / 2;
+      let ax = Math.max(half, Math.min(width - half, x)), ay = Math.max(half + 40, Math.min(height - half, y));
+      if (Math.abs(ax - buzzer.x) < half + buzzer.size / 2 && Math.abs(ay - buzzer.y) < half + buzzer.size / 2) ay = buzzer.y - buzzer.size / 2 - half - 4;
+      button.style.transform = `translate(${ax - half}px, ${ay - half}px)`;
+      // The label stays wholly on screen, sliding along its arm's edge.
+      const label = button.firstElementChild as HTMLElement, lw = label.offsetWidth / 2;
+      const shift = Math.max(6 + lw - ax, Math.min(0, width - 6 - lw - ax));
+      label.style.translate = `calc(-50% + ${shift.toFixed(1)}px) 0`;
+      // Clear of the nozzle: below the lower arms (over their own hull), above the upper ones (over the cockpit roof).
+      button.dataset.label = ay > height * 0.45 ? 'below' : 'above';
+    }
+    if (this.messageAt) {
+      const m = this.message, w = m.offsetWidth, h = m.offsetHeight;
+      m.style.transform = `translate(${Math.max(8, Math.min(width - w - 8, this.messageAt.x - w / 2))}px, ${Math.max(60, Math.min(height - h - 8, this.messageAt.y - h - 18))}px)`;
     }
     if (this.message.textContent && now > this.messageUntil) this.say('');
   }
 
-  /** Re-reads what the next jump would be. Cheap work every frame; the landing check at most every 150 ms unless forced. */
-  private refresh(force: boolean, now = performance.now()) {
-    if (force || now - this.readyAt > 150) { this.ready = this.evaluate(); this.readyAt = now; }
-    const attempt = this.host.attempt(), aboard = attempt.reserve;
-    for (const [weapon, label] of this.labels) {
-      const upgrade = UPGRADES.find(item => item.kind === 'weapon' && item.weapon === weapon);
-      const carriers = aboard.filter(s => s.inventory & (1 << weapon)).length;
-      const locked = !!upgrade && !this.unlocked(upgrade.id) && !carriers;
-      const price = upgrade ? CAMPAIGN_PRICES[upgrade.id as keyof typeof CAMPAIGN_PRICES] : 0;
-      const status = locked ? 'Locked' : carriers ? `${carriers} aboard` : upgrade ? `Buy · ${price} cr` : 'None aboard';
-      const text = `<small>${status}</small>`;
-      if (label.innerHTML !== text) label.innerHTML = text;
-      label.classList.toggle('selected', weapon === this.weapon);
-      label.classList.toggle('locked', locked);
-      label.setAttribute('aria-pressed', String(weapon === this.weapon));
-      label.setAttribute('aria-label', `${WEAPON_NAMES[weapon]}, ${status}`);
-    }
-    this.buzzer.setAttribute('aria-disabled', String(!this.ready.ok));
-    this.scene.setBuzzer(this.ready.ok, !!this.hold);
-    this.buzzer.title = this.ready.ok ? 'Press to send one soldier; hold to send a stream.' : this.ready.reason;
+  /** The X is behind terrain when the ground seen at its screen point is clearly nearer the camera than the X. */
+  private hiddenByTerrain(target: Readonly<GroundPoint>, screen: { x: number; y: number }, canvas: HTMLCanvasElement) {
+    const rect = canvas.getBoundingClientRect(), seen = this.renderer.pickGround(rect.left + screen.x, rect.top + screen.y, this.host.sim());
+    if (!seen) return false;
+    const eye = this.renderer.camera.position;
+    return this.occlusion.set(seen.x, seen.y, seen.z).distanceTo(eye) + OCCLUSION_SLACK < this.occlusion.set(target.x, target.y, target.z).distanceTo(eye);
   }
 
-  private say(text: string) {
+  private markAt() {
+    const t = this.target, s = t && this.renderer.worldScreen(t.x, t.y, t.z);
+    return s ?? undefined;
+  }
+  private buzzerAt() {
+    const r = this.buzzer.getBoundingClientRect(), v = this.viewport.getBoundingClientRect();
+    return { x: r.left - v.left + r.width / 2, y: r.top - v.top };
+  }
+  private anchorOf(id: string) {
+    const button = this.arms.get(id);
+    if (!button || button.hidden) return undefined;
+    const r = button.getBoundingClientRect(), v = this.viewport.getBoundingClientRect();
+    return { x: r.left - v.left + r.width / 2, y: r.top - v.top };
+  }
+
+  /** Re-reads what the next jump would be. Cheap work every frame; the landing check at most every 150 ms unless forced. */
+  private refresh(force: boolean, now = performance.now()) {
+    if (force || now - this.readyAt > 150) { this.readyState = this.evaluate(); this.readyAt = now; }
+    else return;
+    for (const category of this.categories) {
+      const button = this.arms.get(category.id)!, status = this.status(category.id), selected = category.id === this.category;
+      const small = button.querySelector('small')!;
+      if (small.textContent !== status.text) small.textContent = status.text;
+      button.classList.toggle('selected', selected);
+      button.classList.toggle('empty', !status.ok);
+      button.classList.toggle('paid', status.ok && status.price > 0);
+      button.setAttribute('aria-pressed', String(selected));
+      button.setAttribute('aria-label', `${SHORT_NAMES[category.id] ?? category.name} arm: ${status.ok ? status.text : status.reason}${selected ? ', selected' : ''}`);
+    }
+    const price = this.readyState.ok ? this.nextPrice() : 0;
+    this.price.hidden = !price || this.ended;
+    if (price) this.price.textContent = `Next: ${price} cr`;
+    this.buzzer.setAttribute('aria-disabled', String(!this.readyState.ok));
+    this.scene.setBuzzer(this.readyState.ok, !!this.hold);
+    this.buzzer.title = this.readyState.ok ? (price ? `Press to buy a ${SHORT_NAMES[this.category]?.toLowerCase() ?? ''} soldier's weapon for ${price} cr and send them.` : 'Press to send one soldier; hold to send a stream.') : this.readyState.reason;
+  }
+
+  /** Can anyone be launched from any arm (landing ground aside)? Agrees with the visible arms. */
+  canLaunch() { return this.categories.some(category => this.status(category.id).ok); }
+
+  private say(text: string, at?: { x: number; y: number }) {
     this.message.textContent = text;
     this.message.hidden = !text;
+    this.messageAt = text ? at : undefined;
+    this.message.classList.toggle('anchored', !!this.messageAt);
+    if (!this.messageAt) this.message.style.transform = '';
     this.messageUntil = performance.now() + MESSAGE_MS;
   }
 
   dispose() {
     this.stop();
+    this.sound.dispose();
     this.root.remove();
     this.air.dispose();
     if (this.renderer.foreground === this.scene) {

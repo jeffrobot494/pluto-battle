@@ -11,6 +11,7 @@ const fixture = structuredClone(library);
 await mkdir('artifacts', { recursive: true });
 await writeFile('artifacts/navigation-library.json', JSON.stringify(fixture));
 const build = resolve('artifacts/navigation-browser-build');
+process.env.VITE_PLAN_DEPLOYMENT = '1';
 await buildVite({ mode: 'browser-test',
   resolve: { alias: { '../content/library.json': resolve('artifacts/navigation-library.json') } },
   build: { outDir: build },
@@ -32,7 +33,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
     const heading = name => page.getByRole('heading', { name, exact: true });
-    await page.goto(origin);
+    await page.goto(origin + '/?frontend=buttons');
     await button('Campaign').click();
     await button(`${campaign.name}, Available`).click();
     await button(`${level.name}, Ready`).waitFor();
@@ -48,7 +49,8 @@ try {
     await page.keyboard.press('Escape');
     await button(`${level.name}, Ready`).waitFor();
     assert.equal(await page.locator('.placeholder-app').evaluate(element => element.scrollTop), position);
-    await button(`${level.name}, Ready, Simulate`).click();
+    assert.equal(await page.locator('[data-mode="simulate"]').count(), 0);
+    await button(`${level.name}, Ready`).click();
     await page.waitForFunction(() => window.__mission?.deploying);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
@@ -70,7 +72,7 @@ try {
     assert.equal(await page.evaluate(() => window.__mission.deploying), true);
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click();
-    await button(`${level.name}, Ready, Simulate`).click();
+    await button(`${level.name}, Ready`).click();
     await page.locator('[data-deploy]:enabled').click();
     await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
     await page.keyboard.press('Escape');
@@ -84,19 +86,23 @@ try {
       for (let i = 0; i < 2400 && sim.result === 'running'; i++) sim.step();
       return sim.result;
     }), 'plutonians');
-    await heading('Victory').waitFor();
+    const compact = page.locator('[data-expand]').filter({ hasText: 'Victory' });
+    await compact.waitFor();
+    await page.locator('[data-result-action="next"]:enabled').waitFor();
     await page.keyboard.press('Escape');
     await heading('Victory').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0, 'Results cannot be bypassed with Back.');
-    await button('Retry').click();
-    await page.locator('[data-deploy]:enabled').waitFor();
     await page.keyboard.press('Escape');
-    await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click();
-    await button(`${level.name}, Ready`).waitFor();
+    await compact.waitFor();
+    const awards = page.locator('[data-results-promote]');
+    if (await awards.count()) { await awards.click(); await awards.waitFor({ state: 'detached' }); }
+    await page.locator('[data-result-action="next"]').click();
+    await page.locator(`[data-mission="${campaign.levels[1]}"]:enabled`).waitFor();
+    assert.ok(await button(`${level.name}, Completed`).isDisabled());
     assert.deepEqual(errors, []);
     await context.close();
   }
-  console.log('Navigation browser checks passed: modal-first Back, caller/scroll restoration, deployment exit, battle menu delegation, protected results and retry at 320x568 and 1280x800.');
+  console.log('Navigation browser checks passed: modal-first Back, caller/scroll restoration, deployment exit, battle menu delegation, protected results and Next Mission at 320x568 and 1280x800.');
 } catch (error) {
   for (const context of browser.contexts()) for (const page of context.pages()) {
     console.log('Navigation failure:', await page.locator('h1, [role="alert"], .deploy-error').allTextContents());

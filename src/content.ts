@@ -53,12 +53,22 @@ export interface Campaign {
   planet?: string; published?: boolean; rewards?: PricedUpgradeId[]; appearance?: PlanetAppearance;
   /** Credits added to the player's balance when they win the campaign (absent: none). */
   creditReward?: number;
+  /**
+   * What the captured planet contributes each whole hour (plan §7 D2). Absent: DEFAULT_CREDITS_PER_HOUR /
+   * DEFAULT_RECRUITS_PER_HOUR. Read them only through campaignRates (src/income.ts). A save stores the rates in force
+   * when the planet was captured, so changing these never reprices a planet already owned.
+   */
+  creditsPerHour?: number;
+  recruitsPerHour?: number;
   /** Shown on the campaign map. All optional: older campaigns have none and the map shows a fallback. */
   preview?: CampaignPreview;
 }
 /** Authored in the level editor's campaign screen. `image` is a path under public/ (public/campaign-previews/…). */
 export interface CampaignPreview { image?: string; description?: string; difficulty?: number }
 export const MAX_CREDIT_REWARD = 99999;
+/** Captured-planet income bounds and the defaults for campaigns authored before the fields existed (tuning proposals). */
+export const MAX_CREDITS_PER_HOUR = 9999, MAX_RECRUITS_PER_HOUR = 100;
+export const DEFAULT_CREDITS_PER_HOUR = 10, DEFAULT_RECRUITS_PER_HOUR = 1;
 export const MAX_DIFFICULTY = 5, MAX_PREVIEW_DESCRIPTION = 160;
 export const PREVIEW_IMAGE_DIR = 'campaign-previews';
 export const DIFFICULTY_NAMES = ['Easy', 'Moderate', 'Challenging', 'Hard', 'Brutal'] as const;
@@ -78,7 +88,8 @@ export function makeLevel(): Level {
     groups: [makeGroup(0)], testArmy: makeArmy(), cover: { density: 0.25, placements: [] } };
 }
 export function makeCampaign(): Campaign {
-  return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: { ...makeArmy(), credits: 0 } };
+  return { id: makeId(), name: 'Untitled planet', published: false, levels: [], army: { ...makeArmy(), credits: 0 },
+    creditsPerHour: DEFAULT_CREDITS_PER_HOUR, recruitsPerHour: DEFAULT_RECRUITS_PER_HOUR };
 }
 export function sampleLibrary(): Library {
   const first = { ...makeLevel(), name: 'First Landing' };
@@ -130,6 +141,8 @@ function campaign(value: unknown): value is Campaign {
     && (value.appearance === undefined || appearance(value.appearance))
     && (value.preview === undefined || preview(value.preview))
     && (value.creditReward === undefined || integer(value.creditReward, 0, MAX_CREDIT_REWARD))
+    && (value.creditsPerHour === undefined || integer(value.creditsPerHour, 0, MAX_CREDITS_PER_HOUR))
+    && (value.recruitsPerHour === undefined || integer(value.recruitsPerHour, 0, MAX_RECRUITS_PER_HOUR))
     && (value.rewards === undefined || Array.isArray(value.rewards) && unique(value.rewards)
       && value.rewards.every(id => Object.hasOwn(CAMPAIGN_PRICES, id)));
 }

@@ -104,14 +104,11 @@ test('the reset-profile hint shows on the main menu only with few troops and a v
   assert.equal(manager.current, undefined, 'seen once dismissed');
 });
 
-test('mission select points at Simulate, then at Live once the first hint is tapped through', () => {
+test('mission select points only at Deploy while Simulate is hidden', () => {
   const { manager, tap } = setup();
   manager.screenShown('MissionSelect');
-  assert.equal(manager.current?.id, 'mission_select_simulate');
-  assert.equal(manager.current?.text, 'Simulate this battle with no consequences.\nRetry it as often as you like.');
-  tap();
   assert.equal(manager.current?.id, 'mission_select_live');
-  assert.equal(manager.current?.text, 'Fight this battle for real.\nTroops lost in a live battle stay dead.');
+  assert.equal(manager.current?.text, 'Deploy to fight this battle.\nTroops lost in battle stay dead.');
   tap();
   assert.equal(manager.current, undefined);
   manager.screenHidden('MissionSelect'); manager.screenShown('MissionSelect');

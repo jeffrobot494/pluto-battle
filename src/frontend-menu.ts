@@ -1,6 +1,8 @@
 import { VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
 import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
-import { campaignStatus, missionStatus, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
+import { STARTER_CAMPAIGN_ID, campaignStatus, missionStatus, openCampaigns, wonMissions, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
+import { campaignRates, ownedRates, INCOME_CATCH_UP_HOURS } from './income.ts';
+import { PLUTO, type PlanetRates } from './pluto-loop.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
 import { campaignPreview, credits, facts, rewardBadge, safe, upgradeName } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
@@ -12,6 +14,14 @@ import { DEFAULT_PLANET, CAMPAIGN_PRICES, MAX_DIFFICULTY, enemyCount, type Campa
 import { CREDIT_PACKS } from './credit-shop.ts';
 import { levelMapImage } from './level-map-images.ts';
 import { CREDITS_ICON, SOLDIER_ICON, iconSvg } from './ui-icons.ts';
+
+export function incomeNotice({ bridge }: FrontendState) {
+  const grant = bridge.income;
+  if (!grant || bridge.receipt) return '';
+  const clipped = grant.clippedHours ? ` · ${INCOME_CATCH_UP_HOURS}h limit, up to ${grant.clippedHours}h skipped per planet` : '';
+  return `<button type="button" class="holo income-notice" data-dismiss-income>
+    Planet income · +${credits(grant.credits)} · +${grant.recruits} recruit${grant.recruits === 1 ? '' : 's'}${grant.armyFull ? ' · Army full' : ''}${clipped} · Dismiss</button>`;
+}
 
 /** A mission's description (plain, no label) above its facts; with a saved map, the map on the left and these stacked beside it. */
 const missionOverview = (level: { id: string; name: string; description?: string }, facts: string) => {
@@ -64,6 +74,92 @@ export function campaignMenu(controller: FrontendPresenter, state: FrontendState
       <p class="campaign-muted">${campaign.levels.length} missions</p>`,
   })) };
 }
+// ---------------------------------------------------------------------------------------------
+// The bridge map (ship presentation): the same data drives the hologram, its labels and their accessible buttons.
+// ---------------------------------------------------------------------------------------------
+export type BridgeBodyStatus = 'home' | 'available' | 'in-progress' | 'captured' | 'locked' | 'unavailable';
+export interface BridgeBody {
+  id: string; kind: 'home' | 'planet'; label: string; status: BridgeBodyStatus; statusLabel: string;
+  appearance?: { ground: string; rock: string; sky: string }; campaign?: Campaign;
+  /** The ship is here. */
+  here: boolean; visited: boolean;
+}
+export interface BridgeSite { id: string; label: string; status: 'ready' | 'won'; statusLabel: string; lat: number; lon: number; index: number; details: string }
+
+const BODY_STATUS: Record<CampaignStatus, BridgeBodyStatus> = { Completed: 'captured', 'In progress': 'in-progress', Available: 'available', Locked: 'locked', Unavailable: 'unavailable' };
+const BODY_LABEL: Record<BridgeBodyStatus, string> = { home: 'Home', captured: 'Captured', 'in-progress': 'In progress', available: 'Available', locked: 'Locked', unavailable: 'Unavailable' };
+/** Display name for a location id: Pluto, or a campaign's `planet ?? name`. */
+export function locationName(controller: FrontendPresenter, location: string) {
+  if (location === PLUTO) return 'Pluto';
+  const campaign = controller.campaigns.find(item => item.id === location);
+  return campaign ? campaign.planet ?? campaign.name : 'Deep space';
+}
+/** Pluto (home) and every published campaign, with statuses from campaign-progress. `visited`: this session's stops. */
+export function bridgeBodies(controller: FrontendPresenter, { save, bridge }: FrontendState, visited: ReadonlySet<string> = new Set()): BridgeBody[] {
+  const home: BridgeBody = { id: PLUTO, kind: 'home', label: 'Pluto', status: 'home', statusLabel: 'Home', here: bridge.location === PLUTO, visited: true };
+  return [home, ...controller.campaigns.map(campaign => {
+    const status = BODY_STATUS[campaignStatus(save, controller.content.library, campaign)];
+    const seen = visited.has(campaign.id) && status !== 'captured';
+    return { id: campaign.id, kind: 'planet' as const, label: campaign.planet ?? campaign.name, status,
+      statusLabel: seen && status === 'available' ? 'Visited' : BODY_LABEL[status],
+      appearance: campaign.appearance ?? DEFAULT_PLANET, campaign, here: bridge.location === campaign.id, visited: visited.has(campaign.id) };
+  })];
+}
+/** Great-circle distance between two lat/lon points (radians). */
+const arc = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
+  Math.acos(Math.min(1, Math.max(-1, Math.sin(a.lat) * Math.sin(b.lat) + Math.cos(a.lat) * Math.cos(b.lat) * Math.cos(a.lon - b.lon))));
+const fnv = (text: string) => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
+/**
+ * Stable globe coordinates for one planet's sites, keyed by mission identity: the level's authored `site` (x across the
+ * map becomes longitude round the whole globe, z latitude), or a hash of campaign and level ids. Sites closer than about
+ * 26 degrees are nudged east, in authored order, so each keeps a touch-sized target.
+ */
+export function siteCoordinates(campaignId: string, levels: readonly { id: string; site?: { x: number; z: number } }[]) {
+  const placed: { lat: number; lon: number }[] = [];
+  return levels.map(level => {
+    const h = fnv(`${campaignId}:${level.id}`);
+    let point = level.site
+      ? { lon: (level.site.x / 100) * 2 * Math.PI - Math.PI, lat: (0.5 - level.site.z / 100) * 1.5 }
+      : { lon: (h % 3600) / 3600 * 2 * Math.PI - Math.PI, lat: ((h >>> 12) % 1000 / 1000 - 0.5) * 1.3 };
+    for (let tries = 0; tries < 12 && placed.some(other => arc(other, point) < 0.45); tries++) point = { ...point, lon: point.lon + 0.62 };
+    placed.push(point);
+    return point;
+  });
+}
+/** One planet's mission sites with statuses, coordinates and preview markup. */
+export function bridgeSites(controller: FrontendPresenter, { save }: FrontendState, campaignId: string): BridgeSite[] {
+  const campaign = controller.campaigns.find(item => item.id === campaignId);
+  if (!campaign) return [];
+  const levels = campaignLevels(controller.content, campaign), coordinates = siteCoordinates(campaign.id, levels);
+  return levels.map((level, index) => {
+    const won = missionStatus(save, { campaignId, levelId: level.id }) === 'Completed';
+    return { id: level.id, label: level.name, status: won ? 'won' as const : 'ready' as const, statusLabel: won ? 'Completed' : 'Ready',
+      ...coordinates[index], index,
+      details: missionOverview(level, facts([['Enemies', enemyCount(level)], ['Victory', credits(level.victoryPayout ?? 0)]])) };
+  });
+}
+const rates = (value: PlanetRates) => `+${credits(value.creditsPerHour)}/h · +${value.recruitsPerHour} Plutonian${value.recruitsPerHour === 1 ? '' : 's'}/h`;
+/** A world's short preview on the bridge: art, difficulty, missions, rewards and what it gives once captured. */
+export function bodyPreview(controller: FrontendPresenter, state: FrontendState, body: BridgeBody) {
+  if (body.kind === 'home') return `<p>Home system of the Plutonian fleet.${body.here ? ' The ship is holding position here.' : ''}</p>`;
+  const campaign = body.campaign!, won = wonMissions(state.save, campaign.id).length, total = campaign.levels.length;
+  const captured = body.status === 'captured';
+  const rate = captured ? ownedRates(state.save, campaign.id) ?? campaignRates(campaign) : campaignRates(campaign);
+  const income = rate.creditsPerHour || rate.recruitsPerHour ? rates(rate) : '';
+  return `${campaignPreview(campaign)}
+    ${facts([['Missions', `${won} of ${total} won`], ...(income ? [[captured ? 'Contributes' : 'Once captured', income] as [string, string]] : [])])}
+    ${campaign.rewards?.length ? `<p class="campaign-reward"><span>${captured ? 'Equipment won' : 'Equipment reward'}</span>${campaign.rewards.map(rewardBadge).join('')}</p>` : ''}`;
+}
+/** Why a locked world is locked: the starter campaign gates every other one. */
+export function lockedReason(controller: FrontendPresenter) {
+  const starter = controller.campaigns.find(campaign => campaign.id === STARTER_CAMPAIGN_ID);
+  return `Capture ${safe(starter ? starter.planet ?? starter.name : 'the first planet')} to unlock.`;
+}
+/** Whether the player may travel to `id` now (Pluto always; a campaign once unlocked). */
+export function canTravel(controller: FrontendPresenter, { save }: FrontendState, id: string) {
+  return id === PLUTO || openCampaigns(save, controller.content.library).some(campaign => campaign.id === id);
+}
+
 /** The Assault Walkers section is hidden for now; flip this to bring it back (its code and data are kept). */
 const SHOW_WALKER_ARMORY = false;
 export function armoryMenu(controller: FrontendPresenter, { save }: FrontendState) {

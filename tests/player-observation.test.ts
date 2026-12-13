@@ -25,6 +25,9 @@ test('funnel counts unique players of the starter funnel against players who ope
   assert.equal(only.rows[1].players, 0);
   assert.equal(only.rows[2].percent, 25);
   assert.equal(buildFunnel('funnel_name,step_number,unique_players\nmission_entry_v1,1,3'), null);
+  const current = buildFunnel(csv + '\nstarter_campaign_v3,1,game_loaded,6,6,6\nstarter_campaign_v3,13,capture_viewed,2,2,2')!;
+  assert.equal(current[0].rows.length, 13);
+  assert.deepEqual(current[0].rows.at(-1), { step: 13, label: 'Capture shown', players: 2, percent: 33 });
 });
 
 test('funnel: one per game version, newest first, platforms added up within a version', () => {

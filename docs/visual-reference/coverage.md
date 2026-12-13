@@ -1,5 +1,7 @@
 # Coverage and remaining gaps
 
+December 13 adds portrait and desktop bridge evidence, the authored globe and narrow briefing, plus a two-site fixture through cockpit, compact victory and capture receipt. The original title, campaign list, two-action briefing and victory overlay are December 10 historical checkpoints. Battle outcomes in the new results images were seeded in Chromium. Physical-phone safe areas, sustained performance and Run-host rendering remain unverified.
+
 This library captures implemented state on the local working tree, including pre-existing uncommitted `content/library.json` and `analytics/builds.json` changes. Those files were not edited for this task. [Verification](verification.json) records the capture commit, source hashes, image count and level coverage. The working-tree content is the visual baseline, not necessarily the deployed game.
 
 ## Covered

@@ -19,7 +19,7 @@ const sandbox = (import.meta.env.DEV || import.meta.env.MODE === 'browser-test')
   ['sandbox', 'terrain', 'flat', 'map', 'biome', 'replay'].some(key => query.has(key));
 // The ship menu is the default. Automated browsers keep the button menu that the older smoke scripts drive,
 // unless they ask for ?frontend=ship (scripts/menu-ship-smoke.mjs).
-const presentation = (query.get('frontend') ?? (navigator.webdriver ? 'buttons' : 'ship')) === 'buttons' ? 'buttons' : 'ship';
+const presentation = (query.get('frontend') ?? (navigator.webdriver || import.meta.env.VITE_BUTTON_MENU === '1' ? 'buttons' : 'ship')) === 'buttons' ? 'buttons' : 'ship';
 if (!sandbox) {
   // Title music as soon as the browser allows; if autoplay is blocked, the first tap or key starts it (audio-runtime.ts).
   music.setContext('title');

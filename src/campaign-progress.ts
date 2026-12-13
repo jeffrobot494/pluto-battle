@@ -71,6 +71,23 @@ export function playableMission(save: ProgressSave, library: Library, mission: M
   return { campaign, level: level as Level, index, finale: isFinale(save, campaign, level.id) };
 }
 
+/**
+ * Next Mission after winning `after`: scan forward from it in the campaign's authored order, wrap once, and return the
+ * first site the player may start now (unwon, its level present). Undefined when no ready site remains on that planet,
+ * or when the campaign itself is no longer open. Never looks at another planet.
+ */
+export function nextReadyMission(save: ProgressSave, library: Library, after: MissionRef): MissionRef | undefined {
+  const campaign = openCampaigns(save, library).find(item => item.id === after.campaignId);
+  if (!campaign) return undefined;
+  const start = campaign.levels.indexOf(after.levelId), count = campaign.levels.length;
+  for (let step = 1; step <= count; step++) {
+    const levelId = campaign.levels[((start < 0 ? -1 : start) + step) % count];
+    const mission = { campaignId: campaign.id, levelId };
+    try { playableMission(save, library, mission); return mission; } catch { /* won or missing: keep scanning */ }
+  }
+  return undefined;
+}
+
 /** `progress` with `summary` recorded as won in `campaignId`. */
 export function recordWin(progress: ProgressSave['progress'], campaignId: string, summary: AcceptedLevel): Record<string, CampaignProgress> {
   return { ...progress, [campaignId]: { won: [...(progress[campaignId]?.won ?? []), summary] } };

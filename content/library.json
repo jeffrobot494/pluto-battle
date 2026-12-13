@@ -1572,6 +1572,8 @@
       "creditReward": 329,
       "planet": "Zenovia IV",
       "published": true,
+      "creditsPerHour": 10,
+      "recruitsPerHour": 1,
       "rewards": [
         "rocket"
       ],
@@ -1590,6 +1592,8 @@
       "id": "702732531-430726628-122970823-810878989",
       "name": "Sectoid Prime",
       "published": true,
+      "creditsPerHour": 10,
+      "recruitsPerHour": 1,
       "rewards": [
         "truck"
       ],
@@ -1621,6 +1625,9 @@
       "id": "3771915158-661579380-3118479143-1294242304",
       "name": "Epsilon IV",
       "published": true,
+      "creditReward": 30,
+      "creditsPerHour": 10,
+      "recruitsPerHour": 1,
       "levels": [
         "1403785823-667967081-513658031-2602943539"
       ],
@@ -1637,7 +1644,7 @@
         "trucks": 0
       },
       "preview": {
-        "description": "A colonized mining outpost that will put up no serious resistance. Familiarize yourself with deployment and the battle simulator.",
+        "description": "A lightly defended mining outpost. Win every mission here to unlock the sniper rifle and open the route to other worlds.",
         "difficulty": 1,
         "image": "campaign-previews/3771915158-661579380-3118479143-1294242304-fb5e97e92f.webp"
       },
@@ -1649,6 +1656,8 @@
       "id": "1091126003-1581441682-141015587-1023341455",
       "name": "Ancient Terra",
       "published": true,
+      "creditsPerHour": 10,
+      "recruitsPerHour": 1,
       "levels": [
         "1870018698-1351552411-1748386995-532202609"
       ],

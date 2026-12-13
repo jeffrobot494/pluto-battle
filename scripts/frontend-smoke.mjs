@@ -12,6 +12,7 @@ for (const level of fixture.levels) { level.spawnMode = 'fixed'; level.zones = [
 await mkdir('artifacts', { recursive: true });
 await writeFile('artifacts/frontend-library.json', JSON.stringify(fixture));
 const build = resolve('artifacts/frontend-browser-build');
+process.env.VITE_PLAN_DEPLOYMENT = '1';
 await buildVite({ mode: 'browser-test',
   resolve: { alias: { '../content/library.json': resolve('artifacts/frontend-library.json') } },
   build: { outDir: build },
@@ -39,12 +40,14 @@ try {
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
-    await page.goto(origin + prefix);
+    await page.goto(origin + prefix + '?frontend=buttons');
     await page.getByRole('heading', { name: 'Plutonian Tactics', exact: true }).waitFor();
     const boxes = await page.locator('.placeholder-nav button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
     for (const box of boxes) assert.ok(box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= viewport.width && box.top >= 0 && box.bottom <= viewport.height);
     // The first destination also works with keyboard focus and activation.
-    await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+    await page.locator('.placeholder-app[aria-busy="false"]').waitFor();
+    await button('Campaign').focus();
+    await page.keyboard.press('Enter');
     await page.getByRole('heading', { name: 'Choose a planet', exact: true }).waitFor();
     await button(`${campaign.name}, Available`).click();
     // Missions can be played in any order, so a later level is open from the start.
@@ -97,9 +100,12 @@ try {
       for (let i = 0; i < 2400 && sim.result === 'running'; i++) sim.step();
       return sim.result;
     }), 'plutonians');
-    await heading('Victory').waitFor();
+    await page.locator('[data-expand]').filter({ hasText: 'Victory' }).waitFor();
+    await page.locator('[data-result-action="return"]:enabled').waitFor();
+    const awards = page.locator('[data-results-promote]');
+    if (await awards.count()) { await awards.tap(); await awards.waitFor({ state: 'detached' }); }
   };
-  await page.goto(origin + prefix);
+  await page.goto(origin + prefix + '?frontend=buttons');
   await button('Armory').tap();
   await button('Simulator').tap();
   await button('Start simulation').waitFor();
@@ -111,14 +117,15 @@ try {
   await place(levels[0]);
   // The deploy screen's Back returns straight to mission select.
   await page.locator('[data-deploy-back]').tap();
-  await button(`${levels[0].name}, Ready, Simulate`).tap();
-  await win(levels[0]);
-  await button('Retry').tap();
-  await win(levels[0]);
-  await button('Back to missions').tap();
+  await button(`${levels[0].name}, Ready`).waitFor();
+  assert.equal(await page.locator('[data-mode="simulate"]').count(), 0);
+  assert.match(await button(`${levels[0].name}, Ready`).textContent(), /Deploy.*losses are permanent/i);
   await button(`${levels[0].name}, Ready`).tap();
   await win(levels[0]);
-  await button('Continue').tap();
+  assert.ok(await page.locator('[data-result-action="next"].primary').isVisible());
+  await page.locator('[data-result-action="return"].secondary').tap();
+  assert.ok(await button(`${levels[0].name}, Completed`).isDisabled());
+  await button('Armory').tap();
   await heading('Armory').waitFor();
   await page.getByRole('button', { name: /Unlock Smokescreen/ }).tap();
   await page.getByText('Unlocked', { exact: true }).waitFor();
@@ -126,9 +133,11 @@ try {
   await button(`${campaign.name}, In progress`).tap();
   await button(`${levels[1].name}, Ready`).tap();
   await win(levels[1]);
-  await button('Accept victory').tap();
-  await heading('Campaign victory').waitFor();
-  await button('Return to menu').tap();
+  assert.equal(await page.locator('[data-result-action="next"]').count(), 0);
+  await page.locator('[data-result-action="return"].primary').tap();
+  await page.locator('.capture-receipt').waitFor();
+  await button('View the map').tap();
+  await button('Campaign').tap();
   // A completed planet still opens, but every one of its missions is won and cannot be replayed.
   await button(`${campaign.name}, Completed`).tap();
   for (const level of levels) assert.ok(await button(`${level.name}, Completed`).isDisabled());
@@ -142,5 +151,5 @@ try {
   assert.equal(await page.locator('.campaign-money').textContent(), '100 cr', 'Reload preserves the existing session-only campaign policy.');
   assert.deepEqual(errors, []);
   await ctx.close();
-  console.log('Button frontend passed: keyboard, responsive menus, simulator return, mission retry, acceptance, purchases and campaign victory.');
+  console.log('Button frontend passed: keyboard, responsive menus, simulator return, live-only missions, purchases and capture.');
 } finally { await browser.close(); }

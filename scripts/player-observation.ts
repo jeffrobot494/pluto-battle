@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ENTRY_FUNNEL } from '../src/journey.ts';
 
 /**
  * The player observation page's data (player-observation.html, dev only). It reads what the existing download commands
@@ -10,8 +11,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
  * artifacts/player-sessions/proof) for sessions and mission results. Refresh runs both commands. Nothing here talks to Run itself.
  */
 
-export const FUNNEL = 'starter_campaign_v2';
+export const FUNNEL = ENTRY_FUNNEL;
 export const FUNNEL_LABELS = [
+  'Game loaded', 'Title screen shown', 'Start clicked', 'Bridge map ready', 'Destination confirmed',
+  'Globe arrived', 'Site selected', 'Deploy tapped', 'Cockpit ready', 'Landing point marked',
+  'First launch accepted', 'Results shown', 'Capture shown',
+];
+
+const PREVIOUS_FUNNEL = 'starter_campaign_v2';
+const PREVIOUS_LABELS = [
   'Game loaded', 'Title screen shown', 'Start clicked', 'Main menu reached', 'Campaign clicked', 'Epsilon IV selected',
   'Mission selected', 'Deployment screen shown', 'First soldiers successfully placed', 'Deploy button clicked',
   'Battle actually started', 'Campaign results screen shown',
@@ -86,8 +94,10 @@ export function funnelPlatform(name: string): Platform {
  * rows are added up, so a player seen on two platforms counts twice.
  */
 export function buildFunnel(csv: string, platform: PlatformFilter = 'all'): FunnelVersion[] | null {
-  const rows = parseCsv(csv).filter(row => row.funnel_name === FUNNEL
-    && (platform === 'all' || funnelPlatform(row.platform ?? '') === platform));
+  const matching = parseCsv(csv).filter(row => platform === 'all' || funnelPlatform(row.platform ?? '') === platform);
+  const current = matching.filter(row => row.funnel_name === FUNNEL);
+  const rows = current.length ? current : matching.filter(row => row.funnel_name === PREVIOUS_FUNNEL);
+  const labels = current.length ? FUNNEL_LABELS : PREVIOUS_LABELS;
   if (!rows.length) return null;
   const versions = [...new Set(rows.map(row => row.game_version || UNKNOWN_VERSION))].sort(newestFirst);
   return versions.map(version => {
@@ -95,7 +105,7 @@ export function buildFunnel(csv: string, platform: PlatformFilter = 'all'): Funn
     const players = (step: number) => ofVersion.filter(row => Number(row.step_number) === step)
       .reduce((sum, row) => sum + (Number(row.unique_players) || 0), 0);
     const opened = players(1);
-    return { version, rows: FUNNEL_LABELS.map((label, i) => {
+    return { version, rows: labels.map((label, i) => {
       const count = players(i + 1);
       return { step: i + 1, label, players: count, percent: opened ? Math.round(count / opened * 100) : null };
     }) };

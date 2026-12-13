@@ -161,3 +161,121 @@
   .report-live .report-section > summary { padding: 7px 8px; font-size: .85rem; }
   .report-live .campaign-actions button { min-height: 44px; }
 }
+
+/* ---- Live results (result-card.ts mountLiveResults): compact summary on top, slim action area below, report on demand. ---- */
+/* Minimized (the default): no scrim and no touch-blocking layer. Only the summary, the actions and their messages take
+   input; everything else falls through to the battlefield, which keeps panning, zooming and rotating. */
+.mission-result[data-results] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); place-items: stretch; gap: 8px; background: none; pointer-events: none;
+  --safe-top: var(--layout-top-inset, var(--app-safe-top)); }
+.mission-result[data-results] > * { min-width: 0; width: min(100%, 570px); justify-self: center; pointer-events: none; }
+.mission-result[data-results] :is(button, .results-error, .results-prompt, .results-report-slot > .campaign-page) { pointer-events: auto; }
+/* The game is over: the battle HUD, Live tag and pause give way to the results (the camera keeps working). */
+.mission-battle:has(> .mission-result[data-results]:not([hidden])) .mission-hud,
+.mission-battle:has(> .mission-result[data-results]:not([hidden])) > :is(.mission-pause, .mission-mode) { visibility: hidden; }
+/* Clear of the floating audio button in the top right corner (12px inset + 44px). */
+.results-top { grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-right: 50px; justify-items: start; }
+.results-top > [data-results-compact] { justify-self: stretch; min-width: 0; container-type: inline-size; }
+.results-report-slot { grid-row: 2; min-height: 0; display: grid; }
+.results-bottom { grid-row: 3; display: grid; gap: 8px; }
+.mission-result[data-results] button { font: 700 15px/1.1 'Inter', system-ui, sans-serif; touch-action: manipulation; }
+.mission-result[data-results] button.results-compact { display: flex; align-items: center; gap: 10px; min-height: 48px; max-width: 100%; overflow: hidden; padding: 6px 12px; color: var(--ink);
+  background: var(--holo-tint-strong); border: 1px solid var(--accent); border-radius: 9px; text-align: left; cursor: var(--cursor-dart, pointer); }
+.results-compact strong.results-title { font-size: 1.05rem; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.results-title[data-outcome="defeat"] { color: var(--threat) !important; }
+.results-title[data-outcome="draw"] { color: var(--dim) !important; }
+.results-compact > span, .results-line > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.results-deaths[data-loss] { color: var(--threat); }
+.results-glyph { margin-right: 3px; font-size: .85em; opacity: .85; }
+.results-balance { color: var(--money); }
+.results-balance small { margin-left: 4px; font-size: .72em; font-weight: 600; color: var(--dim); }
+.results-balance small.results-failed, .results-error { color: var(--threat); }
+.results-honors, .results-star { color: #ffd166; }
+.results-star { margin-right: 3px; }
+.results-chevron { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* A · one-line strip, full width to the audio button. */
+.mission-result[data-results] button.results-strip { width: 100%; }
+.results-strip .results-chevron { margin-left: auto; }
+/* The narrowest phones keep all three values by dropping the word after the honor count (the label still says it). */
+@container (max-width: 380px) { .mission-result[data-results] button.results-strip { gap: 8px; padding-inline: 10px; font-size: 14px; } .results-strip .results-word { display: none; } }
+@container (max-width: 290px) { .mission-result[data-results] button.results-strip { gap: 6px; padding-inline: 8px; font-size: 13px; } .results-strip .results-glyph { display: none; }
+  .results-strip strong.results-title { font-size: .9rem; letter-spacing: .02em; } }
+/* B · two-line tab hugging the top left: "Victory · View report" above "2 dead · 236 cr · 14 ready". */
+.mission-result[data-results] button.results-tab { width: fit-content; display: grid; gap: 3px; justify-items: start; padding: 7px 13px 8px; }
+.results-line { display: flex; align-items: center; gap: 7px; }
+.results-tab .results-title { font-size: 1.2rem !important; }
+.results-view { color: var(--accent); font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+.results-figures { font-size: 1rem; }
+.results-sep { color: var(--dim); }
+.results-status:empty { display: none; }
+.results-status { margin: 0; padding: 3px 9px; color: #ffd166; font-size: .8rem; font-weight: 700; background: var(--holo-tint-strong); border-radius: 6px; }
+/* The action area: Next Mission (filled, larger, first) and Return to Ship (outlined) or one primary Return to Ship. */
+.results-nav { display: flex; gap: 8px; }
+.results-nav button { flex: 1 1 0; min-height: 48px; }
+.results-nav[data-count="2"] button.primary { flex-grow: 1.8; }
+.mission-result[data-results] button.primary { min-height: 54px; font-size: 16px; letter-spacing: .04em; text-transform: uppercase;
+  color: #071003; text-shadow: none; background: #c5f526; border-color: #c5f526; box-shadow: 0 0 14px #b8ff1a88; }
+.mission-result[data-results] button.secondary { background: var(--holo-tint-strong); border-color: var(--edge); }
+.mission-result[data-results] button.primary:disabled { color: #071003; }
+.results-promote-row { display: flex; }
+.mission-result[data-results] button.results-promote { flex: 1; min-height: 48px; color: #ffd166; text-shadow: 0 0 6px #ffd16688, 0 1px 2px #000;
+  background: #241c05f0; border-color: #ffd166b0; box-shadow: 0 0 10px #ffd16644, inset 0 0 12px #ffd16622; }
+.results-error { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; font-size: .85rem; font-weight: 650; background: var(--holo-tint-strong); border: 1px solid #ff9a7a88; border-radius: 8px; }
+.results-error [data-error-text] { flex: 1; }
+.mission-result[data-results] button.results-retry { min-height: 44px; padding-inline: 16px; border-color: #ff9a7a; }
+.results-review-note { margin: 0; padding: 5px 9px; font-size: .8rem; color: #ffd166; background: var(--holo-tint-strong); border-radius: 7px; }
+.results-prompt { display: grid; gap: 8px; padding: 10px; background: var(--holo-tint-strong); border: 1px solid #ffd166b0; border-radius: 10px; box-shadow: 0 0 12px #ffd16633; }
+.results-prompt p { margin: 0; font-weight: 650; }
+.results-prompt-more { display: flex; gap: 8px; }
+.results-prompt-more button { flex: 1; min-height: 48px; }
+.mission-result[data-results] button.results-promote-continue { background: #ffd166; border-color: #ffd166; box-shadow: 0 0 14px #ffd16688; }
+/* Expanded: the report fills the space between the summary and the action area and scrolls inside it; a light vignette
+   (not an opaque scrim) keeps the battlefield in view. */
+.mission-result[data-results]:not([data-minimized]) { pointer-events: auto; background: radial-gradient(ellipse at 50% 45%, #03060200 30%, #0306027a 100%); }
+.mission-result[data-results]:not([data-minimized]) .results-top { display: none; }
+.mission-result[data-results]:not([data-minimized]) { grid-template-rows: 0 minmax(0, 1fr) auto; }
+.results-report-slot > .results-report { min-height: 0; max-height: 100%; overflow: auto; overscroll-behavior: contain; margin: 0; padding: 12px 14px;
+  border: 1px solid var(--edge); border-radius: 10px; background: var(--holo-tint-strong); box-shadow: var(--holo-glow); }
+.results-report-slot > .results-report[hidden] { display: none; }
+.results-report > .campaign-heading { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding-right: 50px; }
+.results-report .results-collapse { display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; flex: none; }
+.results-honor-count { font-size: .85rem; font-weight: 650; color: var(--dim); }
+.results-honor-count > span:first-of-type { color: #ffd166; }
+.results-report .report-section > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; }
+.results-report .report-section > summary span { float: none; color: var(--money); }
+.results-report .campaign-ledger small { font-weight: 600; color: var(--dim); }
+.mission-result .honor-card button.honor-promote { justify-self: center; min-width: 160px; min-height: 48px; color: #071003; text-shadow: none; background: #ffd166; border-color: #ffd166; box-shadow: 0 0 12px #ffd16677; }
+.mission-result .honor-card button.honor-promote[hidden] { display: none; }
+/* One celebration per confirmed award save: a gold pulse on the summary and the honor count. */
+.results-celebrating :is(.results-compact, .results-honor-count) { animation: results-celebrate 1.3s ease-out both; }
+@keyframes results-celebrate { 0% { box-shadow: 0 0 0 #ffd16600; } 25% { box-shadow: 0 0 26px #ffd166cc, inset 0 0 14px #ffd16655; border-color: #ffd166; } 100% { box-shadow: var(--holo-glow); } }
+.results-celebrating .results-honors { animation: results-star 1.3s ease-out both; }
+@keyframes results-star { 0% { text-shadow: none; } 30% { text-shadow: 0 0 10px #ffd166, 0 0 20px #ffd166; } 100% { text-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .results-celebrating :is(.results-compact, .results-honor-count, .results-honors) { animation: none; } }
+@media (max-height: 620px) {
+  .mission-result[data-results] button.primary { min-height: 48px; }
+  .results-report .battle-honors h2 { display: none; }
+}
+
+/* ---- Bridge capture receipt (captureReceiptView), over C&C until dismissed. ---- */
+.mission-result.bridge-receipt { --safe-top: var(--app-safe-top); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px);
+  position: fixed; z-index: 40; place-items: start center; overflow: auto; background: radial-gradient(ellipse at 50% 40%, #03060266 20%, #030602d9 100%); }
+.capture-receipt { width: min(100%, 520px); margin: 0; padding: 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--holo-tint-strong); box-shadow: var(--holo-glow-strong); }
+.capture-receipt .receipt-heading { padding-right: 50px; }
+.receipt-kicker { color: var(--accent); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; font-size: .8rem; }
+.capture-receipt h1 { margin: 2px 0 0; color: var(--ink); font-size: 1.9rem; overflow-wrap: anywhere; }
+.receipt-lead { display: grid; gap: 8px; }
+.receipt-lead > div { display: grid; gap: 4px; padding: 9px 11px; border: 1px solid var(--edge); border-radius: 9px; }
+.receipt-lead > div > span { color: var(--dim); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
+.receipt-grant strong { color: var(--money); font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+.receipt-unlock { border-color: var(--accent) !important; }
+.receipt-rates p, .receipt-empire p { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.receipt-rates strong { color: var(--money); font-size: 1.3rem; }
+.receipt-rate { white-space: nowrap; }
+.receipt-empire { border-style: dashed !important; }
+.receipt-empire strong { color: var(--money); }
+.capture-receipt button.receipt-continue { min-height: 52px; font-size: 16px; }
+@container (max-width: 300px) { .results-tab .results-figures { font-size: 14px; } .results-tab .results-line { gap: 5px; } .results-tab .results-glyph { display: none; } }
+/* Narrow phones: Return to Ship stays on one line and Next Mission stays the larger button. */
+@media (max-width: 360px) {
+  .mission-result[data-results] .results-nav[data-count="2"] button.secondary { font-size: 13.5px; padding-inline: 8px; white-space: nowrap; }
+}

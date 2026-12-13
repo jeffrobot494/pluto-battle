@@ -17,6 +17,7 @@ import { rebuildMissionReplay, type MissionReplayHeader } from '../src/mission-r
 import { ReplayRecorder } from '../src/replay.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
 import { UPGRADES } from '../src/upgrades.ts';
+import { fixtureLibrary } from '../src/catalog-fixtures.ts';
 
 const json = (name: string) => readFileSync(`content/${name}.json`, 'utf8');
 const content = {
@@ -364,4 +365,54 @@ test('until the starter campaign is won, every other campaign is locked', () => 
   // Without a playable starter (unpublished or deleted), nothing is locked.
   const unpublished = { ...library, campaigns: [{ ...starter, published: false }, secondary] };
   assert.equal(campaignStatus(save, unpublished, secondary), 'Available');
+});
+
+// ---- Capture of a two-site starter (plan §7 D1), on the shipped library with the isolated two-site test catalog. ----
+const shippedContent = () => ({ library: parseLibrary(json('library')), settings: defaultGameSettings() });
+const winLive = (save: CampaignSave, fixture: ReturnType<typeof shippedContent>, ref: MissionRef) => acceptMission(save, fixture, ref,
+  { outcome: 'plutonians', defeated: 1, spent: 0, army: { ...structuredClone(save.army), credits: save.army.credits + 7 } });
+
+test('a two-site Epsilon IV captures only on its second distinct win, in either order, exactly once', () => {
+  const shipped = shippedContent(), fixture = { ...shipped, library: fixtureLibrary(shipped.library, 'epsilon-two-site') };
+  const starter = fixture.library.campaigns.find(campaign => campaign.id === STARTER_CAMPAIGN_ID)!;
+  assert.equal(starter.levels.length, 2, 'test catalog: two sites');
+  for (const order of [[0, 1], [1, 0]]) {
+    const [firstSite, secondSite] = order.map(index => ({ campaignId: starter.id, levelId: starter.levels[index] }));
+    const opening = winLive(initialCampaign(), fixture, firstSite);
+    assert.equal(opening.victory, undefined, 'no capture on the first site');
+    assert.deepEqual([opening.next.completed, opening.next.equipment], [[], []], 'no sniper');
+    assert.equal(opening.next.army.credits, initialCampaign().army.credits + 7, 'only the mission outcome');
+    assert.equal(opening.next.incomeByCampaign, undefined, 'no income');
+    assert.deepEqual(openCampaigns(opening.next, fixture.library).map(campaign => campaign.id), [STARTER_CAMPAIGN_ID], 'other worlds stay locked');
+    const capture = winLive(opening.next, fixture, secondSite);
+    assert.equal(capture.victory!.creditReward, 30);
+    assert.deepEqual(capture.victory!.unlocked, ['sniper']);
+    assert.deepEqual(capture.next.completed, [STARTER_CAMPAIGN_ID]);
+    assert.equal(capture.next.army.credits, opening.next.army.credits + 7 + 30);
+    assert.equal(openCampaigns(capture.next, fixture.library).length, fixture.library.campaigns.filter(c => c.published !== false && c.levels.length).length);
+    assert.throws(() => winLive(capture.next, fixture, secondSite), /cannot be accepted/, 'a repeat completion grants nothing');
+    assert.throws(() => winLive(capture.next, fixture, firstSite), /cannot be accepted/);
+  }
+});
+
+test('a save that captured the one-site Epsilon IV keeps its capture when a second site is added later', () => {
+  // The one-site version as published at the planning snapshot (whatever the shipped catalog holds now).
+  const shipped = shippedContent(), starter = shipped.library.campaigns.find(campaign => campaign.id === STARTER_CAMPAIGN_ID)!;
+  starter.levels = starter.levels.slice(0, 1);
+  const captured = winLive(initialCampaign(), shipped, { campaignId: starter.id, levelId: starter.levels[0] });
+  assert.ok(captured.victory);
+  const save = captured.next, grown = { ...shipped, library: fixtureLibrary(shipped.library, 'epsilon-two-site') };
+  const added = { campaignId: starter.id, levelId: grown.library.campaigns.find(c => c.id === starter.id)!.levels[1] };
+  const reread = decodeCampaign(JSON.stringify({ ...save, revision: 1 }));
+  assert.equal(campaignStatus(reread, grown.library, grown.library.campaigns.find(c => c.id === starter.id)!), 'Completed', 'stays captured');
+  assert.equal(openCampaigns(reread, grown.library).length, openCampaigns(save, shipped.library).length, 'nothing re-locks');
+  assert.equal(isFinale(reread, grown.library.campaigns.find(c => c.id === starter.id)!, added.levelId), false, 'no second finale');
+  // The new site is an ordinary ready mission on a captured planet: playable, its own payout only, no capture again.
+  assert.equal(missionStatus(reread, added), 'Ready');
+  assert.equal(playableMission(reread, grown.library, added).finale, false);
+  const extra = winLive(reread, grown, added);
+  assert.equal(extra.victory, undefined);
+  assert.equal(extra.next.army.credits, reread.army.credits + 7);
+  assert.deepEqual(extra.next.completed, [STARTER_CAMPAIGN_ID]);
+  assert.deepEqual(extra.next.equipment, reread.equipment);
 });

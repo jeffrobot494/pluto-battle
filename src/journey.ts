@@ -5,14 +5,23 @@ export const LEGACY_ENTRY_STEPS = [
   'game_loaded', 'start_screen_viewed', 'campaign_clicked', 'campaign_screen_viewed',
   'planet_selected', 'mission_selected', 'deployment_viewed', 'mission_started', 'live_mission_started',
 ] as const;
-export const ENTRY_FUNNEL = 'starter_campaign_v2';
-export { STARTER_CAMPAIGN_ID };
-export const ENTRY_STEPS = [
+/** `starter_campaign_v2` (Attack list → placement → Deploy click); its names are still emitted as events, never as v3 steps. */
+export const V2_ENTRY_STEPS = [
   'game_loaded', 'start_screen_viewed', 'start_clicked', 'main_menu_viewed', 'campaign_clicked',
   'planet_selected', 'mission_selected', 'deployment_viewed', 'soldiers_placed', 'deploy_clicked',
   'mission_started', 'campaign_results_viewed',
 ] as const;
-export type EntryCheckpoint = typeof ENTRY_STEPS[number];
+/**
+ * The Pluto loop (bridge map → globe → cockpit). Steps 5+ count only for the starter campaign; results and capture only
+ * for live play. `mission_started` is the first accepted launch (the battle clock starts).
+ */
+export const ENTRY_FUNNEL = 'starter_campaign_v3';
+export { STARTER_CAMPAIGN_ID };
+export const ENTRY_STEPS = [
+  'game_loaded', 'start_screen_viewed', 'start_clicked', 'map_ready', 'destination_confirmed', 'globe_arrived',
+  'site_selected', 'deploy_tapped', 'cockpit_ready', 'target_set', 'mission_started', 'results_viewed', 'capture_viewed',
+] as const;
+export type EntryCheckpoint = typeof ENTRY_STEPS[number] | typeof V2_ENTRY_STEPS[number];
 export type JourneyContext = Record<string, string | number | boolean>;
 export interface JourneySink {
   event(name: string, payload: JourneyContext): void;
@@ -57,10 +66,11 @@ export class PlayerJourney {
     this.lastCheckpoint = name;
     this.event(name, extra);
     // Funnel counts are once per game open; custom events still describe retries and later missions.
-    const step = ENTRY_STEPS.indexOf(name) + 1;
+    const step = (ENTRY_STEPS as readonly string[]).indexOf(name) + 1;
+    if (!step) return; // a v2-only name: an event, not a step of this funnel
     const context = { ...this.context, ...extra };
-    if (step >= 6 && context.campaign_id !== STARTER_CAMPAIGN_ID) return;
-    if (name === 'campaign_results_viewed' && context.mode !== 'live') return;
+    if (step >= 5 && context.campaign_id !== STARTER_CAMPAIGN_ID) return;
+    if ((name === 'results_viewed' || name === 'capture_viewed') && context.mode !== 'live') return;
     if (this.reached.has(name)) return;
     this.reached.add(name);
     this.sink.funnel(step, name, ENTRY_FUNNEL);

@@ -120,7 +120,8 @@ test('campaign completion keeps its separate promotion bonus before individual h
   await f.controller.promoteSoldier(1);
   assert.equal(f.store.save.army.soldiers[0].level, 3, 'honors add one rank independently');
   assert.equal(f.store.save.army.soldiers[1].level, 2);
-  await f.controller.acceptResult(); assert.equal(f.controller.state.screen, 'victory');
+  await f.controller.acceptResult(); assert.equal(f.controller.state.navigation.current.route.id, 'planet');
+  assert.equal(f.controller.state.bridge.receipt?.campaign.id, campaign.id, 'the capture receipt waits on the bridge');
 });
 
 test('retrying a promotion after a lost storage acknowledgement reconciles the same award', async () => {
@@ -143,6 +144,32 @@ test('retrying a promotion after a lost storage acknowledgement reconciles the s
   assert.equal(f.controller.state.report!.honors[0].promoted, true);
   const revision = f.store.save.revision;
   await f.controller.promoteSoldier(1); assert.equal(f.store.save.revision, revision);
+});
+test('a fourteen-way batch survives a lost response and rapid repeat with one save and one celebration', async () => {
+  const memory = memoryCampaignStorage();
+  let lose = false, failRead = false;
+  const f = await fixture({}, {
+    async read() { if (failRead) { failRead = false; throw new Error('Offline'); } return memory.read(); },
+    async swap(expected, value) {
+      const response = await memory.swap(expected, value);
+      if (lose) { lose = false; failRead = true; throw new Error('Lost batch acknowledgement'); }
+      return response;
+    },
+  });
+  await begin(f); await f.controller.openMission('live', ref());
+  const result = victory(f);
+  result.report = { soldiers: result.army.soldiers.slice(0, 14).map(({ id, name }) => ({ id, name, status: 'Survived', kills: 3 })) } as MissionResult['report'];
+  f.missions.at(-1)!.finish(result); await settled();
+  const revision = f.store.save.revision;
+  lose = true;
+  await f.controller.promoteAll();
+  assert.match(f.controller.state.error!, /Lost batch/);
+  assert.equal(f.controller.state.report!.honors.filter(h => h.promoted).length, 0);
+  await Promise.all([f.controller.promoteAll(), f.controller.promoteAll()]);
+  await f.controller.promoteAll();
+  assert.equal(f.store.save.revision, revision + 1);
+  assert.equal(f.controller.state.report!.honors.filter(h => h.promoted && h.soldier.level === 2).length, 14);
+  assert.deepEqual(f.telemetry.filter(e => e.name === 'honors_promoted').map(e => e.payload.count), [14]);
 });
 test('squad commands commit to the campaign and closed or stale screens cannot edit it', async () => {
   let management: Parameters<NonNullable<FrontendSessions['squads']>>[2] | undefined;
@@ -269,7 +296,8 @@ test('simulations keep nothing and return to the same mission; live acceptance h
   assert.match(f.controller.state.error!, /no simulation to retry/);
   await Promise.all([f.controller.acceptResult(), f.controller.acceptResult()]);
   assert.equal(f.store.save.progress[campaign.id].won.length, 1);
-  assert.equal(f.controller.state.screen, 'armory');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: campaign.id }, 'Return to Ship goes back to the same globe');
+  await f.controller.navigate('armory');
   await f.controller.unlock('smoke');
   assert.deepEqual(f.store.save.abilities, ['smoke']);
   assert.equal(f.store.save.army.credits, checkpoint.army.credits - 100);
@@ -284,15 +312,16 @@ test('simulations keep nothing and return to the same mission; live acceptance h
   await settled();
   const closes = f.closes;
   await f.controller.acceptResult();
-  assert.equal(f.controller.state.screen, 'victory');
-  assert.equal(f.closes, closes, 'The final battle stays mounted behind the campaign victory overlay.');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: campaign.id }, 'a capture returns to the completed globe');
+  assert.ok(f.closes > closes, 'Returning to the ship closes the settled battle.');
   assert.ok(f.store.save.completed.includes(campaign.id));
-  await f.controller.navigate('campaign');
-  assert.equal(f.controller.state.screen, 'campaign');
-  assert.ok(f.closes > closes, 'Leaving the victory screen closes the battle.');
+  assert.equal(f.controller.state.bridge.location, campaign.id);
+  f.controller.dismissReceipt();
+  assert.equal(await f.controller.back(), 'back', 'Back returns to the system map');
+  assert.equal(await f.controller.back(), 'root', 'Back cannot re-enter a settled battle');
 });
 
-test('a live defeat is permanent and goes to the Armory; a simulated defeat changes nothing', async () => {
+test('a live defeat is permanent and returns to the same globe; a simulated defeat changes nothing', async () => {
   const f = await fixture();
   await begin(f);
   const before = structuredClone(f.store.save);
@@ -307,15 +336,19 @@ test('a live defeat is permanent and goes to the Armory; a simulated defeat chan
   await settled();
   assert.equal(f.store.save.army.credits, 7, 'a live defeat is saved when the battle ends, before Continue');
   assert.equal(f.controller.state.screen, 'results');
-  await f.controller.acceptResult();
-  assert.equal(f.controller.state.screen, 'armory');
+  assert.equal(f.controller.state.report?.actions.next, undefined, 'no Next Mission after a defeat');
+  assert.equal(f.controller.state.report?.actions.returnPrimary, true);
+  await f.controller.nextMission();
+  assert.match(f.controller.state.error!, /no next mission/);
+  await f.controller.returnToShip();
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: campaign.id });
   assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 10);
   assert.equal(f.store.save.army.credits, 7);
   assert.equal(missionStatus(f.store.save, ref()), 'Ready');
   assert.deepEqual(f.store.save.progress, {});
 });
 
-test('retreating from a live battle saves its losses and goes to the Armory; simulations ignore retreats', async () => {
+test('retreating from a live battle saves its losses and returns to the globe; simulations ignore retreats', async () => {
   const f = await fixture();
   await begin(f);
   const before = structuredClone(f.store.save);
@@ -333,7 +366,7 @@ test('retreating from a live battle saves its losses and goes to the Armory; sim
   f.missions[1].onStarted!();
   f.missions[1].retreat!(retreat());
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(f.controller.state.screen, 'armory');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: campaign.id });
   assert.equal(f.store.save.army.soldiers.length, before.army.soldiers.length - 20);
   assert.deepEqual(f.store.save.progress, {});
 });
@@ -399,7 +432,7 @@ test('retrying acceptance reconciles a lost save acknowledgement without chargin
   assert.equal(f.controller.state.screen, 'results');
   assert.match(f.controller.state.error!, /Lost acknowledgement/);
   await f.controller.acceptResult();
-  assert.equal(f.controller.state.screen, 'armory');
+  assert.equal(f.controller.state.screen, 'campaign');
   assert.equal(f.store.save.revision, revision + 1);
   assert.equal(missionStatus(f.store.save, ref()), 'Completed');
   assert.equal(f.store.save.progress[campaign.id].won.length, 1);

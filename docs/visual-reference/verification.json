@@ -1,25 +1,54 @@
 {
-  "verifiedAt": "2026-12-11T03:11:53.299Z",
+  "verifiedAt": "2026-12-13T21:01:49.274Z",
   "captureCommit": "a07e77782727c95d3c920897ba8a27e70302de19",
   "workingTreeAtVerification": [
-    "M analytics/builds.json",
-    " M content/library.json",
+    "M README.md",
+    " M analytics.md",
+    " M docs/visual-reference/README.md",
     " M docs/visual-reference/asset-index.md",
     " M docs/visual-reference/capture-manifest.json",
+    " M docs/visual-reference/capture-procedure.md",
     " M docs/visual-reference/catalog.md",
-    " M docs/visual-reference/screens/title.png",
+    " M docs/visual-reference/coverage.md",
+    " M docs/visual-reference/editor-capture-manifest.json",
     " M docs/visual-reference/style-guide.md",
     " M docs/visual-reference/verification.json",
-    " M index.html",
+    " M player-observation.html",
+    " M scripts/campaign-smoke.mjs",
+    " M scripts/journey-smoke.mjs",
+    " M scripts/player-observation.ts",
+    " M src/app.ts",
+    " M src/campaign-storage.ts",
+    " M src/campaign-views.ts",
+    " M src/frontend-controller.ts",
+    " M src/frontend-menu.ts",
+    " M src/frontend.ts",
     " M src/menu-ship-frontend.ts",
     " M src/menu-ship.css",
-    "?? docs/visual-reference/screens/loading.png",
-    "?? prototypes/title-reference-v1/",
-    "?? src/assets/planet-symbol.svg",
-    "?? src/assets/plutonian-tactics-logo.svg"
+    " M src/placeholder-frontend.ts",
+    " M src/pluto-loop.ts",
+    " M tests/frontend-controller.test.ts",
+    " M tests/income.test.ts",
+    " M tests/pluto-loop.test.ts",
+    "?? docs/visual-reference/battlefields/levels/797194171-2189682439-2688798292-1302314456.png",
+    "?? docs/visual-reference/screens/editor/levels/797194171-2189682439-2688798292-1302314456.png",
+    "?? docs/visual-reference/screens/pluto-loop-bridge-desktop.png",
+    "?? docs/visual-reference/screens/pluto-loop-bridge.png",
+    "?? docs/visual-reference/screens/pluto-loop-briefing-narrow.png",
+    "?? docs/visual-reference/screens/pluto-loop-cockpit.png",
+    "?? docs/visual-reference/screens/pluto-loop-final-results.png",
+    "?? docs/visual-reference/screens/pluto-loop-globe-two-sites.png",
+    "?? docs/visual-reference/screens/pluto-loop-globe.png",
+    "?? docs/visual-reference/screens/pluto-loop-locked-preview.png",
+    "?? docs/visual-reference/screens/pluto-loop-next-mission.png",
+    "?? docs/visual-reference/screens/pluto-loop-planet-preview.png",
+    "?? docs/visual-reference/screens/pluto-loop-receipt.png",
+    "?? docs/visual-reference/screens/pluto-loop-title.png",
+    "?? scripts/pluto-loop-rollback-smoke.mjs",
+    "?? scripts/pluto-loop-smoke.mjs"
   ],
-  "imageCount": 189,
-  "imageBytes": 84514707,
+  "imageCount": 203,
+  "imageBytes": 88545951,
   "levelCoverage": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
@@ -132,16 +161,24 @@
       "terrain": "escarpment",
       "published": true,
       "captured": true
+    },
+    {
+      "id": "797194171-2189682439-2688798292-1302314456",
+      "name": "Deadly Hills",
+      "biome": "countryside",
+      "terrain": "hills",
+      "published": false,
+      "captured": true
     }
   ],
   "sources": [
     {
       "file": "package.json",
-      "sha256": "73a8fe4d28605037d8fd2b7d8812a4f2c9b7f60efaaf117f4b9ae4ff624d156c"
+      "sha256": "39dc9c91c46f0cb953deb529a1a67d473c007fd0f000c854fb80455b65edda3a"
     },
     {
       "file": "content/library.json",
-      "sha256": "2a4d55fbeef424f73dd0bed6f091a8b80d0d958447f976a19a829ed219ec6cdc"
+      "sha256": "27d1d8d5df87d0f0205d2385e481b0579c65d6aeabceddd14fc98a5a7842e00d"
     },
     {
       "file": "content/game-settings.json",
@@ -157,7 +194,7 @@
     },
     {
       "file": "src/terrain-archetypes.ts",
-      "sha256": "70e938da7e8f3f9c13091e2d57fbd05de896d98f0b73cd3d5aed51ba0ad18ed8"
+      "sha256": "775ac06fd2a37be58ab8c6cf953870a3d1ac24f7e62636c377692b37fec8655d"
     },
     {
       "file": "src/soldier-model.ts",
@@ -189,23 +226,23 @@
     },
     {
       "file": "src/holo-theme.css",
-      "sha256": "5196a2e92ed35d5c984736a9acab6c6e54e1bf068ea74d949784de4196235984"
+      "sha256": "142686474ec41a2d028aa4e4bb9e2856fee9f6d5b47e28793cff050eb19d89cf"
     },
     {
       "file": "src/mission.css",
-      "sha256": "18a4569f7140fc55fd0aa6b4603660a26c21ab91c38dec49fb7410a0ef18b110"
+      "sha256": "dfd566b0d229f7291d64ceabb0a6d928ae2c5e4d2588bb5f561a79cc003d3e4b"
     },
     {
       "file": "src/menu-ship-frontend.ts",
-      "sha256": "5eeb909f72f46b717df5c14bae0b4fc9ed9575c25dafb26c3c5ac33117529f28"
+      "sha256": "afc69d4af89e713b3894ecd29e0bc99ef5eba88f4b219ad903989793235a2e7f"
     },
     {
       "file": "src/mission-deploy.ts",
-      "sha256": "4556046edb293465f72c8045625390a7e0187b3c09172d4f819438cd680d6ddc"
+      "sha256": "de6cb1ca5dd227baa71eb96e944f7439172e4ea725cd10532be6cdbebbc8c0d9"
     },
     {
       "file": "src/mission-battle.ts",
-      "sha256": "d9def16285535ed840cdd14ec05e421849fa661b2213636ffb4cb1c0b25a8669"
+      "sha256": "b7bb6fe940b945c8880c052bd8dd63d2eebc6c89fdcd3870c9e2fbd37066e97a"
     },
     {
       "file": "src/biome-props.ts",
@@ -213,35 +250,35 @@
     },
     {
       "file": "src/cover.ts",
-      "sha256": "452636bc06a7320693112b13433079ab36ea8709a90cab1f89627d73e3a37e97"
+      "sha256": "64b371d37635ed0ccae8b3713fa146daec929352068ee644c285faf8ad54d65d"
     },
     {
       "file": "src/renderer.ts",
-      "sha256": "36e110e57bd96db9b96e200997c658f109deb72083efd370afae6c5d68a2d225"
+      "sha256": "731365eb6ea46908c6a274979e012cb4bfd46d9f521881a89d8bb0cdf0ff123b"
     },
     {
       "file": "src/battle-honors.ts",
-      "sha256": "dcd4edd7e4d96389e8bfb38454efe42ae692a423a272e42713b11ecac59470bd"
+      "sha256": "a32654f2d45ee2f4c0c63913b51e4eb53a5cb8dff2ff637b2c52b65b532a731c"
     },
     {
       "file": "src/battle-honors-view.ts",
-      "sha256": "9c4f79f9e8fe87160f0940e811902efd203408c8eae36a47bf4a21e2a6de9fda"
+      "sha256": "8c879e18f439251f14fa78bc8922523fcaf01c16ea9adc232c4051731b95020d"
     },
     {
       "file": "src/report.css",
-      "sha256": "dc9f1d481c56a13dc3df5d5d11eb322f5ebdee428a72b71d9527005492c0d5cc"
+      "sha256": "fdaf7a538533185676637d6f8e7e761228709d2624d7d4e10148571dd3dec67b"
     },
     {
       "file": "src/frontend.ts",
-      "sha256": "bdb5a2a38237dbf943ecbd3b5543df7f5fc8550f8c99c00d42bf81996bb5be96"
+      "sha256": "5bed13a18e970c31d34631c3a388e231710cb9d398facc46cb5e9ac17fd8f7ea"
     },
     {
       "file": "src/frontend-controller.ts",
-      "sha256": "e9f6b808c3860f8955e3707aced2679379340b7c70f432700f262127392bb8f8"
+      "sha256": "19d6fe3e1d7cd4360f743911adacbeed3821c133072be7b77ec9ff07e2ea3a74"
     },
     {
       "file": "src/mission-attempt.ts",
-      "sha256": "fd7c6f9ffaa1ca92a12937012661292b85ae2bb9098686338025df6d1a31810e"
+      "sha256": "427a1da794abd6d27b5e99c960bfd4043e9e957464d5b93099e093a3570e844f"
     }
   ],
   "images": [
@@ -349,6 +386,13 @@
       "height": 844,
       "bytes": 268062,
       "sha256": "283a0f9863d4dfc53d886cd656304835e5f02082ebec5cefa0d6b294ce2218cf"
+    },
+    {
+      "file": "battlefields/levels/797194171-2189682439-2688798292-1302314456.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 774839,
+      "sha256": "b31b1daf6f58fd6fa369715e0607d9ecabb54fe0f0b441b91b8e770b7321e6b5"
     },
     {
       "file": "battlefields/levels/balboo-first-landing.png",
@@ -953,6 +997,13 @@
       "sha256": "25ae81c80f36bec1c8e94f786a57409f008a842fa7f326a439ced420c7b958c7"
     },
     {
+      "file": "screens/editor/levels/797194171-2189682439-2688798292-1302314456.png",
+      "width": 1280,
+      "height": 900,
+      "bytes": 344680,
+      "sha256": "4e6424cdc9080bd45a7f10c6751b81e5eb881d8b3ae3d6408a5afc9e1674d024"
+    },
+    {
       "file": "screens/editor/levels/balboo-first-landing.png",
       "width": 1280,
       "height": 900,
@@ -1035,6 +1086,90 @@
       "height": 844,
       "bytes": 167265,
       "sha256": "221c1fe4f28673d077f18719a6d7e920a4801859d17d113c4df890b1aee3dbe5"
+    },
+    {
+      "file": "screens/pluto-loop-bridge-desktop.png",
+      "width": 1280,
+      "height": 800,
+      "bytes": 425911,
+      "sha256": "bc32fdf9a7723aaef47de7c07823df28033d71a058fb33c2d7afc5dd5c655fea"
+    },
+    {
+      "file": "screens/pluto-loop-bridge.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 224668,
+      "sha256": "1668fd94173cd265d758a8aec443b9d33fac9553e74c12c4743ce0688a31059c"
+    },
+    {
+      "file": "screens/pluto-loop-briefing-narrow.png",
+      "width": 320,
+      "height": 568,
+      "bytes": 128220,
+      "sha256": "86d4229cdaf6732f6f9daee5b5751bbe37713b590c8718bbb576e6c7a2dbda20"
+    },
+    {
+      "file": "screens/pluto-loop-cockpit.png",
+      "width": 412,
+      "height": 915,
+      "bytes": 282080,
+      "sha256": "1d8dd04cc5c9eec981d28b5160f1e3d961a664f208832b57889b981c8e63bf59"
+    },
+    {
+      "file": "screens/pluto-loop-final-results.png",
+      "width": 412,
+      "height": 915,
+      "bytes": 268975,
+      "sha256": "b0ac5c4c12b4571adfd8a5101897aa3e34d1c2b3cce62180d3e5a0e5635fa4f3"
+    },
+    {
+      "file": "screens/pluto-loop-globe-two-sites.png",
+      "width": 412,
+      "height": 915,
+      "bytes": 232684,
+      "sha256": "45af8fa63f542571ac9330e6bdf05deec852f8dad88f268c58f259fcb0d47cfe"
+    },
+    {
+      "file": "screens/pluto-loop-globe.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 210466,
+      "sha256": "d223ca4c78063fa3aca11b4efa8ed0cc8deb0b3351970e02bc47602a41ffc825"
+    },
+    {
+      "file": "screens/pluto-loop-locked-preview.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 259758,
+      "sha256": "052f134b38276a17c1942ba5bc3ad3688b4080c82c6c5bed0d88e4152d66125b"
+    },
+    {
+      "file": "screens/pluto-loop-next-mission.png",
+      "width": 412,
+      "height": 915,
+      "bytes": 301134,
+      "sha256": "d431e93b96242bb0914ce57e9e886e5ecea4cd43726a5f6e95537f236ef5996f"
+    },
+    {
+      "file": "screens/pluto-loop-planet-preview.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 249490,
+      "sha256": "5638f53d724bcbbf3384520170773ea9fc90c9522d9aa26642192c7fbed6d9d1"
+    },
+    {
+      "file": "screens/pluto-loop-receipt.png",
+      "width": 412,
+      "height": 915,
+      "bytes": 177274,
+      "sha256": "37167ef6300219ccd4a1f64f748ad61162d884b855c63bd526ddfa2610fe5850"
+    },
+    {
+      "file": "screens/pluto-loop-title.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 151065,
+      "sha256": "0453eb9af1932e2261f1c752a126a34480a266d99d9dbf26da5ec31ccb7f4f44"
     },
     {
       "file": "screens/replay.png",
