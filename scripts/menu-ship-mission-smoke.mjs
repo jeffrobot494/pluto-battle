@@ -20,7 +20,7 @@ try {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = name => page.screenshot({ path: `${out}/${name}.png` });
   const tap = name => page.getByRole('button', { name, exact: true }).click();
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?catalog=epsilon-two-site`);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?frontend=ship&catalog=epsilon-two-site`);
   await page.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 60000 });
   await tap('Start');
   const planet = page.locator('.bridge-label[data-status="available"]').first();
