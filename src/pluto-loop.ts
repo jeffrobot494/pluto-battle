@@ -8,11 +8,11 @@ import type { Campaign } from './content.ts';
 import type { PricedUpgradeId } from './upgrades.ts';
 
 /**
- * Player-facing presentation switches. Reversible and off by default in every campaign frontend; there is no player
+ * Player-facing presentation switches. Reversible at build time in every campaign frontend; there is no player
  * toggle. `simulate`: the Simulate launch action, its hints, retry prompts and shortcuts (the simulation controller,
  * result handling and tests stay). `hatchCampaign`: live campaign missions deploy from the dropship cockpit.
  */
-export const LOOP_PRESENTATION: Readonly<{ simulate: boolean; hatchCampaign: boolean }> = Object.freeze({ simulate: false, hatchCampaign: false });
+export const LOOP_PRESENTATION: Readonly<{ simulate: boolean; hatchCampaign: boolean }> = Object.freeze({ simulate: false, hatchCampaign: import.meta.env?.VITE_PLAN_DEPLOYMENT !== '1' });
 
 /** The ship's home system. `location` is this or a campaign id. */
 export const PLUTO = 'pluto';
