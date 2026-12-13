@@ -39,8 +39,10 @@ const CARRIER_TILT = 0.6719603141311516;
 const KEY_TRAVEL = 0.012;
 /** Selected key: a lime glow on its face. Others: their legend's own, a little dimmer. */
 const KEY_GLOW = { on: new THREE.Color(0.55, 0.95, 0.25), on_intensity: 1.35, off_intensity: 0.75 };
+/** The selected key's lime rim: a copy of the key this much larger, drawn on its back faces only (an outline). */
+const RIM_SCALE = 1.13;
 
-interface KeySlot { weapon: number; key: THREE.Object3D; hit: THREE.Mesh; anchor: THREE.Object3D; material: THREE.MeshStandardMaterial; emissive: THREE.Color }
+interface KeySlot { weapon: number; key: THREE.Object3D; hit: THREE.Mesh; rim: THREE.Mesh; anchor: THREE.Object3D; material: THREE.MeshStandardMaterial; emissive: THREE.Color }
 
 export class HatchScene implements ForegroundLayer {
   readonly scene = new THREE.Scene();
@@ -108,8 +110,19 @@ export class HatchScene implements ForegroundLayer {
       hit.position.copy(centre);
       // Labels go just above the key's far edge, on screen.
       const anchor = new THREE.Object3D(); anchor.position.set(centre.x, box.max.y, box.max.z);
+      // A lime outline: the key's own mesh, enlarged, back faces only, so it shows just around the key. Shown when selected.
+      // The keys sit in recessed bays whose walls would hide it, so the rim and then the key draw over the console,
+      // without depth testing (the pilot camera is fixed and always sees the whole key).
+      const face = key.children.find(child => (child as THREE.Mesh).isMesh) as THREE.Mesh;
+      const rim = new THREE.Mesh(face.geometry, new THREE.MeshBasicMaterial({ color: '#8dff3c', toneMapped: false, side: THREE.BackSide, depthTest: false, depthWrite: false }));
+      rim.position.copy(face.position); rim.quaternion.copy(face.quaternion); rim.scale.copy(face.scale).multiplyScalar(RIM_SCALE);
+      rim.renderOrder = 1;
+      material.depthTest = false; face.renderOrder = 2;
+      rim.raycast = () => {};
+      rim.visible = false;
+      key.add(rim);
       this.cockpit.add(hit, anchor);
-      this.slots.push({ weapon, key, hit, anchor, material, emissive: material.emissive.clone() });
+      this.slots.push({ weapon, key, hit, rim, anchor, material, emissive: material.emissive.clone() });
     }
     this.select(this.selected);
 
@@ -127,11 +140,12 @@ export class HatchScene implements ForegroundLayer {
 
   // ---- State --------------------------------------------------------------------------------------------------------
 
-  /** Lights the key of `weapon` (an inventory slot). */
+  /** Lights the key of `weapon` (an inventory slot) and rims it in lime. */
   select(weapon: number) {
     this.selected = weapon;
     for (const slot of this.slots) {
       const on = slot.weapon === weapon;
+      slot.rim.visible = on;
       slot.material.emissive.copy(on ? KEY_GLOW.on : slot.emissive);
       slot.material.emissiveIntensity = on ? KEY_GLOW.on_intensity : KEY_GLOW.off_intensity;
     }
