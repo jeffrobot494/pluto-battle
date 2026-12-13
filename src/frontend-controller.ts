@@ -1,9 +1,11 @@
 import { WALKER } from './vehicle-types.ts';
-import { battleHonors, promoteHonoree, type BattleHonor } from './battle-honors.ts';
+import { battleHonors, promoteHonoree, promoteHonorees, type BattleHonor } from './battle-honors.ts';
 import { rankCap } from './game-settings.ts';
 import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
   recruitPrice, recruitSoldiers, resetProfile, setPlacement, unlockAbility, grantPurchasedCredits, settleCreditClaim, type CampaignContent, type CampaignSave } from './campaign.ts';
-import { openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
+import { nextReadyMission, openCampaigns, playableCampaigns, playableMission, type MissionRef } from './campaign-progress.ts';
+import { empireRates, ownedRates, settleIncome, startIncome, type IncomeClock } from './income.ts';
+import { LOOP_PRESENTATION, NO_RATES, PLUTO, type BridgeState, type CaptureReceipt, type ResultActions, type ShipLocation } from './pluto-loop.ts';
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
@@ -33,7 +35,7 @@ export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | '
 /** Simulate: nothing the battle does is kept. Live: the result is saved, win or lose, and leaving a started battle is a retreat. */
 export type MissionMode = 'simulate' | 'live';
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'squads' | 'settings' | 'tuning' | 'plan' | 'rules'
-  | 'savePlan' | 'onStarted' | 'onStartFailed' | 'onSoldiersPlaced' | 'onDeployClicked' | 'leave' | 'mode' | 'retreat'> & { finish(result: MissionResult): void };
+  | 'savePlan' | 'onStarted' | 'onStartFailed' | 'onSoldiersPlaced' | 'onDeployClicked' | 'leave' | 'mode' | 'retreat' | 'deployment'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
   squads?(army: HangarArmy, back: () => void, management: SquadManagement, context: SquadSessionContext): Promise<void>;
   mission(options: MissionSession): Promise<void>;
@@ -51,13 +53,21 @@ export interface FrontendState {
   readonly save: Readonly<CampaignSave>;
   busy: boolean;
   error?: string;
-  report?: { result: MissionResult; heading: string; finale: boolean; mode: MissionMode; honors: BattleHonor[] };
+  report?: { result: MissionResult; heading: string; finale: boolean; mode: MissionMode; honors: BattleHonor[]; actions: ResultActions };
   victory?: NonNullable<ReturnType<typeof acceptMission>['victory']>;
+  /** Where the ship is, and any capture receipt or income notice waiting on the bridge. */
+  readonly bridge: Readonly<BridgeState>;
 }
+export interface FrontendOptions {
+  /** Trusted time for captured-planet income; without it no income is settled (and none is started early). */
+  clock?: IncomeClock;
+}
+/** Thrown inside a commit to cancel a write that turned out to change nothing. */
+class NothingDue extends Error {}
 type Journey = Pick<PlayerJourney, 'view' | 'event' | 'checkpoint' | 'describePlayer'>;
 type Attempt = { revision: number; plan: NonNullable<CampaignSave['deployment']>['plan']; mission: MissionRef; acceptanceId: string; mode: MissionMode;
   /** A live result once it is saved; `victory` when it won the campaign. */
-  saved?: { victory?: FrontendState['victory'] } };
+  saved?: { victory?: FrontendState['victory']; receipt?: CaptureReceipt } };
 export type BackResult = 'modal' | 'session' | 'back' | 'root' | 'blocked';
 
 /** Owns application flow and saves. Views only render state and invoke these actions. */
@@ -91,9 +101,12 @@ export class FrontendController {
   private recruits: { count: number; price: number }[] = [];
   /** The tail of the recruitment queue; it never rejects. Other actions wait for it while recruits are queued, so saves never overlap. */
   private recruitQueue: Promise<unknown> = Promise.resolve();
+  /** Session-only: every visit starts above Pluto; conquests and income are in the save. */
+  private bridge: BridgeState = { location: PLUTO };
+  private clock?: IncomeClock;
 
-  constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop) {
-    this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id; this.shop = shop;
+  constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop, options: FrontendOptions = {}) {
+    this.content = content; this.store = store; this.sessions = sessions; this.journey = journey; this.id = id; this.shop = shop; this.clock = options.clock;
     // Hosted builds keep the save between visits; a saved revision means this player has played before.
     journey.describePlayer({ returning: store.save.revision > 0 });
   }
@@ -105,7 +118,8 @@ export class FrontendController {
       this.presentedSave = freezeSnapshot(structuredClone(this.store.save));
       this.presentedRevision = this.store.save.revision;
     }
-    return { navigation: this.navigation.state, screen: this.screen, save: this.presentedSave!, busy: this.busy, error: this.error, report: this.report, victory: this.victory };
+    return { navigation: this.navigation.state, screen: this.screen, save: this.presentedSave!, busy: this.busy, error: this.error, report: this.report, victory: this.victory,
+      bridge: Object.freeze({ ...this.bridge }) };
   }
   assignWalker(ids: number[], chassis?: number) {
     return this.work(async () => {
@@ -133,6 +147,7 @@ export class FrontendController {
   start() {
     if (this.disposed || this.started) return;
     this.started = true; this.menu('home', { id: 'home' }, 'reset');
+    void this.checkIncome();
   }
   private publish() { if (!this.disposed) for (const listener of this.listeners) listener(this.state); }
   private async work(action: () => Promise<void>) {
@@ -176,6 +191,8 @@ export class FrontendController {
       if (this.shop) setTimeout(() => void this.collectCredits(), 0);
     }
     else if ('planetId' in route) {
+      // Opening a planet's globe or one of its sites means the ship is there (the ship view animates the jump first).
+      this.bridge = { ...this.bridge, location: route.planetId };
       const campaign = { campaign_id: route.planetId };
       this.journey.view('mission_select', campaign);
     }
@@ -312,6 +329,7 @@ export class FrontendController {
   openMission(mode: MissionMode, mission: MissionRef) { return this.work(async () => {
     if (this.screen !== 'campaign') throw new Error('Open the campaign mission before deployment.');
     await this.settleWrites();
+    if (mode === 'live' && this.clock) await this.settleDue().catch(reason => console.warn('Income settlement deferred', reason));
     await this.launchMission(mode, mission);
   }); }
   private check(attempt: Attempt, save = this.store.save) {
@@ -341,6 +359,7 @@ export class FrontendController {
       await this.sessions.mission({
         level: playerMission(level, campaign), plan, army: data.army, squads: data.squads, settings: this.content.settings,
         tuning: this.content.tuning, mode,
+        deployment: mode === 'live' && LOOP_PRESENTATION.hatchCampaign ? 'hatch' : 'plan',
         rules: { finale, payout: level.victoryPayout ?? 0, nextTruck: data.nextTruck, unlocks: [...battleUnlocks(data)] },
         onSoldiersPlaced: count => {
           if (!this.disposed && this.attempt === attempt && this.screen === 'mission') this.journey.checkpoint('soldiers_placed', { ...context, soldier_count: count });
@@ -373,11 +392,14 @@ export class FrontendController {
         retreat: result => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission' || mode !== 'live') return;
           this.journey.event('mission_retreat', { ...context, outcome: result.outcome });
-          void this.work(async () => { await this.settleWrites(); await this.saveLive(attempt, result); this.afterLive(attempt); });
+          void this.work(async () => { await this.settleWrites(); await this.saveLive(attempt, result); this.toShip(attempt); });
         },
         finish: result => {
           if (this.disposed || this.attempt !== attempt || this.screen !== 'mission') return;
-          this.report = { result, heading, finale, mode, honors: mode === 'live' ? battleHonors(result) : [] }; this.setRoute({ ...route, id: 'results' }, 'replace');
+          const won = result.outcome === 'plutonians';
+          this.report = { result, heading, finale, mode, honors: mode === 'live' ? battleHonors(result) : [],
+            actions: { saved: mode !== 'live', returnPrimary: !won || finale } };
+          this.setRoute({ ...route, id: 'results' }, 'replace');
           this.journey.view('mission_results', context);
           this.journey.event('mission_finished', { ...context, outcome: result.outcome });
           this.publish();
@@ -427,14 +449,109 @@ export class FrontendController {
       this.menu('campaign', { id: 'mission-details', planetId: campaignId, missionId: levelId }, 'replace');
     });
   }
-  /** Live results' Continue: go on to the Armory (or the campaign victory). Saves the result first if that has not happened yet. */
-  acceptResult() {
+  /** Older presenters' Continue: the same as Return to Ship. */
+  acceptResult() { return this.returnToShip(); }
+  /**
+   * Return to Ship: saves a live result first (if that has not happened yet), then wipes back to the bridge. After a
+   * capture the ship waits above the captured planet with its receipt; otherwise it returns to the same planet's globe
+   * with the site marked won or still available. Defeat, draw and retreat keep their loss rules (already saved).
+   */
+  returnToShip() {
     return this.work(async () => {
-      if (this.screen !== 'results' || !this.report || !this.attempt || this.attempt.mode !== 'live') throw new Error('There is no result to accept.');
-      const attempt = this.attempt;
-      await this.saveLive(attempt, this.report.result);
-      this.afterLive(attempt);
+      const attempt = this.attempt, report = this.report;
+      // Simulated results keep their own (dormant) actions: Retry, Back to missions, Fight live.
+      if (this.screen !== 'results' || !attempt || !report || attempt.mode !== 'live') throw new Error('There is no result to accept.');
+      await this.saveLive(attempt, report.result);
+      this.toShip(attempt);
     });
+  }
+  /**
+   * Next Mission after a non-final live win: saves, then opens the next ready site's preview on the same planet
+   * (authored order from the won site, wrapping once). With no ready site left it returns to the globe and says why.
+   */
+  nextMission() {
+    return this.work(async () => {
+      const attempt = this.attempt, report = this.report;
+      if (this.screen !== 'results' || !attempt || !report || attempt.mode !== 'live' || report.result.outcome !== 'plutonians') throw new Error('There is no next mission to open.');
+      await this.saveLive(attempt, report.result);
+      if (attempt.saved?.receipt) throw new Error('This planet is captured. Return to the ship.');
+      const next = nextReadyMission(this.store.save, this.content.library, attempt.mission);
+      if (!next) { this.toShip(attempt); this.error = 'No other mission is ready on this planet.'; return; }
+      this.navigation.reset({ id: 'home' }); this.navigation.open({ id: 'planet', planetId: next.campaignId });
+      this.menu('campaign', { id: 'mission-details', planetId: next.campaignId, missionId: next.levelId }, 'push');
+    });
+  }
+  /** Promote All: every outstanding Battle Honor in one save and one operation id; a repeat or stale batch grants nothing. */
+  promoteAll() {
+    return this.work(async () => {
+      const attempt = this.attempt, report = this.report;
+      if (this.screen !== 'results' || !attempt || !report || attempt.mode !== 'live') throw new Error('There is no promotion to award.');
+      await this.saveLive(attempt, report.result);
+      const pending = report.honors.filter(honor => !honor.promoted);
+      if (!pending.length) return;
+      const cap = rankCap(this.content.settings), ids = pending.map(honor => honor.soldier.id).sort((a, b) => a - b);
+      const updated = await this.store.commit(previous => {
+        this.check(attempt, previous);
+        return { ...previous, army: { ...previous.army, soldiers: promoteHonorees(previous.army.soldiers, pending, cap).soldiers } };
+      }, `${attempt.acceptanceId}:promote-all:${ids.join(',')}`);
+      attempt.revision = updated.revision;
+      for (const honor of pending) {
+        honor.soldier = { ...updated.army.soldiers.find(s => s.id === honor.soldier.id)! };
+        honor.promoted = true;
+      }
+      this.journey.event('honors_promoted', { count: pending.length, bulk: true });
+    });
+  }
+  /**
+   * Bridge map: move the ship to `target` (Pluto or an open planet) and open that planet's globe. The ship view plays
+   * the jump first; the same target skips travel. A captured planet can be revisited; locked ones are refused.
+   */
+  travel(target: ShipLocation) {
+    return this.work(async () => {
+      if (!['home', 'campaign'].includes(this.screen)) throw new Error('Return to the bridge before travelling.');
+      if (target !== PLUTO && !openCampaigns(this.store.save, this.content.library).some(campaign => campaign.id === target)) throw new Error('This planet is locked.');
+      await this.settleWrites();
+      this.bridge = { ...this.bridge, location: target };
+      if (target === PLUTO) { this.menu('home', { id: 'home' }, 'reset'); return; }
+      this.navigation.reset({ id: 'home' });
+      this.menu('campaign', { id: 'planet', planetId: target }, 'push');
+    });
+  }
+  /** The capture receipt was read; it never comes back and granted nothing when shown. */
+  dismissReceipt() {
+    if (this.disposed || !this.bridge.receipt) return;
+    this.bridge = { ...this.bridge, receipt: undefined }; this.publish();
+  }
+  dismissIncome() {
+    if (this.disposed || !this.bridge.income) return;
+    this.bridge = { ...this.bridge, income: undefined }; this.publish();
+  }
+  /**
+   * Safe checkpoint for captured-planet income (load, resume, bridge return, hourly while idle on the bridge): pays
+   * whole hours owed. Never during an attempt, results or another write; skipped when nothing is due.
+   */
+  async checkIncome() {
+    if (!this.clock || this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
+    const now = await this.trustedNow();
+    if (now === undefined || this.disposed || this.attempt || !settleIncome(this.store.save, this.content, now)) return;
+    await this.work(async () => { if (!this.attempt) await this.settleDue(now); });
+  }
+  private async trustedNow() {
+    try { return await this.clock?.now(); } catch { return undefined; }
+  }
+  /** Inside work(): commit any income owed at `now` as one atomic write with a stable operation id. */
+  private async settleDue(now?: number) {
+    now ??= await this.trustedNow();
+    if (now === undefined || !settleIncome(this.store.save, this.content, now)) return;
+    let grant: NonNullable<ReturnType<typeof settleIncome>>['grant'] | undefined;
+    try {
+      await this.trackWrite(this.store.commit(previous => {
+        const due = settleIncome(previous, this.content, now!);
+        if (!due) throw new NothingDue();
+        grant = due.grant; return due.next;
+      }, `income:${this.store.save.revision}:${now}`));
+    } catch (reason) { if (reason instanceof NothingDue) return; throw reason; }
+    if (grant && (grant.credits > 0 || grant.recruits > 0)) this.bridge = { ...this.bridge, income: grant };
   }
   /** Save one individually selected live Battle Honor, independently of the battle's already committed rewards. */
   promoteSoldier(id: number) {
@@ -461,36 +578,46 @@ export class FrontendController {
     this.check(attempt);
     const won = result.outcome === 'plutonians';
     const { victory } = won ? acceptMission(this.store.save, this.content, attempt.mission, result) : { victory: undefined };
+    // A capture starts its planet's income in the same save; the trusted time is read first, outside the reducer.
+    const now = victory ? await this.trustedNow() : undefined;
+    this.check(attempt);
     const updated = await this.store.commit(previous => {
       this.check(attempt, previous);
-      return won ? acceptMission(previous, this.content, attempt.mission, result).next
-        : acceptDefeat(previous, this.content, attempt.mission, result);
+      if (!won) return acceptDefeat(previous, this.content, attempt.mission, result);
+      const accepted = acceptMission(previous, this.content, attempt.mission, result);
+      return accepted.victory ? startIncome(accepted.next, this.content, accepted.victory.campaign.id, now) : accepted.next;
     }, attempt.acceptanceId);
-    attempt.revision = updated.revision; attempt.saved = { victory };
+    attempt.revision = updated.revision;
+    attempt.saved = { victory, receipt: victory ? captureReceipt(victory, updated, this.content) : undefined };
+    if (this.report && this.attempt === attempt) {
+      const next = won && !victory ? nextReadyMission(updated, this.content.library, attempt.mission) : undefined;
+      this.report.actions = { saved: true, next, returnPrimary: !next };
+    }
     // Campaign completion may already have granted its separate army-wide bonus.
     for (const honor of this.report?.honors ?? []) {
       const soldier = updated.army.soldiers.find(s => s.id === honor.soldier.id);
       if (soldier) honor.soldier = { ...soldier };
     }
   }
-  /** Rebuild the Back trail C&C → planets → `campaignId`'s missions under a screen that follows a battle. */
+  /** Rebuild the Back trail C&C (system map) → `campaignId`'s globe under a screen that follows a battle. */
   private resetToMissions(campaignId: string) {
-    this.navigation.reset({ id: 'home' }); this.navigation.open({ id: 'campaign' });
+    this.navigation.reset({ id: 'home' });
     this.navigation.open({ id: 'planet', planetId: campaignId });
   }
-  private afterLive(attempt: Attempt) {
-    if (this.disposed || this.attempt !== attempt || !attempt.saved) return;
-    const { victory } = attempt.saved;
-    if (!victory) {
-      // Between missions: C&C → planets → that planet's missions → Armory, so Back from the Armory picks the next mission.
-      this.resetToMissions(attempt.mission.campaignId);
-      this.menu('armory', { id: 'armory' }, 'push'); return;
-    }
-    // The finished battle stays mounted behind the campaign victory overlay; leaving the victory screen closes it.
-    this.attempt = undefined; this.report = undefined;
-    this.victory = victory; this.setRoute({ id: 'victory', planetId: victory.campaign.id }, 'reset');
-    this.journey.view('campaign_victory', { campaign_id: victory.campaign.id, mode: 'live' });
-    this.publish();
+  /** Leave a settled (or simulated) battle for the bridge; Back can never re-enter it. */
+  private toShip(attempt: Attempt) {
+    if (this.disposed || this.attempt !== attempt) return;
+    const { campaignId } = attempt.mission, receipt = attempt.saved?.receipt;
+    this.bridge = { ...this.bridge, location: campaignId, ...(receipt ? { receipt } : {}) };
+    if (receipt) {
+      this.menu('home', { id: 'home' }, 'reset');
+      this.journey.view('campaign_victory', { campaign_id: campaignId, mode: 'live' });
+    } else if (openCampaigns(this.store.save, this.content.library).some(campaign => campaign.id === campaignId)) {
+      this.navigation.reset({ id: 'home' });
+      this.menu('campaign', { id: 'planet', planetId: campaignId }, 'push');
+    } else this.menu('home', { id: 'home' }, 'reset');
+    // After this action's work() has finished: settle anything due on the way back to the bridge.
+    setTimeout(() => void this.checkIncome(), 0);
   }
   unlock(id: Parameters<typeof unlockAbility>[1]) {
     return this.work(async () => {
@@ -600,9 +727,18 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'openMission' | 'continueCampaign' | 'retryMission' | 'playLive' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'>;
+  | 'openMission' | 'continueCampaign' | 'retryMission' | 'playLive' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'
+  | 'returnToShip' | 'nextMission' | 'promoteSoldier' | 'promoteAll' | 'travel' | 'dismissReceipt' | 'dismissIncome' | 'checkIncome'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
+/** The bridge receipt for a capture, from the victory and the save that recorded it. */
+function captureReceipt(victory: NonNullable<FrontendState['victory']>, save: CampaignSave, content: CampaignContent): CaptureReceipt {
+  const { campaign } = victory;
+  return { campaign, planet: campaign.planet ?? campaign.name, accepted: victory.accepted, creditReward: victory.creditReward,
+    unlocked: victory.unlocked, owned: (campaign.rewards ?? []).filter(id => !victory.unlocked.includes(id)), promoted: victory.promoted,
+    rates: ownedRates(save, campaign.id) ?? NO_RATES, totalRates: empireRates(save, content.library),
+    balance: save.army.credits, soldiers: save.army.soldiers.length };
+}
 function freezeSnapshot<T>(value: T): T {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) freezeSnapshot(child);

@@ -2,6 +2,7 @@ import type { acceptMission } from './campaign.ts';
 import type { MissionResult } from './mission.ts';
 import { DEFAULT_PLANET, DIFFICULTY_NAMES, MAX_DIFFICULTY, validPreviewImage, type Campaign } from './content.ts';
 import { UPGRADES } from './upgrades.ts';
+import type { ResultActions } from './pluto-loop.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const safe = (value: unknown) => String(value).replace(/[&<>"']/g, char => entities[char]);
@@ -67,7 +68,7 @@ function otherKills(result: MissionResult) {
 const minimizeButton = (label: string) => `<button type="button" class="result-minimize" data-minimize aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10.5h10" /></svg></button>`;
 
 /** Simulated results offer Retry, Back to missions and Fight live; live results only Continue, because they are already final. */
-export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live') {
+export function reportView(result: MissionResult, heading: string, finale: boolean, mode: 'simulate' | 'live', actions?: ResultActions) {
   const won = result.outcome === 'plutonians', report = result.report!, live = mode === 'live';
   return `<section class="campaign-page report-page ${live ? 'report-live' : ''} ${won ? 'won' : 'lost'}">${minimizeButton('Minimize results')}
     <header class="campaign-heading"><div><p>${safe(heading)}</p><h1>${won ? 'Victory' : 'Defeat'}</h1>
@@ -97,7 +98,8 @@ export function reportView(result: MissionResult, heading: string, finale: boole
     </details>
     <p class="campaign-error" data-report-error role="alert" hidden></p>
     <div class="campaign-actions">${live
-      ? `<button class="primary" data-report-action="continue">${won && finale ? 'Accept victory' : 'Continue'}</button>`
+      ? (actions?.next ? `<button class="primary" data-report-action="next">Next Mission</button><button class="secondary" data-report-action="continue">Return to Ship</button>`
+        : `<button class="primary" data-report-action="continue">${actions ? 'Return to Ship' : won && finale ? 'Accept victory' : 'Continue'}</button>`)
       : `<button data-report-action="retry">Retry</button><button data-report-action="missions">Back to missions</button>
         <button class="primary" data-report-action="live">Fight live</button>`}</div></section>`;
 }

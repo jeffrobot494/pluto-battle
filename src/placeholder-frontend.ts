@@ -1,6 +1,7 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
 import { FRONTEND_DESTINATIONS, type FrontendPresenter } from './frontend-controller.ts';
+import { LOOP_PRESENTATION } from './pluto-loop.ts';
 import { armoryMenu, campaignMenu, type FrontendView } from './frontend-menu.ts';
 import './placeholder-frontend.css';
 
@@ -48,10 +49,12 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
       if (state.screen === 'campaign') {
         const menu = campaignMenu(controller, state);
         title = menu.title;
-        // A mission has a Simulate and a Live button. Live keeps the plain "<mission>, Ready" name the older smoke scripts select.
+        // A mission has one live Deploy button (Simulate only while LOOP_PRESENTATION.simulate is on). Live keeps the plain
+        // "<mission>, Ready" name the older smoke scripts select.
+        const modes = LOOP_PRESENTATION.simulate ? ['simulate', 'live'] : ['live'];
         body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
-          ${menu.kind === 'missions' ? ['simulate', 'live'].map(mode => `<button type="button" data-mission="${safe(entry.id)}" data-planet="${safe(menu.campaignId)}" data-mode="${mode}"
-            aria-label="${safe(entry.label)}, ${entry.status}${mode === 'live' ? '' : ', Simulate'}" ${entry.status === 'Ready' ? '' : 'disabled'}>${safe(entry.label)} · ${mode === 'live' ? 'Live' : 'Simulate'}</button>`).join('')
+          ${menu.kind === 'missions' ? modes.map(mode => `<button type="button" data-mission="${safe(entry.id)}" data-planet="${safe(menu.campaignId)}" data-mode="${mode}"
+            aria-label="${safe(entry.label)}, ${entry.status}${mode === 'live' ? '' : ', Simulate'}" ${entry.status === 'Ready' ? '' : 'disabled'}>${safe(entry.label)} · ${mode === 'live' ? (LOOP_PRESENTATION.simulate ? 'Live' : 'Deploy · losses are permanent') : 'Simulate'}</button>`).join('')
             : `<button type="button" data-campaign="${safe(entry.id)}" aria-label="${safe(entry.label)}, ${entry.status}" ${entry.status === 'Locked' ? 'disabled' : ''}>${safe(entry.label)} · ${entry.status}</button>`}
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>`;
       } else if (state.screen === 'armory') { title = 'Armory'; body = armoryMenu(controller, state); }

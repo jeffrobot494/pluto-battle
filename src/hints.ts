@@ -4,6 +4,7 @@
  * (src/hint-overlay.ts) draws whichever hint the manager picks. No DOM here, so tests can drive the manager directly.
  */
 import { readSetting, writeSetting } from './settings-store.ts';
+import { LOOP_PRESENTATION } from './pluto-loop.ts';
 
 /** Screens that report to the hint manager. */
 /** MissionSelect: a campaign's mission list with a mission chosen, so its Simulate and Live buttons are showing. */
@@ -69,12 +70,13 @@ export const HINTS: readonly Hint[] = [
   { id: 'deploy_sniper_unlocked', screen: 'Deploy', placement: 'anchored',
     target: '.mission-equipment [data-upgrade="sniper"]', arrowSide: 'down',
     text: 'Equip your soldiers with snipers before battle', dismissOn: 'tapTarget' },
-  { id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
+  // Dormant while Simulate is hidden (LOOP_PRESENTATION.simulate).
+  ...(LOOP_PRESENTATION.simulate ? [{ id: 'mission_select_simulate', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="simulate"]', arrowSide: 'down',
-    text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' },
+    text: 'Simulate this battle with no consequences.\nRetry it as often as you like.', dismissOn: 'tapAnywhere' } as const] : []),
   { id: 'mission_select_live', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="live"]', arrowSide: 'down',
-    text: 'Fight this battle for real.\nTroops lost in a live battle stay dead.', dismissOn: 'tapAnywhere' },
+    text: 'Deploy to fight this battle.\nTroops lost in battle stay dead.', dismissOn: 'tapAnywhere' },
   { id: 'main_menu_few_troops', screen: 'MainMenu', condition: 'fewTroops', placement: 'anchored',
     target: '.ship-menu-ui .ship-main-menu [data-go="settings"]', arrowSide: 'down',
     text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },

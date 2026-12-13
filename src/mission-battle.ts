@@ -59,6 +59,16 @@ export interface BattleOptions {
   tuning?: TuningDefaults;
   /** Text of the HUD button that calls `leave`. */
   leaveLabel?: string;
+  /**
+   * How the player's troops enter: 'hatch' deploys live from the dropship cockpit (the battle is built at once, troops
+   * in reserve, clock stopped until the first accepted launch); 'plan' opens the placement deploy phase. Explicit
+   * spawns and replays ignore it. Default 'plan' (dev builds also honour ?ramp).
+   */
+  deployment?: 'hatch' | 'plan';
+  /** The first complete frame (cockpit, arms and hit regions included) is on screen; the transition may lift its cover. */
+  onReady?: () => void;
+  /** Essential assets failed to load. The view offers Retry (remount) and Back to map; nothing was spent. */
+  onLoadFailed?: (reason: string) => void;
   /** Campaign missions: shown on the deploy screen. A live battle that has started is left by retreating. */
   mode?: 'simulate' | 'live';
   /** Live battles: the player left a started battle. Every soldier and vehicle still on the field is lost. */

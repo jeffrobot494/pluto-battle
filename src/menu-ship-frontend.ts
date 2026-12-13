@@ -4,6 +4,7 @@ import { credits, safe } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
 import { armoryMenu, campaignMenu, confirmResetProfile, type FrontendView } from './frontend-menu.ts';
 import { routeKey } from './frontend-navigation.ts';
+import { LOOP_PRESENTATION } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
@@ -158,7 +159,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (controller.state.busy) return;
     else if (data.campaign) { fadeNext = true; void controller.open({ id: 'planet', planetId: data.campaign }); }
     else if (data.mission) { missionId = data.mission; render(); }
-    else if (data.launch === 'simulate' || data.launch === 'live') void startMission(data.launch);
+    else if (data.launch === 'live' || data.launch === 'simulate' && LOOP_PRESENTATION.simulate) void startMission(data.launch);
     else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => hints.reset());
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
@@ -204,8 +205,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       `<button type="button" class="holo" data-mission="${safe(entry.id)}" aria-pressed="${entry === chosen}" ${entry.status === 'Ready' ? '' : 'disabled'}>
         ${safe(entry.label)}<span>${safe(entry.status)}</span></button>`).join('')}</div>
       ${chosen ? `<div class="ship-details campaign-block">${chosen.details}
-        <div class="ship-launch"><button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>Retry freely</small></button>
-          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Deaths are final</small></button></div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}</section>`;
+        <div class="ship-launch">${LOOP_PRESENTATION.simulate ? `<button type="button" class="holo ship-start-mission" data-launch="simulate">Simulate<small>Retry freely</small></button>
+          <button type="button" class="holo ship-start-mission danger" data-launch="live">Live<small>Deaths are final</small></button>`
+          : '<button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy<small>Losses are permanent</small></button>'}</div></div>` : '<p class="campaign-muted">Choose a mission.</p>'}</section>`;
   }
 
   function render(state = lastState) {
