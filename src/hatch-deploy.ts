@@ -30,8 +30,8 @@ import { UPGRADES, type UpgradeId } from './upgrades.ts';
  */
 
 const WEAPON_NAMES: Record<number, string> = { [WEAPON_ID.rifle]: 'Laser rifle', [WEAPON_ID.sniper]: 'Sniper rifle', [WEAPON_ID.rocket]: 'Rocket launcher' };
-/** Smallest tap area (CSS px) over the GO cap, however small the cap is drawn. */
-const BUZZER_MIN_TAP = 96;
+/** Smallest tap area (CSS px) over the GO cap, however small the cap is drawn; and the on-screen buzzer's size. */
+const BUZZER_MIN_TAP = 96, DOME_SIZE = 104;
 /** Most jumps a held buzzer sends in one frame, so a long hold cannot spike a frame. */
 const MAX_PER_FRAME = 4;
 /** Milliseconds a feedback message stays up. */
@@ -86,7 +86,7 @@ export class HatchDeploy {
       <div class="hatch-racks" data-hatch-racks></div>
       <p class="hatch-message" role="status" data-hatch-message hidden></p>
       <p class="hatch-next" data-hatch-next></p>
-      <button type="button" class="hatch-buzzer" data-hatch-buzzer hidden aria-label="Jump: send a soldier out of the hatch"></button>`;
+      <button type="button" class="hatch-buzzer" data-hatch-buzzer aria-label="Jump: send a soldier out of the hatch"><span>GO</span></button>`;
     viewport.append(this.root);
     this.mark = this.root.querySelector('[data-hatch-target]')!;
     this.message = this.root.querySelector('[data-hatch-message]')!;
@@ -243,12 +243,17 @@ export class HatchDeploy {
       label.style.transform = `translate(${Math.min(x, width - 4)}px, ${y}px)`;
     }
     // The buzzer is the model's GO cap: the button is an invisible tap area over it, and the readout sits below it, on the deck.
+    // While the cap is out of view, the buzzer is drawn on screen: a green dome in the bottom-right corner, within thumb reach.
     const cap = this.scene.buzzerSpot(width, height);
-    this.buzzer.hidden = !cap;
+    this.buzzer.classList.toggle('dome', !cap);
     if (cap) {
       const size = Math.max(BUZZER_MIN_TAP, cap.radius * 2.4);
       Object.assign(this.buzzer.style, { left: `${cap.x - size / 2}px`, top: `${cap.y - size / 2}px`, width: `${size}px`, height: `${size}px` });
       this.next.style.transform = `translate(${Math.max(8, cap.x - size / 2)}px, ${cap.y + size / 2 + 4}px)`;
+    } else {
+      const size = DOME_SIZE, left = width - size - 16, top = height - size - 22;
+      Object.assign(this.buzzer.style, { left: `${left}px`, top: `${top}px`, width: `${size}px`, height: `${size}px` });
+      this.next.style.transform = `translate(calc(${width - 12}px - 100%), calc(${top - 10}px - 100%))`;
     }
     if (this.message.textContent && now > this.messageUntil) this.say('');
   }

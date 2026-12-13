@@ -31,13 +31,16 @@ const COLORS: Record<string, string> = {
 };
 
 /**
- * Camera, chosen for a portrait phone (390x844) by screenshot: eye and look-at point (model space; a little toward the
- * rack, which stands further out from the middle than the GO pedestal), and the horizontal field of view that keeps the
- * pedestal and the rack on narrow screens. The vertical field of view stays within MIN/MAX_VERTICAL_FOV, so wide screens
- * still see from the ceiling's edge down to the deck.
+ * Camera: it stands at the left corner of the ramp's outer lip and turns right, looking across the opening and down at the
+ * battlefield, with the gun rack on the far (right) wall in view. The GO pedestal is behind it, so the buzzer is drawn on
+ * screen instead (hatch-deploy.ts) while the cap is out of view. Chosen by screenshot for a portrait phone (390x844) and
+ * a wide screen (1280x800); aspects in between blend the two. Eye in model space; yaw (degrees right of straight out) and
+ * pitch (degrees, down negative); `hfov` is the horizontal field of view (degrees), with the vertical one kept within
+ * MIN/MAX_VERTICAL_FOV.
  */
-const EYE = new THREE.Vector3(-0.25, 1.9, -5.0), TARGET = new THREE.Vector3(-0.25, 1.7, 0);
-const HORIZONTAL_FOV = THREE.MathUtils.degToRad(80), MIN_VERTICAL_FOV = 72, MAX_VERTICAL_FOV = 124;
+const PORTRAIT = { aspect: 390 / 844, eye: new THREE.Vector3(2.2, 1.8, -0.3), yaw: 86, pitch: -26, hfov: 90 };
+const WIDE = { aspect: 1.6, eye: new THREE.Vector3(2.2, 1.8, -0.3), yaw: 62, pitch: -20, hfov: 100 };
+const MIN_VERTICAL_FOV = 50, MAX_VERTICAL_FOV = 110;
 
 /** The rack's gun groups in the model, as inventory slots. */
 const RACK_GROUPS = [
@@ -51,12 +54,12 @@ const RACK_TAP_MARGIN = 0.1;
 const CAP_TRAVEL = 0.045;
 
 /** Troops waiting by the lip, front first (model x, z). The front one jumps next. */
-const TROOP_SPOTS: readonly (readonly [number, number])[] = [[-0.7, -0.3], [-1.3, -0.45], [-0.9, -0.85], [-1.5, -1.0], [-0.75, -1.35], [-1.35, -1.55]];
+const TROOP_SPOTS: readonly (readonly [number, number])[] = [[-1.3, -0.15], [-1.85, -0.12], [-1.55, -0.45], [-2.1, -0.4]];
 const TROOPS = TROOP_SPOTS.length;
 /** Seconds a jumper takes to run off the lip and drop out of sight, and for the queue to step up. */
 const LEAVE_TIME = 0.42, STEP_UP_TIME = 0.35;
 
-interface RackSlot { weapon: number; group: THREE.Object3D; hit: THREE.Mesh; glow: THREE.Mesh; anchor: THREE.Vector3; tinted: THREE.MeshLambertMaterial[] }
+interface RackSlot { weapon: number; group: THREE.Object3D; hit: THREE.Mesh; glow: THREE.Mesh; anchor: THREE.Object3D; tinted: THREE.MeshLambertMaterial[] }
 
 export class HatchScene implements ForegroundLayer {
   readonly scene = new THREE.Scene();
@@ -142,8 +145,9 @@ export class HatchScene implements ForegroundLayer {
       const m = RACK_TAP_MARGIN;
       const hit = new THREE.Mesh(new THREE.BoxGeometry(size.x + 2 * m, size.y + 2 * m, size.z + 2 * m), new THREE.MeshBasicMaterial({ visible: false }));
       hit.position.copy(centre);
-      this.bay.add(glow, hit);
-      this.slots.push({ weapon, group, hit, glow, tinted, anchor: new THREE.Vector3(box.max.x, box.min.y, box.max.z) });
+      const anchor = new THREE.Object3D(); anchor.position.set(box.min.x, box.min.y, box.min.z - 0.05);
+      this.bay.add(glow, hit, anchor);
+      this.slots.push({ weapon, group, hit, glow, tinted, anchor });
     }
     this.select(this.selected);
 
@@ -220,12 +224,12 @@ export class HatchScene implements ForegroundLayer {
     const hits = this.raycaster.intersectObjects(this.slots.map(slot => slot.hit), false);
     return hits.length ? this.slots.find(slot => slot.hit === hits[0].object)?.weapon : undefined;
   }
-  /** Each rack gun's label anchor on the canvas (CSS pixels): under the gun's hatch-side end. */
+  /** Each rack gun's label anchor on the canvas (CSS pixels): under the gun's cabin-side end, against the wall. */
   rackAnchors(width: number, height: number) {
     this.aim(width / height);
     const v = new THREE.Vector3();
     return this.slots.map(slot => {
-      v.copy(slot.anchor).project(this.camera);
+      slot.anchor.getWorldPosition(v).project(this.camera);
       return { weapon: slot.weapon, x: (v.x + 1) / 2 * width, y: (1 - v.y) / 2 * height };
     });
   }
@@ -233,8 +237,11 @@ export class HatchScene implements ForegroundLayer {
   buzzerSpot(width: number, height: number) {
     if (!this.cap) return undefined;
     this.aim(width / height);
-    const c = this.capCentre.clone().project(this.camera);
-    const e = this.capCentre.clone().setX(this.capCentre.x - this.capRadius).project(this.camera);
+    const centre = this.capCentre;
+    const c = centre.clone().project(this.camera);
+    // Behind the camera or off the screen: there is no cap to press.
+    if (c.z > 1 || Math.abs(c.x) > 0.9 || Math.abs(c.y) > 0.9) return undefined;
+    const e = centre.clone().setX(centre.x - this.capRadius).project(this.camera);
     return { x: (c.x + 1) / 2 * width, y: (1 - c.y) / 2 * height, radius: Math.abs(e.x - c.x) / 2 * width };
   }
 
@@ -261,10 +268,16 @@ export class HatchScene implements ForegroundLayer {
   private aim(aspect: number) {
     if (aspect === this.aspect) return;
     this.aspect = aspect;
-    const vertical = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(HORIZONTAL_FOV / 2) / aspect)), MIN_VERTICAL_FOV, MAX_VERTICAL_FOV);
+    const t = THREE.MathUtils.clamp((aspect - PORTRAIT.aspect) / (WIDE.aspect - PORTRAIT.aspect), 0, 1);
+    const hfov = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(PORTRAIT.hfov, WIDE.hfov, t));
+    const vertical = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / aspect)), MIN_VERTICAL_FOV, MAX_VERTICAL_FOV);
     this.camera.fov = vertical; this.camera.aspect = aspect;
-    this.camera.position.copy(EYE);
-    this.camera.lookAt(TARGET);
+    this.camera.position.lerpVectors(PORTRAIT.eye, WIDE.eye, t);
+    const yaw = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(PORTRAIT.yaw, WIDE.yaw, t));
+    const pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(PORTRAIT.pitch, WIDE.pitch, t));
+    // Turning right (toward the rack) is toward -x: the camera looks along +z, which puts -x on screen right.
+    const look = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    this.camera.lookAt(look.add(this.camera.position));
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }
