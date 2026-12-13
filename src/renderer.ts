@@ -1,7 +1,7 @@
 import { VEHICLE_TYPES } from './vehicle-types.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CONFIG, NO_WEAPON, TEAM_COLORS, WEAPON_ID } from './config.ts';
+import { BATTLE_CAMERA_FOV, CONFIG, NO_WEAPON, TEAM_COLORS, WEAPON_ID } from './config.ts';
 import { PROJECTILE_CAPACITY } from './projectiles.ts';
 import { CoverRenderer } from './cover-renderer.ts';
 import { GroundRenderCache, InstanceColorCache } from './render-cache.ts';
@@ -93,7 +93,7 @@ export interface ForegroundLayer {
 /** Instanced capsule renderer. Hit feedback matches Pluto's emissive white pulse. */
 export class BattleRenderer {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 350);
+  readonly camera = new THREE.PerspectiveCamera(BATTLE_CAMERA_FOV, 1, 0.1, 350);
   readonly webgl: THREE.WebGLRenderer;
   readonly controls: OrbitControls;
   readonly twist: CameraTwist;

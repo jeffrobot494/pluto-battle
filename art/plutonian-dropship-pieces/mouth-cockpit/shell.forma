@@ -1,0 +1,142 @@
+# Lower mouth cockpit, coarse forms. Z-up metres, front -Y.
+# Evaluate this file as one Forma-Pipe transaction.
+units("m")
+def armor(m)=mat(flat(m),"hull",color=(0.34,0.056,0.405),metallic=0.08,roughness=0.64)
+def frame(m)=mat(flat(m),"dark",color=(0.052,0.031,0.068),roughness=0.76)
+def patch(a,b,c,d,t)=sheet([[a,b],[c,d]],t=t)
+def join(a,b)=add(a,b)
+
+_brow = loft([(-2.13,[(-0.01,-1.23),(0.004999999999999999,-1.54),(-0.25,-1.69),(-0.53,-1.49),(-1.28,-0.23840000000000006),(-1.55,1.45),(-1.34,1.45),(-1.19,0.35119999999999973),(-0.75,-0.4796),(-0.31,-1.1)]),
+  (-1.96,[(0.15,-1.54),(0.16499999999999998,-1.85),(-0.09,-2),(-0.37,-1.8),(-1.28,-0.38190000000000013),(-1.55,1.59),(-1.34,1.59),(-1.19,0.30669999999999975),(-0.75,-0.6636),(-0.15,-1.4100000000000001)]),
+  (-1.51,[(0.275,-2.05),(0.29000000000000004,-2.36),(0.03500000000000003,-2.51),(-0.245,-2.3099999999999996),(-1.28,-0.6736),(-1.55,1.67),(-1.34,1.67),(-1.19,0.14480000000000004),(-0.75,-1.0083999999999997),(-0.024999999999999967,-1.92)]),
+  (-1.16,[(0.3,-2.46),(0.315,-2.77),(0.06,-2.92),(-0.22000000000000003,-2.7199999999999998),(-1.28,-0.9244999999999999),(-1.55,1.69),(-1.34,1.69),(-1.19,-0.011499999999999844),(-0.75,-1.2979999999999998),(0,-2.33)]),
+  (-0.64,[(0.303,-2.555),(0.318,-2.865),(0.063,-3.015),(-0.21700000000000003,-2.8150000000000004),(-1.28,-0.9843500000000001),(-1.55,1.69),(-1.34,1.69),(-1.19,-0.050450000000000106),(-0.75,-1.3664),(0.0030000000000000027,-2.4250000000000003)]),
+  (0.64,[(0.303,-2.555),(0.318,-2.865),(0.063,-3.015),(-0.21700000000000003,-2.8150000000000004),(-1.28,-0.9843500000000001),(-1.55,1.69),(-1.34,1.69),(-1.19,-0.050450000000000106),(-0.75,-1.3664),(0.0030000000000000027,-2.4250000000000003)]),
+  (1.16,[(0.3,-2.46),(0.315,-2.77),(0.06,-2.92),(-0.22000000000000003,-2.7199999999999998),(-1.28,-0.9244999999999999),(-1.55,1.69),(-1.34,1.69),(-1.19,-0.011499999999999844),(-0.75,-1.2979999999999998),(0,-2.33)]),
+  (1.51,[(0.275,-2.05),(0.29000000000000004,-2.36),(0.03500000000000003,-2.51),(-0.245,-2.3099999999999996),(-1.28,-0.6736),(-1.55,1.67),(-1.34,1.67),(-1.19,0.14480000000000004),(-0.75,-1.0083999999999997),(-0.024999999999999967,-1.92)]),
+  (1.96,[(0.15,-1.54),(0.16499999999999998,-1.85),(-0.09,-2),(-0.37,-1.8),(-1.28,-0.38190000000000013),(-1.55,1.59),(-1.34,1.59),(-1.19,0.30669999999999975),(-0.75,-0.6636),(-0.15,-1.4100000000000001)]),
+  (2.13,[(-0.01,-1.23),(0.004999999999999999,-1.54),(-0.25,-1.69),(-0.53,-1.49),(-1.28,-0.23840000000000006),(-1.55,1.45),(-1.34,1.45),(-1.19,0.35119999999999973),(-0.75,-0.4796),(-0.31,-1.1)])]) | rot(0,90,0)
+_jaw = loft([(-1.96,[(1.13,-0.13),(1.19,-0.19),(1.3499999999999999,-0.18),(1.46,-0.06),(1.44,0.19),(1.2599999999999998,0.35),(1.0299999999999998,0.18),(1.0599999999999998,0)]),
+  (-1.38,[(1.18,0.21),(1.24,0.15),(1.4,0.15999999999999998),(1.51,0.28),(1.49,0.53),(1.31,0.69),(1.0799999999999998,0.52),(1.1099999999999999,0.33999999999999997)]),
+  (-0.825,[(1.59,0.42),(1.6500000000000001,0.36),(1.81,0.37),(1.9200000000000002,0.49),(1.9000000000000001,0.74),(1.7200000000000002,0.8999999999999999),(1.49,0.73),(1.52,0.55)]),
+  (-0.4,[(1.59,0.42),(1.6500000000000001,0.36),(1.81,0.37),(1.9200000000000002,0.49),(1.9000000000000001,0.74),(1.7200000000000002,0.8999999999999999),(1.49,0.73),(1.52,0.55)]),
+  (0.4,[(1.59,0.42),(1.6500000000000001,0.36),(1.81,0.37),(1.9200000000000002,0.49),(1.9000000000000001,0.74),(1.7200000000000002,0.8999999999999999),(1.49,0.73),(1.52,0.55)]),
+  (0.825,[(1.59,0.42),(1.6500000000000001,0.36),(1.81,0.37),(1.9200000000000002,0.49),(1.9000000000000001,0.74),(1.7200000000000002,0.8999999999999999),(1.49,0.73),(1.52,0.55)]),
+  (1.38,[(1.18,0.21),(1.24,0.15),(1.4,0.15999999999999998),(1.51,0.28),(1.49,0.53),(1.31,0.69),(1.0799999999999998,0.52),(1.1099999999999999,0.33999999999999997)]),
+  (1.96,[(1.13,-0.13),(1.19,-0.19),(1.3499999999999999,-0.18),(1.46,-0.06),(1.44,0.19),(1.2599999999999998,0.35),(1.0299999999999998,0.18),(1.0599999999999998,0)])]) | rot(0,90,0)
+_cheek = loft([(1.46,[(0.32,-2.13),(0.36,-1.94),(1.27,-0.65),(1.6,-0.095),(1.43,0.44),(0.46,1.63),(-1.39,1.65),(-1.04,-0.45),(-0.34,-1.83)]),
+  (1.82,[(0.37,-2.05),(0.54,-2.01),(1.27,-1.01),(1.52,-0.19),(1.44,0.45),(0.48,1.69),(-1.51,1.69),(-1.2,-0.51),(-0.35,-1.83)]),
+  (2.14,[(0.27,-1.58),(0.43,-1.59),(1.09,-0.77),(1.29,-0.15),(1.19,0.45),(0.28,1.52),(-1.39,1.53),(-1.13,-0.53),(-0.36,-1.56)]),
+  (2.25,[(0.18,-1.2),(0.35,-1.22),(0.9,-0.62),(1.09,-0.13),(0.99,0.41),(0.12,1.35),(-1.2,1.36),(-0.99,-0.43),(-0.32,-1.17)])]) | rot(0,90,0)
+# Independent armor panels preserve the hard breaks at the jaw and cheek.
+dropmouth_brow = armor(_brow)
+dropmouth_jaw = armor(_jaw)
+dropmouth_cheeks = armor(join(_cheek,mirror(_cheek,x)))
+
+# One uninterrupted central panel and two shoulder panes.
+_tl = (-0.641,-2.555,-0.303)
+_tr = (0.641,-2.555,-0.303)
+_bl = (-0.825,0.42,-1.556)
+_br = (0.825,0.42,-1.556)
+_tw = (1.54,-2.00,-0.278)
+_bw = (1.56,0.01,-1.27)
+_front = patch(_tl,_tr,_bl,_br,0.012)
+_wing = patch(_tr,_tw,_br,_bw,0.012)
+dropmouth_glass = join(_front,join(_wing,mirror(_wing,x))) | mat("glass",color=(0.54,0.66,0.31),alpha=0.105,roughness=0.22,double_sided=true)
+
+# Flat glazing dividers and lower sill. The upper fascia is built with the roof.
+_mullion = patch((0.616,-2.567,-0.320),(0.660,-2.559,-0.311),(0.803,0.416,-1.569),(0.848,0.401,-1.542),0.045)
+_outer = patch((1.507,-2.017,-0.283),(1.568,-2.005,-0.273),(1.537,0.003,-1.305),(1.598,0.004,-1.253),0.085)
+dropmouth_glazing_frame = frame(join(join(_mullion,mirror(_mullion,x)),join(_outer,mirror(_outer,x))))
+dropmouth_console = frame(loft([(-0.99,[(1.395,0.515),(1.185,0.779),(1.174,0.942),(1.305,0.952),(1.55,0.65),(1.51,0.514)]),
+  (-0.79,[(1.435,0.515),(1.225,0.779),(1.214,0.942),(1.345,0.952),(1.59,0.65),(1.55,0.514)]),
+  (-0.16,[(1.435,0.515),(1.225,0.779),(1.214,0.942),(1.345,0.952),(1.59,0.65),(1.55,0.514)]),
+  (0.16,[(1.435,0.515),(1.225,0.779),(1.214,0.942),(1.345,0.952),(1.59,0.65),(1.55,0.514)]),
+  (0.79,[(1.435,0.515),(1.225,0.779),(1.214,0.942),(1.345,0.952),(1.59,0.65),(1.55,0.514)]),
+  (0.99,[(1.395,0.515),(1.185,0.779),(1.174,0.942),(1.305,0.952),(1.55,0.65),(1.51,0.514)])]) | rot(0,90,0))
+# Profiles trace the native 941 x 1672 concept. Depth is in metres along the
+# fixed pilot camera's axis. The closed lofts sit inside the existing brow.
+# Image scale is 2 * tan(33 degrees) / 1672. The mount rotates the profiles by
+# 90 degrees plus the pilot's 53 degree downward pitch, then sets the eye origin.
+def pilot_xy(x,y,depth)=((470.5-x)*0.00077679*depth,(836-y)*0.00077679*depth)
+def pilot_mount(m)=move(rot(m,143,0,0),0,0.85,1.2)
+def pilot_corner(x,y,depth)=((470.5-x)*0.00077679*depth,(836-y)*0.00077679*depth,depth)
+def plum(m)=mat(flat(m),"roof_plum",color=(0.151,0.043,0.103),roughness=0.76)
+def bevel_plum(m)=mat(flat(m),"roof_bevel",color=(0.207,0.058,0.151),roughness=0.76)
+def recess(m)=mat(flat(m),"roof_recess",color=(0.055,0.020,0.042),roughness=0.76)
+_header_center = pilot_mount(loft([(2.69,[pilot_xy(179,-50,2.69),pilot_xy(762,-50,2.69),pilot_xy(697,71,2.69),pilot_xy(672,105,2.69),pilot_xy(269,105,2.69),pilot_xy(244,71,2.69)]),
+  (2.83,[pilot_xy(179,-50,2.83),pilot_xy(762,-50,2.83),pilot_xy(697,71,2.83),pilot_xy(672,105,2.83),pilot_xy(269,105,2.83),pilot_xy(244,71,2.83)])]))
+_header_wing = pilot_mount(loft([(2.59,[pilot_xy(-35,-45,2.59),pilot_xy(164,-45,2.59),pilot_xy(272,104,2.59),pilot_xy(224,143,2.59),pilot_xy(137,121,2.59),pilot_xy(56,137,2.59),pilot_xy(-35,215,2.59)]),
+  (2.77,[pilot_xy(-35,-45,2.77),pilot_xy(164,-45,2.77),pilot_xy(272,104,2.77),pilot_xy(224,143,2.77),pilot_xy(137,121,2.77),pilot_xy(56,137,2.77),pilot_xy(-35,215,2.77)])]))
+_main_inset = pilot_mount(loft([(2.646,[pilot_xy(235,-45,2.646),pilot_xy(706,-45,2.646),pilot_xy(646,43,2.646),pilot_xy(295,43,2.646)]),
+  (2.684,[pilot_xy(235,-45,2.684),pilot_xy(706,-45,2.684),pilot_xy(646,43,2.684),pilot_xy(295,43,2.684)])]))
+_brow_band = pilot_mount(loft([(2.655,[pilot_xy(242,47,2.655),pilot_xy(699,47,2.655),pilot_xy(675,101,2.655),pilot_xy(267,101,2.655)]),
+  (2.694,[pilot_xy(242,47,2.694),pilot_xy(699,47,2.694),pilot_xy(675,101,2.694),pilot_xy(267,101,2.694)])]))
+_outer_wing = pilot_mount(loft([(2.524,[pilot_xy(-24,-21,2.524),pilot_xy(50,23,2.524),pilot_xy(0,76,2.524),pilot_xy(-24,91,2.524)]),
+  (2.589,[pilot_xy(-24,-21,2.589),pilot_xy(50,23,2.589),pilot_xy(0,76,2.589),pilot_xy(-24,91,2.589)])]))
+_wing_plate = pilot_mount(loft([(2.546,[pilot_xy(51,39,2.546),pilot_xy(191,93,2.546),pilot_xy(241,76,2.546),pilot_xy(190,22,2.546),pilot_xy(120,-13,2.546),pilot_xy(75,-11,2.546)]),
+  (2.616,[pilot_xy(51,39,2.616),pilot_xy(191,93,2.616),pilot_xy(241,76,2.616),pilot_xy(190,22,2.616),pilot_xy(120,-13,2.616),pilot_xy(75,-11,2.616)])]))
+_wing_lower = pilot_mount(loft([(2.532,[pilot_xy(49,51,2.532),pilot_xy(197,96,2.532),pilot_xy(244,80,2.532),pilot_xy(269,103,2.532),pilot_xy(239,128,2.532),pilot_xy(147,106,2.532),pilot_xy(82,78,2.532),pilot_xy(43,65,2.532)]),
+  (2.587,[pilot_xy(49,51,2.587),pilot_xy(197,96,2.587),pilot_xy(244,80,2.587),pilot_xy(269,103,2.587),pilot_xy(239,128,2.587),pilot_xy(147,106,2.587),pilot_xy(82,78,2.587),pilot_xy(43,65,2.587)])]))
+_crown = pilot_mount(loft([(2.615,[pilot_xy(179,-36,2.615),pilot_xy(219,-36,2.615),pilot_xy(301,43,2.615),pilot_xy(640,43,2.615),pilot_xy(722,-36,2.615),pilot_xy(762,-36,2.615),pilot_xy(696,53,2.615),pilot_xy(245,53,2.615)]),
+  (2.658,[pilot_xy(179,-36,2.658),pilot_xy(219,-36,2.658),pilot_xy(301,43,2.658),pilot_xy(640,43,2.658),pilot_xy(722,-36,2.658),pilot_xy(762,-36,2.658),pilot_xy(696,53,2.658),pilot_xy(245,53,2.658)])]))
+_socket_center = pilot_mount(loft([(2.628,[pilot_xy(319,52,2.628),pilot_xy(622,52,2.628),pilot_xy(583,94,2.628),pilot_xy(358,94,2.628)]),
+  (2.666,[pilot_xy(319,52,2.666),pilot_xy(622,52,2.666),pilot_xy(583,94,2.666),pilot_xy(358,94,2.666)])]))
+_socket_wing = pilot_mount(loft([(2.517,[pilot_xy(79,20,2.517),pilot_xy(106,0,2.517),pilot_xy(209,45,2.517),pilot_xy(196,75,2.517)]),
+  (2.552,[pilot_xy(79,20,2.552),pilot_xy(106,0,2.552),pilot_xy(209,45,2.552),pilot_xy(196,75,2.552)])]))
+_fang_socket = pilot_mount(loft([(2.57,[pilot_xy(4,100,2.57),pilot_xy(46,53,2.57),pilot_xy(151,76,2.57),pilot_xy(158,117,2.57),pilot_xy(45,136,2.57)]),
+  (2.655,[pilot_xy(4,100,2.655),pilot_xy(46,53,2.655),pilot_xy(151,76,2.655),pilot_xy(158,117,2.655),pilot_xy(45,136,2.655)])]))
+_top_rim = pilot_mount(loft([(2.61,[pilot_xy(213,137,2.61),pilot_xy(268,102,2.61),pilot_xy(673,102,2.61),pilot_xy(728,137,2.61),pilot_xy(713,145,2.61),pilot_xy(669,118,2.61),pilot_xy(272,118,2.61),pilot_xy(228,145,2.61)]),
+  (2.74,[pilot_xy(213,137,2.74),pilot_xy(268,102,2.74),pilot_xy(673,102,2.74),pilot_xy(728,137,2.74),pilot_xy(713,145,2.74),pilot_xy(669,118,2.74),pilot_xy(272,118,2.74),pilot_xy(228,145,2.74)])]))
+dropmouth_top_rail = frame(_top_rim)
+_rim_backing = pilot_mount(loft([(2.765,[pilot_xy(166,-30,2.765),pilot_xy(775,-30,2.765),pilot_xy(744,132,2.765),pilot_xy(675,109,2.765),pilot_xy(266,109,2.765),pilot_xy(197,132,2.765)]),
+  (2.83,[pilot_xy(166,-30,2.83),pilot_xy(775,-30,2.83),pilot_xy(744,132,2.83),pilot_xy(675,109,2.83),pilot_xy(266,109,2.83),pilot_xy(197,132,2.83)])]))
+_gasket_center = pilot_mount(sheet([[pilot_corner(272,116.5,2.594),pilot_corner(669,116.5,2.594)],
+  [pilot_corner(272,118.2,2.594),pilot_corner(669,118.2,2.594)]],t=0.004))
+_gasket_side = pilot_mount(sheet([[pilot_corner(227,143,2.594),pilot_corner(272,116.5,2.594)],
+  [pilot_corner(228,145,2.594),pilot_corner(272,118.2,2.594)]],t=0.004))
+dropmouth_roof_gasket = mat(flat(add(_gasket_center,add(_gasket_side,mirror(_gasket_side,x)))),"roof_gasket",
+  color=(0.19,0.15,0.012),emissive=(0.04,0.034,0.001),roughness=0.67)
+dropmouth_header = plum(add(add(add(add(add(_header_center,add(_header_wing,mirror(_header_wing,x))),_brow_band),add(_wing_plate,mirror(_wing_plate,x))),add(_outer_wing,mirror(_outer_wing,x))),_rim_backing))
+dropmouth_roof_bevels = bevel_plum(add(_crown,add(_wing_lower,mirror(_wing_lower,x))))
+dropmouth_roof_recesses = recess(add(add(add(_main_inset,_socket_center),add(_socket_wing,mirror(_socket_wing,x))),add(_fang_socket,mirror(_fang_socket,x))))
+
+# Lower frame traced from the pilot concept. Depths follow the glass edge and key carrier.
+def dash_plate(a,b,c,d)=pilot_mount(sheet([[a,b],[c,d]],t=0.014))
+def fascia(m)=mat(flat(m),"console_plum",color=(0.131,0.040,0.102),roughness=0.74)
+def bevel_fascia(m)=mat(flat(m),"console_bevel",color=(0.254,0.071,0.178),emissive=(0.020,0.005,0.012),roughness=0.69)
+_sill_flank = dash_plate(pilot_corner(108,1538,2.405),pilot_corner(366,1535,2.405),
+  pilot_corner(103,1553,2.346),pilot_corner(366,1553,2.346))
+_side_rail = dash_plate(pilot_corner(57,1513,2.42),pilot_corner(110,1538,2.402),
+  pilot_corner(41,1530,2.39),pilot_corner(103,1554,2.35))
+_sill_landing = dash_plate(pilot_corner(91,1514,2.428),pilot_corner(850,1514,2.428),
+  pilot_corner(105,1540,2.404),pilot_corner(836,1540,2.404))
+_underrail = dash_plate(pilot_corner(101,1554,2.342),pilot_corner(840,1554,2.342),
+  pilot_corner(111,1565,2.305),pilot_corner(831,1565,2.305))
+_outer_plane = dash_plate(pilot_corner(-16,1540,2.389),pilot_corner(103,1554,2.348),
+  pilot_corner(-20,1597,2.275),pilot_corner(62,1579,2.30))
+_wing = dash_plate(pilot_corner(-10,1663,2.123),pilot_corner(67,1663,2.113),
+  pilot_corner(80,1569,2.309),pilot_corner(111,1565,2.307))
+_spine_upper = dash_plate(pilot_corner(384,1524,2.395),pilot_corner(547,1524,2.395),
+  pilot_corner(374,1540,2.310),pilot_corner(556,1540,2.310))
+_spine_face = dash_plate(pilot_corner(374,1540,2.307),pilot_corner(556,1540,2.307),
+  pilot_corner(360,1571,2.259),pilot_corner(570,1571,2.259))
+_spine_fold = dash_plate(pilot_corner(360,1571,2.258),pilot_corner(570,1571,2.258),
+  pilot_corner(397,1607,2.198),pilot_corner(528,1607,2.198))
+_spine_body = dash_plate(pilot_corner(397,1607,2.197),pilot_corner(528,1607,2.197),
+  pilot_corner(360,1687,2.061),pilot_corner(565,1687,2.061))
+_launch_bank = dash_plate(pilot_corner(108,1565,2.302),pilot_corner(354,1565,2.302),
+  pilot_corner(64,1679,2.087),pilot_corner(369,1679,2.087))
+_weapon_bank = dash_plate(pilot_corner(574,1565,2.302),pilot_corner(834,1565,2.302),
+  pilot_corner(552,1679,2.087),pilot_corner(882,1679,2.087))
+_bank_lip = dash_plate(pilot_corner(106,1560,2.318),pilot_corner(354,1560,2.318),
+  pilot_corner(108,1568,2.298),pilot_corner(359,1568,2.298))
+_gasket_lower = pilot_mount(sheet([[pilot_corner(57,1512,2.408),pilot_corner(110,1537,2.392),pilot_corner(366,1534,2.397)],
+  [pilot_corner(56,1514,2.405),pilot_corner(110,1539,2.389),pilot_corner(366,1536,2.394)]],t=0.004))
+dropmouth_sill = frame(_underrail)
+dropmouth_console_armor = fascia(add(add(_spine_face,_spine_body),add(_sill_landing,
+  add(add(_outer_plane,mirror(_outer_plane,x)),add(_side_rail,mirror(_side_rail,x))))))
+dropmouth_console_bevels = bevel_fascia(add(add(add(_spine_upper,_spine_fold),add(_sill_flank,mirror(_sill_flank,x))),add(add(_wing,mirror(_wing,x)),add(_bank_lip,mirror(_bank_lip,x)))))
+dropmouth_console_bays = frame(add(_launch_bank,_weapon_bank))
+dropmouth_sill_gasket = mat(flat(add(_gasket_lower,mirror(_gasket_lower,x))),"console_gasket",
+  color=(0.31,0.26,0.012),emissive=(0.14,0.12,0.001),roughness=0.67)

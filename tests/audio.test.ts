@@ -1,9 +1,12 @@
 import { finishVolley } from './flight-helper.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PerspectiveCamera } from 'three';
 import { SOUND_EFFECTS, synthesizeEffect, synthesizeMusic } from '../src/audio.ts';
 import { SNIPER_SHOT_SECONDS, synthesizeSniperShot } from '../src/audio-synthesis.ts';
 import { BattleSimulation } from '../src/simulation.ts';
+import { BattleListener, CombatPockets, vocalLimit } from '../src/battle-acoustics.ts';
+import { BATTLE_CAMERA_FOV } from '../src/config.ts';
 
 test('every effect and the music produce distinct, finite audio with headroom and click-free ends', () => {
   const signatures = new Set<string>();
@@ -58,20 +61,83 @@ test('combat emits firing and the victim team for hits and deaths without duplic
   sim.step();
   assert.equal(sim.events.cursor, 1, 'launch sound precedes impact sound');
   finishVolley(sim);
-  assert.equal(sim.events.cursor, 2);
-  assert.deepEqual(sim.events.kind.slice(0, 2), ['shot', 'hit']);
-  assert.deepEqual(Array.from(sim.events.team.slice(0, 2)), [0, 1]);
+  assert.equal(sim.events.cursor, 3);
+  assert.deepEqual(sim.events.kind.slice(0, 3), ['shot', 'impact', 'hit']);
+  assert.deepEqual(Array.from(sim.events.team.slice(0, 3)), [0, 1, 1]);
+  assert.deepEqual(Array.from(sim.events.soldier.slice(0, 3)), [pluto, sectoid, sectoid]);
+  for (const [i, kind] of ['muzzle', 'contact'].entries()) for (const axis of ['x', 'y', 'z'] as const)
+    assert.equal(sim.events[axis][i], sim.shots[axis][i], kind + ' ' + axis);
+  assert.equal(sim.events.z[2], Math.fround(sim.z[sim.byId.get(sectoid)!]), 'vocal is at the soldier');
   sim.damage(pluto, 1); sim.damage(pluto, 1000); sim.damage(sectoid, 1000);
   const end = sim.events.cursor; sim.damage(pluto, 1000); sim.damage(sectoid, 1000);
   assert.equal(sim.events.cursor, end);
-  assert.deepEqual(sim.events.kind.slice(2, end), ['hit', 'death', 'death']);
-  assert.deepEqual(Array.from(sim.events.team.slice(2, end)), [0, 0, 1]);
+  assert.deepEqual(sim.events.kind.slice(3, end), ['impact', 'hit', 'death', 'death']);
+  assert.deepEqual(Array.from(sim.events.team.slice(3, end)), [0, 0, 0, 1]);
 });
 
 test('saturating the sound event buffer does not change combat damage or deaths', () => {
   const sim = new BattleSimulation(1), id = sim.id[0];
-  for (let n = 0; n < sim.events.capacity * 3; n++) sim.events.emit('shot', 0, 0, sim.time);
+  for (let n = 0; n < sim.events.capacity * 3; n++) sim.events.emit('shot', 0, sim.time, 0, 0, 0);
   sim.damage(id, 20); assert.equal(sim.hp[0], 80);
   sim.damage(id, 1000); assert.equal(sim.hp[0], 0); assert.equal(sim.alive[0], 0);
   assert.equal(sim.events.kind[(sim.events.cursor - 1) % sim.events.capacity], 'death');
+});
+
+test('a blast emits its own origin even when it hits nothing', () => {
+  const sim = new BattleSimulation(0);
+  sim.spawn(0, 0, 12); sim.spawn(1, 0, -12);
+  sim.queue({ type: 'explode', x: 4, y: 2, z: 3, radius: 1, damage: 35, impulse: 0 });
+  sim.step();
+  assert.equal(sim.events.cursor, 1);
+  assert.equal(sim.events.kind[0], 'explosion');
+  assert.deepEqual([sim.events.x[0], sim.events.y[0], sim.events.z[0]], [4, 2, 3]);
+});
+
+test('camera altitude and FOV-only zoom affect gain and stereo follows the camera', () => {
+  const camera = new PerspectiveCamera(BATTLE_CAMERA_FOV, 1, 0.1, 350);
+  const listener = new BattleListener();
+  const at = (height: number, z: number) => {
+    camera.position.set(0, height, z);
+    camera.lookAt(0, 0, 0);
+    listener.update(camera, BATTLE_CAMERA_FOV);
+  };
+  at(54, 25);
+  const far = listener.gain(0, 0, 0, 32);
+  at(9, 25);
+  const close = listener.gain(0, 0, 0, 32);
+  assert.ok(close > 2 * far);
+  assert.ok(listener.gain(0, 0, 0, 68) > close, 'explosions carry further');
+  assert.ok(listener.pan(12, 0, 0) > 0 && listener.pan(-12, 0, 0) < 0);
+  assert.ok(!listener.visible(30, 0, 0) && listener.gain(30, 0, 0, 32) > 0);
+  camera.fov = 24; camera.updateProjectionMatrix(); listener.update(camera, BATTLE_CAMERA_FOV);
+  assert.ok(listener.gain(0, 0, 0, 32) > close);
+  at(9, -25);
+  assert.ok(listener.pan(12, 0, 0) < 0);
+  assert.deepEqual([5, 30, 300].map(vocalLimit), [2, 3, 4]);
+});
+
+test('sustained activity creates two local pockets that trade prominence and decay', () => {
+  const camera = new PerspectiveCamera(BATTLE_CAMERA_FOV, 1, 0.1, 350);
+  const listener = new BattleListener(), pockets = new CombatPockets();
+  const at = (x: number) => {
+    camera.position.set(x, 9, 6); camera.lookAt(x, 0, 0); listener.update(camera, BATTLE_CAMERA_FOV);
+  };
+  at(-20);
+  for (let i = 0; i < 300; i++) pockets.add(-20, 0, 0, 1);
+  assert.deepEqual(pockets.update(0, listener), []);
+  const sparse = new CombatPockets();
+  for (let second = 0; second < 12; second++) {
+    sparse.add(-20, 0, 0, 1.9);
+    assert.deepEqual(sparse.update(second, listener), []);
+  }
+  for (let tick = 1; tick <= 12; tick++) {
+    pockets.add(-20, 0, 0, 2); pockets.add(20, 0, 0, 2);
+    pockets.update(tick / 10, listener);
+  }
+  const nearLeft = pockets.update(1.2, listener);
+  assert.equal(nearLeft.length, 2);
+  assert.equal(nearLeft[0].point.x, -20);
+  at(20);
+  assert.equal(pockets.update(1.2, listener)[0].point.x, 20);
+  assert.deepEqual(pockets.update(12, listener), []);
 });

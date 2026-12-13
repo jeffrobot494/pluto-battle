@@ -1,0 +1,82 @@
+# Mouth silhouette details and separate, replaceable panel keys.
+units("m")
+def armor(m)=mat(flat(m),"hull",color=(0.34,0.056,0.405),metallic=0.08,roughness=0.64)
+def frame(m)=mat(flat(m),"dark",color=(0.052,0.031,0.068),roughness=0.76)
+def lamp(m)=mat(m,"lime",color=(0.47,0.72,0.036),emissive=(0.48,0.76,0.007),roughness=0.43)
+
+# Profiles trace the native 941 x 1672 concept. Depth is in metres along the
+# fixed pilot camera's axis. Match the projection and eye in shell.forma.
+def pilot_xy(x,y,depth)=((470.5-x)*0.00077679*depth,(836-y)*0.00077679*depth)
+def pilot_mount(m)=move(rot(m,143,0,0),0,0.85,1.2)
+# Projected surface corners have independent depths to give each face a real slope.
+def pilot_corner(x,y,depth)=((470.5-x)*0.00077679*depth,(836-y)*0.00077679*depth,depth)
+def skin(a,b,c,d)=pilot_mount(sheet([[a,b],[c,d]],t=0.013))
+def triangle(a,b,c)=skin(a,b,c,c)
+def tooth(m)=mat(flat(m),"roof_tooth",color=(0.167,0.031,0.125),emissive=(0.042,0.007,0.031),roughness=0.71)
+def copper(m)=mat(flat(m),"bronze",color=(0.69,0.295,0.047),metallic=0.08,roughness=0.57)
+def copper_edge(m)=mat(flat(m),"roof_copper_edge",color=(0.88,0.394,0.06),emissive=(0.12,0.043,0.002),roughness=0.51)
+def copper_shadow(m)=mat(flat(m),"roof_copper_shadow",color=(0.32,0.108,0.027),emissive=(0.018,0.006,0.001),roughness=0.71)
+def roof_lamp(m)=mat(flat(m),"roof_lime",color=(0.30,0.55,0.001),emissive=(0.37,0.68,0.0001),roughness=0.42)
+
+def roof_tooth(x0,y0,x1,y1,mid,y_mid,tip,y_tip,depth)=add(triangle(pilot_corner(x0,y0,depth),pilot_corner(mid,y_mid,depth-0.14),pilot_corner(tip,y_tip,depth-0.045)),
+  triangle(pilot_corner(mid,y_mid,depth-0.14),pilot_corner(x1,y1,depth),pilot_corner(tip,y_tip,depth-0.045)))
+_tooth_outer = roof_tooth(270,115,351,116,313,115,312,194,3.10)
+_tooth_inner = roof_tooth(356,115,456,115,409,115,409,196,3.13)
+_tooth_side = roof_tooth(-18,210,51,173,15,196,12,285,3.08)
+dropmouth_upper_teeth = tooth(add(add(add(_tooth_outer,mirror(_tooth_outer,x)),add(_tooth_inner,mirror(_tooth_inner,x))),add(_tooth_side,mirror(_tooth_side,x))))
+
+# A broad shoulder, an offset ridge, and a narrow bright edge meet at the fang tip.
+_fang_mount = pilot_corner(48,59,2.55)
+_fang_left = pilot_corner(9,109,2.53)
+_fang_shoulder = pilot_corner(56,69,2.408)
+_fang_fold = pilot_corner(56,135,2.389)
+_fang_right = pilot_corner(140,82,2.427)
+_fang_edge = pilot_corner(151,120,2.486)
+_fang_ridge = pilot_corner(111,146,2.376)
+_fang_tip = pilot_corner(77,262,2.77)
+_fang_back = pilot_corner(79,114,2.77)
+_fang_face = pilot_mount(sheet([[_fang_shoulder,_fang_right],[_fang_fold,_fang_ridge],[_fang_tip,_fang_tip]],t=0.013))
+_fang_highlight = skin(_fang_right,_fang_edge,_fang_ridge,_fang_tip)
+_fang_outer = pilot_mount(sheet([[_fang_mount,_fang_shoulder],[_fang_left,_fang_fold],[_fang_tip,_fang_tip]],t=0.013))
+_fang_side = add(add(_fang_outer,triangle(_fang_mount,_fang_shoulder,_fang_right)),
+  add(add(triangle(_fang_left,_fang_tip,_fang_back),triangle(_fang_tip,_fang_edge,_fang_back)),triangle(_fang_left,_fang_back,_fang_mount)))
+dropmouth_fangs = copper(add(_fang_face,mirror(_fang_face,x)))
+dropmouth_fang_edges = copper_edge(add(_fang_highlight,mirror(_fang_highlight,x)))
+dropmouth_fang_sides = copper_shadow(add(_fang_side,mirror(_fang_side,x)))
+_lamp_center = pilot_mount(loft([(2.592,[pilot_xy(365,64,2.592),pilot_xy(576,64,2.592),pilot_xy(568,78,2.592),pilot_xy(373,78,2.592)]),
+  (2.628,[pilot_xy(361,63,2.628),pilot_xy(580,63,2.628),pilot_xy(570,80,2.628),pilot_xy(371,80,2.628)])]))
+_lamp_wing = pilot_mount(loft([(2.48,[pilot_xy(97,17,2.48),pilot_xy(184,52,2.48),pilot_xy(176,63,2.48),pilot_xy(88,29,2.48)]),
+  (2.519,[pilot_xy(97,15,2.519),pilot_xy(187,52,2.519),pilot_xy(177,65,2.519),pilot_xy(86,30,2.519)])]))
+dropmouth_roof_lights = roof_lamp(add(_lamp_center,add(_lamp_wing,mirror(_lamp_wing,x))))
+# The sill hides the tooth roots. Three pairs alternate broad and short points.
+def lower_tooth(x0,x1,tip,ty)=add(triangle(pilot_corner(x0,1539,2.449),pilot_corner(tip,1539,2.338),pilot_corner(tip,ty,2.443)),
+  triangle(pilot_corner(tip,1539,2.338),pilot_corner(x1,1539,2.449),pilot_corner(tip,ty,2.443)))
+_lower_outer = lower_tooth(55,185,120,1437)
+_lower_short = lower_tooth(211,304,263,1478)
+_lower_inner = lower_tooth(295,415,355,1450)
+dropmouth_lower_teeth = mat(flat(add(add(add(_lower_outer,mirror(_lower_outer,x)),add(_lower_short,mirror(_lower_short,x))),add(_lower_inner,mirror(_lower_inner,x)))),
+  "console_tooth",color=(0.284,0.048,0.22),emissive=(0.035,0.004,0.022),roughness=0.66)
+_chin = loft([(-0.63,[(-0.1,-0.12),(0.1,-0.12),(0.165,-0.055),(0.165,0.055),(0.1,0.12),(-0.1,0.12),(-0.165,0.055),(-0.165,-0.055)]),(-0.42,[(-0.146,-0.175),(0.146,-0.175),(0.225,-0.096),(0.225,0.096),(0.146,0.175),(-0.146,0.175),(-0.225,0.096),(-0.225,-0.096)]),(-0.02,[(-0.127,-0.185),(0.127,-0.185),(0.215,-0.097),(0.215,0.097),(0.127,0.185),(-0.127,0.185),(-0.215,0.097),(-0.215,-0.097)]),(0.21,[(-0.1,-0.15),(0.1,-0.15),(0.175,-0.075),(0.175,0.075),(0.1,0.15),(-0.1,0.15),(-0.175,0.075),(-0.175,-0.075)])]) | rot(90,0,0) | move(1.04,0,-1.762)
+_collar = loft([(0.188,[(-0.116,-0.135),(0.116,-0.135),(0.166,-0.085),(0.166,0.085),(0.116,0.135),(-0.116,0.135),(-0.166,0.085),(-0.166,-0.085)]),(0.262,[(-0.116,-0.135),(0.116,-0.135),(0.167,-0.084),(0.167,0.084),(0.116,0.135),(-0.116,0.135),(-0.167,0.084),(-0.167,-0.084)]),(0.292,[(-0.087,-0.111),(0.087,-0.111),(0.132,-0.066),(0.132,0.066),(0.087,0.111),(-0.087,0.111),(-0.132,0.066),(-0.132,-0.066)])]) | rot(90,0,0) | move(1.04,0,-1.762)
+_lens = loft([(0.286,[(-0.053,-0.076),(0.053,-0.076),(0.086,-0.043),(0.086,0.043),(0.053,0.076),(-0.053,0.076),(-0.086,0.043),(-0.086,-0.043)]),(0.295,[(-0.053,-0.072),(0.053,-0.072),(0.082,-0.043),(0.082,0.043),(0.053,0.072),(-0.053,0.072),(-0.082,0.043),(-0.082,-0.043)])]) | rot(90,0,0) | move(1.04,0,-1.762)
+dropmouth_chin = armor(add(_chin,mirror(_chin,x)))
+dropmouth_chin_recess = frame(add(_collar,mirror(_collar,x)))
+dropmouth_chin_lights = lamp(add(_lens,mirror(_lens,x)))
+# Chamfered footprints trace the four controls from the fixed pilot view.
+def cap(body,name)=mat(flat(move(rot(body,38.50049,0,0),0,.515,-1.435)),name,color=(0.15,0.12,0.16),roughness=0.77)
+dropmouth_key_launch = cap(loft([(0.006,[(0.655484,0.148358),(0.660449,0.04783),(0.63291,0.00637),(0.256199,0.00637),(0.203241,0.060623),(0.195554,0.148358),(0.229321,0.194501),(0.607412,0.194501)]),
+  (0.029,[(0.629647,0.162413),(0.631421,0.083552),(0.609322,0.049548),(0.257891,0.049548),(0.217145,0.091898),(0.210437,0.162413),(0.239896,0.197007),(0.5936,0.197007)])]),"key_launch")
+dropmouth_key_machine_gun = cap(loft([(0.006,[(-0.161249,0.03706),(-0.192286,0.00192),(-0.321073,0.00192),(-0.34308,0.034895),(-0.330357,0.156184),(-0.299136,0.188838),(-0.180471,0.188838),(-0.157793,0.160076)]),
+  (0.029,[(-0.174582,0.064549),(-0.195492,0.04306),(-0.309456,0.04306),(-0.323975,0.064549),(-0.314131,0.170195),(-0.292551,0.195114),(-0.184381,0.195114),(-0.169614,0.174066)])]),"key_machine_gun")
+dropmouth_key_sniper = cap(loft([(0.006,[(-0.342763,0.03706),(-0.372596,0.004147),(-0.486966,0.004147),(-0.503596,0.034895),(-0.484244,0.156184),(-0.452413,0.188838),(-0.34858,0.188838),(-0.329778,0.160076)]),
+  (0.029,[(-0.353181,0.066676),(-0.372229,0.045227),(-0.470322,0.045227),(-0.481611,0.066676),(-0.464979,0.170195),(-0.443333,0.195114),(-0.353192,0.195114),(-0.34171,0.174066)])]),"key_sniper")
+dropmouth_key_rocket = cap(loft([(0.006,[(-0.499606,0.03706),(-0.537003,0.004147),(-0.654947,0.004147),(-0.672931,0.034895),(-0.655433,0.154233),(-0.617226,0.188838),(-0.496912,0.188838),(-0.481727,0.160076)]),
+  (0.029,[(-0.508911,0.068799),(-0.533382,0.045227),(-0.634978,0.045227),(-0.648222,0.066676),(-0.634063,0.170195),(-0.607227,0.195114),(-0.502335,0.195114),(-0.493949,0.174066)])]),"key_rocket")
+
+# Faceted central chin keel under the jaw rail and between the pod housings.
+dropmouth_keel = armor(loft([(-0.93,[(1.68,0.43),(1.79,0.46),(1.91,0.54),(1.9,0.66),(1.8,0.77),(1.71,0.77),(1.64,0.62)]),
+  (-0.72,[(1.68,0.4),(1.82,0.41),(1.99,0.51),(1.98,0.69),(1.83,0.84),(1.68,0.84),(1.61,0.6)]),
+  (-0.44,[(1.69,0.4),(1.84,0.38),(2.06,0.49),(2.04,0.74),(1.89,0.88),(1.7,0.88),(1.61,0.6)]),
+  (0.44,[(1.69,0.4),(1.84,0.38),(2.06,0.49),(2.04,0.74),(1.89,0.88),(1.7,0.88),(1.61,0.6)]),
+  (0.72,[(1.68,0.4),(1.82,0.41),(1.99,0.51),(1.98,0.69),(1.83,0.84),(1.68,0.84),(1.61,0.6)]),
+  (0.93,[(1.68,0.43),(1.79,0.46),(1.91,0.54),(1.9,0.66),(1.8,0.77),(1.71,0.77),(1.64,0.62)])]) | rot(0,90,0))

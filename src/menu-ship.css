@@ -22,7 +22,31 @@
 .ship-title { position: absolute; top: calc(var(--app-safe-top) + 8.2vh); left: 5%; width: 90%; margin: 0;
   pointer-events: none; filter: drop-shadow(0 3px 2px #08030acc); }
 .ship-title img { display: block; width: 100%; height: auto; }
-.ship-title-start { margin-top: auto; align-self: center; width: min(280px, calc(80 * var(--frame-width, 100vw) / 100)); min-height: 56px !important; font-size: 18px !important; box-shadow: 0 0 14px #b8ff1a33; }
+.ship-title-start {
+  --start-edge: #91d846;
+  margin-top: auto;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: min(280px, 100%);
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #b4bfce;
+  cursor: var(--cursor-dart, pointer);
+}
+.ship-title-start svg { display: block; width: min(154px, 100%); height: auto; }
+.ship-title-start-word { filter: drop-shadow(0 3px 3px #08030acc); }
+.ship-title-start-edge { stroke: var(--start-edge); }
+@media (hover: hover) {
+  .ship-title-start:hover { --start-edge: #b8ff68; color: #d8e0ea; }
+}
+.ship-title-start:focus-visible { outline: 2px solid var(--start-edge); outline-offset: 2px; }
+.ship-title-start:active { --start-edge: #ccff89; color: #d8e0ea; }
+@media (prefers-reduced-motion: no-preference) {
+  .ship-title-start:active .ship-title-start-word { transform: translateY(4px); }
+}
 
 /* Shared layout: a bar on top, then one panel that fills the rest of the screen's width and height. */
 .ship-bar { display: flex; align-items: center; gap: 10px; padding-right: 56px; } /* clear the app's audio button */

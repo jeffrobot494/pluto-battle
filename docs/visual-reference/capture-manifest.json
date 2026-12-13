@@ -1752,7 +1752,7 @@
     },
     {
       "file": "screens/title.png",
-      "note": "Current ship title with approved ivory vector lettering and green orbital emblem; portrait standalone.",
+      "note": "Ship title with ivory vector lettering, a green orbital emblem, and a gunmetal Start button with an angled green bottom edge. Portrait standalone capture refreshed on 2026-12-12.",
       "captureKind": "viewport screenshot",
       "url": "/?frontend=ship",
       "viewport": {

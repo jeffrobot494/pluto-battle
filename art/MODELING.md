@@ -14,7 +14,7 @@ Before any visual work, read `skills/pluto-battle-visuals/SKILL.md` for the game
    that list and the concept, not against the previous attempt.
 2. **Split into pieces.** One folder per piece under `art/<object>-pieces/<piece>/` (body, underbody, cockpit,
    arms…). Each piece has its `.forma` source, its exported GLBs and short `*-notes.md`. Pieces are built and
-   checked separately, then assembled. This keeps each Forma eval small and lets you rebuild one piece.
+   checked separately, then assembled. This keeps each Sculta eval small and lets you rebuild one piece.
 3. **Reference sheet before any modelling (required).** Make a turnaround sheet of the piece from its concept
    crop (FRONT, SIDE, BACK, TOP, 3/4 on flat grey) with the image tool, show it to the user, and model against it
    view by view with `art/viewer/ortho-compare.py` (section 6). Judging from one perspective shot drifts; this
@@ -23,13 +23,13 @@ Before any visual work, read `skills/pluto-battle-visuals/SKILL.md` for the game
    panel lines, hatches, greebles.
 5. **Materials pass.** Split each piece into one part per material (below) and export one GLB per material.
 6. **Assemble** the per-material GLBs into one model GLB (one mesh per material per group, for few draw calls).
-7. **Preview in the real renderer** (the game or a prototype page), not only in Forma. Send the user an image
+7. **Preview in the real renderer** (the game or a prototype page), not only in Sculta. Send the user an image
    every time you create or change something, plus a rotatable viewer page (`art/viewer/make-viewer.mjs`, section 6); side-by-side before/after when it is a change.
 8. **Commit** your own files only (see section 7).
 
 For objects big enough to split across sub-agents, see section 8 (one state file per piece).
 
-The Forma session is shared by every chat on this computer: only one agent models in it at a time, and each
+The Sculta session is shared by every chat on this computer: only one agent models in it at a time, and each
 starts by deleting the parts it finds (their code is saved in their `.forma` files).
 
 For the C&C room pieces, also read `art/command-control-interior/pieces/BRIEF.md` (room facts, materials, the
@@ -37,26 +37,29 @@ settled style numbers) and the piece's `STATE.md`; approved pieces (e.g. the wor
 
 Iterate by changing the smallest thing that answers the feedback, re-exporting only the pieces it touches.
 
-## 2. Forma (the `forma__eval` / `forma__export` tools)
+## 2. Sculta (the `sculta__eval` / `sculta__export` tools)
+
+Sculta was called Forma until December 2026 (npm `sculta-3d`, formerly `forma-3d`); the language is unchanged.
+Model sources keep the `.forma` extension.
 
 - Z is up, units are metres. Pick a front direction and keep it (mothership: front is -Y, right is +X). Say it in
   the notes.
-- The Forma session is **shared with other agents and sessions**. Never `forma__tx` reset. Prefix every part name
+- The Sculta session is **shared with other agents and sessions**. Never `sculta__tx` reset. Prefix every part name
   with your piece (`bodym_m_hull`, `armm_a3_s2_lime`). Names starting with `_` and `def`s do **not** persist
   between evals, so an eval that uses a def must define it again (keep defs at the top of each `.forma` file and
   paste the file whole). Parts can disappear from the session; rebuild them from the `.forma` file, which is the
   source of truth, so always save the code you evaluate to the file.
-- Forma cannot load a `.forma` file from disk (`import()` is disabled in the sandbox), so code is always sent
+- Sculta cannot load a `.forma` file from disk (`import()` is disabled in the sandbox), so code is always sent
   inline. Keep that small: put the big, rarely changing geometry (a shell with window cuts) in its own parts, and
   things you will iterate on (fittings, props, hologram) in separate parts with short lines, so a tweak re-sends
   a few lines, not the shell. Build one copy of each repeated object (a console, a chair) at the origin and
-  place the copies in the assembly script, not in Forma.
+  place the copies in the assembly script, not in Sculta.
 - One eval is limited to about 2,048 function calls. Split big generated files into several evals (defs repeated).
 - Export with Windows paths into the repo, e.g.
   `C:\Users\jeffr\Documents\my-games\mobile-games\pluto-battle\art\...\x.glb`. A `~` path resolves into
   `C:\Windows\System32`. Don't pass `out=[...]` to eval without full file paths.
 - `scene=true` export writes every part, with node names equal to part names (useful for assembly by name).
-- GLB export is **Y-up**: Forma (x, y, z) becomes glTF (x, z, -y). Any pivot or position you hand to game code
+- GLB export is **Y-up**: Sculta (x, y, z) becomes glTF (x, z, -y). Any pivot or position you hand to game code
   must be converted this way.
 - Gotchas: `mat()` takes `metallic=`, not `metalness=`. Chamfer `c` must be under half of min(width, depth).
   `revolve` fills to the axis (a hollow nozzle needs a ring profile, not a closed one). Booleans (`add`/`cut`)
@@ -77,7 +80,7 @@ The game recolours by **material name**, so export one part per material with ex
 | `bronze` | amber/orange trim, cuffs | recoloured per ship (`recolor.bronze`) |
 | `plume`, `plumecore` | additive translucent flames | made additive and unlit by the prototype |
 
-The Forma colours are placeholders; the renderer sets the real ones (`prototypes/main-menu-ship/main.js`,
+The Sculta colours are placeholders; the renderer sets the real ones (`prototypes/main-menu-ship/main.js`,
 `onShipLoaded`). New effect materials need matching handling there.
 
 ## 4. Assembly
@@ -88,7 +91,7 @@ merged into one mesh per material. Animated parts keep a node hierarchy instead 
 vertices baked in world space, identity node transforms; the animation rotates each node about a pivot). Copy and
 adapt it for a new object; keep groups that animate separate from static ones.
 
-Post-processing that is easier on the mesh than in Forma (cloning, re-posing, moving attachments, generated
+Post-processing that is easier on the mesh than in Sculta (cloning, re-posing, moving attachments, generated
 effect meshes) is done by a script on the GLB, like `extend-arms.mjs`. When such a script exists it is the
 source of truth for what it owns; say so at its top and in the notes, since the `.forma` file no longer matches.
 
@@ -124,7 +127,7 @@ from the script or `.forma` placement, never by eye.
      SIDE, BACK, TOP and a 3/4 view on a flat grey background, same style and colours. Note where it differs from
      the concept; the concept wins on those details.
   2. Write `panels.json` with each view's box in the sheet and its camera (`dir` from the model toward the camera
-     and `up`, both in Forma coordinates).
+     and `up`, both in Sculta coordinates).
   3. After every change: `python3 art/viewer/ortho-compare.py model.glb sheet.png panels.json compare.png`
      (cloud container; needs playwright and Chrome/Chromium; three.js is installed on first use). It writes
      `compare-<view>.png`: the sheet's panel beside the model rendered with the same orthographic camera at the
@@ -172,7 +175,7 @@ transcripts or logs. Restart every round or two; restarting after every step cos
 **The brief** (written once per object, reused for every agent) holds what all pieces share: the concept image
 and its crop for this piece, coordinates and units, the room or ship measurements, the palette and material
 names, the calibrated style numbers (bevel sizes, cylinder sides, glow levels), the preview command, the
-Forma gotchas, and the rule to stay inside the piece's own folder and part prefix.
+Sculta gotchas, and the rule to stay inside the piece's own folder and part prefix.
 
 **Order.** Build one calibration piece first, alone, and get it approved: it settles style, scale, materials
 and shared sub-parts. Write what it settled into the brief. Then run independent pieces in small parallel

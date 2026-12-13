@@ -2,7 +2,7 @@
 // Loads saved settings from RUN before any module below reads them.
 import './rundot-storage.ts';
 import './style.css';
-import { CONFIG } from './config.ts';
+import { BATTLE_CAMERA_FOV, CONFIG } from './config.ts';
 import { BattleSimulation, deploymentVehicle } from './simulation.ts';
 import { BattleRenderer } from './renderer.ts';
 import { loadTuning, saveTuning, deploymentError, expandDeployment, type TuningDefaults } from './tuning.ts';
@@ -27,7 +27,7 @@ import { BattleRoster, Roster, loadRoster, saveRoster } from './soldiers.ts';
 import { SoldierList, SoldiersTab } from './soldiers-panel.ts';
 import { ReplayPlayer, ReplayRecorder, validReplay, type Replay, type ReplayEvent } from './replay.ts';
 import { pickPovSoldier, type PovStats } from './replay-pov.ts';
-import { PovCamera } from './pov-camera.ts';
+import { PovCamera, POV_FOV } from './pov-camera.ts';
 import { isMissionReplay } from './mission-replay.ts';
 import { downloadJson } from './save-file.ts';
 import { isScenarioReplay, type ScenarioReplay } from './ai/replay-v2.ts';
@@ -149,7 +149,7 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
   try { renderer = new BattleRenderer($('#viewport'), tuning); }
   catch (error) { $('#error').hidden = false; $('#error').textContent = `The battlefield could not start. Enable WebGL and reload. ${error instanceof Error ? error.message : ''}`; throw error; }
 
-  const audio = new BattleAudio(updateSoundStatus);
+  const audio = new BattleAudio(renderer.camera, updateSoundStatus);
   music.setContext('mission');
   const soundPanel = $<HTMLDetailsElement>('#sound-panel');
   const muteButton = $<HTMLButtonElement>('#sound-mute');
@@ -930,13 +930,13 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
       if (hzTime >= 1) { simulationHz = hzTicks / hzTime; hzTime = hzTicks = 0; }
     } else if (!paused) endAge += Math.min(elapsed, 0.1);
     const afterSim = performance.now();
-    audio.update(sim, !paused);
     if (!paused) renderer.adapt(lastElapsed);
     updateZone(now);
     // Taps and inputs that arrived while the battle was paused or over still play back.
     if (player) { player.feed(); if (!renderer.povId) player.applyCamera(renderer, sim.tick + (paused || !advancing ? 0 : accumulator / CONFIG.step)); }
     else recorder?.camera(renderer);
     renderer.update(sim, paused || !advancing ? 1 : accumulator / CONFIG.step, sim.time + endAge);
+    audio.update(sim, !paused, renderer.povId ? POV_FOV : BATTLE_CAMERA_FOV);
     soldierCard.position(sim, renderer);
     if (scenarioView) {
       // The analysis run logs the whole fight in slices of a few milliseconds so the page stays responsive.

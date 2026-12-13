@@ -142,18 +142,23 @@ export class ShotEvents {
 }
 
 /** Bounded combat notifications, independent of damage and visual effect pools. */
+export type CombatSoundKind = 'shot' | 'impact' | 'hit' | 'death' | 'explosion';
+
 export class CombatEvents {
-  readonly capacity = 256;
-  readonly kind: ('shot' | 'hit' | 'death')[] = new Array(this.capacity).fill('shot');
+  readonly capacity = 2048;
+  readonly kind: CombatSoundKind[] = new Array(this.capacity).fill('shot');
   readonly team = new Uint8Array(this.capacity);
   readonly weapon = new Uint8Array(this.capacity);
+  readonly soldier = new Uint32Array(this.capacity);
   readonly x = new Float32Array(this.capacity);
+  readonly y = new Float32Array(this.capacity);
+  readonly z = new Float32Array(this.capacity);
   readonly at = new Float64Array(this.capacity);
   cursor = 0;
-  emit(kind: 'shot' | 'hit' | 'death', team: Team, x: number, at: number, weapon = 0) {
+  emit(kind: CombatSoundKind, team: Team, at: number, x: number, y: number, z: number, weapon = 0, soldier = 0) {
     const i = this.cursor++ % this.capacity;
-    this.kind[i] = kind; this.team[i] = team; this.x[i] = x; this.at[i] = at;
-    this.weapon[i] = weapon;
+    this.kind[i] = kind; this.team[i] = team; this.at[i] = at;
+    this.x[i] = x; this.y[i] = y; this.z[i] = z; this.weapon[i] = weapon; this.soldier[i] = soldier;
   }
 }
 
@@ -250,6 +255,7 @@ export class BattleSimulation {
   readonly nextSearch: Float64Array;
   readonly moving: Uint8Array;
   readonly pendingDamage: Float32Array;
+  private readonly damageContacts = new Map<number, { x: number; y: number; z: number }>();
   readonly detourSide: Int8Array;
   readonly tuning: TuningValues;
   readonly rifle: { name: string; range: number; damage: number; interval: number };
@@ -764,7 +770,11 @@ export class BattleSimulation {
     if (v >= 0 && VEHICLE_TYPES[f.type[v]].ridersHidden || f.awaitingEjection[i]) return 0;
     return v >= 0 ? 1 - this.tuning.truckCrewArmor : 1;
   }
-  queueDamage(i: number, amount: number, source = 0, weapon: number = KILL_CAUSE.unknown) { this.accumulateDamage(i, amount * this.armorFactor(i), source, weapon); }
+  queueDamage(i: number, amount: number, source = 0, weapon: number = KILL_CAUSE.unknown) {
+    const damage = amount * this.armorFactor(i);
+    this.accumulateDamage(i, damage, source, weapon);
+    return damage > 0;
+  }
 
   private accumulateDamage(i: number, amount: number, source: number, weapon: number = KILL_CAUSE.unknown) {
     const before = this.pendingDamage[i];
@@ -778,7 +788,10 @@ export class BattleSimulation {
 
   private applySoldierDamage(i: number, amount: number, source = 0, resolution = this.tick + 1, weapon: number = KILL_CAUSE.unknown) {
     this.hp[i] = Math.max(0, this.hp[i] - amount); this.lastHit[i] = this.time;
-    this.events.emit(this.hp[i] === 0 ? 'death' : 'hit', this.team[i] as Team, this.x[i], this.time);
+    const team = this.team[i] as Team, id = this.id[i], x = this.x[i], y = this.y[i] + this.muzzle(i), z = this.z[i];
+    const contact = this.damageContacts.get(i);
+    if (this.hp[i] > 0) this.events.emit('impact', team, this.time, contact?.x ?? x, contact?.y ?? y, contact?.z ?? z, 0, id);
+    this.events.emit(this.hp[i] === 0 ? 'death' : 'hit', team, this.time, x, y, z, 0, id);
     this.infantryObserver?.event(this, i, this.hp[i] === 0 ? 'died' : 'damaged', amount);
     if (this.hp[i] === 0) {
       this.vehicles.soldierDied(i);
@@ -957,6 +970,7 @@ export class BattleSimulation {
     this.blockedUntil[i] = 0;
     if (this.flankState[i] === 3) this.flankState[i] = 0;
     this.shots.emit(mx, mz, mx, mz, this.team[i] as Team, this.time, my, my, weapon);
+    this.events.emit('shot', this.team[i] as Team, this.time, mx, my, mz, weapon, this.id[i]);
     return true;
   }
 
@@ -965,7 +979,7 @@ export class BattleSimulation {
     const weapon = this.weapon[i], gun = this.weaponFor(weapon);
     if (!this.launchBolts(i, target, weapon, this.eyeX(i), this.y[i] + this.muzzle(i), this.eyeZ(i), this.reachOf(weapon), gun.damage, 0.44, gun.range)) return false;
     this.lastFire[i] = this.time; this.nextFire[i] = this.time + gun.interval / this.abilities.slow[i];
-    this.totalShots++; this.events.emit('shot', this.team[i] as Team, this.x[i], this.time, weapon);
+    this.totalShots++;
     return true;
   }
 
@@ -991,11 +1005,18 @@ export class BattleSimulation {
           const o = p.travelled[n] <= CONE_NEAR ? this.byId.get(p.owner[n]) : undefined;
           if (o !== undefined && this.intents.coverAnchor[o] >= 0) this.totalOwnCoverHits++;
         }
+        let soldierReaction = false;
         if (hit.kind === SOLDIER && this.team[hit.slot] !== p.team[n]) {
-          this.queueDamage(hit.slot, p.damage[n], p.owner[n], p.weapon[n]); this.totalProjectileHits++;
+          soldierReaction = this.queueDamage(hit.slot, p.damage[n], p.owner[n], p.weapon[n]);
+          if (soldierReaction && !this.damageContacts.has(hit.slot))
+            this.damageContacts.set(hit.slot, { x: p.x[n], y: p.y[n], z: p.z[n] });
+          this.totalProjectileHits++;
           this.infantryObserver?.hit?.(this, this.byId.get(p.owner[n]) ?? -1, hit.slot, p.damage[n], p.weapon[n]);
         } else if (hit.kind === VEHICLE && f.team[hit.slot] !== p.team[n]) { f.queueDamage(hit.slot, p.damage[n], p.owner[n], undefined, ballisticsFor(p.weapon[n]).damageType); this.totalProjectileHits++; }
         this.totalProjectileImpacts++;
+        const cannonSplash = p.weapon[n] === WALKER.turret.effect && this.tuning.walkerSplashRadius > 0 && this.tuning.walkerSplashDamage > 0;
+        if (!soldierReaction && !cannonSplash)
+          this.events.emit('impact', p.team[n] as Team, this.time, p.x[n], p.y[n], p.z[n], p.weapon[n]);
         this.shots.emit(p.x[n], p.z[n], p.x[n], p.z[n], p.team[n] as Team, this.time, p.y[n], p.y[n], p.weapon[n], 1);
         if (p.weapon[n] === WALKER.turret.effect) {
           this.walkerCannonSplash(p.x[n], p.y[n], p.z[n], p.team[n], p.owner[n], hit.kind, hit.slot);
@@ -1045,6 +1066,7 @@ export class BattleSimulation {
       else if (kind === COVER) this.terrain.cover.damage(slot, damage);
     }
     this.explosions.emit({ x, y, z, radius, damage: peak, impulse: 0 }, this.time);
+    this.events.emit('explosion', team as Team, this.time, x, y, z, WALKER.turret.effect);
     this.totalExplosions++;
   }
   /** Checks a planned firing position without changing cooldowns, aim, or damage. */
@@ -1093,7 +1115,7 @@ export class BattleSimulation {
     this.lastFire[i] = this.time; this.nextFire[i] = this.time + this.rocket.interval / this.abilities.slow[i];
     this.facing[i] = Math.atan2(dx, dz); this.totalShots++;
     this.aimPitch[i] = Math.atan2(dy, Math.hypot(dx, dz));
-    this.events.emit('shot', this.team[i] as Team, x, this.time, WEAPON_ID.rocket);
+    this.events.emit('shot', this.team[i] as Team, this.time, mx, my, mz, WEAPON_ID.rocket, this.id[i]);
     this.weapon[i] = this.selectWeapon(i, Math.hypot(this.x[target] - this.x[i], this.z[target] - this.z[i], this.y[target] - this.y[i]));
     return true;
   }
@@ -1198,7 +1220,6 @@ export class BattleSimulation {
       }
       this.lastFire[i] = this.time; f.nextTurretShot[v] = this.time + interval / this.abilities.slow[i];
       this.totalShots++; f.metrics.shots++;
-      this.events.emit('shot', this.team[i] as Team, x, this.time, gun.effect);
     }
     f.metrics.firingMs += performance.now() - started;
   }
@@ -1353,6 +1374,7 @@ export class BattleSimulation {
       else if (kind === VEHICLE && vehicleDamage) this.vehicles.queueDamage(slot, hullDamage, this.damageSource, resolution, 'explosive');
     }
     this.explosions.emit(e, this.time); this.totalExplosions++;
+    this.events.emit('explosion', 0, this.time, e.x, e.y, e.z);
   }
 
   private blastBody(i: number, e: Explosion) {
@@ -1392,6 +1414,7 @@ export class BattleSimulation {
       if (this.hp[i] > 0) this.applySoldierDamage(i, this.pendingDamage[i], this.lethalSource[i], this.lethalResolution[i], this.lethalWeapon[i]);
       this.pendingDamage[i] = 0;
     }
+    this.damageContacts.clear();
   }
 
   private settleDamage() {

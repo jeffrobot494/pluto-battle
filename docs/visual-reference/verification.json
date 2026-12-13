@@ -19,7 +19,7 @@
     "?? src/assets/plutonian-tactics-logo.svg"
   ],
   "imageCount": 189,
-  "imageBytes": 84519462,
+  "imageBytes": 84514707,
   "levelCoverage": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
@@ -1208,8 +1208,8 @@
       "file": "screens/title.png",
       "width": 390,
       "height": 844,
-      "bytes": 156569,
-      "sha256": "0caf1a6302776f198ba581db5145e6963f7c098a739b74d328172fd0f61c4dc0"
+      "bytes": 151814,
+      "sha256": "71c2250c66a9b1c343dcafc2a5f1ef762bf21c1eb185ce3c6fd73d88f1ded491"
     },
     {
       "file": "ui-components/reset-confirmation.png",
