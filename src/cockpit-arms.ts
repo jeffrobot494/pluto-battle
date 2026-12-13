@@ -20,19 +20,20 @@ const modelURL = new URL('../art/plutonian-dropship-pieces/arm/arm.glb', import.
 /**
  * Where each arm's root mounting face sits (cockpit metres), and how its rest pose is turned there (radians, XYZ): top
  * right, top left, bottom right, bottom left of the view. The exterior is never seen, so the roots float free of the
- * hull. Each arm comes in from its corner of the view near the eye, curves away from it and down, and holds its nozzle
- * about 10 m out, at about half the half-width from the center, aimed at the ground. Found by a search over mounts with
- * the aiming below run on the view's center at the 9:19.5 portrait pilot camera, keeping every visible part of each
- * arm beyond the glass (so it never passes through the cockpit), its joints farther from the eye toward the tip, and
- * its body along the line from the center through the nozzle. `mirror` builds a left-hand copy (x and the y and z
+ * hull. Each arm comes in along the edge of the view near the eye, bows out away from the center (concave as the pilot
+ * sees it) and hooks back so its nozzle, about 10 m out at about half the half-width from the center, points in toward
+ * the middle. Found by a search over mounts with the aiming below run on the view's center at the 9:19.5 portrait pilot
+ * camera, keeping every visible part of each arm beyond the glass (so it never passes through the cockpit), its joints
+ * farther from the eye toward the tip, and its middle (where not hidden by the cockpit) outward of the line from root
+ * to nozzle. `mirror` builds a left-hand copy (x and the y and z
  * turns negated).
  */
 export interface ArmMount { readonly position: readonly [number, number, number]; readonly rotation: readonly [number, number, number]; readonly mirror: boolean }
 export const ARM_MOUNTS: ArmMount[] = [
-  { position: [-2.25, -0.35, 4.5], rotation: [-0.8, 1.2, 0.8], mirror: false },
-  { position: [2.25, -0.35, 4.5], rotation: [-0.8, -1.2, -0.8], mirror: true },
-  { position: [-2.6, -4.55, -0.8], rotation: [-0.8, -0.8, 0.8], mirror: false },
-  { position: [2.6, -4.55, -0.8], rotation: [-0.8, 0.8, -0.8], mirror: true },
+  { position: [-2.15, -0.45, 5.05], rotation: [-0.2, -0.2, 0.4], mirror: false },
+  { position: [2.15, -0.45, 5.05], rotation: [-0.2, 0.2, -0.4], mirror: true },
+  { position: [-2.0, -5.0, -1.0], rotation: [-1.2, 0.35, 0.4], mirror: false },
+  { position: [2.0, -5.0, -1.0], rotation: [-1.2, -0.35, -0.4], mirror: true },
 ];
 
 /**
