@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { WEAPON_ID } from './config.ts';
 import type { ForegroundLayer } from './renderer.ts';
+import { CockpitArms } from './cockpit-arms.ts';
 
 /**
  * Dev prototype (?ramp): the dropship's mouth cockpit, seen from the pilot's seat, looking down through its windows at
@@ -14,6 +15,12 @@ import type { ForegroundLayer } from './renderer.ts';
  * The glass panes are see-through for taps too: only the frame, roof and console hide the ground.
  *
  * Model space (the GLB's): metres, y up, the front toward +z. Cockpit -x is screen right from the pilot's seat.
+ *
+ * The ship is the battlefield camera: the cockpit's pilot eye is that camera, so the ship's pose in the world is the
+ * battlefield camera's pose with the pilot eye's pose (in the model) taken off (`ship`, set in fit()). The cannon arms
+ * (cockpit-arms.ts) are mounted in model space and aimed through that pose at a point on the ground in the world.
+ * For the two to line up, the battlefield camera draws with this camera's field of view (fovFor(); HatchDeploy applies
+ * it through BattleRenderer.setViewFov, which keeps the battlefield's framing).
  */
 const modelURL = new URL('../art/plutonian-dropship-pieces/mouth-cockpit/mouth-cockpit.glb', import.meta.url).href;
 
@@ -42,6 +49,8 @@ const KEY_TRAVEL = 0.012;
  * by a 'screen' blend) that also glows, tinted LIT_TINT at LIT_GLOW. Unlit keys keep their own legend and glow, a little dimmer (UNLIT_GLOW).
  */
 const LIT_WASH = 'rgba(120, 230, 40, 0.42)', LIT_TINT = new THREE.Color(0.75, 1, 0.5), LIT_GLOW = 1.25, UNLIT_GLOW = 0.75;
+/** How fast (1/s) the arms' aim point follows a new landing X: a switch sweeps the nozzles over rather than snapping. */
+const AIM_RATE = 5;
 
 interface KeySlot {
   weapon: number; key: THREE.Object3D; hit: THREE.Mesh; anchor: THREE.Object3D; material: THREE.MeshStandardMaterial;
@@ -67,9 +76,20 @@ export class HatchScene implements ForegroundLayer {
   private readonly press = new THREE.Vector3(0, -Math.cos(CARRIER_TILT), -Math.sin(CARRIER_TILT)).multiplyScalar(KEY_TRAVEL);
   private readonly launchCentre = new THREE.Vector3(); private launchRadius = 0;
   private pressed = false; private ready = false;
+  /** The cannon arms, in model space; not part of `cockpit`, so taps pass between them. */
+  readonly arms = new CockpitArms();
+  /** Model space → world: the ship's pose as of the last fit(). */
+  readonly ship = new THREE.Matrix4();
+  private readonly toModel = new THREE.Matrix4();
+  /** The landing X the arms train on (world), and the point they are aimed at now, easing toward it. */
+  private aimGoal: THREE.Vector3 | null = null;
+  private readonly aimWorld = new THREE.Vector3();
+  private aimPrimed = false;
+  private readonly aimModel = new THREE.Vector3();
+  private lastFit = 0;
 
   constructor() {
-    this.scene.add(this.cockpit);
+    this.scene.add(this.cockpit, this.arms.group);
     // The model's preview light (render.html there): a violet sky wash, a warm key, a cool rim and a pink bounce.
     this.scene.add(new THREE.HemisphereLight(0xe9ddff, 0x8f5b88, 1.85));
     const key = new THREE.DirectionalLight(0xffedd7, 2.8); key.position.set(-3, 4, 3); this.scene.add(key);
@@ -185,7 +205,49 @@ export class HatchScene implements ForegroundLayer {
 
   // ---- ForegroundLayer ----------------------------------------------------------------------------------------------
 
-  fit(aspect: number) { this.aim(aspect); }
+  /** The pilot camera's vertical field of view (degrees) at `aspect`: the battlefield camera must draw with it too. */
+  fovFor(aspect: number) { this.aim(aspect); return this.camera.fov; }
+
+  /**
+   * Before each draw: frames the cockpit, works out where the ship is from the battlefield camera, and poses the arms on
+   * their target (the landing X, or with none yet the point the view orbits).
+   */
+  fit(aspect: number, view: THREE.Camera, target: THREE.Vector3) {
+    this.aim(aspect);
+    this.locate(view);
+    const now = performance.now() / 1000, dt = this.lastFit ? Math.min(0.1, now - this.lastFit) : 0;
+    this.lastFit = now;
+    const goal = this.aimGoal ?? target;
+    if (!this.aimPrimed) { this.aimWorld.copy(goal); this.aimPrimed = true; }
+    else this.aimWorld.lerp(goal, 1 - Math.exp(-AIM_RATE * dt));
+    this.arms.update(now, this.aimModel.copy(this.aimWorld).applyMatrix4(this.toModel));
+  }
+
+  /** The ship's pose from the battlefield camera (whose world matrix is current): world = view · eye⁻¹. */
+  private locate(view: THREE.Camera) {
+    view.updateMatrixWorld();
+    this.ship.copy(view.matrixWorld).multiply(this.toModel.copy(this.camera.matrixWorld).invert());
+    this.toModel.copy(this.ship).invert();
+  }
+
+  /** The point the arms train on, in the world (the landing X); null to follow the view's center. */
+  setAim(point: { x: number; y: number; z: number } | null) {
+    this.aimGoal = point ? (this.aimGoal ?? new THREE.Vector3()).set(point.x, point.y, point.z) : null;
+  }
+
+  /**
+   * The next shot: the arm whose turn it is, its muzzle's opening center and firing direction in the world, taken
+   * through the ship's pose from `view` now (so it matches the frame on screen). Undefined before the arms are in.
+   */
+  shot(view: THREE.Camera, position: THREE.Vector3, direction: THREE.Vector3) {
+    const arm = this.arms.take();
+    if (arm < 0 || !this.arms.muzzle(arm, position, direction)) return undefined;
+    this.locate(view);
+    position.applyMatrix4(this.ship);
+    direction.transformDirection(this.ship);
+    this.arms.fired(arm, performance.now() / 1000);
+    return arm;
+  }
 
   /** Until the model is in, the whole screen counts as covered, so no tap lands through a frame that is not drawn yet. */
   covers(x: number, y: number, width: number, height: number) {
@@ -213,6 +275,7 @@ export class HatchScene implements ForegroundLayer {
 
   dispose() {
     this.disposed = true;
+    this.arms.dispose();
     const materials = new Set<THREE.Material>();
     this.scene.traverse(object => {
       const mesh = object as THREE.Mesh;

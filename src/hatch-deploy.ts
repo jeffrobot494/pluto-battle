@@ -26,6 +26,10 @@ import { UPGRADES, type UpgradeId } from './upgrades.ts';
  * streamTotal). Every jump goes through MissionAttempt.jump, which commits the soldier, any weapon bought for them and its
  * price together; the battle (simulation `jump`) lands them and they fight at once.
  *
+ * Each jump is fired out of one of the cockpit's two cannon arms (cockpit-arms.ts; they take turns): the arms keep their
+ * nozzles on the X as the ship flies, the flight starts at the firing muzzle's opening in the world, leaves along its
+ * bore and is timed from there.
+ *
  * mission-battle.ts mounts this instead of the deploy phase when ?ramp is on in a dev build.
  */
 
@@ -39,6 +43,12 @@ const MESSAGE_MS = 2600;
 /** Most jumpers drawn in the air at once. */
 const AIR_CAPACITY = 96;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0), IDENTITY = new THREE.Quaternion();
+/**
+ * Tracer beam behind each jumper fired from an arm: how far back along the path it reaches (fraction of the flight's
+ * path parameter), its radius (m, about the bore's), colour and brightness (additive).
+ */
+const TRACER_TAIL = 0.35, TRACER_RADIUS = 0.2, TRACER_COLOR = new THREE.Color(0xb8ff1a), TRACER_GLOW = 0.8;
 
 export interface HatchHost {
   sim(): BattleSimulation;
@@ -49,7 +59,11 @@ export interface HatchHost {
   jumped(price: number, at: GroundPoint, first: boolean): void;
 }
 
-type Flight = { id: number; weapon: number; from: THREE.Vector3; to: THREE.Vector3; start: number; end: number; spin: number };
+/**
+ * A jumper in the air: from a cannon muzzle (`from`, leaving along `dir`) to their landing spot `to` (feet), between
+ * simulation times `start` and `end`. `dir` is null for a jump that left with no arm to fire it (the arm model not in yet).
+ */
+type Flight = { id: number; weapon: number; from: THREE.Vector3; dir: THREE.Vector3 | null; to: THREE.Vector3; start: number; end: number; spin: number };
 
 export class HatchDeploy {
   readonly scene = new HatchScene();
@@ -72,11 +86,14 @@ export class HatchDeploy {
   private readonly air: AirborneJumpers;
   private ended = false;
   private readonly unlocked: (id: UpgradeId) => boolean;
+  /** The battlefield camera's field of view before the cockpit took it over (frame()), put back on dispose. */
+  private readonly viewFov: number;
 
   constructor(private readonly viewport: HTMLElement, private readonly renderer: BattleRenderer, mission: PreparedMission, armySize: number,
     private readonly host: HatchHost, unlocked: (id: UpgradeId) => boolean) {
     this.unlocked = unlocked;
     this.ground = landingNodes(mission);
+    this.viewFov = renderer.camera.fov;
     renderer.foreground = this.scene; renderer.setShipView(true);
     this.air = new AirborneJumpers(renderer.scene);
     this.root.className = 'hatch-ui';
@@ -123,6 +140,7 @@ export class HatchDeploy {
     if (issue) { this.say(issue); playDeniedSound(); return; }
     // Later jumps use the new X; soldiers already in the air keep the spots they were given.
     this.target = point!;
+    this.scene.setAim(point);
     this.say('');
     this.refresh(true);
   }
@@ -195,12 +213,15 @@ export class HatchDeploy {
     const spot = landingSpot(sim, this.ground, target, this.promised());
     if (!spot) { this.say('No room left around the X. Move it.'); return false; }
     const camera = this.renderer.camera, to = new THREE.Vector3(spot.x, sim.terrain.heightAt(spot.x, spot.z), spot.z);
-    // They leave the ship (the camera) and fall toward their spot; the flight is timed from where they leave.
-    const from = camera.position.clone().lerp(to, 0.22);
+    // They are fired out of a cannon arm's muzzle (the arms take turns) and fly to their spot; the flight is timed from
+    // the muzzle. Before the arm model is in they leave from just ahead of the ship instead.
+    const from = new THREE.Vector3(), dir = new THREE.Vector3();
+    const arm = this.scene.shot(camera, from, dir);
+    if (arm === undefined) from.copy(camera.position).lerp(to, 0.22);
     const flight = Math.round(jumpFlight(from.distanceTo(to)) / CONFIG.step) * CONFIG.step;
     const jump = attempt.jump(this.weapon, spot.x, spot.z, flight);
     if (!jump) { const candidate = attempt.hatchCandidate(this.weapon); this.say('reason' in candidate ? candidate.reason : 'That soldier could not jump.'); return false; }
-    this.flights.set(jump.id, { id: jump.id, weapon: this.weapon, from, to, start: sim.time, end: sim.time + flight, spin: (jump.id * 2.399963) % (Math.PI * 2) });
+    this.flights.set(jump.id, { id: jump.id, weapon: this.weapon, from, dir: arm === undefined ? null : dir, to, start: sim.time, end: sim.time + flight, spin: (jump.id * 2.399963) % (Math.PI * 2) });
     playJumpSound();
     const first = !this.committed;
     this.committed = true;
@@ -213,6 +234,8 @@ export class HatchDeploy {
 
   /** Per frame: the held stream, the X, the rack labels, the buzzer and the jumpers in the air. `alpha`: tick fraction. */
   frame(now: number, alpha: number) {
+    // The battlefield is seen through the pilot camera, so it draws with that camera's field of view (framing kept).
+    this.renderer.setViewFov(this.scene.fovFor(this.renderer.camera.aspect));
     if (this.hold) {
       const due = streamTotal((now - this.hold.at) / 1000);
       for (let n = 0; this.hold.sent < due && n < MAX_PER_FRAME; n++) {
@@ -284,15 +307,23 @@ export class HatchDeploy {
     this.stop();
     this.root.remove();
     this.air.dispose();
-    if (this.renderer.foreground === this.scene) { this.renderer.foreground = null; this.renderer.setShipView(false); }
+    if (this.renderer.foreground === this.scene) {
+      this.renderer.setViewFov(this.viewFov);
+      this.renderer.foreground = null; this.renderer.setShipView(false);
+    }
     this.scene.dispose();
   }
 }
 
 /**
- * The hatch's arrival animation: each jumper drawn falling from where they left the ship to their landing spot, tumbling a
- * little and righting themselves for the touchdown, built from the battle soldier's parts (soldier-model.ts). The battle
- * itself places them at the spot when the flight ends.
+ * The hatch's arrival animation: each jumper drawn flying from the cannon muzzle that fired them to their landing spot,
+ * built from the battle soldier's parts (soldier-model.ts). They leave the bore feet first along its axis, arc down to
+ * the spot and right themselves for the touchdown. The battle itself places them at the spot when the flight ends.
+ *
+ * The path is a quadratic Bézier from the muzzle (body center at the opening) through a point out along the bore to
+ * standing height over the spot, so it starts exactly on the bore's axis whatever the X's spread puts the spot.
+ * A lime tracer beam (as in the cockpit concept) trails each one out of the muzzle, so the shot reads even where the
+ * jumper is a speck far below.
  */
 class AirborneJumpers {
   private readonly group = new THREE.Group();
@@ -301,6 +332,9 @@ class AirborneJumpers {
   private readonly pose = new SoldierPose(); private readonly dummy = new THREE.Object3D();
   private readonly tumble = new THREE.Quaternion(); private readonly axis = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
+  private readonly control = new THREE.Vector3(); private readonly end = new THREE.Vector3();
+  private readonly tangent = new THREE.Vector3(); private readonly lean = new THREE.Quaternion();
+  private readonly tracer: THREE.InstancedMesh; private readonly tail = new THREE.Vector3(); private readonly glow = new THREE.Color();
 
   constructor(scene: THREE.Scene) {
     const make = (geometry: THREE.BufferGeometry, material: THREE.Material, color?: THREE.Color) => {
@@ -317,25 +351,58 @@ class AirborneJumpers {
     this.gun = make(soldierGunGeometry(), soldierGunMaterial(), soldierGunColor(WEAPON_ID.rifle));
     this.sniper = make(sniperBodyGeometry(), sniperBodyMaterial());
     this.lens = make(sniperLensGeometry(), sniperLensMaterial());
+    // A unit beam along +y from 0 to 1, stretched from the tail to the jumper; additive lime, fading in the instance colour.
+    const beam = new THREE.CylinderGeometry(1, 1, 1, 7, 1, true).translate(0, 0.5, 0);
+    this.tracer = make(beam, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    this.tracer.renderOrder = 2;
     scene.add(this.group);
   }
 
   draw(flights: readonly Flight[], time: number) {
     const { body, visor, gun, sniper, lens, pose, dummy } = this, r = CONFIG.soldier.radius, half = CONFIG.soldier.height / 2;
-    let n = 0, snipers = 0;
+    let n = 0, snipers = 0, beams = 0;
     for (const flight of flights) {
       if (n >= AIR_CAPACITY) break;
       const t = Math.min(1, Math.max(0, (time - flight.start) / Math.max(1e-3, flight.end - flight.start)));
-      // Falling: slow off the ramp, fast at the end; a slight outward arc; upright for the last fifth.
-      const fall = t * t;
-      this.at.copy(flight.from).lerp(flight.to, fall);
-      this.at.y += Math.sin(Math.PI * t) * 1.5 + half;
       const upright = Math.min(1, Math.max(0, (t - 0.6) / 0.3));
       const facing = Math.atan2(flight.to.x - flight.from.x, flight.to.z - flight.from.z);
-      pose.set(this.at.x, this.at.y, this.at.z, facing);
-      this.axis.set(Math.cos(flight.spin), 0, Math.sin(flight.spin));
-      this.tumble.setFromAxisAngle(this.axis, (1 - upright) * (0.7 + Math.sin(t * 9 + flight.spin) * 0.35));
-      pose.rotation.premultiply(this.tumble);
+      if (flight.dir) {
+        // Out of the bore: quick off the muzzle, easing toward the ground; feet leading along the path until they right.
+        const u = t * (1.4 - 0.4 * t), distance = flight.from.distanceTo(flight.to);
+        this.end.copy(flight.to); this.end.y += half;
+        this.control.copy(flight.dir).multiplyScalar(distance * 0.45).add(flight.from);
+        const along = (v: number, out: THREE.Vector3) => out.set(0, 0, 0).addScaledVector(flight.from, (1 - v) * (1 - v))
+          .addScaledVector(this.control, 2 * (1 - v) * v).addScaledVector(this.end, v * v);
+        along(u, this.at);
+        // The tracer: from TRACER_TAIL behind the jumper (never before the muzzle) up to them, fading over the last part.
+        if (beams < AIR_CAPACITY) {
+          along(Math.max(0, u - TRACER_TAIL), this.tail);
+          const length = this.tail.distanceTo(this.at);
+          if (length > 1e-3) {
+            dummy.position.copy(this.tail);
+            dummy.quaternion.setFromUnitVectors(UP, this.tangent.subVectors(this.at, this.tail).normalize());
+            dummy.scale.set(TRACER_RADIUS, length, TRACER_RADIUS); dummy.updateMatrix();
+            this.tracer.setMatrixAt(beams, dummy.matrix);
+            this.tracer.setColorAt(beams, this.glow.copy(TRACER_COLOR).multiplyScalar(TRACER_GLOW * Math.min(1, (1 - t) / 0.3)));
+            beams++;
+          }
+        }
+        this.tangent.subVectors(this.control, flight.from).multiplyScalar(1 - u).addScaledVector(this.end.clone().sub(this.control), u);
+        pose.set(this.at.x, this.at.y, this.at.z, facing);
+        if (this.tangent.lengthSq() > 1e-8) {
+          this.lean.setFromUnitVectors(UP, this.tangent.normalize().negate()).slerp(IDENTITY, upright);
+          pose.rotation.premultiply(this.lean);
+        }
+      } else {
+        // Falling from the ship: slow at first, fast at the end; a slight outward arc; upright for the last fifth.
+        const fall = t * t;
+        this.at.copy(flight.from).lerp(flight.to, fall);
+        this.at.y += Math.sin(Math.PI * t) * 1.5 + half;
+        pose.set(this.at.x, this.at.y, this.at.z, facing);
+        this.axis.set(Math.cos(flight.spin), 0, Math.sin(flight.spin));
+        this.tumble.setFromAxisAngle(this.axis, (1 - upright) * (0.7 + Math.sin(t * 9 + flight.spin) * 0.35));
+        pose.rotation.premultiply(this.tumble);
+      }
       dummy.position.copy(pose.center); dummy.quaternion.copy(pose.rotation); dummy.scale.setScalar(1); dummy.updateMatrix();
       body.setMatrixAt(n, dummy.matrix);
       pose.visor(dummy, r); dummy.scale.setScalar(1); dummy.updateMatrix(); visor.setMatrixAt(n, dummy.matrix);
@@ -346,7 +413,9 @@ class AirborneJumpers {
     }
     body.count = visor.count = gun.count = n;
     sniper.count = lens.count = snipers;
-    for (const mesh of [body, visor, gun, sniper, lens]) mesh.instanceMatrix.needsUpdate = true;
+    this.tracer.count = beams;
+    for (const mesh of [body, visor, gun, sniper, lens, this.tracer]) mesh.instanceMatrix.needsUpdate = true;
+    if (this.tracer.instanceColor) this.tracer.instanceColor.needsUpdate = true;
     if (gun.instanceColor) gun.instanceColor.needsUpdate = true;
   }
 

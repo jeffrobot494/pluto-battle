@@ -32,7 +32,7 @@ async function mission(width, height) {
 }
 const state = page => page.evaluate(() => {
   const m = window.__mission, a = m.attempt;
-  return { field: m.sim.alive[0], air: a.airborne.length, aboard: a.reserve.length, tick: m.sim.tick, result: m.sim.result, committed: m.hatch.committed,
+  return { field: m.sim.alive[0], landed: m.sim.jumps.landed.size, air: a.airborne.length, aboard: a.reserve.length, tick: m.sim.tick, result: m.sim.result, committed: m.hatch.committed,
     credits: a.available, jumps: m.sim.jumps.nextId - 1, airborneTargets: m.sim.jumps.airborne.map(j => [j.x, j.z]) };
 });
 /** A canvas point that picks valid landing ground through the opening. */
@@ -79,7 +79,8 @@ await page.waitForTimeout(250);
 await page.screenshot({ path: `${out}/hatch-first-jump-390x844.png` });
 await page.waitForTimeout(2600);
 s = await state(page);
-check(s.field === 1 && s.tick > 0 && s.result === 'running', `first soldier landed and the battle runs (field ${s.field}, tick ${s.tick})`);
+// Counted by landings, not survivors: a lone first jumper can be shot within moments of touching down.
+check(s.landed === 1 && s.tick > 0 && s.result === 'running', `first soldier landed and the battle runs (landed ${s.landed}, field ${s.field}, tick ${s.tick})`);
 // Move the X while someone is airborne: the airborne keeps its target.
 await page.mouse.move(bx, by); await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up();
 const beforeMove = (await state(page)).airborneTargets;

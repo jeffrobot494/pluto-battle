@@ -518,6 +518,21 @@ export class BattleRenderer {
       this.thrusters?.dispose(); this.thrusters = null;
     }
   }
+  /**
+   * Gives the battlefield camera a new vertical field of view (degrees) without changing what it frames: it moves in or
+   * out along its view so the ground at the orbit target keeps its size on screen (a reframe, not flight, like resize()).
+   * The hatch cockpit uses it to draw the battlefield with the pilot camera's own field of view.
+   */
+  setViewFov(fov: number) {
+    if (!(fov > 0) || Math.abs(fov - this.camera.fov) < 1e-6) return;
+    this.ship?.restore(this.camera);
+    const before = this.camera.position.distanceTo(this.controls.target);
+    const half = (degrees: number) => Math.tan(THREE.MathUtils.degToRad(degrees / 2));
+    this.cameraOffset.copy(this.camera.position).sub(this.controls.target).multiplyScalar(half(this.camera.fov) / half(fov));
+    this.camera.position.copy(this.controls.target).add(this.cameraOffset);
+    this.ship?.rescale(this.cameraOffset.length() / Math.max(1e-6, before));
+    this.camera.fov = fov; this.camera.updateProjectionMatrix();
+  }
   zoom(factor: number) {
     this.cameraOffset.copy(this.camera.position).sub(this.controls.target);
     this.cameraOffset.setLength(THREE.MathUtils.clamp(this.cameraOffset.length() / factor, this.controls.minDistance, this.controls.maxDistance));
