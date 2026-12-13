@@ -489,15 +489,23 @@ export class FrontendController {
       this.menu('campaign', { id: 'mission-details', planetId: next.campaignId, missionId: next.levelId }, 'push');
     });
   }
+  retryResultSave() {
+    return this.work(async () => {
+      const attempt = this.attempt, report = this.report;
+      if (this.screen !== 'results' || !attempt || !report || attempt.mode !== 'live') throw new Error('There is no live result to save.');
+      await this.saveLive(attempt, report.result);
+    });
+  }
   /** Promote All: every outstanding Battle Honor in one save and one operation id; a repeat or stale batch grants nothing. */
   promoteAll() {
     return this.work(async () => {
       const attempt = this.attempt, report = this.report;
       if (this.screen !== 'results' || !attempt || !report || attempt.mode !== 'live') throw new Error('There is no promotion to award.');
       await this.saveLive(attempt, report.result);
-      const pending = report.honors.filter(honor => !honor.promoted);
+      const cap = rankCap(this.content.settings);
+      const pending = report.honors.filter(honor => !honor.promoted && honor.soldier.level < cap);
       if (!pending.length) return;
-      const cap = rankCap(this.content.settings), ids = pending.map(honor => honor.soldier.id).sort((a, b) => a - b);
+      const ids = [...new Set(pending.map(honor => honor.soldier.id))].sort((a, b) => a - b);
       const updated = await this.store.commit(previous => {
         this.check(attempt, previous);
         return { ...previous, army: { ...previous.army, soldiers: promoteHonorees(previous.army.soldiers, pending, cap).soldiers } };
@@ -507,7 +515,7 @@ export class FrontendController {
         honor.soldier = { ...updated.army.soldiers.find(s => s.id === honor.soldier.id)! };
         honor.promoted = true;
       }
-      this.journey.event('honors_promoted', { count: pending.length, bulk: true });
+      this.journey.event('honors_promoted', { count: ids.length, bulk: true });
     });
   }
   /**
