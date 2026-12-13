@@ -1,9 +1,11 @@
 import type { GroundPoint } from './battle-input.ts';
 import type { BattleSimulation } from './simulation.ts';
+import { deployCategoryOf, type DeployCategory } from './deploy-categories.ts';
+import type { MissionAttempt } from './mission-attempt.ts';
 
 /**
- * Rules for hatch deployment (dev prototype, ?ramp) that do not touch the screen: how fast a held buzzer sends soldiers,
- * and where each one lands around the player's X.
+ * Rules for hatch deployment that do not touch the screen: how fast a held buzzer sends soldiers, where each one lands
+ * around the player's X, and what each cannon arm's label says.
  */
 
 /**
@@ -61,4 +63,18 @@ export function landingSpot(sim: BattleSimulation, ground: LandingGround, target
     return { x, z };
   }
   return undefined;
+}
+
+/** An arm's state for its label: how many of its type are aboard, or what the next one costs, or why none can go. */
+export interface ArmStatus { readonly aboard: number; readonly price: number; readonly ok: boolean; readonly text: string; readonly reason: string }
+
+/** The arm label's state for `category` (pure: also used by tests). */
+export function armStatus(attempt: MissionAttempt, category: DeployCategory, categories: readonly DeployCategory[]): ArmStatus {
+  const aboard = attempt.reserve.filter(soldier => deployCategoryOf(soldier.inventory, categories).id === category.id || !!(soldier.inventory & (1 << category.weapon))).length;
+  const candidate = attempt.hatchCandidate(category.weapon);
+  if ('soldier' in candidate) {
+    return { aboard, price: candidate.price, ok: true, reason: '', text: candidate.price ? `Next ${candidate.price} cr` : `${aboard} aboard` };
+  }
+  const short = candidate.reason.startsWith('Need') ? candidate.reason.replace(/ to buy.*$/, '') : candidate.reason.startsWith('No soldiers') ? 'None aboard' : candidate.reason.replace(/\.$/, '');
+  return { aboard, price: 0, ok: false, reason: candidate.reason, text: short };
 }

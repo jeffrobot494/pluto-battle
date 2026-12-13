@@ -15,7 +15,9 @@ import { aiModel } from './ai-catalog.ts';
 import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { justTapAbilityRadius } from './just-tap.ts';
 import { deployArmy, hatchSpawn, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
-import type { HatchDeploy } from './hatch-deploy.ts';
+import type { CockpitEvent, HatchDeploy } from './hatch-deploy.ts';
+import { hatchCategories } from './deploy-categories.ts';
+import { hints } from './hints.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { PausedOrderMarkers } from './paused-orders.ts';
 import { DeployPhase, type DeployPlan } from './mission-deploy.ts';
@@ -86,13 +88,35 @@ export interface BattleOptions {
   watch?: (replay: MissionReplay) => void;
 }
 
+/** Longest the cockpit may take to load (ms) before the battle offers Retry and Back to map instead. */
+const HATCH_LOAD_LIMIT = 20000;
+
 /** Battle options that replay `replay`. */
 export function replayOptions(replay: MissionReplay, rest: Pick<BattleOptions, 'leave' | 'leaveLabel' | 'watch'>): BattleOptions {
   const { level, army, spawn, settings, tuning, rules } = structuredClone(replay.header);
   return { level, army, spawn, settings, controlStyle: 'tap-to-hold', tuning, rules, replay, finish: () => {}, ...rest };
 }
 
+/**
+ * Mounts a mission battle in `host`. Returns its disposer, with `back` (shared navigation) and `credits`.
+ *
+ * Hatch deployment can hand over to plan deployment before the first launch (the battle menu's "Plan deployment
+ * instead", for squads and crewed vehicles): the cockpit is disposed and the same options are mounted again on the
+ * placement screen, nothing spent.
+ */
 export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
+  let current: ReturnType<typeof mountBattle>;
+  let readyCalled = false;
+  const ready = options.onReady && (() => { if (!readyCalled) { readyCalled = true; options.onReady!(); } });
+  const mount = (plan: boolean) => {
+    current = mountBattle(host, { ...options, onReady: ready }, plan, () => { current(); mount(true); });
+  };
+  mount(false);
+  const dispose = () => current();
+  return Object.assign(dispose, { back: () => current.back(), get credits() { return current.credits; } });
+}
+
+function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boolean, switchToPlan: () => void) {
   const { level, army, settings, tuning, replay } = options;
   let controlStyle = options.controlStyle;
   let tapToScale = controlStyle === 'tap-to-scale', justTap = controlStyle === 'just-tap';
@@ -101,11 +125,15 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   const rules: AttemptRules = options.rules ?? { finale: false, payout: level.victoryPayout ?? 0, nextTruck: 1, unlocks: UPGRADES.map(upgrade => upgrade.id) };
   const unlocked = new Set(rules.unlocks);
   /**
-   * Dev prototype (?ramp): live deployment from the dropship's hatch (hatch-deploy.ts) replaces placement planning. The
-   * battle is built at once with everyone aboard and its clock starts at the first jump. Release builds drop this branch.
+   * Hatch deployment (hatch-deploy.ts): live deployment from the dropship's cockpit replaces placement planning. The
+   * battle is built at once with everyone aboard and its clock starts at the first accepted launch. `deployment:
+   * 'hatch'` asks for it in any build; ?ramp forces it in dev builds. Explicit spawns and replays never use it.
    */
-  const hatchMode = import.meta.env.DEV && !options.spawn && !replay && new URLSearchParams(location.search).has('ramp');
+  const ramp = import.meta.env.DEV && new URLSearchParams(location.search).has('ramp');
+  const hatchMode = !forcePlan && !options.spawn && !replay && (options.deployment === 'hatch' || ramp);
   let hatch: HatchDeploy | undefined;
+  /** The cockpit's first complete frame is on screen and input is live. */
+  let hatchReady = false;
   /** Builds the battle from a spawn; replays rebuild it from the same inputs. */
   function launch(spawn: PlayerSpawn) {
     // Dev builds record every live battle; the header is copied before the mission can touch its inputs.
@@ -133,6 +161,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     <div id="viewport" aria-label="Battlefield" tabindex="0"><p class="mission-aim" data-aim hidden></p>
       <button type="button" class="mission-cancel-zone" data-cancel-zone hidden>Cancel zone</button></div>
     <button type="button" class="mission-pause" data-pause aria-label="Pause battle" title="Pause battle" aria-pressed="false">${PAUSE_ICON}</button>
+    ${hatchMode ? '<button type="button" class="mission-supplies" data-hatch-supplies aria-expanded="false" hidden>Supplies</button>' : ''}
     <dialog class="mission-dialog" aria-label="Battle menu" data-menu></dialog>
     <div class="mission-result" data-result hidden></div>
     ${options.mode ? `<p class="mission-mode" data-mission-mode="${options.mode}">${options.mode === 'live' ? 'Live' : 'Simulated'}</p>` : ''}
@@ -147,6 +176,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     </aside>` : ''}
   </main>`;
   const app = host.querySelector<HTMLElement>('#battle-app')!;
+  // The cockpit's console holds LAUNCH at the bottom left: its pause button moves up, under the sound control.
+  app.classList.toggle('hatch-mode', hatchMode);
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
   const renderer = new BattleRenderer(find('#viewport'), sim.tuning);
   const audio = new BattleAudio(renderer.camera);
@@ -256,7 +287,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     inspect(0);
     audio.reset(sim);
     showRanks();
-    // The hatch keeps the view through the opening clear: no purchase rail (vehicles are out of this prototype too).
+    // The cockpit keeps the view through the glazing clear: its purchase rail opens from the Supplies button instead.
     menu.element.hidden = !!player || hatchMode;
     watchUpgrades();
     // Replays keep the playback toggle even though equipment purchases are hidden.
@@ -397,7 +428,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   }
   const createInput = () => new BattleInput(renderer.webgl.domElement, {
     pick: (x, y) => renderer.pickGround(x, y, sim),
-    canHold: () => !hatchMode && !dialog.open && (!deploy && !paused || buying()) && !justTap && !canScale(),
+    canHold: () => (!hatchMode || !!menu.selected) && !dialog.open && (!deploy && !paused || buying()) && !justTap && !canScale(),
     scale: tapToScale ? {
       active: () => !!scale,
       resize(factor) {
@@ -411,7 +442,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     tap(x, y) {
       void audio.unlock();
       if (dialog.open) return;
-      if (hatchMode) { if (!player) hatch?.tap(x, y); return; }
+      // The cockpit owns canvas taps, unless a purchase from its Supplies rail is armed.
+      if (hatchMode && !app.classList.contains('hatch-supplies-open')) { if (!player && hatchReady) hatch?.tap(x, y); return; }
       const scaling = canScale();
       if (deploy?.tap || scaling) {
         const point = renderer.pickGround(x, y, sim);
@@ -466,7 +498,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   /** The battle is decided: the survivors celebrate (a draw just goes quiet) and the battle controls go away. */
   function endBattle(now: number) {
     result = attempt?.finish();
-    hatch?.end();
+    hatch?.end(); closeSupplies(); if (hatchMode) hints.screenHidden('Cockpit');
     const outcome = result?.outcome ?? sim.result;
     showResultsAt = now + (outcome === 'plutonians' ? VICTORY_RESULTS_DELAY : RESULTS_DELAY);
     input.reset(); clearAim();
@@ -484,7 +516,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     options.finish(result!, recorder?.finish(), overlay);
   }
   function setPaused(value: boolean) {
-    if (result && !player || deploy) return;
+    if (result && !player || deploy || hatchMode && !hatchReady) return;
     const resuming = paused && !value;
     paused = value; accumulator = 0; lastFrame = 0; input.reset(); clearAim(); hatch?.stop();
     if (paused) audio.stop();
@@ -551,6 +583,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     dialog.querySelector('[data-resume]')!.textContent = deploy || result ? 'Resume' : 'Resume battle';
     const leave = dialog.querySelector('[data-leave]');
     if (leave) leave.textContent = options.leaveLabel ?? 'Return to ship';
+    if (hatchMode && hatchReady && !hatch?.committed && !result && !player) {
+      // Squads, crewed vehicles and pre-battle purchases are placed on the planning screen (the cockpit launches infantry).
+      const plan = document.createElement('button');
+      plan.type = 'button'; plan.dataset.planDeploy = ''; plan.textContent = 'Plan deployment instead';
+      const note = document.createElement('p'); note.className = 'mission-plan-note';
+      note.textContent = 'Place squads and crewed vehicles before the battle starts. Nothing has been spent.';
+      leave?.before(note, plan);
+    }
     if (leave && retreating()) {
       const field = sim.alive[0] + (hatchMode ? attempt?.airborne.length ?? 0 : 0), warning = document.createElement('p');
       warning.className = 'mission-retreat-warning';
@@ -563,6 +603,8 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   /** Shared navigation delegates here, preserving the scene's existing input/menu priority. */
   function requestBack() {
     if (disposed || shown) return;
+    // Behind the cockpit's curtain (loading, or failed to load) Back leaves: nothing has been spent.
+    if (hatchMode && !hatchReady) { options.leave(); return; }
     if (dialog.open) { dialog.close(); return; }
     if (hold || scale) { input.reset(); clearAim(); }
     else if (panel && !panel.hidden) togglePanel(false);
@@ -585,6 +627,7 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
   dialog.addEventListener('click', event => {
     const button = (event.target as Element).closest('button');
     if (button?.hasAttribute('data-leave')) leave();
+    else if (button?.hasAttribute('data-plan-deploy')) { if (!hatch?.committed && !disposed) { dialog.close(); switchToPlan(); } }
     else if (button?.hasAttribute('data-resume')) dialog.close();
   }, eventOptions);
   // The deploy screen's Back returns to mission select, as the menu's leave button does.
@@ -626,10 +669,14 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
   }
   app.addEventListener('pointerdown', () => void audio.unlock(), eventOptions);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { input.reset(); clearAim(); setPaused(true); } }, eventOptions);
-  window.addEventListener('blur', () => { clearAim(); hatch?.stop(); }, eventOptions);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { input.reset(); clearAim(); hatch?.stop(); setPaused(true); } }, eventOptions);
+  window.addEventListener('blur', () => { input.reset(); clearAim(); hatch?.stop(); }, eventOptions);
+  // A resize reframes the view under the fingers: no gesture survives it.
+  window.addEventListener('resize', () => { input.reset(); hatch?.stop(); }, eventOptions);
   document.addEventListener('keydown', event => {
     if (event.repeat || dialog.open || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
+    // Behind the cockpit's curtain only Escape works (it leaves).
+    if (hatchMode && !hatchReady) { if (event.code === 'Escape') { event.preventDefault(); requestBack(); } return; }
     if (event.code === 'Escape') { event.preventDefault(); requestBack(); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
@@ -681,8 +728,11 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
     // A hatch battle waits, clock stopped, until the first soldier jumps.
     if (hatchMode && !hatch?.committed) {
-      hatch?.frame(now, 1);
+      // The X and the cockpit's hit regions are placed after the renderer has moved the camera and drawn: same pose.
+      hatch?.prepare(now, 1);
       renderer.update(sim, 1, sim.time);
+      hatch?.place(now);
+      firstFrame();
       if (now - lastHud >= 160) { updateHud(); lastHud = now; }
       frame = requestAnimationFrame(animate);
       return;
@@ -706,8 +756,9 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     // Inputs recorded while the battle was paused still play back.
     if (player) { player.feed(); if (!paused) player.applyCamera(renderer, sim.tick + accumulator / CONFIG.step); }
     else recorder?.camera(renderer);
-    hatch?.frame(now, running ? accumulator / CONFIG.step : 1);
+    hatch?.prepare(now, running ? accumulator / CONFIG.step : 1);
     renderer.update(sim, running ? accumulator / CONFIG.step : 1, sim.time);
+    hatch?.place(now);
     audio.update(sim, !paused);
     drawGoOrders();
     drawAim(now);
@@ -742,37 +793,150 @@ export function mountMissionBattle(host: HTMLElement, options: BattleOptions) {
     }
   }
   if (deploy) updateHud(); else begin();
-  // The hatch view starts black and fades in once the dropship is drawn, so the bare battlefield never shows first.
+  // ---- Hatch deployment: the cockpit's load, its first frame, failure, Supplies ----
+  /**
+   * The cockpit starts behind an opaque black curtain that also takes every touch: it holds through the code import, the
+   * cockpit and arm model loads (checked for their expected nodes) and the first complete frame drawn with them, then
+   * goes. With an `onReady` listener, the caller's transition cover does the fade and the curtain just goes; without one
+   * the curtain fades itself. An essential failure (or a load past HATCH_LOAD_LIMIT) shows Retry and Back to map on it.
+   */
   const curtain = hatchBattle ? document.createElement('div') : undefined;
-  if (curtain) { curtain.className = 'hatch-curtain'; find('#viewport').append(curtain); }
-  const liftCurtain = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-    curtain?.classList.add('lifted');
-    curtain?.addEventListener('transitionend', () => curtain.remove(), { once: true });
-  }));
-  if (hatchBattle) void import('./hatch-deploy.ts').then(({ HatchDeploy }) => {
+  if (curtain) {
+    curtain.className = 'hatch-curtain';
+    curtain.setAttribute('aria-busy', 'true');
+    curtain.innerHTML = '<p class="hatch-curtain-status" role="status" aria-live="polite"></p>';
+    app.append(curtain);
+  }
+  /** Each load attempt's token: a late result from an older attempt (or after dispose) is ignored. */
+  let loadToken = 0, awaitingFrame = false, failed = false;
+  const categories = hatchBattle ? hatchCategories(id => unlocked.has(id), army.soldiers) : [];
+  if (attempt && hatchBattle) attempt.hatchWeapons = categories.map(category => category.weapon);
+  function loadHatch() {
+    if (!hatchBattle || disposed) return;
+    const token = ++loadToken;
+    failed = false;
+    curtain!.classList.remove('failed');
+    curtain!.querySelector('.hatch-curtain-status')!.textContent = 'Boarding the dropship…';
+    curtain!.querySelector('.hatch-failed')?.remove();
+    let timer = 0;
+    const limit = new Promise<string>(resolve => { timer = window.setTimeout(() => resolve('The cockpit took too long to load.'), HATCH_LOAD_LIMIT); });
+    const load = import('./hatch-deploy.ts').then(async ({ HatchDeploy }) => {
+      if (disposed || token !== loadToken) return '';
+      hatch?.dispose();
+      hatch = new HatchDeploy(find('#viewport'), renderer, hatchBattle.mission, {
+        sim: () => sim, attempt: () => attempt!,
+        canAct: () => hatchReady && !paused && !dialog.open && !shown && !result && sim.result === 'running',
+        jumped(price, at, first) {
+          if (first) {
+            // The first accepted launch starts the battle's clock: from here, leaving is a retreat.
+            lastFrame = 0; accumulator = 0;
+            options.onStarted?.();
+            // Only with something to buy or cast: a new player's rail would be empty.
+            if (UPGRADES.some(upgrade => unlocked.has(upgrade.id))) supplies?.removeAttribute('hidden');
+          }
+          if (price) showSpends([{ cost: price, at }]);
+          updateHud();
+        },
+        event: cockpitEvent,
+      }, categories);
+      return hatch.scene.loading;
+    }, reason => { console.warn('Hatch deployment failed to load', reason); return 'The cockpit could not be loaded.'; });
+    void Promise.race([load, limit]).then(reason => {
+      clearTimeout(timer);
+      if (disposed || token !== loadToken) return;
+      if (reason || !hatch) { fail(reason || 'The cockpit could not be loaded.'); return; }
+      hatch.start();
+      // The next animation frame draws the whole cockpit; the one after that knows it is on screen (firstFrame).
+      awaitingFrame = true;
+    });
+  }
+  /** Called after each pre-launch frame is drawn: once the cockpit has drawn a whole frame, it is ready. */
+  let framesDrawn = 0;
+  function firstFrame() {
+    if (!awaitingFrame || !hatch || hatchReady) return;
+    // The first whole frame was drawn by the previous animation frame and has been presented: lift now.
+    if (++framesDrawn < 2) return;
+    awaitingFrame = false;
+    hatchReady = true; hatch.ready = true;
+    hatch.start();
+    curtain!.setAttribute('aria-busy', 'false');
+    if (options.onReady) { options.onReady(); curtain!.remove(); }
+    else {
+      curtain!.classList.add('lifted');
+      curtain!.addEventListener('transitionend', () => curtain!.remove(), { once: true });
+      window.setTimeout(() => curtain!.remove(), 1200);
+    }
+    find('#viewport').focus({ preventScroll: true });
+    cockpitHints();
+    if (!hatch.canLaunch()) noSoldiers();
+  }
+  function fail(reason: string) {
+    if (failed || disposed) return;
+    failed = true; loadToken++; awaitingFrame = false; framesDrawn = 0;
+    hatch?.dispose(); hatch = undefined;
+    curtain!.classList.add('failed');
+    curtain!.querySelector('.hatch-curtain-status')!.textContent = '';
+    const panel = document.createElement('div');
+    panel.className = 'hatch-failed'; panel.setAttribute('role', 'alertdialog'); panel.setAttribute('aria-labelledby', 'hatch-failed-title');
+    panel.innerHTML = `<h2 id="hatch-failed-title">The cockpit could not load</h2><p></p><p class="hatch-failed-note">Nothing was spent.</p>
+      <button type="button" class="primary" data-hatch-retry>Retry</button><button type="button" data-hatch-back>Back to map</button>`;
+    panel.querySelector('p')!.textContent = reason;
+    panel.querySelector('[data-hatch-retry]')!.addEventListener('click', () => loadHatch());
+    panel.querySelector('[data-hatch-back]')!.addEventListener('click', () => { if (!disposed) options.leave(); });
+    curtain!.append(panel);
+    panel.querySelector<HTMLButtonElement>('[data-hatch-retry]')!.focus();
+    options.onLoadFailed?.(reason);
+  }
+  /** Nobody aboard can launch from any arm: offer the way back to recruit, instead of a cockpit that cannot act. */
+  function noSoldiers() {
+    const panel = document.createElement('div');
+    panel.className = 'hatch-failed hatch-empty'; panel.setAttribute('role', 'alertdialog'); panel.setAttribute('aria-labelledby', 'hatch-empty-title');
+    panel.innerHTML = `<h2 id="hatch-empty-title">No soldiers can launch</h2>
+      <p>${attempt?.reserve.length ? 'Nobody aboard can launch, and there are not enough credits to equip them.' : 'There is nobody aboard the dropship.'} Recruit soldiers in the Armory, then try again.</p>
+      <p class="hatch-failed-note">Nothing was spent.</p><button type="button" class="primary" data-hatch-back>Back to map</button>`;
+    panel.querySelector('[data-hatch-back]')!.addEventListener('click', () => { if (!disposed) options.leave(); });
+    app.append(panel);
+    panel.querySelector('button')!.focus();
+  }
+  /** Cockpit events: guidance (hints), analytics and the DOM `cockpit` event that sounds can listen for (detail: CockpitEvent). */
+  function cockpitEvent(event: CockpitEvent) {
     if (disposed) return;
-    hatch = new HatchDeploy(find('#viewport'), renderer, hatchBattle.mission, army.soldiers.length, {
-      sim: () => sim, attempt: () => attempt!,
-      canAct: () => !paused && !dialog.open && !shown && !result && sim.result === 'running',
-      jumped(price, at, first) {
-        if (first) {
-          // The first jump starts the battle's clock: from here, leaving is a retreat.
-          lastFrame = 0; accumulator = 0;
-          options.onDeployClicked?.(); options.onSoldiersPlaced?.(1); options.onStarted?.();
-        }
-        if (price) showSpends([{ cost: price, at }]);
-        updateHud();
-      },
-    }, id => unlocked.has(id));
-    void hatch.scene.loading.then(liftCurtain);
-  }).catch(reason => { console.warn('Hatch deployment failed to load', reason); liftCurtain(); });
+    app.dispatchEvent(new CustomEvent<CockpitEvent>('cockpit', { detail: event, bubbles: true }));
+    if (event.type === 'target' && event.first) {
+      options.onTargetSet?.();
+      cockpitHints();
+      hints.notify('cockpit_target_set');
+    } else if (event.type === 'launch') hints.notify('cockpit_launched');
+    else if (event.type === 'select' && (event.category === 'sniper' || event.category === 'rocket')) hints.notify(`cockpit_${event.category}_selected`);
+  }
+  function cockpitHints() {
+    if (!hatch || !hatchReady || result) return;
+    hints.screenShown('Cockpit', { cockpitTarget: !!hatch.target, cockpitSniper: categories.some(c => c.id === 'sniper'), cockpitRocket: categories.some(c => c.id === 'rocket') }, level.id);
+  }
+  /** Supplies: the battle's purchase rail (abilities, equipment, vehicles), opened from a compact button once the battle runs. */
+  const supplies = app.querySelector<HTMLButtonElement>('[data-hatch-supplies]');
+  function closeSupplies() {
+    if (!supplies) return;
+    menu.select(null); menu.element.hidden = true;
+    supplies.setAttribute('aria-expanded', 'false'); app.classList.remove('hatch-supplies-open');
+  }
+  supplies?.addEventListener('click', () => {
+    if (!hatch?.committed || result || player) return;
+    if (supplies.getAttribute('aria-expanded') === 'true') { closeSupplies(); return; }
+    hatch.stop(); input.reset();
+    menu.element.hidden = false;
+    supplies.setAttribute('aria-expanded', 'true'); app.classList.add('hatch-supplies-open');
+    updateTiles();
+  }, eventOptions);
+  loadHatch();
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.
   if (dev) (window as unknown as { __mission?: object }).__mission = { get sim() { return sim; }, get deploying() { return !!deploy; }, get deployment() { return deploy; }, get records() { return deploy?.preview.records ?? soldiers; }, get result() { return result; }, get shown() { return shown; }, credits, orders, get recorder() { return recorder; }, audio, renderer, get attempt() { return attempt; }, get hatch() { return hatch; } };
   return Object.assign(() => {
     removeMenuAudio?.();
     if (dev) delete (window as unknown as { __mission?: object }).__mission;
-    disposed = true; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose(); orders?.dispose(); hatch?.dispose();
+    disposed = true; loadToken++; cancelAnimationFrame(frame); listeners.abort(); deploy?.dispose(); orders?.dispose(); hatch?.dispose();
+    if (hatchMode) hints.screenHidden('Cockpit');
     // Leaving mid-pause: unexecuted orders are dropped and their reservations released (nothing was charged).
     for (const order of [...attempt?.plans ?? []]) attempt?.cancelPlan(order);
     planned.dispose();
