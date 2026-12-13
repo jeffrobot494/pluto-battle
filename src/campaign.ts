@@ -1,7 +1,7 @@
 import { ownedVehicles, withVehicles, validateOwnedVehicles } from './owned-vehicles.ts';
 import { WEAPON_ID } from './config.ts';
 import { ARMORY, armoryCost, recruitCost, type ArmoryPrices } from './armory.ts';
-import { CAMPAIGN_PRICES, MAX_ARMY, missionIssue, type Campaign, type Level, type Library } from './content.ts';
+import { CAMPAIGN_PRICES, MAX_ARMY, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, missionIssue, type Campaign, type Level, type Library } from './content.ts';
 import { defaultGameSettings, rankCap, type GameSettings } from './game-settings.ts';
 import { STARTING_SOLDIER_LEVEL, promotedLevel } from './progression.ts';
 import { changeSquadRoster, reconcileSquads, validSquads, type SquadChange, type SquadRecord } from './squads.ts';
@@ -39,7 +39,18 @@ export interface CampaignSave {
   victories?: Record<string, CompletedCampaign>;
   /** Bought credits already added to `army.credits` whose consume on the RUN server is not yet confirmed. */
   creditClaim?: CreditClaim;
+  /**
+   * Captured-planet income (src/income.ts), one record per completed campaign id. Optional and additive: older saves
+   * have none, and their completed planets are initialized at the first trusted settlement without backpay.
+   */
+  incomeByCampaign?: Record<string, IncomeRecord>;
 }
+/**
+ * A captured planet's income: the rates stored at capture (never repriced by later content edits) and the trusted time
+ * (epoch ms) through which it has been settled. `throughMs: null` means the capture saved without trusted time; the
+ * first trusted settlement starts it then, with no backpay.
+ */
+export interface IncomeRecord { throughMs: number | null; creditsPerHour: number; recruitsPerHour: number }
 /** `amount` purchased credits, consumed on the server under `referenceId` (see FrontendController.claimCredits). */
 export interface CreditClaim { referenceId: string; amount: number }
 export interface CampaignContent {
@@ -56,6 +67,16 @@ export const initialCampaign = (settings: GameSettings = defaultGameSettings()):
   army: { soldiers: freshRecruits(NEW_PLAYER_SOLDIERS, 1, NEW_PLAYER_SEED, settings), crews: [], trucks: [], credits: NEW_PLAYER_CREDITS },
   squads: [], equipment: [], abilities: [], progress: {}, completed: [], deployment: null, victories: {},
 });
+/**
+ * `count` free level-one riflemen join unassigned, with ids from `nextSoldier` (the same recruits the Armory sells, but
+ * nothing is charged). The caller keeps the army within MAX_ARMY.
+ */
+export function addRecruits(save: CampaignSave, count: number, settings: GameSettings): CampaignSave {
+  if (!Number.isSafeInteger(count) || count < 0 || save.army.soldiers.length + count > MAX_ARMY) throw new Error('These soldiers cannot join now.');
+  if (!count) return save;
+  const recruits = freshRecruits(count, save.nextSoldier, NEW_PLAYER_SEED ^ save.nextSoldier, settings);
+  return { ...save, nextSoldier: save.nextSoldier + count, army: { ...save.army, soldiers: [...save.army.soldiers, ...recruits] } };
+}
 export const newDeployPlan = (): DeployPlan => ({ zone: 0, zones: [] });
 
 export function campaignLevels(content: CampaignContent, campaign: Campaign) {
@@ -98,8 +119,8 @@ export function setPlacement(save: CampaignSave, mission: MissionRef, plan: Depl
 }
 
 /**
- * Settings → Reset profile: back to a new player's save (starting troops and credits; no wins, unlocks, vehicles or
- * bought credits). An open credit claim is kept so its server entitlement is still consumed, not granted again.
+ * Settings → Reset profile: back to a new player's save (starting troops and credits; no wins, unlocks, vehicles,
+ * captured-planet income or bought credits). An open credit claim is kept so its server entitlement is still consumed, not granted again.
  */
 export function resetProfile(save: Pick<CampaignSave, 'creditClaim'>, settings?: GameSettings): CampaignSave {
   const fresh = initialCampaign(settings);
@@ -135,9 +156,8 @@ export function recruitPrice(save: CampaignSave, count: number, settings?: GameS
 export function recruitSoldiers(save: CampaignSave, count: number, settings: GameSettings): CampaignSave {
   const price = recruitPrice(save, count, settings);
   if (price === null) throw new Error('These soldiers cannot be recruited now.');
-  const recruits = freshRecruits(count, save.nextSoldier, NEW_PLAYER_SEED ^ save.nextSoldier, settings);
-  return { ...save, nextSoldier: save.nextSoldier + count,
-    army: { ...save.army, soldiers: [...save.army.soldiers, ...recruits], credits: save.army.credits - price } };
+  const joined = addRecruits(save, count, settings);
+  return { ...joined, army: { ...joined.army, credits: save.army.credits - price } };
 }
 
 /** Adds purchased credits and records the claim, in one save, before the server entitlement is consumed. */
@@ -261,8 +281,21 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
   if (deployment && deploymentAssignmentIssue(deployment.plan.zones, value.army.soldiers)) throw new Error('This campaign deployment roster could not be read.');
   if (!validSquads(squads, value.army.soldiers)) throw new Error('This campaign squad roster could not be read.');
   if (value.equipmentStock !== undefined && !validEquipmentStock(value.equipmentStock)) throw new Error('This campaign equipment stock could not be read.');
+  if (value.incomeByCampaign !== undefined && !validIncome(value.incomeByCampaign, value.completed)) throw new Error('This campaign income could not be read.');
   const typed = withVehicles(value.army, ownedVehicles(value.army));
   if (!validateOwnedVehicles(typed, value.nextTruck)) throw new Error('This campaign save has invalid vehicle assignments.');
   // Crews outside any squad return their chassis to stock.
   return { ...value, army: reconcileSquadVehicles(typed, squads), squads };
+}
+/**
+ * Income records: a plain object keyed by distinct completed campaign ids (an object cannot hold one id twice), each
+ * with safe whole-number rates and a safe non-negative time or null. Deterministic: no clock is read.
+ */
+function validIncome(value: unknown, completed: readonly string[]): value is Record<string, IncomeRecord> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const rate = (n: unknown, max: number) => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= max;
+  return Object.entries(value).every(([id, record]) => id.length > 0 && completed.includes(id)
+    && !!record && typeof record === 'object' && !Array.isArray(record)
+    && (record.throughMs === null || Number.isSafeInteger(record.throughMs) && record.throughMs >= 0)
+    && rate(record.creditsPerHour, MAX_CREDITS_PER_HOUR) && rate(record.recruitsPerHour, MAX_RECRUITS_PER_HOUR));
 }
