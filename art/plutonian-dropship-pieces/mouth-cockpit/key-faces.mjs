@@ -10,11 +10,11 @@ function canonical(id) {
 }
 const art = {
   launch: {
-    ink:'#20290b',fill:'#ade310',edge:'#d7ff60',
-    glyph:'<text x="120" y="68" text-anchor="middle" fill="#20290b" font-family="Arial, sans-serif" font-size="44" font-weight="900" font-style="italic" letter-spacing="1">LAUNCH</text>',
+    ink:'#172100',fill:'#a5df03',edge:'#c5fc1b',
+    glyph:'<text x="120" y="68" text-anchor="middle" fill="#172100" font-family="Arial, sans-serif" font-size="43" font-weight="900" letter-spacing="1">LAUNCH</text>',
   },
   machine_gun: {
-    ink:'#c6f854',fill:'#2e3818',edge:'#b8ff1a',
+    ink:'#c6f854',fill:'#263015',edge:'#b8ff1a',
     glyph:'<g transform="translate(25 31) scale(3.5)" fill="#c6f854" fill-rule="evenodd"><path d="M0 2h4l2 1h2V1h7l1 1h5v1h5v1h-5v1h-6v2h-2l1 4h-3l-1-4H8l-2 3H4l1-4H2v2H0z M1.4 3.4v1.2h3V3.4z M8.4 5v1.1h2V5z"/><path d="M17 0h1v3h-1z"/></g>',
   },
   sniper: { ink:'#7fd6ff',fill:'#231d29',edge:'#5d465d',glyph:canonical('sniper') },
@@ -26,17 +26,18 @@ export async function applyKeyFace(doc,primitive,key,parent,buffer) {
   const {ink,fill,edge,glyph}=art[key];
   const launch=key==='launch', selected=key==='machine_gun';
   const w=launch?240:144,h=106;
+  const faceOutline=`M17 5H${w-17}L${w-5} 18V88L${w-17} 101H17L5 88V18Z`;
   const face=launch || selected ? glyph : '<g transform="translate(32 13) scale(4)" fill="none" stroke="'+ink+'" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</g>';
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'
-    +'<defs><linearGradient id="face" x2="0" y2="1"><stop stop-color="'+fill+'"/><stop offset="1" stop-color="'+(launch?'#81b30a':selected?'#151c0d':'#17131d')+'"/></linearGradient></defs>'
+    +'<defs><linearGradient id="face" x2="0%" y2="100%"><stop stop-color="'+fill+'"/><stop offset="1" stop-color="'+(launch?'#85bc02':selected?'#171c10':'#17131d')+'"/></linearGradient></defs>'
     +'<rect width="100%" height="100%" fill="#15101b"/>'
-    +'<rect x="5" y="5" width="'+(w-10)+'" height="96" rx="10" fill="url(#face)" stroke="'+edge+'" stroke-width="'+(launch||selected?5:3)+'"/>'
+    +'<path d="'+faceOutline+'" fill="url(#face)" stroke="'+edge+'" stroke-width="'+(launch||selected?5:3)+'"/>'
     +'<path d="M18 93H'+(w-18)+'" stroke="'+edge+'" stroke-opacity=".28" stroke-width="2"/>'
     +face+'</svg>';
   const png=await sharp(Buffer.from(svg)).png().toBuffer();
   const texture=doc.createTexture(key+'_legend').setImage(png).setMimeType('image/png');
-  primitive.getMaterial().setBaseColorFactor([.74,.74,.74,1]).setBaseColorTexture(texture)
-    .setEmissiveTexture(texture).setEmissiveFactor(launch||selected?[.52,.52,.52]:[.33,.33,.33])
+  primitive.getMaterial().setBaseColorFactor(launch?[.55,.74,.33,1]:[.74,.74,.74,1]).setBaseColorTexture(texture)
+    .setEmissiveTexture(texture).setEmissiveFactor(launch?[.32,.57,.19]:selected?[.42,.54,.34]:[.33,.33,.33])
     .setMetallicFactor(0).setRoughnessFactor(.72);
   const positions=primitive.getAttribute('POSITION');
   const pos=positions.getArray().slice();

@@ -19,7 +19,8 @@ const partsBySegment = {
   roof: ['brow', 'header', 'roof_bevels', 'roof_recesses', 'top_rail', 'roof_gasket', 'upper_teeth',
     'fangs', 'fang_edges', 'fang_sides', 'roof_lights'],
   glazing: ['glass', 'glazing_frame'],
-  bottom: ['jaw', 'sill', 'console', 'lower_teeth', 'chin', 'chin_recess', 'chin_lights',
+  bottom: ['jaw', 'sill', 'console', 'console_armor', 'console_bevels', 'console_bays', 'sill_gasket',
+    'lower_teeth', 'chin', 'chin_recess', 'chin_lights',
     'key_launch', 'key_machine_gun', 'key_sniper', 'key_rocket'],
   exterior: ['cheeks', 'keel'],
 };
@@ -64,7 +65,7 @@ for (const [segment, parts] of Object.entries(partsBySegment)) {
 }
 for (const leftover of doc.getRoot().listScenes()) if (leftover !== scene) leftover.dispose();
 for (const accessor of doc.getRoot().listAccessors()) accessor.setBuffer(buffer);
-await doc.transform(prune(), dedup());
+await doc.transform(prune(), dedup({keepUniqueNames:true}));
 await io.write(fileURLToPath(file('mouth-cockpit.glb')), doc);
 await mkdir(file('materials/'), { recursive: true });
 for (const name of materials.keys()) {

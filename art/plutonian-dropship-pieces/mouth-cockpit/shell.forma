@@ -102,3 +102,36 @@ dropmouth_roof_gasket = mat(flat(add(_gasket_center,add(_gasket_side,mirror(_gas
 dropmouth_header = plum(add(add(add(add(add(_header_center,add(_header_wing,mirror(_header_wing,x))),_brow_band),add(_wing_plate,mirror(_wing_plate,x))),add(_outer_wing,mirror(_outer_wing,x))),_rim_backing))
 dropmouth_roof_bevels = bevel_plum(add(_crown,add(_wing_lower,mirror(_wing_lower,x))))
 dropmouth_roof_recesses = recess(add(add(add(_main_inset,_socket_center),add(_socket_wing,mirror(_socket_wing,x))),add(_fang_socket,mirror(_fang_socket,x))))
+
+# Lower fascia follows the existing sill and the tilted button carrier.
+def dash_plate(a,b,c,d)=pilot_mount(sheet([[a,b],[c,d]],t=0.014))
+def fascia(m)=mat(flat(m),"console_plum",color=(0.117,0.041,0.088),roughness=0.79)
+def bevel_fascia(m)=mat(flat(m),"console_bevel",color=(0.198,0.064,0.145),roughness=0.73)
+_sill_face = dash_plate(pilot_corner(101,1519,2.426),pilot_corner(840,1519,2.426),
+  pilot_corner(103,1558,2.317),pilot_corner(838,1558,2.317))
+_sill_corner = dash_plate(pilot_corner(40,1497,2.446),pilot_corner(103,1519,2.426),
+  pilot_corner(32,1529,2.368),pilot_corner(103,1558,2.317))
+_belt = dash_plate(pilot_corner(102,1558,2.316),pilot_corner(839,1558,2.316),
+  pilot_corner(99,1573,2.284),pilot_corner(842,1573,2.284))
+_wing_cheek = dash_plate(pilot_corner(-12,1531,2.395),pilot_corner(94,1560,2.318),
+  pilot_corner(-17,1689,2.082),pilot_corner(55,1689,2.082))
+_spine_upper = dash_plate(pilot_corner(379,1526,2.37),pilot_corner(554,1526,2.37),
+  pilot_corner(362,1545,2.291),pilot_corner(571,1545,2.291))
+_spine_face = dash_plate(pilot_corner(362,1545,2.291),pilot_corner(571,1545,2.291),
+  pilot_corner(358,1574,2.26),pilot_corner(574,1574,2.26))
+_spine_fold = dash_plate(pilot_corner(358,1574,2.26),pilot_corner(574,1574,2.26),
+  pilot_corner(398,1608,2.207),pilot_corner(529,1608,2.207))
+_spine_body = dash_plate(pilot_corner(398,1608,2.207),pilot_corner(529,1608,2.207),
+  pilot_corner(361,1687,2.066),pilot_corner(563,1687,2.066))
+_launch_bay = dash_plate(pilot_corner(100,1563,2.308),pilot_corner(346,1563,2.308),
+  pilot_corner(64,1680,2.105),pilot_corner(370,1680,2.105))
+_weapon_bay = dash_plate(pilot_corner(578,1564,2.305),pilot_corner(841,1564,2.305),
+  pilot_corner(551,1680,2.105),pilot_corner(884,1680,2.105))
+_gasket_lower = pilot_mount(sheet([[pilot_corner(42,1497,2.437),pilot_corner(103,1519,2.416),pilot_corner(838,1519,2.416),pilot_corner(899,1497,2.437)],
+  [pilot_corner(42,1499,2.432),pilot_corner(103,1521,2.410),pilot_corner(838,1521,2.410),pilot_corner(899,1499,2.432)]],t=0.004))
+dropmouth_console_armor = fascia(add(add(_sill_face,add(_sill_corner,mirror(_sill_corner,x))),
+  add(add(_wing_cheek,mirror(_wing_cheek,x)),add(_spine_face,_spine_body))))
+dropmouth_console_bevels = bevel_fascia(add(add(_spine_upper,_spine_fold),_belt))
+dropmouth_console_bays = frame(add(_launch_bay,_weapon_bay))
+dropmouth_sill_gasket = mat(flat(_gasket_lower),"console_gasket",
+  color=(0.19,0.15,0.012),emissive=(0.04,0.034,0.001),roughness=0.67)

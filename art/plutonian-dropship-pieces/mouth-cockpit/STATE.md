@@ -37,7 +37,7 @@ The provisional hub clearance box spans Forma x ±0.65, y 1.00–2.30 and z ≤ 
 - A stepped jaw carries the lower teeth. Twin short housings and the bevelled keel form the chin.
 - Three lightly tinted panes sit inside the lip with two slim mullions and one uninterrupted center pane. The pilot reference drove the deep rake. In exterior views the glazing therefore appears taller than in the V6 painting.
 - The rear is open for interior use. The rear closure, liner, rear light strip and their mounting points were removed. The nominal brow seam, side profile behind the fangs and hub envelope remain inferred. The reference sheet records the earlier closed-back concept.
-- The selected machine-gun cap uses a concept-derived rifle silhouette. The sniper and rocket caps use the exact stroke paths and colors from `src/upgrades.ts`. The four cap nodes have local face pivots and embedded legends.
+- The lower panel borrows the concept's stepped center bridge, layered plum fascia, short sill gasket and recessed button bays. Its four independent chamfered caps sit on the original tilted carrier with upright LAUNCH lettering on the left and machine gun selected on the right. The sniper and rocket caps use the exact stroke paths and colors from `src/upgrades.ts`.
 
 ## Rebuild and verify
 
@@ -48,4 +48,4 @@ The provisional hub clearance box spans Forma x ±0.65, y 1.00–2.30 and z ≤ 
 
 Glass uses glTF BLEND at 0.105 opacity. The canyon stand-in is used in the full portrait preview. The segment sheet uses a neutral backdrop. Assess the roof against the close crop from the fixed pilot camera.
 
-[Roof comparison](previews/roof-comparison.png) · [Pilot segment sheet](previews/pilot-segments.png) · [Portrait](previews/pilot.png) · [Offline viewer](viewer.html) · [Open-back comparison from the previous pass](previews/open-back-comparison.png) · [Reference sheet](reference-sheet.png) · [Turnaround comparison](previews/turnaround-comparison.png)
+[Control panel comparison](previews/control-panel-comparison.png) · [Roof comparison](previews/roof-comparison.png) · [Pilot segment sheet](previews/pilot-segments.png) · [Portrait](previews/pilot.png) · [Offline viewer](viewer.html) · [Open-back comparison from the previous pass](previews/open-back-comparison.png) · [Reference sheet](reference-sheet.png) · [Turnaround comparison](previews/turnaround-comparison.png)

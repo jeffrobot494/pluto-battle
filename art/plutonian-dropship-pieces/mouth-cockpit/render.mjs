@@ -99,6 +99,9 @@ try {
   const roofCrop = {left:0,top:0,width:540,height:170};
   await pair(await sharp(conceptPortrait).extract(roofCrop).png().toBuffer(),
     await sharp(pilotPortrait).extract(roofCrop).png().toBuffer(),540,170,'ROOF CONCEPT','roof-comparison.png');
+  const consoleCrop = {left:0,top:803,width:540,height:157};
+  await pair(await sharp(conceptPortrait).extract(consoleCrop).png().toBuffer(),
+    await sharp(pilotPortrait).extract(consoleCrop).png().toBuffer(),540,157,'CONTROL PANEL CONCEPT','control-panel-comparison.png');
   const exteriorRef = await sharp(join(repository,'art/plutonian-dropship-concept-v6/dropship.png'))
     .extract({left:377,top:252,width:552,height:245}).resize(648,432,{fit:'contain',background:'#231d30'}).png().toBuffer();
   const exteriorModel = await sharp(join(preview,'exterior.png')).resize(648,432).png().toBuffer();
