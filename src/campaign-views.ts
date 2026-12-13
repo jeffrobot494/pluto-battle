@@ -166,7 +166,7 @@ export type PendingPrompt = { destination: ResultAction; outstanding: number };
  */
 export function resultActionsView(summary: ResultsSummary, busy: boolean, prompt?: PendingPrompt) {
   const outstanding = summary.honors?.outstanding ?? [];
-  const disabled = busy ? ' disabled' : '';
+  const disabled = busy || summary.save !== 'saved' ? ' disabled' : '';
   if (prompt) {
     const where = prompt.destination === 'next' ? 'Next Mission' : 'Return to Ship';
     const many = prompt.outstanding > 1;
@@ -179,7 +179,7 @@ export function resultActionsView(summary: ResultsSummary, busy: boolean, prompt
   const promote = outstanding.length > 1
     ? `<button type="button" class="results-promote" data-results-promote="all"${disabled}>${starGlyph}Promote All (${outstanding.length})</button>`
     : outstanding.length === 1 ? `<button type="button" class="results-promote" data-results-promote="${outstanding[0].soldier.id}"${disabled}>${starGlyph}Promote ${safe(outstanding[0].soldier.name)}</button>` : '';
-  const navDisabled = busy || summary.save !== 'saved' ? ' disabled' : '';
+  const navDisabled = disabled;
   const nav = summary.actions.map((action, i) => `<button type="button" class="${i === 0 ? 'primary' : 'secondary'}" data-result-action="${action}"${action === 'next' && !summary.nextReady ? ' disabled' : navDisabled}>${action === 'next' ? 'Next Mission' : 'Return to Ship'}</button>`).join('');
   return `${promote ? `<div class="results-promote-row">${promote}</div>` : ''}<div class="results-nav" data-count="${summary.actions.length}">${nav}</div>`;
 }
