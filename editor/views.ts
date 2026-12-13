@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, MAX_LEVEL_DESCRIPTION, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
+import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, MAX_LEVEL_DESCRIPTION, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
 import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
@@ -8,6 +8,7 @@ import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
 import { ARCHETYPES, ROLLING_HILLS_MAGNITUDE, archetypeById } from '../src/terrain-archetypes.ts';
 import { BIOMES, levelBiome } from '../src/biomes.ts';
 import { UPGRADES } from '../src/upgrades.ts';
+import { campaignRates } from '../src/income.ts';
 import { ALL_COVER_KINDS, COVER_KINDS, COVER_NAMES, MAX_HILLS_MAGNITUDE, type CoverKind, type CoverStyle } from '../src/cover.ts';
 import { MAX_FORMATION_SIZE, type GroupFormation } from '../src/group-formation.ts';
 
@@ -159,8 +160,19 @@ function availabilityFields(library: Library, campaign: Campaign, ordered: (Leve
       <p class="editor-muted">Equipment players unlock by winning this campaign (optional).</p>
       ${rewards.map(upgrade => `<label class="editor-upgrade"><input type="checkbox" data-field="campaign-reward-${upgrade.id}" ${campaign.rewards?.includes(upgrade.id as never) ? 'checked' : ''}>${html(upgrade.name)}</label>`).join('')}
     </fieldset>
+    ${incomeFields(campaign)}
     <p class="${issue && shown ? 'editor-error' : 'editor-muted'}" role="status">${issue ? `Not ready for players: ${html(issue)}` : shown ? 'Ready for players.' : 'Ready. Tick Available in game to show it to players.'}</p>
   </section>`;
+}
+
+/** Campaign.creditsPerHour / recruitsPerHour, shown resolved (campaignRates) so a campaign without them shows the defaults it pays. */
+function incomeFields(campaign: Campaign) {
+  const rates = campaignRates(campaign), defaulted = campaign.creditsPerHour === undefined || campaign.recruitsPerHour === undefined;
+  return `<fieldset><legend>Captured planet income</legend>
+      <p class="editor-muted">Paid every whole hour once the player captures this planet. A save keeps the rates in force at capture.${defaulted ? ' Showing defaults: edit to store them.' : ''}</p>
+      <div class="editor-fields">${number('Credits per hour', 'campaign-credits-per-hour', rates.creditsPerHour, 0, MAX_CREDITS_PER_HOUR)}
+      ${number('Plutonians per hour', 'campaign-recruits-per-hour', rates.recruitsPerHour, 0, MAX_RECRUITS_PER_HOUR)}</div>
+    </fieldset>`;
 }
 
 export function campaignEditor(library: Library, settings: GameSettings, campaign: Campaign | undefined, preview: Level | undefined, opening: boolean, uploading = false) {
