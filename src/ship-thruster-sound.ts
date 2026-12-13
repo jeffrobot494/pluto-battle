@@ -1,4 +1,5 @@
 import { audioPreferences } from './audio-preferences.ts';
+import { audioBus, effectsAudible, resumeAudio } from './audio-bus.ts';
 
 /**
  * The dropship's thrusters, heard from inside the hold (dev ramp prototype, with ship-camera.ts): a low engine grumble
@@ -13,7 +14,7 @@ import { audioPreferences } from './audio-preferences.ts';
  *            wind picking up; make it low and rumbly, like an explosion), with the bass lifted; it swells and spools up
  *            and down behind the throttle like engines winding up.
  * A compressor at the end lets the peak be loud without clipping. update() takes the throttle (0 hovering, 1 full
- * thrust) every frame. Silent while the game is muted; the sound-effects slider scales it. The browser only allows sound after a tap or key press, so it
+ * thrust) every frame. It plays on the shared effects bus (audio-bus.ts), which applies mute and the Sound effects slider. The browser only allows sound after a tap or key press, so it
  * starts on the first.
  */
 
@@ -40,8 +41,6 @@ const LOOP = 6, CHOP_RATE = 24, CHOP_DEPTH = 1.1, ROAR_CHOP_RATE = 9, ROAR_CHOP_
 
 const mix = ([idle, full]: number[], amount: number) => idle + (full - idle) * amount;
 
-/** The master level the player's audio settings allow: silent when muted, scaled by the sound-effects slider. */
-const level = () => audioPreferences.muted ? 0 : MASTER * audioPreferences.effectsVolume / 100;
 
 /** One-pole low-pass coefficient for a cutoff (Hz). */
 const pole = (cutoff: number, sampleRate: number) => 1 - Math.exp(-2 * Math.PI * cutoff / sampleRate);
@@ -91,6 +90,7 @@ function rocketNoise(sampleRate: number, chopRate: number, chopDepth: number) {
 export class ShipThrusterSound {
   private context?: AudioContext;
   private master?: GainNode;
+  private compressor?: DynamicsCompressorNode;
   private grumble?: { level: GainNode; filter: BiquadFilterNode };
   private roar?: { level: GainNode; drive: GainNode; filters: BiquadFilterNode[] };
   private sources: AudioScheduledSourceNode[] = [];
@@ -103,15 +103,8 @@ export class ShipThrusterSound {
     const start = () => { if (!document.hidden) this.start(); };
     document.addEventListener('pointerdown', start, { capture: true, signal: this.gestures.signal });
     document.addEventListener('keydown', start, { capture: true, signal: this.gestures.signal });
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) void this.context?.suspend().catch(() => {});
-      else if (!audioPreferences.muted) void this.context?.resume().catch(() => {});
-    }, { signal: this.gestures.signal });
-    this.unsubscribe = audioPreferences.subscribe(() => {
-      if (!this.context || !this.master) return;
-      this.master.gain.setTargetAtTime(level(), this.context.currentTime, FADE / 4);
-      if (!audioPreferences.muted) void this.context.resume().catch(() => {});
-    });
+    // Built only once audible; unmuting or raising the slider later builds it (the bus has the page's gesture by then).
+    this.unsubscribe = audioPreferences.subscribe(() => { if (navigator.userActivation?.hasBeenActive) this.start(); });
     // Start now only if the page has already had a tap or key press; otherwise the browser would refuse (and warn).
     if (navigator.userActivation?.hasBeenActive) this.start();
   }
@@ -137,27 +130,30 @@ export class ShipThrusterSound {
     const context = this.context;
     if (!context) return;
     this.master?.gain.setTargetAtTime(0, context.currentTime, FADE / 4);
-    setTimeout(() => { for (const source of this.sources) source.stop(); void context.close().catch(() => {}); }, FADE * 1000);
+    // The engine is shared (audio-bus.ts): stop this sound and unplug it, leaving the engine running.
+    setTimeout(() => { for (const source of this.sources) source.stop(); this.master?.disconnect(); this.compressor?.disconnect(); }, FADE * 1000);
   }
 
-  /** Builds the sound on the first gesture (or resumes it); does nothing while muted. */
+  /** Builds the sound on the first gesture while effects are audible; the bus resumes the engine. */
   private start() {
-    if (this.disposed || audioPreferences.muted || typeof AudioContext === 'undefined') return;
+    if (this.disposed || this.context || !effectsAudible()) return;
     try {
-      if (!this.context) this.build(new AudioContext({ latencyHint: 'playback' }));
-      if (this.context!.state !== 'running') void this.context!.resume().catch(() => {});
+      const bus = audioBus();
+      if (!bus) return;
+      this.build(bus.context, bus.effects);
+      void resumeAudio().catch(() => {});
     } catch { /* Sound is optional. */ }
   }
 
-  private build(context: AudioContext) {
+  private build(context: AudioContext, effects: GainNode) {
     this.context = context;
-    const compressor = context.createDynamicsCompressor();
+    const compressor = this.compressor = context.createDynamicsCompressor();
     compressor.threshold.value = -18; compressor.knee.value = 12; compressor.ratio.value = 4;
     compressor.attack.value = 0.01; compressor.release.value = 0.25;
-    compressor.connect(context.destination);
+    compressor.connect(effects);
     const master = this.master = context.createGain();
     master.gain.setValueAtTime(0, context.currentTime);
-    master.gain.setTargetAtTime(level(), context.currentTime, FADE / 3);
+    master.gain.setTargetAtTime(MASTER, context.currentTime, FADE / 3);
     master.connect(compressor);
     const lowpass = (frequency: number) => {
       const node = context.createBiquadFilter(); node.type = 'lowpass'; node.frequency.value = frequency; node.Q.value = 0.6; return node;
