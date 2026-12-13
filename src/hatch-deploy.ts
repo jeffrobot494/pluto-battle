@@ -204,7 +204,6 @@ export class HatchDeploy {
     const jump = attempt.jump(this.weapon, spot.x, spot.z, flight);
     if (!jump) { const candidate = attempt.hatchCandidate(this.weapon); this.say('reason' in candidate ? candidate.reason : 'That soldier could not jump.'); return false; }
     this.flights.set(jump.id, { id: jump.id, weapon: this.weapon, from, to, start: sim.time, end: sim.time + flight, spin: (jump.id * 2.399963) % (Math.PI * 2) });
-    this.scene.jumped();
     playJumpSound();
     const first = !this.committed;
     this.committed = true;
@@ -262,7 +261,6 @@ export class HatchDeploy {
   private refresh(force: boolean, now = performance.now()) {
     if (force || now - this.readyAt > 150) { this.ready = this.evaluate(); this.readyAt = now; }
     const attempt = this.host.attempt(), aboard = attempt.reserve;
-    this.scene.setAboard(aboard.length);
     for (const [weapon, label] of this.labels) {
       const upgrade = UPGRADES.find(item => item.kind === 'weapon' && item.weapon === weapon);
       const carriers = aboard.filter(s => s.inventory & (1 << weapon)).length;
