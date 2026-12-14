@@ -36,7 +36,7 @@ const SLOT_BY_ID = {
 };
 const FALLBACK_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 /** Slots repainted in code (the authored mesh is a plain ball): slot number -> look. */
-const SLOT_LOOK = { 4: 'radioactive' };
+const SLOT_LOOK = { 4: 'radioactive', 5: 'ore' };
 /** The mission-select globe's look per destination id, matching its map slot (world-bodies.js planetGeometry styles). */
 const GLOBE_LOOK_BY_ID = {
   '4123333119-474400363-3153281688-1255250403': { style: 'continents', ocean: '#2472be', ground: '#369d3b', rock: '#277a2c', sky: '#2472be' },
@@ -254,6 +254,79 @@ function radioactivePart(geometry, material, holoPatch) {
   m.needsUpdate = true;
   return { geometry: g, material: m };
 }
+// Epsilon IV's ore-world look: a half-size body with a brown and charcoal crust, silver ridge plates and gold flecks,
+// plus a handful of low-poly surface bits (spires, shards, a crater rim, ore nodules). Cloned materials only.
+const ORE_SCALE = 0.5;
+const ORE_BROWN = new THREE.Color(0x3a2214), ORE_BROWN_LIGHT = new THREE.Color(0x5a361c), ORE_BLACK = new THREE.Color(0x0c0b0c);
+const ORE_SILVER = new THREE.Color(0x7f8894), ORE_GOLD = new THREE.Color(1.0, 0.72, 0.18);
+function orePaint(g, pick) {
+  const pos = g.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const centre = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    centre.set(0, 0, 0);
+    for (let j = 0; j < 3; j++) centre.add(v.fromBufferAttribute(pos, i + j));
+    const c = pick(centre.divideScalar(3), i);
+    for (let j = 0; j < 3; j++) colors.set([c.r, c.g, c.b], (i + j) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+function oreMaterial(material, holoPatch, roughness, metalness) {
+  const m = holoPatch(material.clone(), 0.35);
+  m.vertexColors = true;
+  if (m.color) m.color.set(0xffffff);
+  if (m.emissive) { m.emissive.set(0x000000); m.emissiveIntensity = 1; }
+  if (m.map) m.map = null;
+  m.flatShading = true;
+  if (m.roughness !== undefined) { m.roughness = roughness; m.metalness = metalness; }
+  m.needsUpdate = true;
+  return m;
+}
+/** The recoloured body plus its surface details, all in the body's origin space (already scaled by ORE_SCALE). */
+function oreParts(geometry, material, matrix, radius, holoPatch) {
+  const g = (geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(matrix);
+  g.computeBoundingBox();
+  const mid = g.boundingBox.getCenter(new THREE.Vector3());
+  const d = new THREE.Vector3();
+  orePaint(g, (centre, i) => {
+    d.copy(centre).sub(mid).normalize();
+    const a = Math.sin(d.x * 4.3 + d.y * 1.7 + 0.4) + Math.sin(d.z * 3.6 - d.x * 2.9);
+    const k = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+    if (k > 0.92) return ORE_GOLD;
+    if (Math.abs(a) < 0.16) return ORE_SILVER;
+    if (a < -0.9) return ORE_BLACK;
+    return k < 0.4 ? ORE_BROWN_LIGHT : ORE_BROWN;
+  });
+  const crust = oreMaterial(material, holoPatch, 1, 0);
+  const metal = oreMaterial(material, holoPatch, 0.35, 0.45);
+  const parts = [{ geometry: g, material: crust, matrix: new THREE.Matrix4() }];
+  const up = new THREE.Vector3(0, 1, 0);
+  // Stand a detail on the surface at direction (x, y, z), its +Y along the surface normal.
+  const place = (geo, color, dir, lift, mat = metal, spin = 0, scale = [1, 1, 1]) => {
+    const n = new THREE.Vector3(...dir).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, spin));
+    const m = new THREE.Matrix4().compose(n.clone().multiplyScalar(radius * lift), q, new THREE.Vector3(...scale));
+    const piece = orePaint(geo.toNonIndexed().applyMatrix4(m), typeof color === 'function' ? color : () => color);
+    parts.push({ geometry: piece, material: mat, matrix: new THREE.Matrix4() });
+  };
+  const r = radius;
+  // Two metal spires with gold beacon tips.
+  for (const [dir, h] of [[[0.15, 1, 0.1], 0.8], [[0.45, 0.85, -0.35], 0.5]]) {
+    place(new THREE.CylinderGeometry(r * 0.035, r * 0.09, r * h, 5).translate(0, r * h / 2, 0), ORE_SILVER, dir, 0.9);
+    place(new THREE.OctahedronGeometry(r * 0.09), ORE_GOLD, dir, 0.9 + h);
+  }
+  // A cluster of dark crystal shards, one gold.
+  const shard = new THREE.OctahedronGeometry(r * 0.15).scale(0.55, 1.9, 0.55);
+  [[[-0.75, 0.55, 0], ORE_BLACK, 0], [[-0.65, 0.68, 0.12], ORE_SILVER, 0.6], [[-0.82, 0.42, 0.1], ORE_GOLD, 1.1]]
+    .forEach(([dir, c, s], i) => place(shard, c, dir, 0.98 + i * 0.03, metal, s, [1, 0.8 + i * 0.25, 1]));
+  // A crater rim on the near face.
+  place(new THREE.TorusGeometry(r * 0.3, r * 0.06, 4, 9).rotateX(Math.PI / 2), ORE_BLACK, [0.4, 0.75, 0.6], 0.94, crust);
+  place(new THREE.CircleGeometry(r * 0.26, 9).rotateX(-Math.PI / 2), ORE_BLACK, [0.4, 0.75, 0.6], 0.95, crust);
+  // Gold ore nodules.
+  for (const dir of [[-0.4, 0.5, 0.8], [0.9, 0.3, 0.2], [-0.3, 0.6, -0.8], [0.6, 0.1, -0.8]]) place(new THREE.IcosahedronGeometry(r * 0.11, 0), ORE_GOLD, dir, 0.97);
+  return parts;
+}
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
   if (!map) return null;
@@ -291,6 +364,15 @@ export function createHoloMap(root, { holoPatch }) {
       .map(mesh => ({ geometry: mesh.geometry, material: mesh.material, matrix: toOrigin.clone().multiply(mesh.matrixWorld) }));
     if (SLOT_LOOK[number] === 'radioactive') {
       for (const part of parts) if (part.geometry === body.geometry) Object.assign(part, radioactivePart(part.geometry, part.material, holoPatch));
+    }
+    if (SLOT_LOOK[number] === 'ore') {
+      // Half size: shrink every part (halo included) about the body's centre, and the recorded radius with it.
+      const shrink = new THREE.Matrix4().makeScale(ORE_SCALE, ORE_SCALE, ORE_SCALE);
+      for (const part of parts) part.matrix.premultiply(shrink);
+      const at = parts.findIndex(part => part.geometry === body.geometry);
+      const ore = oreParts(body.geometry, body.material, parts[at].matrix, radius * ORE_SCALE, holoPatch);
+      parts.splice(at, 1, ...ore);
+      return { origin, radius: radius * ORE_SCALE, parts };
     }
     return { origin, radius, parts };
   }
