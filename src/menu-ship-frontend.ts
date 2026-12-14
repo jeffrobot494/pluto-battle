@@ -8,7 +8,7 @@ import { DEFAULT_PLANET } from './content.ts';
 import { PLUTO } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playJumpBurst, playJumpSound, playRecruitSound } from './ui-sounds.ts';
-import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
+import { hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
 import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
 import { BOOT_STAGES, bootFailed, bootProgress, isBooting, revealBoot } from './boot-screen.ts';
@@ -109,7 +109,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   const removeHintBlocker = hints.addBlocker(() => cover.hasAttribute('data-on') || jumping || performance.now() < Math.max(coverUntil, fadeUntil));
   function showHints(screen: HintScreen | undefined, state: FrontendState) {
     if (screen !== hintScreen && hintScreen) hints.screenHidden(hintScreen);
-    if (screen && screen !== hintScreen) hints.screenShown(screen, { fewTroops: state.save.army.soldiers.length < FEW_TROOPS });
+    if (screen && screen !== hintScreen) hints.screenShown(screen);
     hintScreen = screen;
   }
 

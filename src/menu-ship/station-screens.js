@@ -15,6 +15,26 @@ import { fontReady } from './room-ticker.js';
 
 export const STATION_LABELS = { armory: 'ARMORY', hangar: 'HANGAR', settings: 'SETTINGS' };
 
+// The two corner workstations (on the window chamfers in the model) move to the front wall, facing the windows: the wall
+// has seven 2.5 m window bays centred on x = 0, +-2.5, +-5, +-7.5, so Armory (workstation2) stands at the mullion between
+// windows 2 and 3 as the default camera counts them (left to right is +X to -X), x = 3.75, and Hangar (workstation1) with
+// its seated operator at the one between windows 5 and 6, x = -3.75. The console's front (+0.70 m) stops 0.3 m short of
+// the floor's front edge (z 29.4). Call before the room's colliders, crew and screens are built.
+export const FRONT_STATIONS = { workstation2: 3.75, workstation1: -3.75 };
+const FRONT_STATION_Z = 28.4;
+const OPERATOR_BEHIND = 0.95; // a seated operator sits this far behind its console's origin
+export function placeFrontStations(root) {
+  for (const [name, x] of Object.entries(FRONT_STATIONS)) {
+    const node = root.getObjectByName(name);
+    if (!node) continue;
+    node.position.set(x, node.position.y, FRONT_STATION_Z);
+    node.quaternion.identity(); // facing +Z, the windows
+    const operator = root.getObjectByName(`operator${name.slice(-1)}`);
+    if (operator) { operator.position.set(x, operator.position.y, FRONT_STATION_Z - OPERATOR_BEHIND); operator.quaternion.identity(); }
+  }
+  root.updateMatrixWorld(true);
+}
+
 // Which workstation shows which menu. Values: a position key ('front-left' ...), a node name ('workstation2') or 1..4.
 export const DEFAULT_STATION_MAPPING = { armory: 'front-left', hangar: 'front-right', settings: 'side-left' };
 

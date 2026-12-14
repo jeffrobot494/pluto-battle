@@ -8,12 +8,12 @@ import * as THREE from 'three';
 const SEATED = ['commander', 'operator1', 'operator3', 'operator4'];
 const STANDING = ['mapwatcher'];
 // Patrol routes in ship glTF coordinates (x, z) on the room floor (y 22.70). Clear lanes, from the model's bounds: the
-// projector covers |x| < 2.75, z 21.7..27.2; the command dais |x| < 1.8, z < 20.5; the workstations |x| > 7.4; the
+// projector covers |x| < 2.75, z 21.7..27.2; the command dais |x| < 1.8, z < 20.5; the side workstations |x| > 7.4, the front ones (Armory, Hangar) |x| 2.3..5.2 at z > 26.8; the
 // map-watcher stands at (2.65, 21.9). Each route is walked out and back, with a pause at both ends.
 // body: whose rank armour the walker wears (the GLB holds one body mesh per crew rank).
 const PATROLS = [
-  { body: 'operator3', speed: 1.0, route: [[-5.3, 21.8], [-5.6, 25.0], [-4.5, 28.4], [-1.0, 28.7]] }, // port side to the windows
-  { body: 'operator1', speed: 1.15, route: [[5.8, 22.6], [5.6, 25.2], [4.6, 28.4], [1.2, 28.6]] }, // starboard side to the windows
+  { body: 'operator3', speed: 1.0, route: [[-5.3, 21.8], [-6.0, 25.0], [-7.2, 28.2]] }, // port side to the empty window corner
+  { body: 'operator1', speed: 1.15, route: [[5.8, 22.6], [6.0, 25.2], [7.2, 28.2]] }, // starboard side to the empty window corner
   { body: 'operator4', speed: 0.9, route: [[-9.3, 19.6], [-2.4, 19.7]] }, // along the back wall, port
   { body: 'mapwatcher', speed: 1.05, route: [[9.3, 19.6], [3.4, 19.6]] }, // along the back wall, starboard
 ];

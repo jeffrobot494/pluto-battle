@@ -12,9 +12,7 @@ import { LOOP_PRESENTATION } from './pluto-loop.ts';
 export type HintScreen = 'MainMenu' | 'Campaign' | 'MissionSelect' | 'Deploy' | 'Cockpit';
 /** Extra conditions a screen supplies when it opens. */
 /** cockpitTarget: a landing X is set. cockpitSniper / cockpitRocket: that arm is in the cockpit. */
-export type HintFlag = 'fewTroops' | 'cockpitTarget' | 'cockpitSniper' | 'cockpitRocket';
-/** The player has "few troops" (the fewTroops flag) below this many soldiers. New players start with 100. */
-export const FEW_TROOPS = 50;
+export type HintFlag = 'cockpitTarget' | 'cockpitSniper' | 'cockpitRocket';
 export type HintFlags = Partial<Record<HintFlag, boolean>>;
 /** Game events a hint can wait for; fire them with `hints.notify`. */
 export type HintEvent = 'soldier_deployed' | 'cockpit_target_set' | 'cockpit_launched' | 'cockpit_sniper_selected' | 'cockpit_rocket_selected';
@@ -89,9 +87,6 @@ export const HINTS: readonly Hint[] = [
   { id: 'mission_select_live', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="live"]', arrowSide: 'down',
     text: 'Deploy to fight this battle.\nTroops lost in battle stay dead.', dismissOn: 'tapAnywhere' },
-  { id: 'main_menu_few_troops', screen: 'MainMenu', condition: 'fewTroops', placement: 'anchored',
-    target: '.bridge-stations [data-station="settings"]', arrowSide: 'down',
-    text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },
 ];
 
 /** How a tap can dismiss `hint`: on any tap ('anywhere'), on a tap on an element matching a selector, or not at all

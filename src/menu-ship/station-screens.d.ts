@@ -40,3 +40,8 @@ export function classifyStations(
 ): Record<string, StationPosition>;
 export function resolveStation(value: StationSelector, classes: Record<string, string>): string | null;
 export function createStationScreens(roomGroup: THREE.Object3D, mapping?: Partial<StationMapping>): StationScreens;
+
+/** Front-wall x of the workstations moved off the window chamfers (Armory: workstation2, Hangar: workstation1). */
+export const FRONT_STATIONS: Record<string, number>;
+/** Move those workstations (and a seated operator) to the front wall, facing the windows. Call before the room is built. */
+export function placeFrontStations(root: THREE.Object3D): void;

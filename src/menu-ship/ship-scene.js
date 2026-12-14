@@ -18,7 +18,7 @@ import { MothershipRings } from '../mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
 import { createExterior } from './exterior.js';
 import { createJumpVortex } from './jump-vortex.js';
-import { createStationScreens } from './station-screens.js';
+import { createStationScreens, placeFrontStations } from './station-screens.js';
 import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior, createRoomLights } from './room-view.js';
 
 const SHIP_FILES = {
@@ -485,6 +485,7 @@ function ensureRoom(section) {
   return roomLoads[section.key] ??= loadModel(section.interiorFile).then(async (gltf) => {
     if (disposed) return;
     const ship = current;
+    placeFrontStations(gltf.scene); // Armory and Hangar stand between the front windows
     section.roomModel = createModelInterior(gltf.scene, ship.sceneRoot, new Set([...section.shellMeshes, ...(section.roof?.meshes ?? [])]), ship.roomLights);
     ship.sceneRoot.add(section.roomModel.group);
     // Three workstation screens are the menus (ARMORY, HANGAR, SETTINGS); the room group sits at the model origin, so
@@ -1387,6 +1388,7 @@ function stepCommandDive() {
   else if (!inside && roomView.section === s) { roomView.section = null; roomView.p = roomView.goal = 0; selected = null; }
   if (dive.p === 1 && dive.goal === 1) {
     dive.section = null; dive.p = dive.goal = 0;
+    firstOrbit = true;
     emit('arrived');
   }
   else if (dive.p === 0 && dive.goal === 0) { dive.section = null; commandExitPose = null; emit('left'); }
@@ -1397,6 +1399,9 @@ const ROOM_ORBIT_HOLD_SECONDS = 4; // after a manual drag of the room camera
 // On the clear table (the presenter turns it on: idleOrbit) the camera slowly circles the map, so the player sees the
 // room turns and comes across the workstations. Off under a close-up, a settle, a jump or a drag (eases back after).
 let idleOrbitOn = false;
+// The first lap starts the moment the camera's entrance ends, at full speed (no hold, no ease-in, before the menu fades
+// in). The first drag or close-up ends it; from then on the orbit waits ROOM_ORBIT_HOLD_SECONDS and eases back in.
+let firstOrbit = false;
 const roomReduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const smoothRamp = (x) => x * x * (3 - 2 * x);
 let roomOrbitRamp = 0;
@@ -1451,8 +1456,9 @@ function frame() {
     roomView.radius = Math.min(limit, THREE.MathUtils.lerp(roomView.radius, distance, 1 - Math.exp(-dt * 14)));
   }
   // Inside C&C the camera slowly circles the map on its own. A drag takes over; it eases back in a few seconds after.
-  if (idleOrbitOn && mapReady() && !lens.goal && !settle && !jump && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
-    roomOrbitRamp = now() - lastManual < ROOM_ORBIT_HOLD_SECONDS ? 0 : Math.min(1, roomOrbitRamp + dt / 2.5);
+  if (firstOrbit && (down?.dragging || lens.goal || jump || settle || !roomView.section)) firstOrbit = false;
+  if ((idleOrbitOn || firstOrbit) && mapReady() && !dive.section && !lens.goal && !settle && !jump && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
+    roomOrbitRamp = firstOrbit ? 1 : now() - lastManual < ROOM_ORBIT_HOLD_SECONDS ? 0 : Math.min(1, roomOrbitRamp + dt / 2.5);
     roomView.azimuth += ROOM_ORBIT_SPEED * smoothRamp(roomOrbitRamp) * dt;
   } else roomOrbitRamp = 0;
   if (roomView.section) focusBlend = 0; // the room's own camera move does the zooming (see applyRoomCamera)
