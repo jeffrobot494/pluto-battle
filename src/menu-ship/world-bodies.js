@@ -93,6 +93,7 @@ export function plutoMoonGeometry(radius) {
  * `appearance.style` picks a fixed look instead, matching the planet's system-map model:
  * - 'plain': `ground` facets jittered in lightness, some toward `rock`.
  * - 'continents': `ocean` with `ground` land (darker `rock` inland); land is guaranteed under every `sites` direction.
+ * - 'ore': brown / light-brown / charcoal crust, silver ridges, gold flecks (as the map's Epsilon IV, holo-map.js oreParts).
  * - 'radioactive': charcoal crust, lime fissures, red canyons, a little yellow (as the map's radioactive planet).
  */
 export function planetGeometry(radius, appearance, seed, detail = 3, sites = []) {
@@ -137,6 +138,16 @@ const STYLED = {
       if (k < 0) { c.copy(ocean).lerp(deep, THREE.MathUtils.smoothstep(-k, 0.03, 0.15)); return; }
       c.copy(ground).lerp(rock, THREE.MathUtils.smoothstep(k + (m(dir, 6) - 0.5) * 0.08, 0.06, 0.18) * 0.6);
       c.offsetHSL(0, 0, (m(dir, 21) - 0.5) * 0.05);
+    };
+  },
+  ore(appearance, seed) {
+    const brown = new THREE.Color(0x3a2214), brownLight = new THREE.Color(0x5a361c), black = new THREE.Color(0x0c0b0c);
+    const silver = new THREE.Color(0x7f8894), gold = new THREE.Color(1.0, 0.72, 0.18);
+    return (d, c) => {
+      // The map's wave field (holo-map.js oreParts): zero lines are silver ridges, troughs charcoal; ~5% gold flecks (bigger facets than the map).
+      const a = Math.sin(d.x * 4.3 + d.y * 1.7 + 0.4) + Math.sin(d.z * 3.6 - d.x * 2.9);
+      const k = Math.abs(Math.sin(d.x * 127.1 + d.y * 311.7 + d.z * 74.7 + seed % 997) * 43758.5453) % 1;
+      c.copy(k > 0.95 ? gold : Math.abs(a) < 0.12 ? silver : a < -0.9 ? black : k < 0.4 ? brownLight : brown);
     };
   },
   radioactive(appearance, seed) {

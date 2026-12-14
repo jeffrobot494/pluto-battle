@@ -41,7 +41,7 @@ const SLOT_LOOK = { 4: 'radioactive', 5: 'ore' };
 const GLOBE_LOOK_BY_ID = {
   '4123333119-474400363-3153281688-1255250403': { style: 'continents', ocean: '#2472be', ground: '#369d3b', rock: '#277a2c', sky: '#2472be' },
   '702732531-430726628-122970823-810878989': { style: 'plain', ground: '#d8722b', rock: '#a9521c', sky: '#d8722b' },
-  '3771915158-661579380-3118479143-1294242304': { style: 'plain', ground: '#1fb1cb', rock: '#16879c', sky: '#1fb1cb' },
+  '3771915158-661579380-3118479143-1294242304': { style: 'ore', ground: '#3a2214', rock: '#0c0b0c', sky: '#7f8894' },
   '1091126003-1581441682-141015587-1023341455': { style: 'radioactive', ground: '#1c1e20', rock: '#0b0c0d', sky: '#7fff10' },
 };
 const MODE_SECONDS = 0.8;
@@ -328,6 +328,63 @@ function oreParts(geometry, material, matrix, radius, holoPatch) {
   for (const dir of [[-0.4, 0.5, 0.8], [0.9, 0.3, 0.2], [-0.3, 0.6, -0.8], [0.6, 0.1, -0.8]]) place(new THREE.IcosahedronGeometry(r * 0.11, 0), ORE_GOLD, dir, 0.97);
   return parts;
 }
+/**
+ * Close-up surface details for the 'ore' mission globe (globe-local, so they turn with it): spires with gold tips,
+ * crystal shard clusters, crater rims and gold nodules, kept clear of the mission-site directions.
+ */
+function oreGlobeDetails(radius, siteDirs, seed, crust, metal) {
+  let s = seed >>> 0 || 1;
+  const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const up = new THREE.Vector3(0, 1, 0), taken = [];
+  const meshes = [];
+  // A random surface direction at least `clear` radians from every site and `gap` from earlier details.
+  const spot = (clear, gap) => {
+    for (let tries = 0; tries < 80; tries++) {
+      const z = rand() * 2 - 1, t = rand() * Math.PI * 2, rr = Math.sqrt(1 - z * z);
+      const n = new THREE.Vector3(rr * Math.cos(t), z, rr * Math.sin(t));
+      if (siteDirs.some(d => n.angleTo(d) < clear) || taken.some(d => n.angleTo(d) < gap)) continue;
+      taken.push(n);
+      return n;
+    }
+    return null;
+  };
+  const place = (geo, color, n, lift, mat = metal, spin = 0, tilt = null) => {
+    const q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, spin));
+    if (tilt) q.multiply(tilt);
+    const m = new THREE.Matrix4().compose(n.clone().multiplyScalar(radius * lift), q, new THREE.Vector3(1, 1, 1));
+    const mesh = new THREE.Mesh(orePaint(geo.toNonIndexed().applyMatrix4(m), () => color), mat);
+    mesh.name = 'holo-map-globe-ore';
+    meshes.push(mesh);
+  };
+  const r = radius;
+  for (let i = 0; i < 5; i++) { // spires
+    const n = spot(0.42, 0.35); if (!n) break;
+    const h = 0.1 + rand() * 0.12;
+    place(new THREE.CylinderGeometry(r * 0.008, r * 0.022, r * h, 5).translate(0, r * h / 2, 0), ORE_SILVER, n, 0.97);
+    place(new THREE.OctahedronGeometry(r * 0.022), ORE_GOLD, n, 0.97 + h);
+  }
+  for (let i = 0; i < 6; i++) { // crystal shard clusters
+    const n = spot(0.38, 0.3); if (!n) break;
+    const colours = [ORE_BLACK, ORE_SILVER, rand() < 0.5 ? ORE_GOLD : ORE_BLACK];
+    colours.forEach((c, j) => {
+      const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.8, 0, (rand() - 0.5) * 0.8));
+      const shard = new THREE.OctahedronGeometry(r * 0.03).scale(0.55, 1.6 + j * 0.4, 0.55).translate(0, r * 0.03, 0);
+      const offset = n.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.06)).normalize();
+      place(shard, c, offset, 0.985, metal, rand() * 3, tilt);
+    });
+  }
+  for (let i = 0; i < 4; i++) { // crater rims
+    const n = spot(0.45, 0.4); if (!n) break;
+    const cr = r * (0.08 + rand() * 0.07);
+    place(new THREE.TorusGeometry(cr, cr * 0.2, 4, 10).rotateX(Math.PI / 2), ORE_BLACK, n, 0.99, crust, rand() * 3);
+    place(new THREE.CircleGeometry(cr * 0.88, 10).rotateX(-Math.PI / 2), ORE_BLACK, n, 0.985, crust);
+  }
+  for (let i = 0; i < 9; i++) { // gold nodules
+    const n = spot(0.3, 0.2); if (!n) break;
+    place(new THREE.IcosahedronGeometry(r * (0.018 + rand() * 0.018), 0), ORE_GOLD, n, 0.995, metal, rand() * 3);
+  }
+  return meshes;
+}
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
   if (!map) return null;
@@ -516,6 +573,11 @@ export function createHoloMap(root, { holoPatch }) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'holo-map-globe-body';
     globe.add(mesh);
+    if (look?.style === 'ore') {
+      const crust = holoMaterial('globe-ore-crust', () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true }), 0.35));
+      const metal = holoMaterial('globe-ore-metal', () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.45, flatShading: true }), 0.35));
+      for (const detail of oreGlobeDetails(GLOBE_RADIUS, siteDirs, hashString(globeView.id), crust, metal)) globe.add(detail);
+    }
     const halo = ringMesh(GLOBE_RADIUS * 1.12, 0.01, LIME, { opacity: 0.4, sides: 48 });
     globeHolder.add(halo); halo.name = 'holo-map-globe-halo';
     sites = globeView.sites.map(site => {
