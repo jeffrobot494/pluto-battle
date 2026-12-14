@@ -1,45 +1,23 @@
 {
-  "verifiedAt": "2026-12-14T13:07:01.029Z",
+  "verifiedAt": "2026-12-14T13:30:03.025Z",
   "captureCommit": "1f5575af54c58120a74de3d4f55bfd2e42220b50",
   "workingTreeAtVerification": [
     "M docs/visual-reference/README.md",
     " M docs/visual-reference/capture-manifest.json",
-    " M docs/visual-reference/capture-procedure.md",
     " M docs/visual-reference/catalog.md",
     " M docs/visual-reference/coverage.md",
-    " M scripts/capture-visual-reference.mjs",
+    " M docs/visual-reference/screens/pluto-loop-bridge-desktop.png",
+    " M docs/visual-reference/screens/pluto-loop-bridge.png",
+    " M docs/visual-reference/screens/pluto-loop-title.png",
+    " M docs/visual-reference/style-guide.md",
     " M scripts/index-visual-reference.mjs",
-    " M scripts/menu-ship-smoke.mjs",
-    " M scripts/squad-hangar-smoke.mjs",
-    " M scripts/squad-navigation-smoke.mjs",
-    " M scripts/vehicle-registry-smoke.mjs",
-    " M src/frontend-controller.ts",
-    " M src/frontend-menu.ts",
-    " M src/frontend-navigation.ts",
-    " M src/frontend.ts",
-    " M src/income.ts",
-    " M src/menu-blocks.css",
-    " M src/menu-ship-frontend.ts",
-    " M src/menu-ship.css",
-    " M src/menu-ship/ship-scene.d.ts",
+    " M src/menu-ship/exterior.js",
     " M src/menu-ship/ship-scene.js",
-    " M src/menu-ship/station-screens.d.ts",
-    " M src/menu-ship/station-screens.js",
-    " M src/owned-vehicles.ts",
-    " M src/placeholder-frontend.ts",
-    " M src/squad-vehicles.ts",
-    " M tests/campaign-expansion.test.ts",
-    " M tests/credit-shop.test.ts",
-    " M tests/income.test.ts",
-    " M tests/squad-vehicles.test.ts",
-    " M tests/station-screens.test.ts",
-    " M tests/walkers.test.ts",
-    "?? docs/visual-reference/screens/income-390.png",
-    "?? docs/visual-reference/screens/income-pending-320.png",
-    "?? scripts/income-smoke.mjs"
+    " M src/menu-ship/world-bodies.js",
+    "?? src/menu-ship/pluto-storm.js"
   ],
   "imageCount": 214,
-  "imageBytes": 92194131,
+  "imageBytes": 92263561,
   "levelCoverage": [
     {
       "id": "424218804-2315258865-837262644-2494022593",
@@ -249,11 +227,11 @@
     },
     {
       "file": "src/menu-ship/ship-scene.js",
-      "sha256": "0cfc57e2ede67fd64c776d6ba79d379f6de5dc0b1d654b922b8e52a786733315"
+      "sha256": "7922205f085749c75d8149c36a4f2686764596924ad38ea6bb51e088a8647d12"
     },
     {
       "file": "src/menu-ship/exterior.js",
-      "sha256": "dedb1aa2eea319ef4edd388b2009d8b8abe7a9e03908fa58913f941a14507a23"
+      "sha256": "68784201fec1a72ba7237d9de4b48c446d1b918f9f58df2749abc5fd082602fe"
     },
     {
       "file": "src/menu-ship/holo-map.js",
@@ -265,7 +243,11 @@
     },
     {
       "file": "src/menu-ship/world-bodies.js",
-      "sha256": "59666cea20a9a78dd509ec55648988cc4de0d460d30aced0e419aa153535cb04"
+      "sha256": "20b82a768a65fb0e0d913b77da87d840cb4dd5f7edb5d0c8bda4c54f3cb7ce1f"
+    },
+    {
+      "file": "src/menu-ship/pluto-storm.js",
+      "sha256": "a14ce91a33e026393c542c3285120e3dc0d632690ae10db9a0076c32e323a560"
     },
     {
       "file": "src/menu-ship.css",
@@ -1150,15 +1132,15 @@
       "file": "screens/pluto-loop-bridge-desktop.png",
       "width": 1280,
       "height": 800,
-      "bytes": 413749,
-      "sha256": "81c2074ce0e45acb27bb7f412ac96b1d0dd2f35edadc865c674bbb8bbccfef54"
+      "bytes": 442715,
+      "sha256": "78b4fca57ea583a0c243beb1b61494b96d02d51bbe8ee1a99f717ccf381a2aec"
     },
     {
       "file": "screens/pluto-loop-bridge.png",
       "width": 390,
       "height": 844,
-      "bytes": 220961,
-      "sha256": "50d8bff150fd64a717ba5e40fc975fddec7b6961e623998660f192558927263e"
+      "bytes": 235943,
+      "sha256": "6b06b6fb49b28c42d6c94f534b1f6019dbf2562c527ec53b92cdf5acde4b666a"
     },
     {
       "file": "screens/pluto-loop-briefing-narrow.png",
@@ -1227,8 +1209,8 @@
       "file": "screens/pluto-loop-title.png",
       "width": 390,
       "height": 844,
-      "bytes": 171349,
-      "sha256": "44cda09fd8d9b86853d5075df110ccec458a49b7023c3ab6dc56f37428f15ead"
+      "bytes": 196831,
+      "sha256": "9813dfb938203f04a599def4c2f2e59e1bac6137cb45f20967ed51e5e5b22a8f"
     },
     {
       "file": "screens/replay.png",

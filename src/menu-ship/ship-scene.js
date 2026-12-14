@@ -574,6 +574,7 @@ outlinePass.uniforms.tIds.value = idTarget.texture;
 composer.addPass(outlinePass);
 
 // The game is portrait only: size everything to the phone screen element, not the window.
+let titleWorldDrop = 0;
 function resize() {
   const w = screen.clientWidth, h = screen.clientHeight;
   if (!w || !h) return; // hidden behind a battle or the hangar
@@ -585,6 +586,8 @@ function resize() {
   outlinePass.uniforms.texel.value.set(1.5 / w, 1.5 / h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  // On short portrait screens the logo takes up more of the sky above the ship.
+  titleWorldDrop = w < h ? 52 * (1 - THREE.MathUtils.smoothstep(h, 568, 760)) : 0;
 }
 const resizer = new ResizeObserver(resize);
 resizer.observe(screen);
@@ -1618,7 +1621,7 @@ function frame() {
   roofEdgeMaterial.opacity = 0.75 * k * (roomView.section?.roof ? THREE.MathUtils.clamp(1 - windowOf(rp, WINDOWS.roof), 0, 1) : 1);
   roofEdgeMaterial.visible = k > 0.01;
   const titleWorld = commandDive ? 1 - windowOf(dp, [0.40, 0.82]) : roomView.section || interiorView ? 0 : 1;
-  exterior.update(t, !roomReduceMotion?.matches, titleWorld);
+  exterior.update(t, !roomReduceMotion?.matches, titleWorld, titleWorldDrop);
   updateAccentLights(t, params.get('lights') !== '0');
   // The room has neutral local lighting; ease away from the strong pink exterior key, then restore it on Back.
   const roomLight = windowOf(rp, WINDOWS.lights);

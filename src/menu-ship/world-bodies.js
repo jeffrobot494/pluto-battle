@@ -1,10 +1,10 @@
 // Faceted world bodies shared by the view outside the ship (src/menu-ship/exterior.js) and the hologram table
 // (src/menu-ship/holo-map.js), so a planet on the map and the same planet through the windows read as one place.
-// - Pluto: icy beige with warm red-brown mottling, a dark equatorial belt and a pale heart-shaped plain whose left lobe
-//   is the brightest ice. Built per face (flat shading), so the heart is made of the same big facets as everything else.
+// - Pluto: dark cobalt cloud bands, a storm eye and blue-green rifts painted on the faces of the homeworld.
 // - A campaign planet: its editor appearance (ground, rock, sky) mixed over facets by a seeded noise.
-// Both are non-indexed icosahedra with a vertex colour per face; a `seed` (from the campaign id) keeps each one stable.
+// Both are non-indexed icosahedra with vertex colours; a `seed` (from the campaign id) keeps each one stable.
 import * as THREE from 'three';
+import { stormCloudColor } from './pluto-storm.js';
 
 /** A small, stable 32-bit hash of a string (FNV-1a). */
 export function hashString(text) {
@@ -53,54 +53,38 @@ function facetedSphere(radius, detail, seed, roughness = 0.025) {
   }
   return geometry;
 }
-function paintFaces(geometry, colorOf) {
-  const p = geometry.attributes.position, colors = new Float32Array(p.count * 3), c = new THREE.Color();
+function paintFaces(geometry, colorOf, vertexDetail = 0) {
+  const p = geometry.attributes.position, colors = new Float32Array(p.count * 3);
+  const faceColor = new THREE.Color(), c = new THREE.Color(), corner = new THREE.Vector3();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), centre = new THREE.Vector3();
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); d.fromBufferAttribute(p, i + 2);
     centre.copy(a).add(b).add(d).normalize();
-    colorOf(centre, c);
-    for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (i + k) * 3);
+    colorOf(centre, faceColor);
+    for (let k = i; k < i + 3; k++) {
+      c.copy(faceColor);
+      if (vertexDetail) {
+        colorOf(corner.fromBufferAttribute(p, k).normalize(), c);
+        c.lerp(faceColor, 1 - vertexDetail);
+      }
+      c.toArray(colors, k * 3);
+    }
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }
 
-// Pluto's heart (Tombaugh Regio) faces local +Z, a little north of the equator. The classic heart curve
-// (x² + y² - 1)³ - x² y³ <= 0, in the tangent plane at the heart's centre.
-const HEART_CENTRE = new THREE.Vector3(0, 0.28, 1).normalize();
-const HEART_RIGHT = new THREE.Vector3(1, 0, 0);
-const HEART_UP = new THREE.Vector3().crossVectors(HEART_CENTRE, HEART_RIGHT).normalize();
-const PLUTO_COLORS = {
-  ice: new THREE.Color(0xbba585), // beige nitrogen-methane ice
-  warm: new THREE.Color(0x86573a), // warm tholin mottling
-  belt: new THREE.Color(0x4a2218), // the dark red-brown equatorial belt (Cthulhu)
-  heart: new THREE.Color(0xf0ede6), // the heart's pale plain
-  lobe: new THREE.Color(0xfbfcff), // its brightest western lobe (Sputnik Planitia)
-};
-/** Pluto's heart test for a unit direction: > 0 inside (larger towards its middle), with the bright lobe flagged. */
-function heartAt(dir) {
-  if (dir.dot(HEART_CENTRE) < 0.2) return { inside: 0, lobe: false };
-  const x = dir.dot(HEART_RIGHT) * 1.9, y = dir.dot(HEART_UP) * 1.9 + 0.15;
-  const f = (x * x + y * y - 1) ** 3 - x * x * (y ** 3);
-  return { inside: f <= 0 ? Math.min(1, -f * 4 + 0.35) : 0, lobe: x < -0.05 };
-}
 export function plutoGeometry(radius, detail = 4) {
-  const n = noise3(0x9e3779b9);
-  return paintFaces(facetedSphere(radius, detail, 0x51f15e), (dir, c) => {
-    const heart = heartAt(dir);
-    if (heart.inside > 0) {
-      c.copy(heart.lobe ? PLUTO_COLORS.lobe : PLUTO_COLORS.heart).lerp(PLUTO_COLORS.ice, (1 - heart.inside) * 0.35 + n(dir, 6) * 0.08);
-      return;
-    }
-    const mottle = n(dir, 3.4);
-    c.copy(PLUTO_COLORS.ice).lerp(PLUTO_COLORS.warm, THREE.MathUtils.smoothstep(mottle, 0.35, 0.75) * 0.85);
-    // The dark belt: along the equator, west of the heart (its far side and lower left in the heart's frame).
-    const lat = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
-    const west = Math.atan2(dir.x, dir.z); // 0 at the heart's longitude
-    const belt = Math.exp(-(((lat + 0.12) / 0.2) ** 2)) * THREE.MathUtils.smoothstep(-west, 0.15, 0.9) * THREE.MathUtils.smoothstep(n(dir, 5) + 0.25, 0.45, 0.8);
-    c.lerp(PLUTO_COLORS.belt, Math.min(0.92, belt));
+  // Blend some corner colour into each face so spiral arms carry across the facets at small screen sizes.
+  return paintFaces(facetedSphere(radius, detail, 0x51f15e, 0.012), stormCloudColor(noise3(0x9e3779b9)), 0.60);
+}
+
+export function plutoMoonGeometry(radius) {
+  const shade = new THREE.Color(0x283451), frost = new THREE.Color(0x91a8c7);
+  const noise = noise3(0x37d05a);
+  return paintFaces(facetedSphere(radius, 2, 0x12a396, 0.07), (dir, c) => {
+    c.copy(shade).lerp(frost, 0.12 + noise(dir, 4) * 0.66);
   });
 }
 
@@ -119,5 +103,5 @@ export function planetGeometry(radius, appearance, seed, detail = 3) {
 }
 /** An atmosphere colour for a world: Pluto's thin blue haze, or the planet's sky lifted toward white. */
 export function hazeColor(appearance) {
-  return appearance ? new THREE.Color(appearance.sky).lerp(new THREE.Color(appearance.ground), 0.35).lerp(new THREE.Color(0xffffff), 0.25) : new THREE.Color(0x8fb4ff);
+  return appearance ? new THREE.Color(appearance.sky).lerp(new THREE.Color(appearance.ground), 0.35).lerp(new THREE.Color(0xffffff), 0.25) : new THREE.Color(0x538fff);
 }

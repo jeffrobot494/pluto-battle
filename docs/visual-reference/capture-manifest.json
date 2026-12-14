@@ -1772,48 +1772,51 @@
     },
     {
       "file": "screens/pluto-loop-title.png",
-      "note": "The bow of the mothership framed against Pluto above Start",
-      "url": "/?frontend=ship&catalog=epsilon-two-site",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
-        "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
-      }
-    },
-    {
-      "file": "screens/pluto-loop-bridge.png",
-      "note": "Forward bridge with four campaign aimers visible together on the seven-planet table",
+      "note": "The mothership and Start framed against Pluto’s cobalt bands, storm eye and moon.",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
         "height": 844
       },
       "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "1f5575af54c58120a74de3d4f55bfd2e42220b50",
+        "capturedOn": "2026-12-14",
+        "sourceHead": "3acf83c3b6d7491cde82594e9ca760a8cf5ed979",
         "dirtyIntegration": true,
-        "method": "standalone browser-test build routed from disk in Chromium with SwiftShader and default motion"
-      }
+        "method": "Standalone browser-test build routed from disk in Chromium with SwiftShader, reduced motion and the authored catalog"
+      },
+      "captureKind": "viewport screenshot"
+    },
+    {
+      "file": "screens/pluto-loop-bridge.png",
+      "note": "Forward bridge above Pluto, with cobalt cloud bands visible beyond the hologram table.",
+      "url": "/?frontend=ship",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "provenance": {
+        "capturedOn": "2026-12-14",
+        "sourceHead": "3acf83c3b6d7491cde82594e9ca760a8cf5ed979",
+        "dirtyIntegration": true,
+        "method": "Standalone browser-test build routed from disk in Chromium with SwiftShader, reduced motion and the authored catalog"
+      },
+      "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-bridge-desktop.png",
-      "note": "Forward bridge with campaign aimers visible together in reduced motion",
+      "note": "Wide view of the forward bridge, with Pluto behind the upper windows and the workstation consoles in view.",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 1280,
         "height": 800
       },
       "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "1f5575af54c58120a74de3d4f55bfd2e42220b50",
+        "capturedOn": "2026-12-14",
+        "sourceHead": "3acf83c3b6d7491cde82594e9ca760a8cf5ed979",
         "dirtyIntegration": true,
-        "method": "standalone browser-test build routed from disk in Chromium with SwiftShader and reduced motion"
-      }
+        "method": "Standalone browser-test build routed from disk in Chromium with SwiftShader, reduced motion and the authored catalog"
+      },
+      "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-locked-preview.png",
@@ -2043,14 +2046,20 @@
     {
       "file": "screens/income-390.png",
       "note": "Income workstation with two captured planets on staggered payout times. Standalone browser fixture with a seeded save.",
-      "viewport": { "width": 390, "height": 844 },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
       "url": "/?frontend=ship&income-fixture=staggered",
       "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/income-pending-320.png",
       "note": "Income workstation waiting for trusted time with two captured planets. Narrow portrait standalone fixture.",
-      "viewport": { "width": 320, "height": 568 },
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
       "url": "/?frontend=ship&income-fixture=pending",
       "captureKind": "viewport screenshot"
     }

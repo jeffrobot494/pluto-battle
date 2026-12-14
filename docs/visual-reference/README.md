@@ -1,6 +1,6 @@
 # Pluto Battle visual reference library
 
-The campaign loop references were refreshed locally on **2026-12-13 (America/Chicago)**. The existing battlefield and equipment sets date from December 10. Start here before visual work, then **open the relevant images**. Current source and user direction take precedence when a capture becomes stale.
+The campaign loop references were refreshed locally on **2026-12-13 (America/Chicago)**. The title and forward bridge views were refreshed on **December 14** for the new Pluto storm model. The existing battlefield and equipment sets date from December 10. Start here before visual work, then **open the relevant images**. Current source and user direction take precedence when a capture becomes stale.
 
 These are actual game renders and screenshots, not generated concepts. This is a standalone Windows Chromium capture, not evidence of deployment, hosted RUN support, or physical-phone rendering/performance. Capture builds include existing developer tools solely to prepare progression, ranks, loadouts and outcomes; they must never be deployed.
 
