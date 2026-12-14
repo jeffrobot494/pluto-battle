@@ -5,11 +5,18 @@
 // The table only draws and picks; the 2D frontend owns the cards, and every pick is reported as an id.
 import * as THREE from 'three';
 import { hashString, planetGeometry, plutoGeometry } from './world-bodies.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TEAM_COLORS } from '../config.ts';
 
 const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE = new THREE.Color(0xf4fff0);
 const DECORATIVE = /^ccmp_(p\d|halo\d|reticle|marker|stems)/;
 const BODY_RADIUS = 0.21, GLOBE_RADIUS = 0.78;
 const SUN_SCALE = 0.5;
+// Captured worlds: a camera-facing halo in the player's colour (a perfect circle, unlike the authored tilted orbit rings)
+// with a gold pennant planted on top (the gold of won sites and captured labels). The planet's own colours are washed
+// out so open targets stand out.
+const PLAYER = new THREE.Color(TEAM_COLORS[0]);
+const CAPTURED_DESATURATE = 0.65, CAPTURED_DIM = 0.8;
 // The pale ash world represents Pluto. The other slots are used in campaign order.
 const PLANET_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 const MODE_SECONDS = 0.8;
@@ -26,6 +33,161 @@ function ringMesh(radius, tube, color, { arc = Math.PI * 2, sides = 24, opacity 
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   mesh.rotation.x = Math.PI / 2;
   return mesh;
+}
+/** Pull a colour toward its own grey (by `amount`) and dim it, in place. */
+function washOut(color, amount = CAPTURED_DESATURATE, dim = CAPTURED_DIM) {
+  const grey = color.r * 0.299 + color.g * 0.587 + color.b * 0.114;
+  return color.lerp(new THREE.Color(grey, grey, grey), amount).multiplyScalar(dim);
+}
+function washOutGeometry(geometry) {
+  const colors = geometry.getAttribute('color');
+  if (!colors) return geometry;
+  const c = new THREE.Color();
+  for (let i = 0; i < colors.count; i++) {
+    c.setRGB(colors.getX(i), colors.getY(i), colors.getZ(i));
+    const grey = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+    const k = 1 - CAPTURED_DESATURATE;
+    colors.setXYZ(i, (grey + (c.r - grey) * k) * CAPTURED_DIM, (grey + (c.g - grey) * k) * CAPTURED_DIM, (grey + (c.b - grey) * k) * CAPTURED_DIM);
+  }
+  colors.needsUpdate = true;
+  return geometry;
+}
+/** A washed-out copy of a planet material that keeps its hologram shader patch. */
+function washOutMaterial(material) {
+  const copy = material.clone();
+  copy.onBeforeCompile = material.onBeforeCompile;
+  if (material.customProgramCacheKey) copy.customProgramCacheKey = material.customProgramCacheKey;
+  if (copy.color) washOut(copy.color);
+  if (copy.emissive) washOut(copy.emissive);
+  return copy;
+}
+/** The "captured" marker: halo and pennant, drawn flat and turned to face the camera each frame. */
+function capturedBadge(radius) {
+  const g = new THREE.Group();
+  g.name = 'holo-map-captured-badge';
+  const flat = (color, opacity, blending = THREE.NormalBlending) => new THREE.MeshBasicMaterial({
+    color, toneMapped: false, transparent: true, opacity, blending, depthWrite: false, side: THREE.DoubleSide });
+  const inner = radius * 1.3, outer = radius * 1.4;
+  // A dark backing keeps the halo readable over the lime table.
+  const backing = new THREE.Mesh(new THREE.RingGeometry(inner - 0.012, outer + 0.012, 48), flat(0x050a08, 0.55));
+  backing.renderOrder = 1;
+  const halo = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48), flat(PLAYER, 0.95));
+  halo.renderOrder = 2;
+  g.add(backing, halo);
+  const gold = flat(GOLD, 0.95);
+  const h = Math.max(0.1, radius * 0.75);
+  const pole = new THREE.Mesh(new THREE.PlaneGeometry(0.014, h), gold);
+  pole.position.y = outer + h / 2;
+  const w = h * 0.6;
+  const flag = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([
+    [0, 0], [w, 0], [w * 0.75, -h * 0.2], [w, -h * 0.4], [0, -h * 0.4],
+  ].map(([x, y]) => new THREE.Vector2(x, y)))), gold);
+  flag.position.set(0.007, outer + h, 0);
+  pole.renderOrder = flag.renderOrder = 2;
+  g.add(pole, flag);
+  return g;
+}
+// The player's ship marker. Model space: nose +X, up +Y, starboard +Z; about 0.36 long before scaling.
+// Shading is baked into vertex colours from a fixed key light, so it reads the same wherever the room lights fall.
+const SHIP_HULL = new THREE.Color(0xd9ccff), SHIP_TRIM = new THREE.Color(0x8a3cff), SHIP_INK = new THREE.Color(0x12051f);
+const SHIP_GLOW = new THREE.Color(1.4, 0.55, 2.2);
+const SHIP_LIGHT = new THREE.Vector3(-0.35, 0.85, 0.55).normalize();
+const SHIP_OUTLINE = 0.022;
+function shadeShipPart(geometry, color) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  g.deleteAttribute('uv');
+  const pos = g.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b).cross(a.sub(b)).normalize();
+    // Key light plus a little sky fill from above; undersides fall dark so the hull has volume.
+    const k = 0.28 + 0.62 * Math.max(0, n.dot(SHIP_LIGHT)) + 0.18 * Math.max(0, n.y);
+    for (let j = 0; j < 3; j++) colors.set([color.r * k, color.g * k, color.b * k], (i + j) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+/** The same part pushed out along its smoothed normals and drawn dark behind the body makes the ink outline. */
+function inflateShipPart(geometry) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', geometry.getAttribute('position').clone());
+  if (geometry.index) g.setIndex(geometry.index.clone());
+  const merged = mergeVertices(g, 1e-4);
+  merged.computeVertexNormals();
+  const pos = merged.getAttribute('position'), nor = merged.getAttribute('normal');
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i, pos.getX(i) + nor.getX(i) * SHIP_OUTLINE, pos.getY(i) + nor.getY(i) * SHIP_OUTLINE, pos.getZ(i) + nor.getZ(i) * SHIP_OUTLINE);
+  }
+  merged.deleteAttribute('normal');
+  return merged;
+}
+function createShipMarker() {
+  const marker = new THREE.Group();
+  marker.name = 'holo-map-ship';
+  // Drawn over everything (a "you are here" marker must not hide behind the sun), so parts are listed in painter's
+  // order for a view from above: wings, engine pods, hull, bridge.
+  const parts = [];
+  const add = (geometry, color, matrix) => { geometry.applyMatrix4(matrix); parts.push({ geometry, color }); };
+  const m = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+  // Delta wings swept back from mid-hull, with purple tips.
+  const wing = new THREE.Shape([[0.06, 0], [-0.1, 0.17], [-0.13, 0.17], [-0.12, 0]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const wingGeometry = () => new THREE.ExtrudeGeometry(wing, { depth: 0.018, bevelEnabled: false });
+  add(wingGeometry(), SHIP_TRIM, m(0, 0.009, 0, Math.PI / 2, 0, 0)); // starboard (+Z)
+  add(wingGeometry(), SHIP_TRIM, m(0, -0.009, 0, -Math.PI / 2, 0, 0)); // port (-Z)
+  // Twin engine pods at the stern.
+  for (const z of [-0.05, 0.05]) add(new THREE.CylinderGeometry(0.026, 0.03, 0.1, 6), SHIP_HULL, m(-0.13, -0.004, z, 0, 0, Math.PI / 2));
+  // Hull: a six-sided wedge, nose forward, flattened top to bottom.
+  add(new THREE.ConeGeometry(0.075, 0.34, 6), SHIP_HULL, m(0.02, 0, 0, 0, 0, -Math.PI / 2, 1, 1, 1).premultiply(new THREE.Matrix4().makeScale(1, 0.5, 1)));
+  // Raised bridge towards the stern.
+  add(new THREE.CylinderGeometry(0.028, 0.042, 0.04, 5), SHIP_HULL, m(-0.06, 0.042, 0, 0, Math.PI / 5, 0, 1.5, 1, 1));
+  const fill = mergeGeometries(parts.map(p => shadeShipPart(p.geometry, p.color)));
+  const ink = mergeGeometries(parts.map(p => inflateShipPart(p.geometry)));
+  const model = new THREE.Group();
+  model.name = 'holo-map-ship-model';
+  const body = new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, depthTest: false, depthWrite: false }));
+  const outline = new THREE.Mesh(ink, new THREE.MeshBasicMaterial({ color: SHIP_INK, toneMapped: false, depthTest: false, depthWrite: false }));
+  // Engine exhausts: glowing discs on the pod sterns that pulse.
+  const glowMaterial = new THREE.MeshBasicMaterial({ color: SHIP_GLOW, toneMapped: false, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+  const glows = [-0.05, 0.05].map(z => {
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.024, 8), glowMaterial);
+    disc.position.set(-0.182, -0.004, z); disc.rotation.y = -Math.PI / 2;
+    return disc;
+  });
+  outline.renderOrder = 12; body.renderOrder = 13;
+  for (const glow of glows) glow.renderOrder = 14;
+  model.add(outline, body, ...glows);
+  model.scale.setScalar(1.5);
+  marker.add(model);
+  // A ring in the camera plane that pings outwards: the "you are here" beat. Dark backing keeps it off the lime table.
+  const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+  const ping = new THREE.Group();
+  ping.name = 'holo-map-ship-ping';
+  const pingBack = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.31, 40), flat(SHIP_INK, 0.5));
+  const pingRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.3, 40), flat(SHIP_GLOW, 0.8));
+  pingBack.renderOrder = 10; pingRing.renderOrder = 11;
+  ping.add(pingBack, pingRing);
+  marker.add(ping);
+  marker.userData = { model, glowMaterial, ping, pingMaterials: [pingBack.material, pingRing.material] };
+  return marker;
+}
+const shipTilt = new THREE.Quaternion(), shipEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+/** Pose the ship marker: model in 3/4 view nosing towards the world, exhaust and ping pulsing (still without motion). */
+function animateShipMarker(marker, noseRight, motion, t) {
+  const { model, glowMaterial, ping, pingMaterials } = marker.userData;
+  const sway = motion ? 0.12 * Math.sin(t * 0.9) : 0;
+  // Pitch shows the top deck, yaw turns it three-quarters so the side and the far wing read as depth.
+  shipEuler.set(0.55, (noseRight ? 0 : Math.PI) + (noseRight ? 0.6 : -0.6) + sway, noseRight ? 0.08 : -0.08, 'XYZ');
+  model.quaternion.copy(shipTilt.setFromEuler(shipEuler));
+  glowMaterial.opacity = motion ? 0.7 + 0.3 * Math.sin(t * 6) : 0.95;
+  const phase = motion ? (t * 0.6) % 1 : 0.35;
+  ping.scale.setScalar(0.85 + 0.45 * phase);
+  const fade = motion ? Math.sin(phase * Math.PI) : 1;
+  pingMaterials[0].opacity = 0.4 * fade;
+  pingMaterials[1].opacity = 0.75 * fade;
 }
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
@@ -69,17 +231,8 @@ export function createHoloMap(root, { holoPatch }) {
   const globe = new THREE.Group(); globe.name = 'holo-map-globe'; globeHolder.add(globe);
   globeHolder.visible = false;
 
-  // Front silhouette of the mothership: wide faceted hull, raised bridge and landing arms.
-  const shipMarker = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([
-    [-0.18, 0.015], [-0.128, 0.066], [-0.063, 0.080], [-0.035, 0.118], [0.030, 0.118],
-    [0.063, 0.080], [0.128, 0.066], [0.18, 0.015], [0.138, -0.026],
-    [0.105, -0.030], [0.091, -0.089], [0.066, -0.058], [0.052, -0.037],
-    [0.028, -0.043], [0.008, -0.111], [-0.011, -0.111], [-0.030, -0.043],
-    [-0.054, -0.037], [-0.067, -0.058], [-0.091, -0.089], [-0.105, -0.030], [-0.138, -0.026],
-  ].map(([x, y]) => new THREE.Vector2(x, y)))), new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0.85, 0.21, 1.65), toneMapped: false, depthWrite: false,
-  }));
-  shipMarker.name = 'holo-map-ship';
+  // "You are here": a small low-poly mothership in 3/4 view with an inked outline, beside the occupied world.
+  const shipMarker = createShipMarker();
   shipMarker.visible = false;
   group.add(shipMarker);
 
@@ -97,6 +250,12 @@ export function createHoloMap(root, { holoPatch }) {
     return bodyMaterials.get(key);
   }
   const baseMaterial = () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }), 0.85);
+
+  const washedMaterials = new Map();
+  const washed = (material) => {
+    if (!washedMaterials.has(material)) washedMaterials.set(material, washOutMaterial(material));
+    return washedMaterials.get(material);
+  };
 
   let bodies = [], bodyKey = '', sites = [], siteKey = '', view = null;
   let modeBlend = 0, modeGoal = 0;
@@ -125,14 +284,20 @@ export function createHoloMap(root, { holoPatch }) {
 
       const mesh = new THREE.Group();
       holder.add(mesh);
+      const captured = body?.status === 'captured';
       if (authored) {
         for (const part of authored.parts) {
           const geometry = part.geometry.clone().applyMatrix4(part.matrix);
-          mesh.add(new THREE.Mesh(geometry, part.material));
+          mesh.add(captured ? new THREE.Mesh(washOutGeometry(geometry), washed(part.material)) : new THREE.Mesh(geometry, part.material));
         }
       } else {
         const geometry = body.appearance ? planetGeometry(radius, body.appearance, hashString(body.id), 2) : plutoGeometry(radius, 2);
-        mesh.add(new THREE.Mesh(geometry, holoMaterial('extra', baseMaterial)));
+        mesh.add(new THREE.Mesh(captured ? washOutGeometry(geometry) : geometry, holoMaterial('extra', baseMaterial)));
+      }
+      let badge = null;
+      if (captured) {
+        badge = capturedBadge(radius);
+        mesh.add(badge);
       }
 
       const selection = body ? ringMesh(radius * 2.0, 0.01, WHITE, { opacity: 0 }) : null;
@@ -142,7 +307,7 @@ export function createHoloMap(root, { holoPatch }) {
       stem.position.y = -height / 2;
       holder.add(stem);
       system.add(holder);
-      destinations.push({ id: body?.id, holder, mesh, selection, radius, x: holder.position.x, phase: i * 2.17 });
+      destinations.push({ id: body?.id, holder, mesh, selection, badge, radius, x: holder.position.x, phase: i * 2.17 });
     }
     bodies = destinations;
   }
@@ -220,7 +385,7 @@ export function createHoloMap(root, { holoPatch }) {
     setView(next, camera) {
       const prevView = view;
       view = next;
-      const key = JSON.stringify(next.bodies.map(b => [b.id, b.appearance]));
+      const key = JSON.stringify(next.bodies.map(b => [b.id, b.appearance, b.status === 'captured']));
       if (key !== bodyKey) { bodyKey = key; buildBodies(next.bodies); }
       const nextGlobe = next.mode === 'globe' && next.globe ? next.globe : null;
       const gKey = nextGlobe ? JSON.stringify([nextGlobe.id, nextGlobe.appearance, nextGlobe.sites.map(s => [s.id, s.status, s.lat, s.lon])]) : '';
@@ -283,8 +448,10 @@ export function createHoloMap(root, { holoPatch }) {
       globe.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ');
       // Keep the authored arrangement, tightening only on especially narrow portrait screens.
       const horizontalSpread = Math.min(1, camera.aspect / 0.54);
+      if (bodies.some(b => b.badge)) group.getWorldQuaternion(markerParentRotation).invert();
       for (const b of bodies) {
         b.holder.position.x = b.x * horizontalSpread;
+        if (b.badge) b.badge.quaternion.copy(markerParentRotation).multiply(camera.quaternion);
         b.mesh.position.y = motion ? 0.03 * (1 + Math.sin(t * 1.3 + b.phase)) : 0;
         if (!b.selection) continue;
         b.selection.position.y = b.mesh.position.y;
@@ -308,11 +475,14 @@ export function createHoloMap(root, { holoPatch }) {
         const scale = system.scale.x;
         const towardCentre = at.holder.position.x > 0 ? -1 : 1;
         const bob = motion ? 0.045 * Math.sin(t * 2.3) : 0;
-        shipMarker.position.set(tmp.x + towardCentre * (at.radius + 0.28) * scale, tmp.y + (0.13 + bob) * scale, tmp.z);
+        shipMarker.position.set(tmp.x + towardCentre * (at.radius + 0.34) * scale, tmp.y + (0.13 + bob) * scale, tmp.z);
         shipMarker.scale.setScalar(0.72 * scale);
         shipMarker.quaternion.copy(camera.quaternion);
         group.getWorldQuaternion(markerParentRotation);
         shipMarker.quaternion.premultiply(markerParentRotation.invert());
+        // Nose towards the world as seen on screen (the table can be turned, so test against the camera's right).
+        const noseRight = tmp2.set(1, 0, 0).applyQuaternion(camera.quaternion).dot(at.mesh.getWorldPosition(camLocal).sub(shipMarker.getWorldPosition(tmp))) > 0;
+        animateShipMarker(shipMarker, noseRight, motion, t);
       }
     },
     /**
