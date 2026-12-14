@@ -1,16 +1,14 @@
 import type { MapTargets } from './ship-scene.js';
-import { PLUTO } from '../pluto-loop.ts';
 
 /** Hint cadence and timings (ms). */
-export const RETICLE_MIN_WAIT = 2500;
-export const RETICLE_MAX_WAIT = 4500;
+export const RETICLE_MIN_WAIT = 350;
+export const RETICLE_MAX_WAIT = 950;
 export const RETICLE_IN_MS = 150;
-export const RETICLE_HOLD_MS = 1200;
+export const RETICLE_HOLD_MS = 2800;
 export const RETICLE_OUT_MS = 150;
 
 export type ReticlePhase = 'idle' | 'in' | 'hold' | 'out';
 export interface ReticleFrame {
-  id: string | null;
   phase: ReticlePhase;
   /** Stepped flicker opacity (0 to 1). */
   opacity: number;
@@ -20,58 +18,37 @@ export interface ReticleFrame {
 
 const FLICKER_IN = [0, 0.8, 0.2, 1];
 const FLICKER_OUT = [1, 0.2, 0.8, 0];
-const IDLE: ReticleFrame = { id: null, phase: 'idle', opacity: 0, smooth: 0 };
+const IDLE: ReticleFrame = { phase: 'idle', opacity: 0, smooth: 0 };
+const HOLD: ReticleFrame = { phase: 'hold', opacity: 1, smooth: 1 };
 
-/**
- * Decides which planet gets a hint and when. DOM-free: inject `random` and feed it the clock.
- * Pass `active=false` (paused, table moving) or no eligible ids to hide and restart the wait.
- */
+/** One planet's independent flicker cycle, driven by the render clock. */
 export class ReticleScheduler {
-  private nextAt: number | null = null;
-  private shownId: string | null = null;
-  private shownAt = 0;
-  private lastId: string | null = null;
-
+  private startsAt: number | undefined;
   private readonly random: () => number;
 
   constructor(random: () => number = Math.random) {
     this.random = random;
   }
 
-  step(nowMs: number, eligibleIds: readonly string[], active = true): ReticleFrame {
-    const ids = eligibleIds.filter((id) => id !== PLUTO);
-    if (!active || ids.length === 0) {
-      this.nextAt = null;
-      this.shownId = null;
-      return IDLE;
-    }
-    if (this.shownId !== null && !ids.includes(this.shownId)) {
-      this.shownId = null;
-      this.nextAt = nowMs + this.wait();
-    }
-    if (this.shownId === null) {
-      if (this.nextAt === null) this.nextAt = nowMs + this.wait();
-      if (nowMs < this.nextAt) return IDLE;
-      const pool = ids.length > 1 ? ids.filter((id) => id !== this.lastId) : ids;
-      const id = pool[Math.min(pool.length - 1, Math.floor(this.random() * pool.length))]!;
-      this.shownId = id;
-      this.lastId = id;
-      this.shownAt = nowMs;
-      this.nextAt = null;
-    }
-    const t = nowMs - this.shownAt;
+  reset(): void {
+    this.startsAt = undefined;
+  }
+
+  step(nowMs: number): ReticleFrame {
+    this.startsAt ??= nowMs + this.wait();
+    const t = nowMs - this.startsAt;
+    if (t < 0) return IDLE;
     if (t < RETICLE_IN_MS) {
       const f = t / RETICLE_IN_MS;
-      return { id: this.shownId, phase: 'in', opacity: FLICKER_IN[Math.min(3, Math.floor(f * 4))]!, smooth: f };
+      return { phase: 'in', opacity: FLICKER_IN[Math.min(3, Math.floor(f * 4))]!, smooth: f };
     }
-    if (t < RETICLE_IN_MS + RETICLE_HOLD_MS) return { id: this.shownId, phase: 'hold', opacity: 1, smooth: 1 };
+    if (t < RETICLE_IN_MS + RETICLE_HOLD_MS) return HOLD;
     const o = t - RETICLE_IN_MS - RETICLE_HOLD_MS;
     if (o < RETICLE_OUT_MS) {
       const f = o / RETICLE_OUT_MS;
-      return { id: this.shownId, phase: 'out', opacity: FLICKER_OUT[Math.min(3, Math.floor(f * 4))]!, smooth: 1 - f };
+      return { phase: 'out', opacity: FLICKER_OUT[Math.min(3, Math.floor(f * 4))]!, smooth: 1 - f };
     }
-    this.shownId = null;
-    this.nextAt = nowMs + this.wait();
+    this.startsAt = nowMs + this.wait();
     return IDLE;
   }
 
@@ -123,6 +100,7 @@ export function squigglePath(id: string): { d: string; width: number } {
 
 export interface PlanetReticle {
   element: HTMLElement;
+  setPlanets(ids: readonly string[]): void;
   update(targets: MapTargets): void;
   setPaused(paused: boolean): void;
   dispose(): void;
@@ -130,21 +108,10 @@ export interface PlanetReticle {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export function createPlanetReticle(
-  host: HTMLElement,
-  options: { random?: () => number; now?: () => number } = {},
-): PlanetReticle {
-  const now = options.now ?? (() => performance.now());
-  const scheduler = new ReticleScheduler(options.random ?? Math.random);
-  const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  let paused = false;
-
-  const element = document.createElement('div');
-  element.className = 'planet-reticle';
-  element.setAttribute('aria-hidden', 'true');
-  element.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+function createBox(id: string): HTMLDivElement {
   const box = document.createElement('div');
   box.className = 'planet-reticle-box';
+  box.dataset.planetId = id;
   for (const corner of ['tl', 'tr', 'bl', 'br']) {
     const c = document.createElement('span');
     c.className = `planet-reticle-corner planet-reticle-${corner}`;
@@ -154,42 +121,74 @@ export function createPlanetReticle(
   label.setAttribute('class', 'planet-reticle-label');
   label.setAttribute('height', '8');
   const path = document.createElementNS(SVG_NS, 'path');
+  const { d, width } = squigglePath(id);
+  path.setAttribute('d', d);
+  label.setAttribute('width', String(width));
+  label.setAttribute('viewBox', `0 0 ${width} 8`);
+  label.style.marginLeft = `${-width / 2}px`;
   label.appendChild(path);
   box.appendChild(label);
-  element.appendChild(box);
-  box.style.opacity = '0';
+  return box;
+}
+
+export function createPlanetReticle(
+  host: HTMLElement,
+  options: { random?: () => number; now?: () => number } = {},
+): PlanetReticle {
+  const now = options.now ?? (() => performance.now());
+  const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const planets = new Map<string, { box: HTMLDivElement; scheduler: ReticleScheduler }>();
+  let paused = false;
+
+  const element = document.createElement('div');
+  element.className = 'planet-reticle';
+  element.setAttribute('aria-hidden', 'true');
+  element.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
   host.appendChild(element);
 
-  let labelId: string | null = null;
+  function hide(): void {
+    element.hidden = true;
+    for (const { scheduler } of planets.values()) scheduler.reset();
+  }
 
   function update(targets: MapTargets): void {
-    const bodies = targets.list.filter((t) => t.kind === 'body' && t.id !== PLUTO && t.visible);
-    const frame = scheduler.step(now(), bodies.map((t) => t.id), !paused && !targets.moving);
-    const target = frame.id === null ? undefined : bodies.find((t) => t.id === frame.id);
-    if (!target || frame.phase === 'idle') {
-      box.style.opacity = '0';
+    if (paused || targets.moving) {
+      hide();
       return;
     }
-    const side = Math.round(1.5 * Math.max(8, target.radius - 16));
-    if (labelId !== target.id) {
-      labelId = target.id;
-      const sq = squigglePath(target.id);
-      path.setAttribute('d', sq.d);
-      label.setAttribute('width', String(sq.width));
-      label.setAttribute('viewBox', `0 0 ${sq.width} 8`);
-      label.style.marginLeft = `${-sq.width / 2}px`;
+    const time = now();
+    for (const [id, { box, scheduler }] of planets) {
+      const frame = scheduler.step(time);
+      const target = targets.list.find(t => t.kind === 'body' && t.id === id && t.visible);
+      const opacity = reduced?.matches ? frame.smooth : frame.opacity;
+      box.style.opacity = String(target ? opacity : 0);
+      if (!target || opacity === 0) continue;
+      const side = Math.round(1.5 * Math.max(8, target.radius - 16));
+      box.style.width = box.style.height = `${side}px`;
+      box.style.transform = `translate(${target.x - side / 2}px, ${target.y - side / 2}px)`;
     }
-    box.style.width = box.style.height = `${side}px`;
-    box.style.transform = `translate(${target.x - side / 2}px, ${target.y - side / 2}px)`;
-    box.style.opacity = String(reduced?.matches ? frame.smooth : frame.opacity);
+    element.hidden = false;
   }
 
   return {
     element,
+    setPlanets(ids) {
+      for (const [id, { box }] of planets) {
+        if (ids.includes(id)) continue;
+        box.remove();
+        planets.delete(id);
+      }
+      for (const id of ids) {
+        if (planets.has(id)) continue;
+        const box = createBox(id);
+        element.appendChild(box);
+        planets.set(id, { box, scheduler: new ReticleScheduler(options.random) });
+      }
+    },
     update,
     setPaused(value: boolean) {
       paused = value;
-      if (value) box.style.opacity = '0';
+      if (value) hide();
     },
     dispose() {
       element.remove();

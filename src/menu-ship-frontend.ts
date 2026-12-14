@@ -449,6 +449,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const key = JSON.stringify([bodies.map(b => [b.id, b.status, b.here]), planetId, sites?.map(s => [s.id, s.status]), selectedId, state.bridge.location]);
     if (key === mapKey) return;
     mapKey = key; mapToken++;
+    // Campaign worlds can be tapped for a preview even when travel is locked.
+    reticle.setPlanets(bodies.filter(body => body.campaign).map(body => body.id));
     const planet = planetId ? bodies.find(body => body.id === planetId) : undefined;
     const mapView: MapView = Object.freeze({
       token: mapToken, mode: planet && sites ? 'globe' as const : 'system' as const, location: state.bridge.location, selectedId,
@@ -617,6 +619,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if ('planetId' in route) visited.add(state.bridge.location);
     scene?.setActive(inMenu);
     if (!inMenu) {
+      reticle.setPaused(true);
       observedMenu = ''; ui.replaceChildren(); ui.dataset.key = ''; dim.removeAttribute('data-on'); renderLabels([], undefined, false);
       showHints(undefined, state); return;
     }
