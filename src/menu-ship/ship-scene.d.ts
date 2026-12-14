@@ -70,7 +70,7 @@ export interface ShipScene {
    * returns a promise the jump holds there until it settles. `onBurst` runs as the ship comes out the other side.
    * Resolves true once done, false if another jump replaced it or the scene was disposed. Reduced motion: a short fade.
    */
-  jump(world: ExteriorWorld, options?: { quick?: boolean; onPeak?: () => void | Promise<unknown>; onBurst?: () => void }): Promise<boolean>;
+  jump(world: ExteriorWorld, options?: { quick?: boolean; /** keep the camera (and any close-up) where it is */ stay?: boolean; onPeak?: () => void | Promise<unknown>; onBurst?: () => void }): Promise<boolean>;
   /** Close-up on a system-map planet (top half in portrait, left half in landscape), or back to the room (null). */
   focusBody(id: string | null, options?: { seconds?: number }): Promise<boolean>;
   /** Close-up on the globe, framed like a planet close-up (`seconds: 0` snaps, e.g. under the jump vortex). */

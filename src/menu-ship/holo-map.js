@@ -418,6 +418,9 @@ export function createHoloMap(root, { holoPatch }) {
 
   let bodies = [], bodyKey = '', sites = [], siteKey = '', view = null;
   let modeBlend = 0, modeGoal = 0;
+  // The globe takes its planet's place on the table (same spot and size) instead of filling the projector: `host` is that
+  // planet's body while the globe shows or fades, `globeFit` the globe's scale that matches the body's size.
+  let host = null, globeFit = 1;
   const pose = { yaw: 0, pitch: 0.25, yawGoal: 0, pitchGoal: 0.25, spinYaw: 0, spinPitch: 0 };
   let focusSite = null;
 
@@ -552,6 +555,12 @@ export function createHoloMap(root, { holoPatch }) {
     tmp.copy(worldPoint).project(camera);
     return { x: (tmp.x + 1) / 2 * rect.width, y: (1 - tmp.y) / 2 * rect.height, z: tmp.z };
   }
+  /** Put the globe where its planet's body is drawn (group-local). */
+  function placeOnHost() {
+    host.holder.updateMatrixWorld(true);
+    host.holder.getWorldPosition(tmp3);
+    globeHolder.position.copy(group.worldToLocal(tmp3)).add(host.mesh.position);
+  }
   function siteFacing(site, camera) {
     site.g.getWorldPosition(tmp2);
     globeHolder.getWorldPosition(tmp);
@@ -584,6 +593,12 @@ export function createHoloMap(root, { holoPatch }) {
         }
       }
       modeGoal = nextGlobe ? 1 : 0;
+      if (nextGlobe) {
+        const next = bodies.find(b => b.id && b.id === nextGlobe.id) ?? null;
+        if (host && host !== next) { host.mesh.visible = true; host.mesh.scale.setScalar(1); }
+        host = next;
+        if (host) { globeFit = host.radius / GLOBE_RADIUS; placeOnHost(); }
+      }
       for (const body of bodies) body.selected = next.mode === 'system' && body.id === next.selectedId;
       for (const site of sites) site.selected = next.mode === 'globe' && site.id === next.selectedId;
     },
@@ -610,11 +625,26 @@ export function createHoloMap(root, { holoPatch }) {
     update(camera, dt, motion, t) {
       modeBlend = motion ? THREE.MathUtils.clamp(modeBlend + (modeGoal ? 1 : -1) * dt / MODE_SECONDS, 0, 1) : modeGoal;
       const m = ease(modeBlend);
-      system.visible = m < 0.999;
-      system.scale.setScalar(Math.max(0.001, 1 - m));
-      globeHolder.visible = m > 0.001;
-      globeHolder.scale.setScalar(Math.max(0.001, 0.25 + 0.75 * m));
-      if (sunBob) { sunBob.scale.setScalar(Math.max(0.001, 1 - m)); sunBob.visible = m < 0.999; }
+      if (host && !bodies.includes(host)) host = null; // the bodies were rebuilt
+      if (host) {
+        // In place: the table stays as it is and the planet's body hands over to its globe (a quick shrink, then a grow).
+        system.visible = true; system.scale.setScalar(1);
+        if (sunBob) { sunBob.scale.setScalar(1); sunBob.visible = true; }
+        globeFit = host.radius / GLOBE_RADIUS;
+        host.mesh.visible = m < 0.5;
+        host.mesh.scale.setScalar(Math.max(0.001, 1 - 0.3 * Math.min(1, m * 2)));
+        globeHolder.visible = m >= 0.5;
+        globeHolder.scale.setScalar(globeFit * (0.7 + 0.3 * Math.max(0, m * 2 - 1)));
+        if (modeBlend <= 0 && !modeGoal) { host.mesh.visible = true; host.mesh.scale.setScalar(1); host = null; }
+      } else {
+        globeFit = 1;
+        system.visible = m < 0.999;
+        system.scale.setScalar(Math.max(0.001, 1 - m));
+        globeHolder.visible = m > 0.001;
+        globeHolder.scale.setScalar(Math.max(0.001, 0.25 + 0.75 * m));
+        globeHolder.position.set(0, sunHeight + 0.05, 0);
+        if (sunBob) { sunBob.scale.setScalar(Math.max(0.001, 1 - m)); sunBob.visible = m < 0.999; }
+      }
       // Globe orientation: coast after a drag, ease to a focus goal.
       if (pose.spinYaw || pose.spinPitch) {
         pose.yaw += pose.spinYaw * dt; pose.pitch = THREE.MathUtils.clamp(pose.pitch + pose.spinPitch * dt, -1.15, 1.15);
@@ -645,9 +675,11 @@ export function createHoloMap(root, { holoPatch }) {
         s.selection.material.opacity = s.selected ? 0.95 : 0;
         s.g.scale.setScalar(s.selected ? 1.35 : 1);
       }
+      if (host) placeOnHost(); // follows the body's bob, after the bodies have moved this frame
       const at = bodies.find(b => b.id && b.id === view?.location);
       globeMarker.visible = m > 0.5;
-      globeMarker.position.set(0, globeHolder.position.y + (GLOBE_RADIUS + 0.22) * globeHolder.scale.y, 0);
+      globeMarker.scale.setScalar(globeHolder.scale.y);
+      globeMarker.position.set(globeHolder.position.x, globeHolder.position.y + (GLOBE_RADIUS + 0.22) * globeHolder.scale.y, globeHolder.position.z);
       globeMarker.rotation.y += motion ? dt * 1.5 : 0;
       shipMarker.visible = shipPing.visible = !!at && m <= 0.5;
       if (shipMarker.visible) {
@@ -717,7 +749,7 @@ export function createHoloMap(root, { holoPatch }) {
     globeScreen(camera, rect) {
       globeHolder.getWorldPosition(tmp2);
       const c = project(tmp2, camera, rect);
-      const edge = project(tmp2.clone().add(camLocal.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(GLOBE_RADIUS * globeHolder.scale.x)), camera, rect);
+      const edge = project(tmp2.clone().add(camLocal.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(GLOBE_RADIUS * globeHolder.getWorldScale(tmp3).x)), camera, rect);
       return { x: c.x, y: c.y, radius: Math.hypot(edge.x - c.x, edge.y - c.y) };
     },
     /**
@@ -733,7 +765,7 @@ export function createHoloMap(root, { holoPatch }) {
     /** The globe's centre (world, into `out`) and its radius at full size, for framing it. */
     globeFocus(out) {
       globeHolder.getWorldPosition(out);
-      return GLOBE_RADIUS * group.getWorldScale(tmp).x;
+      return GLOBE_RADIUS * globeFit * group.getWorldScale(tmp).x;
     },
     /** Finish a system/globe change at once (under the jump vortex, where the grow animation would be hidden anyway). */
     settleMode() { modeBlend = modeGoal; },

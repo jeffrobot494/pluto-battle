@@ -91,6 +91,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let card: { kind: 'body' | 'site'; id: string; unregister: () => void } | undefined;
   /** Travel in progress (input locked), or the last travel that failed (shown with Retry). */
   let jumping = false, travelFailed: string | undefined;
+  // An Attack from a planet's close-up jumps in place: the camera stays on the planet and its card stays up (this markup,
+  // frozen) until the jump ends and the mission pane takes its place.
+  let jumpPanel: string | undefined;
   /**
    * The workstation the camera is on (flying to it, or its menu open: `stationOpen`). Armory and Settings open in the
    * pane beside it; the Hangar fades into the hangar screen.
@@ -359,21 +362,26 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       return;
     }
     if (target !== PLUTO) journey.checkpoint('destination_confirmed', { campaign_id: target });
-    // The scene leaves the close-up and faces the windows, and the jump plays outside the ship. Jumping is set first so
-    // closing the card doesn't move the camera itself, and the view is the whole screen (no pane) while it plays.
-    jumping = true; closeCard(); render();
+    // From a planet's preview (Attack / Travel) the jump plays where the camera is, on the planet, with its card kept up.
+    // Otherwise the scene leaves any close-up and faces the windows, and the jump plays outside the ship. Jumping is set
+    // first so closing the card doesn't move the camera itself, and the view is the whole screen (no pane) while it plays.
+    const stay = card?.kind === 'body' && target !== PLUTO;
+    jumpPanel = stay ? ui.querySelector('.bridge-card')?.outerHTML : undefined;
+    jumping = true;
+    if (!jumpPanel) closeCard();
+    render();
     playJumpSound(3);
     // At the white-out's peak (the view fully covered) the ship arrives and the table becomes the new world's globe. Once
     // the ship is out the other side and the new world is in the windows, render() below moves in on the globe and opens
     // the first mission's pane.
-    const arrived = await scene.jump(worldFor(target), { onPeak: async () => {
+    const arrived = await scene.jump(worldFor(target), { stay: !!jumpPanel, onPeak: async () => {
       if (disposed) return;
       fadeNext = true;
       await controller.travel(target);
     }, onBurst: playJumpBurst });
     if (disposed) return;
-    jumping = false;
-    if (disposed) return;
+    jumping = false; jumpPanel = undefined;
+    if (card?.kind === 'body') closeCard();
     if (!arrived || controller.state.bridge.location !== target) {
       // Travel was refused (or interrupted): put the windows back where the ship really is and offer Retry.
       travelFailed = target;
@@ -570,9 +578,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const title = planetId ? locationName(controller, planetId) : 'Command & Control';
     const subtitle = jumping ? 'Jumping…' : planetId ? `${sites!.filter(site => site.status === 'won').length} of ${sites!.length} sites won`
       : `${SHIP_GLYPH} Above ${safe(here)}`;
-    let panel = '';
+    let panel = jumping && jumpPanel ? jumpPanel : '';
     const siteId = route.id === 'mission-details' ? route.missionId : card?.kind === 'site' ? card.id : undefined;
-    if (siteId && sites) {
+    if (panel) { /* the card the jump started from, until it lands */ }
+    else if (siteId && sites) {
       const site = sites.find(item => item.id === siteId);
       if (site && route.id === 'mission-details' && focusedRoute !== routeKey(route)) { focusedRoute = routeKey(route); scene?.focusSite(site.id); }
       panel = site ? `<section class="bridge-card holo" aria-label="${safe(site.label)}">
@@ -674,7 +683,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     // The shop fills the space under its bar and scrolls inside its own panel; the bar's Back leaves it.
     else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel ship-panel-fill holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>`;
     else if (phase === 'room' && state.screen === 'income') html = `${bar('Income', state)}<section class="ship-panel holo ship-income" aria-label="Planet income">${incomeMenu(controller, state)}</section>`;
-    const lensKind = lensFor(state), split = !!lensKind && !jumping; // a jump plays full screen, through the windows
+    const lensKind = lensFor(state), split = !!lensKind && (!jumping || !!jumpPanel); // a jump plays full screen, through the windows (unless in place)
     renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping && lensKind !== 'station');
     // The room's own menus: hinted planets and workstation buttons only on the clear table.
     const table = !!map && !split && !card && !travelFailed && !jumping && !('planetId' in route);

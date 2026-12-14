@@ -1313,16 +1313,17 @@ function stationTargetsOnScreen(w, h) {
 // down the wormhole, and the light at its end whites out the view; at that peak the world outside and the table change
 // unseen, then the ship comes out the other side. Reduced motion: a short dark fade over the same peak.
 let jump = null, jumpFov = 0, jumpShake = 0, jumpView = null;
-function startJump(world, { quick = false, onPeak, onBurst } = {}) {
+function startJump(world, { quick = false, stay = false, onPeak, onBurst } = {}) {
   jump?.resolve(false);
   const reduced = !!roomReduceMotion?.matches;
   return new Promise((resolve) => {
     const job = { world, onPeak, onBurst, burst: false, stages: JUMP_STAGES[reduced ? 'reduced' : quick ? 'quick' : 'normal'], reduced, t: 0, running: false, swapped: false, waiting: false, resolve };
     jump = job;
     // From a close-up or turned away from the windows: ease back to the forward view first (lens and orbit together).
+    // `stay` keeps the camera where it is (an Attack from a planet's close-up jumps while still looking at the planet).
     const seconds = quick ? 0.4 : 0.8;
-    const unlens = lens.goal || lens.cur ? setLens(null, seconds) : Promise.resolve(true);
-    void Promise.all([unlens, settleTo(FORWARD, atForward() ? 0 : seconds)]).then(() => {
+    const unlens = !stay && (lens.goal || lens.cur) ? setLens(null, seconds) : Promise.resolve(true);
+    void Promise.all([unlens, stay ? true : settleTo(FORWARD, atForward() ? 0 : seconds)]).then(() => {
       if (jump !== job) return;
       job.running = true;
       jumpView = null; // placed on the next frame, from the camera as it stands facing the windows
