@@ -62,7 +62,8 @@
 .mission-credits { display: inline-flex; align-items: center; gap: .3em; padding-left: .6em; margin-left: .25em; border-left: 1px solid var(--edge);
   color: var(--money); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mission-credits strong { color: inherit; }
-.mission-credits .ui-icon { width: 1.15em; height: 1.15em; flex: none; }
+/* The symbol follows the number like a letter: undo most of the flex gap. */
+.mission-credits .credit-symbol { flex: none; margin-left: -.18em; }
 .mission-credits[data-flash] { animation: credit-flash .55s ease-out; }
 @keyframes credit-flash {
   0% { color: #fff; text-shadow: 0 0 10px var(--money), 0 0 3px #fff; scale: 1.16; }

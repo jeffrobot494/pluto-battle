@@ -26,8 +26,6 @@ export function setCreditText(element: HTMLElement, text: string) {
   if (element.dataset.creditText === text) return;
   element.dataset.creditText = text; element.innerHTML = withCreditSymbols(text);
 }
-/** A galactic credit: a ringed planet stamped on a coin. */
-export const CREDITS_ICON = '<circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="3"/><path d="M3.5 12.5c3 .5 10-2 13-5"/>';
 export const TANK_ICON = '<rect x="2" y="12" width="16" height="5" rx="2"/><path d="M4 12V9h11l2 3M7 9V6h7v3m0-2h5M6 14.5h8"/>';
 
 /** An inline SVG for one of these icons (or an upgrade's `icon`), coloured by `currentColor`. */

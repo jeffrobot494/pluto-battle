@@ -1,7 +1,7 @@
-import { CREDITS_ICON, iconSvg } from './ui-icons.ts';
+import { creditSymbolSvg } from './ui-icons.ts';
 
 /**
- * The player's credit total in the mission HUD: a credit icon and a number, beside the troop count (the deploy
+ * The player's credit total in the mission HUD: a number followed by the credit symbol, beside the troop count (the deploy
  * screen's "Soldiers remaining" pill, then the battle's Plutonians count). mission-battle.ts owns one and calls
  * `set` from its HUD update with the credits the player can spend.
  *
@@ -21,7 +21,7 @@ export class CreditDisplay {
     this.element = document.createElement('span');
     this.element.className = 'mission-credits';
     this.element.dataset.credits = '';
-    this.element.innerHTML = `${iconSvg(CREDITS_ICON)}<strong data-credit-amount></strong><span class="mission-credits-unit"> credits</span>`;
+    this.element.innerHTML = `<strong data-credit-amount></strong>${creditSymbolSvg()}<span class="mission-credits-unit"> credits</span>`;
     this.amount = this.element.querySelector('strong')!;
   }
 
