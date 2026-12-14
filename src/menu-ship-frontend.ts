@@ -638,7 +638,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
           </svg>
         </button>` : '';
     } else if (phase === 'room' && (state.screen === 'home' || state.screen === 'campaign') && settings) {
-      html = `${bar('Settings', state, false)}<section class="ship-panel holo"><h2>Audio</h2><div data-audio></div>
+      html = `${bar('Settings', state, false)}<section class="ship-panel ship-panel-fill holo"><h2>Audio</h2><div data-audio></div>
         ${canPin ? '<h2>Home screen</h2><button type="button" class="holo" data-pin>Add to Home Screen</button>' : ''}
         <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
         <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button>
@@ -648,9 +648,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (delay > 0) { setTimeout(() => render(), delay + 10); html = ''; }
       else { map = bridgeBody(state); html = map.html; }
     }
-    // The shop scrolls inside its own panel, so Continue below it always stays on screen.
-    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>
-      <button type="button" class="holo ship-continue" data-continue>Continue</button>`;
+    // The shop fills the space under its bar and scrolls inside its own panel; the bar's Back leaves it.
+    else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel ship-panel-fill holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>`;
     const lensKind = lensFor(state), split = !!lensKind && !jumping; // a jump plays full screen, through the windows
     renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping && lensKind !== 'station');
     // The room's own menus: hinted planets and workstation buttons only on the clear table.
