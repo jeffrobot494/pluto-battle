@@ -34,7 +34,7 @@ export const DEFAULT_TUNING = {
   truckDecisionInterval: 1, truckCommitment: 0.8, truckDecisionsPerTick: 20,
   truckRamSpeed: 4.5, truckRamDamage: 19, truckRamImpulse: 2.2, truckImpactLoss: 0.18,
   truckBlastRadius: 3.4, truckBlastDamage: 64, truckBlastImpulse: 10,
-  dozerHealth: 800, dozerSpeed: 4.5, dozerReverseSpeed: 2, dozerAcceleration: 3, dozerBraking: 9, dozerTurnRate: 1.3,
+  dozerHealth: 400, dozerSpeed: 4.5, dozerReverseSpeed: 2, dozerAcceleration: 3, dozerBraking: 9, dozerTurnRate: 1.3,
   dozerRamSpeed: 1, dozerRamDamage: 35, dozerRamImpulse: 3, dozerImpactLoss: 0.04,
   tankArmorLaser: TANK_ARMOR.laser, tankArmorBallistic: TANK_ARMOR.ballistic, tankArmorCannon: TANK_ARMOR.cannon,
   tankArmorExplosive: TANK_ARMOR.explosive, tankArmorImpact: TANK_ARMOR.impact,
