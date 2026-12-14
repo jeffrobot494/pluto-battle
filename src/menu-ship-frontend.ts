@@ -91,9 +91,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let card: { kind: 'body' | 'site'; id: string; unregister: () => void } | undefined;
   /** Travel in progress (input locked), or the last travel that failed (shown with Retry). */
   let jumping = false, travelFailed: string | undefined;
-  // An Attack from a planet's close-up jumps in place: the camera stays on the planet and its card stays up (this markup,
-  // frozen) until the jump ends and the mission pane takes its place.
-  let jumpInPlace = false;
+  // An Attack from a planet's close-up jumps in place: the camera stays on the planet and its card stays up (buttons
+  // disabled) until the view starts to stretch (`jumpCard`); the mission pane opens once the jump lands.
+  let jumpInPlace = false, jumpCard = false;
   /**
    * The workstation the camera is on (flying to it, or its menu open: `stationOpen`). Armory and Settings open in the
    * pane beside it; the Hangar fades into the hangar screen.
@@ -379,25 +379,28 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       return;
     }
     if (target !== PLUTO) journey.checkpoint('destination_confirmed', { campaign_id: target });
-    // From a planet's preview (Attack / Travel) the jump plays where the camera is, on the planet; its card closes and the mission pane opens once it lands.
+    // From a planet's preview (Attack / Travel) the jump plays where the camera is, on the planet; its card stays up until the view stretches, and the mission pane opens once it lands.
     // Otherwise the scene leaves any close-up and faces the windows, and the jump plays outside the ship. Jumping is set
     // first so closing the card doesn't move the camera itself, and the view is the whole screen (no pane) while it plays.
     const stay = card?.kind === 'body' && target !== PLUTO;
-    jumpInPlace = stay;
+    jumpInPlace = stay; jumpCard = stay;
     jumping = true;
-    closeCard();
+    if (!stay) closeCard();
     render();
     playJumpSound(3);
     // At the white-out's peak (the view fully covered) the ship arrives and the table becomes the new world's globe. Once
     // the ship is out the other side and the new world is in the windows, render() below moves in on the globe and opens
     // the first mission's pane.
-    const arrived = await scene.jump(worldFor(target), { stay: jumpInPlace, onPeak: async () => {
+    const arrived = await scene.jump(worldFor(target), { stay: jumpInPlace, onPunch: () => {
+      if (disposed || !jumpCard) return;
+      jumpCard = false; closeCard();
+    }, onPeak: async () => {
       if (disposed) return;
       fadeNext = true;
       await controller.travel(target);
     }, onBurst: playJumpBurst });
     if (disposed) return;
-    jumping = false; jumpInPlace = false;
+    jumping = false; jumpInPlace = false; jumpCard = false;
     if (card?.kind === 'body') closeCard();
     if (!arrived || controller.state.bridge.location !== target) {
       // Travel was refused (or interrupted): put the windows back where the ship really is and offer Retry.
@@ -598,7 +601,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       : `${SHIP_GLYPH} Above ${safe(here)}`;
     let panel = '';
     const siteId = route.id === 'mission-details' ? route.missionId : card?.kind === 'site' ? card.id : undefined;
-    if (jumping) { /* no pane while the jump plays; the mission pane opens once it lands */ }
+    if (jumping && !jumpCard) { /* no pane while the jump plays; the mission pane opens once it lands */ }
     else if (siteId && sites) {
       const site = sites.find(item => item.id === siteId);
       if (site && route.id === 'mission-details' && focusedRoute !== routeKey(route)) { focusedRoute = routeKey(route); scene?.focusSite(site.id); }

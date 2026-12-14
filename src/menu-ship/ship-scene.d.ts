@@ -67,10 +67,10 @@ export interface ShipScene {
    * Travel: ease back to the forward view (out of any close-up), then the jump plays outside the ship, through the
    * windows: a vortex opens ahead, the ship runs down the wormhole and comes out of a white-out at the new world.
    * `onPeak` runs at the white-out's peak, while the view is fully covered (the world outside is swapped then too); if it
-   * returns a promise the jump holds there until it settles. `onBurst` runs as the ship comes out the other side.
+   * returns a promise the jump holds there until it settles. `onPunch` runs as the view starts to stretch toward the white-out. `onBurst` runs as the ship comes out the other side.
    * Resolves true once done, false if another jump replaced it or the scene was disposed. Reduced motion: a short fade.
    */
-  jump(world: ExteriorWorld, options?: { quick?: boolean; /** keep the camera (and any close-up) where it is */ stay?: boolean; onPeak?: () => void | Promise<unknown>; onBurst?: () => void }): Promise<boolean>;
+  jump(world: ExteriorWorld, options?: { quick?: boolean; /** keep the camera (and any close-up) where it is */ stay?: boolean; onPeak?: () => void | Promise<unknown>; onPunch?: () => void; onBurst?: () => void }): Promise<boolean>;
   /** Close-up on a system-map planet (top half in portrait, left half in landscape), or back to the room (null). */
   focusBody(id: string | null, options?: { seconds?: number }): Promise<boolean>;
   /** Close-up on the globe, framed like a planet close-up (`seconds: 0` snaps, e.g. under the jump vortex). */
