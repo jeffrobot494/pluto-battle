@@ -41,7 +41,7 @@ These are links to original files, not copies. Presence in this list alone does 
 - [public/level-maps/vesper-crater-field-94fee4a5bd.png](../../public/level-maps/vesper-crater-field-94fee4a5bd.png)
 - [public/textures/alien-bedrock.webp](../../public/textures/alien-bedrock.webp)
 - [public/thumbnail.jpg](../../public/thumbnail.jpg)
-- [src/assets/battle/reactions-and-bed.wav](../../src/assets/battle/reactions-and-bed.wav)
+- [src/assets/battle/reactions-and-bed.ogg](../../src/assets/battle/reactions-and-bed.ogg)
 - [src/assets/cursors/aim-brackets.svg](../../src/assets/cursors/aim-brackets.svg)
 - [src/assets/cursors/command-dart.svg](../../src/assets/cursors/command-dart.svg)
 - [src/assets/planet-symbol.svg](../../src/assets/planet-symbol.svg)

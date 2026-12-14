@@ -1,4 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Original, wordless formant synthesis. The bank has four 0.8 s slots per cue, then a 6.4 s loop.
 const rate = 22050, slot = 0.8 * rate, bedLength = 8 * slot;
@@ -69,4 +71,8 @@ wav.write('data', 36); wav.writeUInt32LE(2 * clips.length, 40);
 for (let i = 0; i < clips.length; i++) wav.writeInt16LE(Math.round(Math.tanh(clips[i]) * 32767), 44 + 2 * i);
 const target = new URL('../src/assets/battle/', import.meta.url);
 mkdirSync(target, { recursive: true });
-writeFileSync(new URL('reactions-and-bed.wav', target), wav);
+// Ship OGG Vorbis: deploy preflight rejects uncompressed PCM audio.
+const wavPath = fileURLToPath(new URL('reactions-and-bed.wav', target));
+writeFileSync(wavPath, wav);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wavPath, '-c:a', 'libvorbis', '-q:a', '4', fileURLToPath(new URL('reactions-and-bed.ogg', target))]);
+rmSync(wavPath);

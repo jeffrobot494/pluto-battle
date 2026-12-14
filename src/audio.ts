@@ -58,7 +58,7 @@ type VocalStart = SoundPoint & { at: number; soldier: number };
 
 const effectSettings = new Map(SOUND_EFFECTS.map(effect => [effect.id, effect]));
 const vocalIds: VocalId[] = ['plutonianHit', 'sectoidHit', 'plutonianDeath', 'sectoidDeath'];
-const bankUrl = new URL('./assets/battle/reactions-and-bed.wav', import.meta.url).href;
+const bankUrl = new URL('./assets/battle/reactions-and-bed.ogg', import.meta.url).href;
 type ReactionBank = { reactions: ReadonlyMap<SoundId, AudioBuffer[]>; bed: AudioBuffer };
 const banks = new WeakMap<AudioContext, Promise<ReactionBank>>();
 
