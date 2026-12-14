@@ -347,7 +347,8 @@ export class TruckController {
       const ix = sim.moving[i] ? (sim.x[i] - sim.previousX[i]) / dt : sim.velocityX[i];
       const iz = sim.moving[i] ? (sim.z[i] - sim.previousZ[i]) / dt : sim.velocityZ[i];
       const kind = VEHICLE_TYPES[f.type[v]], drive = kind.drive!;
-      const excess = this.contactSpeed - ix * nx - iz * nz - t[drive.ramSpeed], key = v * sim.capacity + i;
+      // Movement speed scales the threshold, and damage and knockback per u/s by its inverse, so rams land as often and as hard at any pace.
+      const pace = sim.movementScale, excess = (this.contactSpeed - ix * nx - iz * nz - t[drive.ramSpeed] * pace) / pace, key = v * sim.capacity + i;
       if (this.contactSpeed > 0.15 && excess > 0 && (drive.crushesAllies || sim.team[i] !== f.team[v])) {
         if (!this.contactLatch.has(key)) {
           this.contactLatch.set(key, { truck: f.id[v], soldier: sim.id[i] });

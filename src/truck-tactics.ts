@@ -81,7 +81,7 @@ export class TruckTactics {
   /** A ground vehicle's driving stat (its live tuning value). */
   private stat(v: number, key: Exclude<keyof GroundDrive, 'ramCause' | 'crowdRisk' | 'crushesAllies'>) {
     const value = this.f.sim.tuning[VEHICLE_TYPES[this.f.type[v]].drive![key]];
-    return key === 'speed' || key === 'reverseSpeed' ? value * this.f.sim.movementScale : value;
+    return key === 'speed' || key === 'reverseSpeed' || key === 'ramSpeed' ? value * this.f.sim.movementScale : value;
   }
   constructor(f: VehicleFleet) {
     this.f = f;
