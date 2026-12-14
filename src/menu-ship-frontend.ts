@@ -589,7 +589,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
           <button type="button" class="bridge-close" ${route.id === 'mission-details' ? 'data-close-site' : 'data-close-card'} aria-label="Close">×</button></header>
         <div class="bridge-card-body"><div class="campaign-block">${site.details}</div>
         ${site.status === 'ready'
-          ? `</div><div class="ship-launch bridge-launch"><button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy<small>Losses are permanent</small></button></div>`
+          ? `</div><div class="ship-launch bridge-launch"><button type="button" class="holo ship-start-mission danger" data-launch="live">Deploy</button></div>`
           : '<p class="campaign-muted">Completed. This site stays on the map; it cannot be fought again.</p></div>'}</section>` : '';
     } else if (card?.kind === 'body' && !planetId) {
       const body = bodies.find(item => item.id === card!.id);

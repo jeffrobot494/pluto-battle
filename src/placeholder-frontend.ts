@@ -60,7 +60,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
         const modes = LOOP_PRESENTATION.simulate ? ['simulate', 'live'] : ['live'];
         body = `<div class="placeholder-list">${menu.entries.map(entry => `<section class="campaign-block">
           ${menu.kind === 'missions' ? modes.map(mode => `<button type="button" data-mission="${safe(entry.id)}" data-planet="${safe(menu.campaignId)}" data-mode="${mode}"
-            aria-label="${safe(entry.label)}, ${entry.status}${mode === 'live' ? '' : ', Simulate'}" ${entry.status === 'Ready' ? '' : 'disabled'}>${safe(entry.label)} · ${mode === 'live' ? (LOOP_PRESENTATION.simulate ? 'Live' : 'Deploy · losses are permanent') : 'Simulate'}</button>`).join('')
+            aria-label="${safe(entry.label)}, ${entry.status}${mode === 'live' ? '' : ', Simulate'}" ${entry.status === 'Ready' ? '' : 'disabled'}>${safe(entry.label)} · ${mode === 'live' ? (LOOP_PRESENTATION.simulate ? 'Live' : 'Deploy') : 'Simulate'}</button>`).join('')
             : `<button type="button" data-campaign="${safe(entry.id)}" aria-label="${safe(entry.label)}, ${entry.status}" ${entry.status === 'Locked' ? 'disabled' : ''}>${safe(entry.label)} · ${entry.status}</button>`}
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>`;
       } else if (state.screen === 'armory') { title = 'Armory'; body = armoryMenu(controller, state); }

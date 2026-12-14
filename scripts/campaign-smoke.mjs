@@ -110,7 +110,7 @@ try {
     assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
     await page.reload();
     await menu.enter();
-    assert.equal(await menu.balance(), '100 cr');
+    assert.equal(await menu.balance(), '100');
     assert.equal(await page.locator('[data-status="captured"]').count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -147,7 +147,6 @@ try {
       const deploy = screen.locator('[data-launch="live"]');
       await inside(deploy, 'Deploy');
       await inside(button('Close'), 'Close');
-      assert.match(await deploy.innerText(), /Losses are permanent/i);
       assert.equal(await screen.locator('[data-launch="simulate"]').count(), 0);
       await phone.close();
     }
