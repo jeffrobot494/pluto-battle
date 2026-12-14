@@ -37,6 +37,13 @@ const SLOT_BY_ID = {
 const FALLBACK_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 /** Slots repainted in code (the authored mesh is a plain ball): slot number -> look. */
 const SLOT_LOOK = { 4: 'radioactive' };
+/** The mission-select globe's look per destination id, matching its map slot (world-bodies.js planetGeometry styles). */
+const GLOBE_LOOK_BY_ID = {
+  '4123333119-474400363-3153281688-1255250403': { style: 'continents', ocean: '#2472be', ground: '#369d3b', rock: '#277a2c', sky: '#2472be' },
+  '702732531-430726628-122970823-810878989': { style: 'plain', ground: '#d8722b', rock: '#a9521c', sky: '#d8722b' },
+  '3771915158-661579380-3118479143-1294242304': { style: 'plain', ground: '#1fb1cb', rock: '#16879c', sky: '#1fb1cb' },
+  '1091126003-1581441682-141015587-1023341455': { style: 'radioactive', ground: '#1c1e20', rock: '#0b0c0d', sky: '#7fff10' },
+};
 const MODE_SECONDS = 0.8;
 const ease = (x) => x * x * (3 - 2 * x);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -411,8 +418,14 @@ export function createHoloMap(root, { holoPatch }) {
   }
   function buildGlobe(globeView) {
     disposeGroup(globe);
-    const mesh = new THREE.Mesh(globeView.appearance ? planetGeometry(GLOBE_RADIUS, globeView.appearance, hashString(globeView.id), 3) : plutoGeometry(GLOBE_RADIUS, 4),
-      holoMaterial('globe', () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true, emissive: new THREE.Color(0x0c1206) }), 0.7)));
+    const look = GLOBE_LOOK_BY_ID[globeView.id], appearance = look ?? globeView.appearance;
+    const siteDirs = globeView.sites.map(site => siteDirection(site.lat, site.lon));
+    const geometry = appearance ? planetGeometry(GLOBE_RADIUS, appearance, hashString(globeView.id), look ? 4 : 3, siteDirs) : plutoGeometry(GLOBE_RADIUS, 4);
+    const material = look
+      ? holoMaterial(`globe-${look.style}`, () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true,
+        emissive: new THREE.Color(look.style === 'radioactive' ? 0x0a1a02 : 0x000000) }), 0.35))
+      : holoMaterial('globe', () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true, emissive: new THREE.Color(0x0c1206) }), 0.7));
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'holo-map-globe-body';
     globe.add(mesh);
     const halo = ringMesh(GLOBE_RADIUS * 1.12, 0.01, LIME, { opacity: 0.4, sides: 48 });

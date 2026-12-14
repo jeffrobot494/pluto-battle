@@ -88,8 +88,15 @@ export function plutoMoonGeometry(radius) {
   });
 }
 
-/** A campaign planet from its editor appearance (`{ ground, rock, sky }` CSS colours), stable per seed. */
-export function planetGeometry(radius, appearance, seed, detail = 3) {
+/**
+ * A campaign planet from its editor appearance (`{ ground, rock, sky }` CSS colours), stable per seed. An optional
+ * `appearance.style` picks a fixed look instead, matching the planet's system-map model:
+ * - 'plain': `ground` facets jittered in lightness, some toward `rock`.
+ * - 'continents': `ocean` with `ground` land (darker `rock` inland); land is guaranteed under every `sites` direction.
+ * - 'radioactive': charcoal crust, lime fissures, red canyons, a little yellow (as the map's radioactive planet).
+ */
+export function planetGeometry(radius, appearance, seed, detail = 3, sites = []) {
+  if (appearance.style) return paintFaces(facetedSphere(radius, detail, seed, 0.03), STYLED[appearance.style](appearance, seed, sites));
   const ground = new THREE.Color(appearance.ground), rock = new THREE.Color(appearance.rock), sky = new THREE.Color(appearance.sky);
   const n = noise3(seed), rand = seededRandom(seed);
   const bands = rand() < 0.4; // some worlds get latitude bands, the rest patches
@@ -105,3 +112,41 @@ export function planetGeometry(radius, appearance, seed, detail = 3) {
 export function hazeColor(appearance) {
   return appearance ? new THREE.Color(appearance.sky).lerp(new THREE.Color(appearance.ground), 0.35).lerp(new THREE.Color(0xffffff), 0.25) : new THREE.Color(0x538fff);
 }
+
+// Fixed looks for planetGeometry's `appearance.style`: each returns a colour function for paintFaces.
+const STYLED = {
+  plain(appearance, seed) {
+    const ground = new THREE.Color(appearance.ground), rock = new THREE.Color(appearance.rock), n = noise3(seed);
+    return (dir, c) => {
+      const k = n(dir, 2.6), jitter = (n(dir, 23) - 0.5) * 0.12;
+      c.copy(ground).lerp(rock, THREE.MathUtils.smoothstep(k, 0.5, 0.75) * 0.85);
+      c.offsetHSL(0, 0, jitter);
+    };
+  },
+  continents(appearance, seed, sites) {
+    const ocean = new THREE.Color(appearance.ocean), ground = new THREE.Color(appearance.ground), rock = new THREE.Color(appearance.rock);
+    const n = noise3(seed), m = noise3(seed ^ 0x5bd1e995), deep = ocean.clone().multiplyScalar(0.8);
+    const land = (dir) => {
+      // Noise continents, plus a ragged blob round each mission site so every site stands on land.
+      let k = n(dir, 1.8) - 0.53;
+      for (const s of sites) k = Math.max(k, (dir.dot(s) - Math.cos(0.3 + 0.12 * m(dir, 5))) * 4);
+      return k;
+    };
+    return (dir, c) => {
+      const k = land(dir);
+      if (k < 0) { c.copy(ocean).lerp(deep, THREE.MathUtils.smoothstep(-k, 0.03, 0.15)); return; }
+      c.copy(ground).lerp(rock, THREE.MathUtils.smoothstep(k + (m(dir, 6) - 0.5) * 0.08, 0.06, 0.18) * 0.6);
+      c.offsetHSL(0, 0, (m(dir, 21) - 0.5) * 0.05);
+    };
+  },
+  radioactive(appearance, seed) {
+    const crust = new THREE.Color(0x0b0c0d), crustLight = new THREE.Color(0x1c1e20), canyon = new THREE.Color(0x9a2414);
+    const glow = new THREE.Color(0.5, 1.1, 0.06), yellow = new THREE.Color(0.95, 0.8, 0.1), rand = noise3(seed);
+    return (d, c) => {
+      // The map's two crossing wave fields: zero lines glow, troughs are canyons (see holo-map.js radioactivePart).
+      const a = Math.sin(d.x * 5.1 + d.y * 2.3 + 0.7) + Math.sin(d.z * 4.4 - d.y * 3.7);
+      const b = Math.sin(d.y * 6.3 + d.z * 1.9) * Math.cos(d.x * 3.3 - 1.1);
+      c.copy(Math.abs(a) < 0.07 ? glow : b > 0.8 ? yellow : a < -1.0 ? canyon : rand(d, 19) < 0.4 ? crustLight : crust);
+    };
+  },
+};
