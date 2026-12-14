@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2026-12-11T03:11:52.842Z",
-  "commit": "a07e77782727c95d3c920897ba8a27e70302de19",
+  "capturedAt": "2026-12-14T04:39:03.487Z",
+  "commit": "1f5575af54c58120a74de3d4f55bfd2e42220b50",
   "mode": "isolated standalone browser-test bundle with DEV enabled; no gameplay source edits",
   "captures": [
     {
@@ -1787,7 +1787,7 @@
     },
     {
       "file": "screens/pluto-loop-bridge.png",
-      "note": "Forward bridge with the seven authored planets and the red planet on the commander’s side of the table",
+      "note": "Forward bridge with four campaign aimers visible together on the seven-planet table",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
@@ -1795,14 +1795,14 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
+        "sourceHead": "1f5575af54c58120a74de3d4f55bfd2e42220b50",
         "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
+        "method": "standalone browser-test build routed from disk in Chromium with SwiftShader and default motion"
       }
     },
     {
       "file": "screens/pluto-loop-bridge-desktop.png",
-      "note": "The rotated planet arrangement as seen from the forward bridge at 1280 × 800",
+      "note": "Forward bridge with campaign aimers visible together in reduced motion",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 1280,
@@ -1810,9 +1810,9 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
+        "sourceHead": "1f5575af54c58120a74de3d4f55bfd2e42220b50",
         "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
+        "method": "standalone browser-test build routed from disk in Chromium with SwiftShader and reduced motion"
       }
     },
     {
@@ -1949,6 +1949,96 @@
         "dirtyIntegration": true,
         "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
       }
+    },
+    {
+      "file": "vehicles/zenobian-tank-front.png",
+      "note": "Actual capture-only zenobian-tank, front oblique. Empty hull staged in the ordinary battle renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/zenobian-tank-rear.png",
+      "note": "Actual capture-only zenobian-tank, rear oblique. Empty hull staged in the ordinary battle renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/sectoid-tank-front.png",
+      "note": "Actual capture-only sectoid-tank, front oblique. Empty hull staged in the ordinary battle renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/sectoid-tank-rear.png",
+      "note": "Actual capture-only sectoid-tank, rear oblique. Empty hull staged in the ordinary battle renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/terran-tank-front.png",
+      "note": "Actual capture-only terran-tank, front oblique. Empty hull staged in the ordinary battle renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "vehicles/terran-tank-rear.png",
+      "note": "Actual capture-only terran-tank, rear oblique. Empty hull staged in the ordinary battle renderer.",
+      "captureKind": "unmodified game renderer canvas export (HTML HUD excluded)",
+      "url": "/?sandbox=1&flat=1&terrain=74319",
+      "viewport": {
+        "width": 1000,
+        "height": 800
+      }
+    },
+    {
+      "file": "screens/fleet-hangar.png",
+      "note": "Vehicle Hangar with a recovered Zenobian light tank after deactivation. Standalone campaign fixture.",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "/?frontend=ship&catalog=campaign-expansion",
+      "captureKind": "viewport screenshot"
+    },
+    {
+      "file": "screens/results-recovered-assets.png",
+      "note": "Live victory with three recovered sniper rifles and one tank. Standalone fixture with seeded casualties.",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "/?frontend=buttons&catalog=campaign-expansion",
+      "captureKind": "viewport screenshot"
+    },
+    {
+      "file": "screens/editor/campaign-assets.png",
+      "note": "Battlefield assets in Editor-Test-11-23. Editable anchor, hull footprint and rack stock.",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "url": "editor (isolated browser fixture)",
+      "captureKind": "viewport screenshot"
     }
   ],
   "failures": [],

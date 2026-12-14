@@ -10,7 +10,7 @@ const origin = 'http://visual-reference.local';
 await mkdir(out,{recursive:true});
 if (!process.env.VISUAL_SKIP_BUILD) await build({configFile:false,base:'./',mode:'browser-test',define:{'import.meta.env.DEV':'true',__BUILD_ID__:JSON.stringify('visual-reference-local')},build:{outDir:bundle,target:'es2022'},esbuild:{target:'es2022'}});
 const browser=await launchBattleBrowser(), captures=[], failures=[], errors=[];
-const phases=(process.env.VISUAL_PHASES??'menus,levels,details,refine,enemies,vehicles,explosions,supplement,variants,sandbox').split(',');
+const phases=(process.env.VISUAL_PHASES??'menus,levels,details,refine,enemies,vehicles,tanks,explosions,supplement,variants,sandbox').split(',');
 const library=JSON.parse(await readFile('content/library.json','utf8'));
 let ctx,page;
 async function context(width=390,height=844) {
@@ -60,7 +60,7 @@ try{
  await command('win');await page.getByRole('heading',{name:'Victory',exact:true}).waitFor();await shot('screens/results-victory-simulated.png','Real results UI after dev win; simulated battle.');
  await attempt('results defeat',async()=>{await click('Retry');await page.waitForFunction(()=>window.__mission?.deploying);await place(first);await page.locator('[data-deploy]:enabled').click();await command('lose');await page.getByRole('heading',{name:'Defeat',exact:true}).waitFor();await shot('screens/results-defeat-simulated.png','Real defeat UI after dev loss.');});
  await ctx.close();await context();await enter();await command('all');
- await click('Squad Management');await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');await shot('screens/squads-unassigned.png','Max-rank dev army in the actual hangar.');
+ await page.locator('[data-station="squads"]:not([data-off])').press('Enter');await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');await shot('screens/squads-unassigned.png','Max-rank dev army in the actual hangar.');
  const choose=async()=>{const p=await page.evaluate(()=>{const s=window.__hangar;const soldier=s.layout.formations.find(f=>f.id==='unassigned').slots[0];const p=s.camera.position.clone().set(soldier.x,.75,soldier.z).project(s.camera),r=s.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});await page.mouse.click(p.x,p.y);await wait(250);};
  await click('New squad');await shot('screens/squads-choose-leader.png','New squad leader selection.');await choose();for(let i=0;i<8;i++)await choose();await shot('screens/squads-recruit.png','Assembling a squad by direct soldier selection.');await click('Done');await shot('screens/squads-selected.png','Selected squad, compact bottom menu.');
  await click('Equip');await shot('screens/squads-equipment.png','Unlocked equipment and vehicles.');
@@ -101,6 +101,33 @@ try{
  for(const[name,type,count]of[['truck',0,3],['walker',1,2],['dozer',2,1]]){await page.goto(origin+'/?sandbox=1&flat=1&terrain=74319');await page.waitForFunction(()=>window.__battle?.ready);const p=await page.evaluate(({type,count})=>{const g=window.__battle;g.setPaused(true);g.restart(count,74319,74319);g.setPaused(true);const s=g.sim;s.weaponsEnabled=false;s.vehicles.crewRank.fill(10);s.queue({type:'deployVehicleCrew',vehicle:type,ids:Array.from(s.id.slice(0,count))});g.step(30);if(s.vehicles.count!==1)throw Error('Expected one vehicle');return{x:s.vehicles.x[0],y:type===1?1.6:.6,z:s.vehicles.z[0],yaw:s.vehicles.yaw[0]};},{type,count});for(const rear of[false,true]){await page.evaluate(({p,d,rear})=>{const r=window.__battle.renderer,a=p.yaw+.5+(rear?Math.PI:0);r.controls.minDistance=.1;r.controls.enableDamping=false;r.controls.target.set(p.x,p.y,p.z);r.camera.position.set(p.x+Math.sin(a)*d,p.y+d*.45,p.z+Math.cos(a)*d);r.controls.update();},{p,d:type===1?7:4,rear});await shot(`vehicles/${name}-${rear?'rear':'front'}.png`,'Actual '+name+', '+(rear?'rear':'front')+' oblique relative to hull yaw; staged crew.');}}
  await ctx.close();
  }
+ if(phases.includes('tanks')){
+  await context(1000,800);
+  for(const [name,type,height,distance] of [['zenobian-tank',3,.75,4.5],['sectoid-tank',4,.95,5.4],['terran-tank',5,1.15,6.4]]){
+   await attempt(name,async()=>{
+    await page.goto(origin+'/?sandbox=1&flat=1&terrain=74319');
+    await page.waitForFunction(()=>window.__battle?.ready);
+    await page.evaluate(type=>{
+     const g=window.__battle;g.restart(1,74319,74319);g.setPaused(true);
+     if(!g.sim.vehicles.spawnEmpty(0,0,0,type,{localId:'capture'}))throw Error('The authored tank did not spawn.');
+     g.renderer.update(g.sim,1,g.sim.time);
+     if(g.renderer.vehicleMeshes[type].body.count!==1||g.renderer.vehicleMeshes[type].turret.count!==1)throw Error('Missing body or turret instance.');
+    },type);
+    for(const rear of [false,true]){
+     await page.evaluate(({height,distance,rear})=>{
+      const {renderer:r,sim}=window.__battle,a=.5+(rear?Math.PI:0);
+      r.controls.minDistance=.1;r.controls.enableDamping=false;r.controls.target.set(0,height,0);
+      r.camera.position.set(Math.sin(a)*distance,height+distance*.42,Math.cos(a)*distance);r.controls.update();
+      r.camera.updateMatrixWorld();
+      const p=r.worldScreen(0,height,0),rect=r.webgl.domElement.getBoundingClientRect();
+      if(!p||r.pickVehicle(p.x+rect.left,p.y+rect.top,sim)!==0)throw Error('The hull could not be picked at its center.');
+     },{height,distance,rear});
+     await shot(`vehicles/${name}-${rear?'rear':'front'}.png`,'Actual capture-only '+name+', '+(rear?'rear':'front')+' oblique. Empty hull staged in the ordinary battle renderer.');
+    }
+   });
+  }
+  await ctx.close();
+ }
  if(phases.includes('explosions')){
  await context(1000,800);await page.goto(origin+'/?sandbox=1&flat=1&terrain=74319');await page.waitForFunction(()=>window.__battle?.ready);const p=await page.evaluate(()=>{const g=window.__battle;g.setPaused(true);g.restart(12,74319,74319);g.setPaused(true);const s=g.sim,p={x:s.x[0],y:s.y[0],z:s.z[0]};s.weaponsEnabled=false;s.queue({type:'explode',...p,radius:4,damage:35,impulse:10});g.step(4);if(s.totalExplosions!==1)throw Error('Explosion rejected');return p;});await page.evaluate(p=>{const r=window.__battle.renderer;r.controls.enableDamping=false;r.controls.minDistance=.1;r.controls.target.set(p.x,p.y+1,p.z);r.camera.position.set(p.x+7,p.y+6,p.z+9);r.controls.update();},p);await shot('effects/explosion-airborne.png','Actual accepted fireball/impulse, tick 4; valid 3D blast point.');await page.evaluate(()=>window.__battle.step(80));await shot('effects/casualties.png','Actual explosion aftermath at tick 84 (35 damage is nonlethal to a full-health soldier).');await ctx.close();
  }
@@ -126,7 +153,7 @@ try{
  }
  if(phases.includes('supplement')){
  await context();await enter();await command('all');await click('Settings');await click('Combat simulator');await page.waitForFunction(()=>window.__battle?.ready);await shot('screens/simulator-ready.png','Player-facing simulator opened from Settings, before Start simulation.');await click('Start simulation');await shot('screens/simulator-running.png','Player-facing simulator running with unlocked equipment.');await click('Back to menu');await click('Back');
- await click('Squad Management');await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');await click('New squad');
+ await page.locator('[data-station="squads"]:not([data-off])').press('Enter');await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');await click('New squad');
  const choose=async()=>{const p=await page.evaluate(()=>{const s=window.__hangar;const soldier=s.layout.formations.find(f=>f.id==='unassigned').slots[0];const p=s.camera.position.clone().set(soldier.x,.75,soldier.z).project(s.camera),r=s.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});await page.mouse.click(p.x,p.y);await wait(200);};await choose();for(let i=0;i<5;i++)await choose();await click('Done');
  await click('Equip');await page.locator('[data-action="item-sniper"]').click();const p=await page.evaluate(()=>{const s=window.__hangar,soldier=s.formation.slots[0],p=s.camera.position.clone().set(soldier.x,.75,soldier.z).project(s.camera),r=s.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});await page.mouse.click(p.x,p.y);await shot('screens/squads-equipped.png','Direct recipient equipped with a sniper rifle.');await page.keyboard.press('Escape');
  await click('Manage');for(const action of ['Add','Remove','Leader','Duplicate']){await click(action);await shot(`screens/squads-${action.toLowerCase()}.png`,'Actual squad '+action+' subpage; cancelled after capture.');await page.keyboard.press('Escape');if(action==='Add')await click('Manage');}

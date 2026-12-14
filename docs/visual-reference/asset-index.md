@@ -51,4 +51,5 @@ These are links to original files, not copies. Presence in this list alone does 
 - [src/assets/scout-jeep.glb](../../src/assets/scout-jeep.glb)
 - [src/assets/scout-jeep.json](../../src/assets/scout-jeep.json)
 - [src/assets/squad-hangar.glb](../../src/assets/squad-hangar.glb)
+- [src/assets/tank-models.json](../../src/assets/tank-models.json)
 - [src/assets/walker-concept-parts.json](../../src/assets/walker-concept-parts.json)

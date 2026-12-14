@@ -28,6 +28,7 @@ The December 10 [title](screens/title.png), [main menu](screens/main-menu.png), 
 
 ## Read before using
 
+- [Campaign asset expansion](campaign-expansion.md) records the new tank models, fleet Hangar, recovery summary and authoring controls.
 - [Observed style guide](style-guide.md): implemented appearance, including changes from historical references.
 - [Full screenshot catalog](catalog.md): every retained image with its purpose and capture conditions.
 - [Asset index](asset-index.md): links to existing source assets; no copied GLBs, textures, maps or marketing art.

@@ -40,6 +40,8 @@ Run the capture scripts sequentially because they share the manifest and stable 
 
 ## Manual local capture
 
+Use `VISUAL_PHASES=tanks` for the six staged tank views. Run `node scripts/campaign-expansion-smoke.mjs` and `node scripts/campaign-expansion-editor-smoke.mjs` for the campaign expansion screens. The scripts use isolated browser storage and route editor writes to an in-memory fixture.
+
 1. Run `npm run dev` and open the printed URL with `?frontend=ship`. If loopback is unavailable, use the automated disk-routing workflow above.
 2. Set a 390×844 portrait viewport at scale 1 for comparison; also check a wide desktop viewport. Wait for boot, ship arrival, cover fade, fonts and model loading to finish.
 3. Capture title → Start → Command & Control → planet preview → Attack → globe → selected mission → Deploy → cockpit → Launch → battle → results → capture receipt. Inspect Settings/audio, Armory at top and scrolled, Squad Management and its subpages.
