@@ -533,6 +533,20 @@ scene.add(jumpLight);
 // frame (the veil lifted every dark to a green-grey and, through the tone mapper's toe, desaturated the hull).
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0, 0.95);
 bloom.compositeMaterial.uniforms.bloomFactors.value = [1, 0.5, 0.18, 0.04, 0];
+// Bloom's blur spreads a single non-finite pixel (NaN or Inf from some shader at some camera angle) through its mips
+// into a flashing black box (seen near the Hangar station), so scrub the frame first: NaN to black, Inf clamped.
+const scrubPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (any(isnan(c))) c = vec4(0.0, 0.0, 0.0, 1.0);
+      gl_FragColor = clamp(c, 0.0, 64.0);
+    }`,
+});
+composer.addPass(scrubPass);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
