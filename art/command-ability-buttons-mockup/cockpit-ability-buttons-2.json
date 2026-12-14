@@ -1,0 +1,20 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-14T18:52:14.384Z",
+  "mode": "edit",
+  "prompt": "UI mockup edit of this mobile game cockpit screen (portrait phone). Keep everything exactly as it is: the battlefield view through the windshield, the cockpit frame, orange crystals, top HUD pill, sound and pause buttons, the purple arm and 'Rifle 100 aboard' tag, and the lime-green LAUNCH button at the bottom-left of the purple control panel.\n\nAdd FOUR new command-ability buttons on the purple/dark control panel at the bottom of the screen, on the opposite (RIGHT) side from the LAUNCH button, in a neat horizontal row sitting on the same console strip as LAUNCH. Each button is a small rounded-square dark plum button with a thin glowing outline, sized for a thumb, matching the game's existing button style (like the pause button at top-right).\n\nUse the exact icons from the reference image, one per button, left to right: 1) Plasma (lime green #8dff6a, three orbs on stalks over a ground line), 2) Smoke (pale lavender-grey #b9b4c4 cloud over a ground line), 3) Beam (cyan #7af0ff, two vertical beam lines with a down arrow and a ring at the base), 4) Drop pod (light grey #c9ccd6 rocket pod with thrust lines). Draw the icons as clean thin line-art strokes in their colour, with a tiny matching label under each icon: Plasma, Smoke, Beam, Drop pod. The button outline glows in the icon's colour. Crisp, legible, flat game UI, no other changes.",
+  "image": "cockpit-ability-buttons-2.png",
+  "sha256": "1e8887b95e12cac92751b4421f8a6c859c9610d54516ceb5e064c8f4dc149f39",
+  "size": "841x1870",
+  "width": 841,
+  "height": 1870,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\artifacts\\pluto-loop\\run-3\\cockpit-3.png",
+  "reference_images": [
+    "C:\\Users\\jeffr\\AppData\\Local\\Temp\\claude\\s\\354499989224\\scratchpad\\ability-icons.png"
+  ],
+  "codex_session_id": "01a275e5-2869-7001-8665-b1254fa0c2aa",
+  "duration_ms": 54088
+}
