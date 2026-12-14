@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-14T20:38:19.109Z",
+  "mode": "edit",
+  "prompt": "Edit only the control console at the bottom of this mobile game screen. Keep everything else exactly the same (battlefield, cockpit frame, crystals, HUD, sound and pause buttons, arm and Rifle tag, LAUNCH button). Also restore the coin icon in the top bar so it is a coin with an arrow-like mark, not a smiley face.\n\n1) Remove the fourth button (Drop pod, the rocket-pod icon) entirely, socket and all. Keep exactly three physical buttons: Plasma (lime orbs icon), Smoke (grey cloud icon), Beam (cyan beam icon), in that order, in the same chunky faceted keycap style recessed into the console. Spread the three evenly across the right side of the console, opposite LAUNCH, slightly larger if that fills the space nicely.\n2) Remove ALL text from the buttons: no 'Plasma', 'Smoke' or 'Beam' labels. The bronze riveted plates below the buttons stay as plain blank bronze trim, or merge into the button bases. Icons only.\nStylized low-poly faceted 3D, same lighting and perspective.",
+  "image": "cockpit-console-3buttons.png",
+  "sha256": "c8c28e3278cac2fffb6c7df6be63604a98e63fd6915911d248c0a4533217dc1b",
+  "size": "841x1870",
+  "width": 841,
+  "height": 1870,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-ability-buttons-mockup\\cockpit-console-buttons-2.png",
+  "reference_images": [],
+  "codex_session_id": "01a27646-42cb-7a32-a8e2-dcd19b3bc3b8",
+  "duration_ms": 54794
+}

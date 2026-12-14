@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-14T20:39:29.075Z",
+  "mode": "edit",
+  "prompt": "Edit only the middle console button (the Smoke button with the cloud icon) at the bottom of this mobile game screen. Keep everything else identical, including the other two buttons, the LAUNCH button, and the whole rest of the screen.\n\nShow the Smoke button in its SELECTED / active state: it is pressed down slightly deeper into its socket and lit up bright lime green (#b6ff3a, the same lime as the LAUNCH button and the ship's light strips). The keycap face glows lime from within, the cloud icon becomes a bright near-white-lime glowing inlay, the socket rim and bronze base around it catch a lime glow, and a soft lime light spills onto the console around it. Same chunky faceted low-poly 3D style, same perspective. No text.",
+  "image": "cockpit-console-3buttons-selected.png",
+  "sha256": "d408c7d6b9c70eaf925be5c4a0675b34f5803514fd6eac1407d73803427cd9e3",
+  "size": "841x1870",
+  "width": 841,
+  "height": 1870,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-ability-buttons-mockup\\cockpit-console-3buttons.png",
+  "reference_images": [],
+  "codex_session_id": "01a27647-87b8-7a00-9ef1-98b6850de721",
+  "duration_ms": 41032
+}
