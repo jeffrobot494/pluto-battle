@@ -138,6 +138,21 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   // Patrolling soldiers are added after the colliders are collected, so they never push the camera about.
   const crew = createRoomCrew(group);
   const collisionRay = new THREE.Raycaster(), rayOrigin = new THREE.Vector3(), rayDir = new THREE.Vector3();
+  // Meshes exported without normals (the crew bodies and visors) are flat-shaded by GLTFLoader from screen derivatives,
+  // which go non-finite at some angles; bloom then spreads the NaN pixel into a flashing black box. Bake flat normals.
+  const withNormals = new Map(); // shared geometry (the patrols reuse the crew's) is converted once
+  group.traverse(o => {
+    if (!o.isMesh || o.geometry.attributes.normal) return;
+    let g = withNormals.get(o.geometry);
+    if (!g) {
+      g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      g.computeVertexNormals(); // non-indexed: one face normal per triangle, the same flat look
+      withNormals.set(o.geometry, g);
+    }
+    o.geometry = g;
+    o.material.flatShading = false;
+    o.material.needsUpdate = true;
+  });
   group.traverse(o => {
     if (!o.isMesh) return;
     let m = o.material;
