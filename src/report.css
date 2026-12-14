@@ -199,11 +199,10 @@
 @container (max-width: 380px) { .mission-result[data-results] button.results-strip { gap: 8px; padding-inline: 10px; font-size: 14px; } .results-strip .results-word { display: none; } }
 @container (max-width: 290px) { .mission-result[data-results] button.results-strip { gap: 6px; padding-inline: 8px; font-size: 13px; } .results-strip .results-glyph { display: none; }
   .results-strip strong.results-title { font-size: .9rem; letter-spacing: .02em; } }
-/* B · two-line tab hugging the top left: "Victory · View report" above "2 dead · 236 cr · 14 ready". */
+/* B · two-line tab hugging the top left: "Victory ⌄" above "2 dead · 236 cr · 14 ready". */
 .mission-result[data-results] button.results-tab { width: fit-content; display: grid; gap: 3px; justify-items: start; padding: 7px 13px 8px; }
 .results-line { display: flex; align-items: center; gap: 7px; }
 .results-tab .results-title { font-size: 1.2rem !important; }
-.results-view { color: var(--accent); font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
 .results-figures { font-size: 1rem; }
 .results-sep { color: var(--dim); }
 .results-status:empty { display: none; }

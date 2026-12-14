@@ -3,7 +3,7 @@ import type { MissionResult } from './mission.ts';
 import { DEFAULT_PLANET, DIFFICULTY_NAMES, MAX_DIFFICULTY, validPreviewImage, type Campaign } from './content.ts';
 import { UPGRADES } from './upgrades.ts';
 import type { CaptureReceipt, PlanetRates, ResultActions } from './pluto-loop.ts';
-import { capturePromotions, captureTotals, compactCredits, honorPhrase, type HonorTally, type ResultAction, type ResultsLayout, type ResultsSummary } from './result-summary.ts';
+import { capturePromotions, captureTotals, compactCredits, honorPhrase, resultButtons, type HonorTally, type ResultAction, type ResultsLayout, type ResultsSummary } from './result-summary.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const safe = (value: unknown) => String(value).replace(/[&<>"']/g, char => entities[char]);
@@ -135,7 +135,7 @@ function saveNote(summary: ResultsSummary) {
 
 /**
  * The compact summary that every live result opens with: one tappable control that expands the detailed report.
- * `strip` (A): one line, "Victory · 2 dead · 236 cr · 0/14 promoted ⌄". `tab` (B): "Victory · View report ⌄" above
+ * `strip` (A): one line, "Victory · 2 dead · 236 cr · 0/14 promoted ⌄". `tab` (B): "Victory ⌄" (the chevron alone expands) above
  * "2 dead · 236 cr · 14 ready". Text and glyphs carry the meaning alongside colour.
  */
 export function compactResultsView(summary: ResultsSummary, layout: ResultsLayout) {
@@ -148,7 +148,7 @@ export function compactResultsView(summary: ResultsSummary, layout: ResultsLayou
   return layout === 'strip'
     ? `<button type="button" class="results-compact results-strip" data-expand aria-expanded="false" aria-label="${safe(label)}. Show report">${title}${deaths}${balance}${honorPart}${chevron('down')}</button>`
     : `<button type="button" class="results-compact results-tab" data-expand aria-expanded="false" aria-label="${safe(label)}. View report">
-        <span class="results-line">${title}<span class="results-sep" aria-hidden="true">·</span><span class="results-view">View report</span>${chevron('down')}</span>
+        <span class="results-line">${title}${chevron('down')}</span>
         <span class="results-line results-figures">${deaths}<span class="results-sep" aria-hidden="true">·</span>${balance}${honorPart ? `<span class="results-sep" aria-hidden="true">·</span>${honorPart}` : ''}</span></button>`;
 }
 
@@ -160,9 +160,9 @@ export function resultErrorView(error: string | undefined, retry: boolean) {
 export type PendingPrompt = { destination: ResultAction; outstanding: number };
 
 /**
- * The slim action area, always visible. After a non-final win Next Mission is the large filled button, first, with a
- * smaller outlined Return to Ship; otherwise one primary Return to Ship. Promote All (N) sits above it while two or more
- * awards wait (one waiting award: Promote, by name). With awards waiting, a chosen destination first asks inline.
+ * The slim action area, always visible. While awards wait it shows only Promote All (N) (one waiting award: Promote, by
+ * name); once none wait, Next Mission (large, filled, first) with a smaller outlined Return to Ship after a non-final win,
+ * otherwise one primary Return to Ship. See resultButtons: promotion and navigation are never offered together.
  */
 export function resultActionsView(summary: ResultsSummary, busy: boolean, prompt?: PendingPrompt) {
   const outstanding = summary.honors?.outstanding ?? [];
@@ -176,12 +176,14 @@ export function resultActionsView(summary: ResultsSummary, busy: boolean, prompt
       <div class="results-prompt-more"><button type="button" class="secondary" data-prompt="review"${disabled}>Review one by one</button>
       <button type="button" class="secondary" data-prompt="cancel"${disabled}>Cancel</button></div></div>`;
   }
-  const promote = outstanding.length > 1
-    ? `<button type="button" class="results-promote" data-results-promote="all"${disabled}>${starGlyph}Promote All (${outstanding.length})</button>`
-    : outstanding.length === 1 ? `<button type="button" class="results-promote" data-results-promote="${outstanding[0].soldier.id}"${disabled}>${starGlyph}Promote ${safe(outstanding[0].soldier.name)}</button>` : '';
-  const navDisabled = disabled;
-  const nav = summary.actions.map((action, i) => `<button type="button" class="${i === 0 ? 'primary' : 'secondary'}" data-result-action="${action}"${action === 'next' && !summary.nextReady ? ' disabled' : navDisabled}>${action === 'next' ? 'Next Mission' : 'Return to Ship'}</button>`).join('');
-  return `${promote ? `<div class="results-promote-row">${promote}</div>` : ''}<div class="results-nav" data-count="${summary.actions.length}">${nav}</div>`;
+  // resultButtons decides: Promote alone while awards wait, navigation only once none do. Never both.
+  const buttons = resultButtons(summary);
+  if (buttons.kind === 'promote') {
+    return `<div class="results-promote-row"><button type="button" class="results-promote" data-results-promote="${buttons.target}"${disabled}>${starGlyph}${buttons.target === 'all'
+      ? `Promote All (${buttons.count})` : `Promote ${safe(buttons.name)}`}</button></div>`;
+  }
+  const nav = buttons.actions.map((action, i) => `<button type="button" class="${i === 0 ? 'primary' : 'secondary'}" data-result-action="${action}"${action === 'next' && !summary.nextReady ? ' disabled' : disabled}>${action === 'next' ? 'Next Mission' : 'Return to Ship'}</button>`).join('');
+  return `<div class="results-nav" data-count="${buttons.actions.length}">${nav}</div>`;
 }
 
 /** The detailed report's credit ledger: the battle's own sums, then the saved balance reconciled against them. */

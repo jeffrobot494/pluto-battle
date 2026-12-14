@@ -72,10 +72,11 @@ try {
     return sim.result;
   });
   assert.equal(result, 'plutonians');
-  await page.locator('.primary[data-result-action="next"]:enabled').waitFor();
+  await page.locator('[data-results-promote]:enabled, .primary[data-result-action="next"]:enabled').first().waitFor();
   await shot('07-results');
   const promote = page.locator('[data-results-promote]:visible').first();
   if (await promote.isVisible()) await promote.click();
+  await page.locator('.primary[data-result-action="next"]:enabled').waitFor();
   await page.locator('.secondary[data-result-action="return"]').click();
   await page.locator('.bridge-label[data-status="won"]').waitFor({ state: 'attached' });
   assert.equal(await page.locator('.bridge-label[data-status="ready"]').count(), 1);

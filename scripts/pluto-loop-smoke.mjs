@@ -58,6 +58,10 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
       const next = button('[data-result-action="next"]');
       const back = button('[data-result-action="return"]');
       const primary = i === sites ? back : next;
+      // While awards wait only Promote shows; navigation appears once they are saved.
+      await page.locator('[data-results-promote], [data-result-action]').first().waitFor();
+      const awards = button('[data-results-promote]');
+      if (await awards.count()) { await awards.tap(); await awards.waitFor({ state: 'detached' }); }
       await primary.waitFor();
       await page.waitForFunction(() => document.querySelector('.mission-result .results-nav .primary:not(:disabled)'));
       await shot('results-' + i);

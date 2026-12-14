@@ -6,9 +6,10 @@
  * 1. Test Planet A, mission 1: a 14-way tie for the most kills (a fallen soldier outkills them and is excluded). The
  *    result opens minimized (no scrim, battlefield takes touches), in both layouts (?results=strip|tab over the same
  *    battle). Expand / collapse / Back, one individual promotion, then Promote All (13): one award save, one celebration.
- *    Next Mission is the large primary action, Return to Ship the smaller secondary.
- * 2. Next Mission opens mission 2 directly. Its win completes the planet: one primary Return to Ship. Choosing it with
- *    awards waiting asks inline; Promote All & Continue saves them, then returns once; the bridge shows the capture receipt.
+ *    While awards wait only Promote shows; once none wait, Next Mission is the large primary action, Return to Ship the
+ *    smaller secondary. Promote and Return/Next are never visible together.
+ * 2. Next Mission opens mission 2 directly. Its win completes the planet: Promote All alone, then one primary Return to
+ *    Ship, which returns once; the bridge shows the capture receipt.
  * 3. Test Planet B: a defeat (single Return to Ship, no awards), then a win with a very large balance and a capture bonus.
  *
  * Screenshots go to artifacts/pluto-loop/results/. PROMOTION_SKIP_BUILD=1 reuses the last bundle; PROMOTION_WIDTHS=390
@@ -148,16 +149,15 @@ try {
     await finish({ tie: 14 });
     assert.equal(await results.getAttribute('data-results'), 'tab', 'The tab is the default layout');
     assert.match(await compact.textContent(), /Victory.*1 dead.*cr.*14 ready/s);
-    assert.equal(await results.locator('.results-nav button').count(), 2);
-    assert.equal(await results.locator('.results-nav button').first().getAttribute('data-result-action'), 'next', 'Next Mission comes first');
-    const [nextBox, returnBox] = [await action('next').boundingBox(), await action('return').boundingBox()];
-    assert.ok(nextBox.width > returnBox.width && nextBox.height >= returnBox.height, 'Next Mission is the largest button');
-    assert.equal(await action('next').evaluate(node => node.classList.contains('primary')), true);
-    assert.equal(await action('return').evaluate(node => node.classList.contains('secondary')), true);
+    assert.equal(await results.locator('[data-result-action]').count(), 0, 'No Next Mission / Return to Ship while awards wait');
     assert.equal(await results.locator('[data-results-promote="all"]').textContent(), '★Promote All (14)');
     assert.equal(await page.locator('.battle-honors').count(), 0, 'No 3D honors while minimized');
     await bothLayouts('nonfinal-14-honorees', async layout => {
-      if (layout === 'tab') assert.match(await compact.textContent(), /Victory.*View report.*1 dead.*cr.*14 ready/s);
+      if (layout === 'tab') {
+        assert.match(await compact.textContent(), /Victory.*1 dead.*cr.*14 ready/s);
+        assert.doesNotMatch(await compact.textContent(), /View report/, 'the chevron alone expands the report');
+        assert.match(await compact.getAttribute('aria-label'), /View report/);
+      }
     });
     await setLayout('strip');
 
@@ -198,6 +198,11 @@ try {
     assert.deepEqual((await promoted()).filter(event => event.bulk).map(event => event.count), [13], 'one bulk award write for thirteen soldiers');
     assert.equal(await fanfares(), before + 2, 'one celebration for the whole batch');
     assert.equal(await results.locator('[data-results-promote]').count(), 0, 'nothing left to promote');
+    assert.equal(await results.locator('.results-nav button').first().getAttribute('data-result-action'), 'next', 'Next Mission comes first');
+    const [nextBox, returnBox] = [await action('next').boundingBox(), await action('return').boundingBox()];
+    assert.ok(nextBox.width > returnBox.width && nextBox.height >= returnBox.height, 'Next Mission is the largest button');
+    assert.equal(await action('next').evaluate(node => node.classList.contains('primary')), true);
+    assert.equal(await action('return').evaluate(node => node.classList.contains('secondary')), true);
     await page.screenshot({ path: `${shots}/nonfinal-all-promoted-${size}.png` });
     await tap(compact); await report.waitFor();
     assert.match(await report.locator('[data-honor-count]').textContent(), /14 promoted · 0 waiting/);
@@ -210,20 +215,20 @@ try {
     assert.equal(await page.locator('.mission-result[data-results]').count(), 0, 'The results are gone after navigation');
     await launch('test-ridge', 3);
     await finish({ tie: 2 });
-    assert.equal(await results.locator('.results-nav button').count(), 1, 'One action after the final win');
-    assert.equal(await action('return').evaluate(node => node.classList.contains('primary')), true, 'Return to Ship is primary');
+    // Awards waiting: only Promote All; Return to Ship appears once they are saved.
+    assert.equal(await results.locator('[data-result-action]').count(), 0, 'No Return to Ship while awards wait');
+    assert.equal(await results.locator('[data-results-promote="all"]').textContent(), '★Promote All (2)');
     await bothLayouts('final-victory');
     await setLayout('strip');
-    // Awards waiting: Return to Ship asks first; Back closes the question; Promote All & Continue goes once.
-    await tap(action('return'));
-    await results.locator('.results-prompt').waitFor();
-    await page.screenshot({ path: `${shots}/pending-honors-prompt-${size}.png` });
-    await page.keyboard.press('Escape');
-    await action('return').waitFor();
-    assert.equal(await results.locator('.results-prompt').count(), 0);
-    await tap(action('return'));
     const bulkBefore = (await promoted()).length, fanfaresBefore = await fanfares();
-    await tap(results.locator('[data-prompt="promote"]'));
+    await tap(results.locator('[data-results-promote="all"]'));
+    await settled();
+    await action('return').waitFor();
+    assert.equal(await results.locator('[data-results-promote]').count(), 0);
+    assert.equal(await results.locator('.results-nav button').count(), 1, 'One action after the final win');
+    assert.equal(await action('return').evaluate(node => node.classList.contains('primary')), true, 'Return to Ship is primary');
+    await page.screenshot({ path: `${shots}/final-victory-promoted-${size}.png` });
+    await tap(action('return'));
     // The bridge receipt: Planet captured, name, new equipment and hourly contribution, the empire total underneath.
     const receipt = page.locator('.bridge-receipt .capture-receipt');
     await receipt.waitFor();
@@ -265,8 +270,9 @@ try {
     await page.screenshot({ path: `${shots}/large-balance-expanded-${size}.png` });
     await tap(results.locator('[data-collapse]'));
     // Back on the bridge the receipt leads with the one-time capture bonus, already in the saved balance.
+    await tap(results.locator('[data-results-promote="all"]'));
+    await settled();
     await tap(action('return'));
-    await tap(results.locator('[data-prompt="promote"]'));
     await receipt.waitFor();
     assert.match(await receipt.locator('[data-receipt="grant"]').textContent(), /\+99,999 cr/);
     assert.match(await receipt.locator('[data-receipt="empire"]').textContent(), /\+20 cr\/hour.*\+2 Plutonians\/hour/s, 'two captured planets');
@@ -275,5 +281,5 @@ try {
     await receipt.waitFor({ state: 'detached' });
     assert.deepEqual(errors, []); await ctx.close();
   }
-  console.log('Promotions passed: compact results (strip/tab), expand/collapse/Back, one and bulk promotions, pending-honors prompt, Next Mission, final win, defeat, receipt at 390/320/1280px.');
+  console.log('Promotions passed: compact results (strip/tab), expand/collapse/Back, one and bulk promotions, Promote never beside Return/Next, Next Mission, final win, defeat, receipt at 390/320/1280px.');
 } finally { await browser.close(); }
