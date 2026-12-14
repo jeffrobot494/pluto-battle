@@ -6,8 +6,8 @@ export interface WorldAppearance { ground: string; rock: string; sky: string }
 export interface ExteriorWorld { id: string; appearance?: WorldAppearance }
 
 /** Status shapes on the table: each has its own ring (home hexagon, solid, half, gold with a crown, dashed). */
-export type MapBodyStatus = 'home' | 'available' | 'in-progress' | 'captured' | 'locked' | 'unavailable';
-export interface MapBody { id: string; kind: 'home' | 'planet'; label: string; status: MapBodyStatus; appearance?: WorldAppearance }
+export type MapBodyStatus = 'home' | 'available' | 'in-progress' | 'captured' | 'locked' | 'unavailable' | 'uncharted';
+export interface MapBody { id: string; kind: 'home' | 'planet' | 'uncharted'; label: string; status: MapBodyStatus; appearance?: WorldAppearance }
 export interface MapSite { id: string; label: string; status: 'ready' | 'won'; lat: number; lon: number }
 export interface GlobePose { yaw: number; pitch: number }
 /**

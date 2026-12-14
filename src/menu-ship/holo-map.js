@@ -556,7 +556,7 @@ export function createHoloMap(root, { holoPatch }) {
   function buildBodies(list) {
     disposeGroup(system);
     const destinations = [];
-    // Pair each destination with its authored slot (explicit first, then free fallback slots); spare slots go inert.
+    // Pair each destination with its authored slot (explicit first, then free fallback slots); uncharted worlds take the slots left over, and any still spare go inert.
     const used = new Set(), slotOf = new Map();
     for (const body of list) {
       const slot = SLOT_BY_ID[body.id];
@@ -583,6 +583,7 @@ export function createHoloMap(root, { holoPatch }) {
         const extra = extras++;
         holder.position.set(extra % 2 ? 0.46 : -0.46, 2.4 + extra * 0.47, -0.2);
       }
+      if (body?.kind === 'uncharted' && !authored) continue; // uncharted worlds only fill spare authored planets
 
       const mesh = new THREE.Group();
       holder.add(mesh);

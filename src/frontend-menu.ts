@@ -77,9 +77,9 @@ export function campaignMenu(controller: FrontendPresenter, state: FrontendState
 // ---------------------------------------------------------------------------------------------
 // The bridge map (ship presentation): the same data drives the hologram, its labels and their accessible buttons.
 // ---------------------------------------------------------------------------------------------
-export type BridgeBodyStatus = 'home' | 'available' | 'in-progress' | 'captured' | 'locked' | 'unavailable';
+export type BridgeBodyStatus = 'home' | 'available' | 'in-progress' | 'captured' | 'locked' | 'unavailable' | 'uncharted';
 export interface BridgeBody {
-  id: string; kind: 'home' | 'planet'; label: string; status: BridgeBodyStatus; statusLabel: string;
+  id: string; kind: 'home' | 'planet' | 'uncharted'; label: string; status: BridgeBodyStatus; statusLabel: string;
   appearance?: { ground: string; rock: string; sky: string }; campaign?: Campaign;
   /** The ship is here. */
   here: boolean; visited: boolean;
@@ -87,7 +87,9 @@ export interface BridgeBody {
 export interface BridgeSite { id: string; label: string; status: 'ready' | 'won'; statusLabel: string; lat: number; lon: number; index: number; details: string }
 
 const BODY_STATUS: Record<CampaignStatus, BridgeBodyStatus> = { Completed: 'captured', 'In progress': 'in-progress', Available: 'available', Locked: 'locked', Unavailable: 'unavailable' };
-const BODY_LABEL: Record<BridgeBodyStatus, string> = { home: 'Home', captured: 'Captured', 'in-progress': 'In progress', available: 'Available', locked: 'Locked', unavailable: 'Unavailable' };
+const BODY_LABEL: Record<BridgeBodyStatus, string> = { home: 'Home', captured: 'Captured', 'in-progress': 'In progress', available: 'Available', locked: 'Locked', unavailable: 'Unavailable', uncharted: 'Uncharted' };
+/** Worlds on the table with no campaign yet: tappable, but their preview is only "???". */
+export const UNCHARTED_WORLDS = 2;
 /** Display name for a location id: Pluto, or a campaign's `planet ?? name`. */
 export function locationName(controller: FrontendPresenter, location: string) {
   if (location === PLUTO) return 'Pluto';
@@ -103,7 +105,8 @@ export function bridgeBodies(controller: FrontendPresenter, { save, bridge }: Fr
     return { id: campaign.id, kind: 'planet' as const, label: campaign.planet ?? campaign.name, status,
       statusLabel: seen && status === 'available' ? 'Visited' : BODY_LABEL[status],
       appearance: campaign.appearance ?? DEFAULT_PLANET, campaign, here: bridge.location === campaign.id, visited: visited.has(campaign.id) };
-  })];
+  }), ...Array.from({ length: UNCHARTED_WORLDS }, (_, i): BridgeBody => ({ id: `uncharted-${i + 1}`, kind: 'uncharted', label: 'Uncharted world',
+    status: 'uncharted', statusLabel: BODY_LABEL.uncharted, here: false, visited: false }))];
 }
 /** Great-circle distance between two lat/lon points (radians). */
 const arc = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
@@ -141,6 +144,7 @@ export function bridgeSites(controller: FrontendPresenter, { save }: FrontendSta
 const rates = (value: PlanetRates) => `+${credits(value.creditsPerHour)}/h · +${value.recruitsPerHour} Plutonian${value.recruitsPerHour === 1 ? '' : 's'}/h`;
 /** A world's short preview on the bridge: art, difficulty, rewards and what it gives once captured. */
 export function bodyPreview(controller: FrontendPresenter, state: FrontendState, body: BridgeBody) {
+  if (body.kind === 'uncharted') return '<p class="bridge-uncharted" aria-label="Unknown">???</p>';
   if (body.kind === 'home') return `<p>Home system of the Plutonian fleet.${body.here ? ' The ship is holding position here.' : ''}</p>`;
   const campaign = body.campaign!;
   const captured = body.status === 'captured';

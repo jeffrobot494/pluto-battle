@@ -157,6 +157,7 @@
 .bridge-card p { margin: 2px 0; font-size: 13px; line-height: 1.35; }
 .bridge-card .campaign-block { padding: 8px; border: 1px solid var(--holo-dim); border-radius: 6px; background: var(--holo-tint-strong); }
 .bridge-card .campaign-preview img, .bridge-card .campaign-preview-placeholder { max-height: 96px; }
+.bridge-card p.bridge-uncharted { margin: 0; padding: 8px 0 16px; text-align: center; font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: 0.08em; }
 .bridge-card .mission-map { height: 120px; }
 .bridge-status { font: 700 11px/1 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--holo-soft); }
 .bridge-status[data-status="captured"], .bridge-status[data-status="won"] { color: #ffd36a; }

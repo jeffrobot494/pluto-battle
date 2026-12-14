@@ -46,6 +46,7 @@ const GLYPHS: Record<string, string> = {
   unavailable: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5"/></svg>',
   ready: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l5 5-5 5-5-5z" fill="currentColor"/></svg>',
   won: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 11V1.5h6l-1.5 2.2L9 6H3" fill="currentColor"/></svg>',
+  uncharted: '',
 };
 const STATIONS: [StationId, string][] = [['armory', 'Armory'], ['hangar', 'Hangar'], ['settings', 'Settings'], ['income', 'Income']];
 const isHangarSession = (screen: string) => screen === 'hangar' || screen === 'squads';
@@ -616,7 +617,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
           : '<p class="campaign-muted">Completed. This site stays on the map; it cannot be fought again.</p></div>'}</section>` : '';
     } else if (card?.kind === 'body' && !planetId) {
       const body = bodies.find(item => item.id === card!.id);
-      if (body) {
+      if (body?.kind === 'uncharted') {
+        panel = `<section class="bridge-card holo" data-lens="body" aria-label="${safe(body.label)}">
+          <header><h2></h2><button type="button" class="bridge-close" data-close-card aria-label="Close">×</button></header>
+          <div class="bridge-card-body bridge-preview">${bodyPreview(controller, state, body)}</div></section>`;
+      } else if (body) {
         const open = canTravel(controller, state, body.id);
         const action = body.kind === 'home'
           ? (body.here ? '<p class="campaign-muted">The ship is here.</p>' : `<button type="button" class="holo ship-start-mission" data-travel="${PLUTO}">Return Home</button>`)
@@ -632,7 +637,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     } else if (travelFailed) {
       panel = `<section class="bridge-card holo" role="alert"><p>Couldn't jump to ${safe(locationName(controller, travelFailed))}. The ship is still above ${safe(here)}.</p>
         <div class="bridge-actions"><button type="button" class="holo ship-start-mission" data-travel="${safe(travelFailed)}">Retry</button><button type="button" class="holo" data-back>Cancel</button></div></section>`;
-    } else if (!planetId && bodies.length === 1) {
+    } else if (!planetId && !bodies.some(body => body.kind === 'planet')) {
       panel = '<section class="bridge-card holo"><p>No worlds are charted yet. New campaigns will appear on this table.</p></section>';
     }
     const dock = planetId && sites && sites.length > 1 && !jumping
