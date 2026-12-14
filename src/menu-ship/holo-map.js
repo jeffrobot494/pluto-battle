@@ -24,8 +24,19 @@ const CAPTURED_DESATURATE = 0.65, CAPTURED_DIM = 0.8;
 /** Authored planets with no destination behind them (not tappable) are drawn fully grey. */
 const INERT = { amount: 1, dim: 0.7 };
 const CAPTURED = { amount: CAPTURED_DESATURATE, dim: CAPTURED_DIM };
-// The pale ash world represents Pluto. The other slots are used in campaign order.
-const PLANET_SLOTS = [6, 3, 1, 5, 7, 4, 2];
+// Authored room planet (ccmp_pN) per destination id: 1 blue/green earth, 2 rust, 3 orange sand, 4 violet ball,
+// 5 teal, 6 pale ash, 7 ringed gas giant. Destinations not listed take the free slots in FALLBACK_SLOTS order; slots
+// left over are inert. Ancient Terra takes slot 4, the one beside Pluto.
+const SLOT_BY_ID = {
+  'pluto': 6,
+  '4123333119-474400363-3153281688-1255250403': 1, // Zenobia IV: lush
+  '702732531-430726628-122970823-810878989': 3, // Sectoid Prime: dusty
+  '3771915158-661579380-3118479143-1294242304': 5, // Epsilon IV
+  '1091126003-1581441682-141015587-1023341455': 4, // Ancient Terra
+};
+const FALLBACK_SLOTS = [6, 3, 1, 5, 7, 4, 2];
+/** Slots repainted in code (the authored mesh is a plain ball): slot number -> look. */
+const SLOT_LOOK = { 4: 'radioactive' };
 const MODE_SECONDS = 0.8;
 const ease = (x) => x * x * (3 - 2 * x);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -202,6 +213,40 @@ function animateShipMarker(marker, frame, motion, t, pingFrom, pingTo) {
   pingMaterials[0].opacity = 0.4 * fade;
   pingMaterials[1].opacity = 0.75 * fade;
 }
+// Ancient Terra's radioactive look: a charcoal crust with lime glowing fissures, red canyons and a few yellow spots,
+// painted per facet so it keeps the faceted style. Cloned geometry and material: the shared GLB ones stay untouched.
+const RAD_CRUST = new THREE.Color(0x0b0c0d), RAD_CRUST_LIGHT = new THREE.Color(0x1c1e20), RAD_CANYON = new THREE.Color(0x9a2414);
+const RAD_GLOW = new THREE.Color(0.5, 1.1, 0.06), RAD_YELLOW = new THREE.Color(0.95, 0.8, 0.1);
+function radioactivePart(geometry, material, holoPatch) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  const pos = g.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const centre = new THREE.Vector3(), v = new THREE.Vector3();
+  g.computeBoundingBox();
+  const mid = g.boundingBox.getCenter(new THREE.Vector3());
+  for (let i = 0; i < pos.count; i += 3) {
+    centre.set(0, 0, 0);
+    for (let j = 0; j < 3; j++) centre.add(v.fromBufferAttribute(pos, i + j));
+    const d = centre.divideScalar(3).sub(mid).normalize();
+    // Two crossing wave fields: their zero lines make glowing fissures, their troughs canyons.
+    const a = Math.sin(d.x * 5.1 + d.y * 2.3 + 0.7) + Math.sin(d.z * 4.4 - d.y * 3.7);
+    const b = Math.sin(d.y * 6.3 + d.z * 1.9) * Math.cos(d.x * 3.3 - 1.1);
+    const k = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+    const c = Math.abs(a) < 0.09 ? RAD_GLOW : b > 0.8 ? RAD_YELLOW : a < -1.0 ? RAD_CANYON : k < 0.35 ? RAD_CRUST_LIGHT : RAD_CRUST;
+    for (let j = 0; j < 3; j++) colors.set([c.r, c.g, c.b], (i + j) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  // A fainter hologram rim than the other planets: the full lime rim would swamp the dark crust.
+  const m = holoPatch(material.clone(), 0.35);
+  m.vertexColors = true;
+  if (m.color) m.color.set(0xffffff);
+  if (m.emissive) { m.emissive.set(0x000000); m.emissiveIntensity = 1; }
+  if (m.map) m.map = null;
+  m.flatShading = true;
+  if (m.roughness !== undefined) { m.roughness = 1; m.metalness = 0; }
+  m.needsUpdate = true;
+  return { geometry: g, material: m };
+}
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
   if (!map) return null;
@@ -225,7 +270,8 @@ export function createHoloMap(root, { holoPatch }) {
 
   // Reuse the original spheres, continents, bands, rings and halos from the room GLB.
   // Keep the authored orientation so the red planet sits on the commander’s side of the table.
-  const authoredPlanets = PLANET_SLOTS.map(number => {
+  const authoredPlanets = new Map(FALLBACK_SLOTS.map(number => [number, authoredPlanet(number)]));
+  function authoredPlanet(number) {
     const bob = map.getObjectByName(`map-planet${number}-bob`);
     const body = bob?.children.find(mesh => mesh.name.startsWith(`ccmp_p${number}_`));
     if (!body) return null;
@@ -236,8 +282,11 @@ export function createHoloMap(root, { holoPatch }) {
     const parts = bob.children
       .filter(mesh => mesh.name.startsWith(`ccmp_p${number}`) || mesh.name.startsWith(`ccmp_halo${number}_`))
       .map(mesh => ({ geometry: mesh.geometry, material: mesh.material, matrix: toOrigin.clone().multiply(mesh.matrixWorld) }));
+    if (SLOT_LOOK[number] === 'radioactive') {
+      for (const part of parts) if (part.geometry === body.geometry) Object.assign(part, radioactivePart(part.geometry, part.material, holoPatch));
+    }
     return { origin, radius, parts };
-  });
+  }
   map.traverse(o => { if (o.isMesh && DECORATIVE.test(o.name)) o.visible = false; });
 
   const globeHolder = new THREE.Group(); globeHolder.name = 'holo-map-globe-holder'; globeHolder.position.y = sunHeight + 0.05; group.add(globeHolder);
@@ -286,18 +335,32 @@ export function createHoloMap(root, { holoPatch }) {
   function buildBodies(list) {
     disposeGroup(system);
     const destinations = [];
-    const count = Math.max(list.length, authoredPlanets.length);
-    for (let i = 0; i < count; i++) {
-      const body = list[i], authored = authoredPlanets[i];
-      if (!body && !authored) continue;
+    // Pair each destination with its authored slot (explicit first, then free fallback slots); spare slots go inert.
+    const used = new Set(), slotOf = new Map();
+    for (const body of list) {
+      const slot = SLOT_BY_ID[body.id];
+      if (slot && authoredPlanets.get(slot) && !used.has(slot)) { used.add(slot); slotOf.set(body, slot); }
+    }
+    for (const body of list) {
+      if (slotOf.has(body)) continue;
+      const slot = FALLBACK_SLOTS.find(n => authoredPlanets.get(n) && !used.has(n));
+      if (slot) { used.add(slot); slotOf.set(body, slot); }
+    }
+    const entries = [
+      ...list.map(body => ({ body, authored: authoredPlanets.get(slotOf.get(body)) ?? null })),
+      ...FALLBACK_SLOTS.filter(n => authoredPlanets.get(n) && !used.has(n)).map(n => ({ body: null, authored: authoredPlanets.get(n) })),
+    ];
+    let extras = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const { body, authored } = entries[i];
       const radius = authored?.radius ?? BODY_RADIUS;
       const holder = new THREE.Group();
       if (authored) {
         const offset = authored.origin.clone().sub(group.position);
         holder.position.copy(offset);
       } else {
-        const extra = i - authoredPlanets.length;
-        holder.position.set(i % 2 ? 0.46 : -0.46, 2.4 + Math.max(0, extra) * 0.47, -0.2);
+        const extra = extras++;
+        holder.position.set(extra % 2 ? 0.46 : -0.46, 2.4 + extra * 0.47, -0.2);
       }
 
       const mesh = new THREE.Group();
