@@ -52,6 +52,8 @@ Use `VISUAL_PHASES=tanks` for the six staged tank views. Run `node scripts/campa
 
 The campaign-loop browser test can refresh the fixture sequence with `npm run build:browser-fixture` and `node scripts/pluto-loop-smoke.mjs`. It writes screenshots into `artifacts/pluto-loop/run-2`. `node scripts/bridge-review.mjs` exercises travel, rear sites, and tap regions and also captures the authored single-site globe. Review files before copying them into the library. Label borrowed missions and seeded outcomes in the manifest.
 
+Run `node scripts/income-smoke.mjs` for the 390×844 staggered payout and 320×568 pending time captures in `artifacts/income-smoke/`. Review those files before copying them into `screens/`. The script seeds captured planets in an isolated standalone build, and the credit packs appear disabled.
+
 ## Review and verification
 
 Run `node scripts/index-visual-reference.mjs` after capture. It checks PNG signatures/dimensions, image-to-manifest coverage, all authored level IDs, local Markdown links and source/image hashes, then writes `catalog.md`, `asset-index.md` and `verification.json`. Missing files, broken links, page errors and outstanding capture failures fail verification; a valid file header does not prove the intended visual state. Run `python scripts/review-visual-reference.py` (Pillow required) to decode every image and create disposable review contact sheets under `artifacts/visual-reference-review/`.

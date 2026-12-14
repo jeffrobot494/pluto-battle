@@ -62,20 +62,20 @@ try {
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const button = name => page.getByRole('button', { name, exact: true });
-    await page.goto(origin + '/?empty-fixture');
+    await page.goto(origin + '/?empty-fixture&squads');
     await button('Squads').click();
     await page.waitForFunction(() => window.__hangar);
     await page.getByText('No soldiers in army', { exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.__hangar.layout.formations.map(f => f.slots.length)), [0]);
     await button('Back').click();
-    await page.goto(origin);
+    await page.goto(origin + '/?squads');
     await button('Campaign').click();
     await page.getByRole('button', { name: `${fixture.campaigns[0].name}, Available`, exact: true }).click();
     await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
     assert.deepEqual(await page.evaluate(() => window.__hangar.layout.formations.map(f => f.slots.length)), [100], 'Campaign troops replace the empty hangar without creating demo squads.');
     assert.ok(await page.getByText('Preview army', { exact: true }).count() === 0);
     // Reload with a persisted-roster fixture, then exercise the full formation navigation.
-    await page.goto(origin + '/?roster-fixture');
+    await page.goto(origin + '/?roster-fixture&squads');
     await button('Squads').click();
     await page.waitForFunction(() => window.__hangar);
     assert.deepEqual(await page.evaluate(() => window.__hangar.layout.formations.map(f => f.slots.length)), [64, 36, 16, 124]);
@@ -108,7 +108,7 @@ try {
     await button('Back').click();
     if (viewport.width === 412) {
       reopenName = 'Vanguard';
-      await page.goto(origin + '/?roster-fixture');
+      await page.goto(origin + '/?roster-fixture&squads');
       await page.route('**/squad-hangar-*.glb', route => route.fulfill({ status: 404 }));
       await button('Squads').click();
       await page.getByText('Hangar could not load. Please go back and try again.', { exact: true }).waitFor();
@@ -121,9 +121,9 @@ try {
     await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
     assert.ok((await page.locator('.hangar-current').innerText()).startsWith(reopenName), 'Reopening preserves the last focused squad.');
     await button('Back').click();
-    await page.goto(origin);
+    await page.goto(origin + '/?squads');
     await exerciseSquadManagement(page, viewport);
-    await page.goto(origin + '/?equipment-fixture');
+    await page.goto(origin + '/?equipment-fixture&squads');
     await exerciseSquadEquipment(page, viewport);
     assert.deepEqual(errors, []);
     await ctx.close();

@@ -2039,6 +2039,20 @@
       },
       "url": "editor (isolated browser fixture)",
       "captureKind": "viewport screenshot"
+    },
+    {
+      "file": "screens/income-390.png",
+      "note": "Income workstation with two captured planets on staggered payout times. Standalone browser fixture with a seeded save.",
+      "viewport": { "width": 390, "height": 844 },
+      "url": "/?frontend=ship&income-fixture=staggered",
+      "captureKind": "viewport screenshot"
+    },
+    {
+      "file": "screens/income-pending-320.png",
+      "note": "Income workstation waiting for trusted time with two captured planets. Narrow portrait standalone fixture.",
+      "viewport": { "width": 320, "height": 568 },
+      "url": "/?frontend=ship&income-fixture=pending",
+      "captureKind": "viewport screenshot"
     }
   ],
   "failures": [],

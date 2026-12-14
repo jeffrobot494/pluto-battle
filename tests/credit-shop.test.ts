@@ -32,14 +32,14 @@ function fakeShop(options: { cancel?: boolean; failConsume?: number } = {}) {
   } satisfies CreditShop & { server: number; purchases: number };
   return shop;
 }
-async function fixture(shop?: CreditShop) {
+async function fixture(shop?: CreditShop, screen: 'armory' | 'income' = 'armory') {
   const store = await CampaignStore.open(memoryCampaignStorage(), content);
   const sessions: FrontendSessions = { async mission() {}, async simulator() {}, close() {} };
   let ids = 0;
   const controller = new FrontendController(content, store, sessions,
     { view() {}, event() {}, checkpoint() {}, describePlayer() {} }, () => `ref-${++ids}`, shop);
   controller.start();
-  await controller.navigate('armory');
+  await controller.navigate(screen);
   await settle();
   return { controller, store };
 }
@@ -66,7 +66,7 @@ test('a cancelled checkout changes nothing', async () => {
   assert.equal(JSON.stringify(store.save), before);
 });
 
-test('an interrupted consume is finished on the next Armory visit without adding credits twice', async () => {
+test('the Income shop finishes an interrupted Armory checkout without adding credits twice', async () => {
   const shop = fakeShop({ failConsume: 1 });
   const { controller, store } = await fixture(shop);
   const before = store.save.army.credits;
@@ -75,7 +75,7 @@ test('an interrupted consume is finished on the next Armory visit without adding
   assert.equal(store.save.army.credits, before + 500, 'credits are saved before the server consume');
   assert.deepEqual(store.save.creditClaim, { referenceId: 'ref-1', amount: 500 });
   await controller.navigate('campaign');
-  await controller.navigate('armory');
+  await controller.navigate('income');
   await settle(); await settle();
   assert.equal(store.save.creditClaim, undefined);
   assert.equal(store.save.army.credits, before + 500);
@@ -91,8 +91,19 @@ test('credits bought before a reload are collected when the Armory opens', async
   assert.equal(shop.server, 0);
 });
 
-test('without the RUN shop the packs are refused', async () => {
-  const { controller, store } = await fixture();
+test('Income uses the same checkout and returns to its caller', async () => {
+  const shop = fakeShop();
+  const { controller, store } = await fixture(shop, 'income');
+  const before = store.save.army.credits;
+  await controller.buyCredits('credits_5000');
+  assert.equal(store.save.army.credits, before + 5000);
+  assert.equal(shop.server, 0);
+  assert.equal(await controller.back(), 'back');
+  assert.equal(controller.state.screen, 'home');
+});
+
+test('without the RUN shop the Income packs are refused', async () => {
+  const { controller, store } = await fixture(undefined, 'income');
   const before = store.save.army.credits;
   assert.equal(controller.canBuyCredits, false);
   await controller.buyCredits('credits_500');

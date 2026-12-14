@@ -73,6 +73,11 @@
 .ship-panel .armory-offer { flex-wrap: wrap; }
 .ship-panel .armory-offer > div { flex: 1 1 12em; min-width: 0; }
 .ship-panel .armory-batches { display: flex; flex-wrap: wrap; }
+.ship-panel.ship-income { padding: 8px; }
+.ship-income .campaign-block { gap: 4px; padding: 8px 10px; }
+.ship-income .campaign-block p, .ship-income .campaign-block h2 { margin: 0; }
+.ship-income .armory-credits button { min-height: 44px; margin: 0; padding-inline: 7px; gap: 4px; letter-spacing: 0; }
+.ship-income .armory-credits button .ui-icon { width: 15px; height: 15px; }
 .ship-panel .campaign-status { color: var(--holo); font-weight: 700; font-size: 13px; }
 .ship-list { display: grid; gap: 10px; }
 .ship-list button.holo { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 10px; animation: none; }
@@ -213,10 +218,12 @@
 .ship-menu-ui[data-split] .ship-panel { flex: 0 1 auto; max-height: 50%; margin-top: auto; }
 /* Settings and the Armory fill the whole space under their bar instead (the workstation shows behind them). */
 .ship-menu-ui[data-split] .ship-panel.ship-panel-fill { flex: 1 1 auto; max-height: none; margin-top: 0; }
+.ship-menu-ui[data-split] .ship-panel.ship-income { max-height: 68%; }
 @media (min-aspect-ratio: 1/1) {
   .ship-menu-ui[data-split] { inset: 0 0 0 50%; }
   .ship-menu-ui[data-split] .bridge-card, .ship-menu-ui[data-split] .bridge-card[data-lens="body"], .ship-menu-ui[data-split] .ship-panel { max-height: none; }
   .ship-menu-ui[data-split] .ship-panel { flex: 1 1 auto; }
+  .ship-menu-ui[data-split] .ship-panel.ship-income { flex: 0 1 auto; max-height: none; }
   /* The pane's bar ends at the window's edge, so the floating sound button moves out of the phone column with it. */
   :root:has(.ship-menu-ui[data-split]) .game-audio-floating { right: calc(max(env(safe-area-inset-right), var(--rundot-safe-area-right, 0px)) + 12px); }
 }

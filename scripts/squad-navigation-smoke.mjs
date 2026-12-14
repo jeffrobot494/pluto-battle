@@ -38,7 +38,7 @@ try {
     };
     // Recruiting is tapping (or boxing) unassigned soldiers; there is no Add 5 button.
     const recruit = async count => { for (let i = 0; i < count; i++) await chooseLeader(); };
-    await page.goto(origin);
+    await page.goto(origin + '/?squads');
     await button('Squads').click(); await settled();
     await button('New squad').click();
     await page.keyboard.press('Escape'); await settled();

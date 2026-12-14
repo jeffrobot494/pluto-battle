@@ -41,6 +41,33 @@ export function empireRates(save: Pick<CampaignSave, 'incomeByCampaign'>, _libra
   return { creditsPerHour, recruitsPerHour };
 }
 
+/** The workstation's forecast uses the first hourly boundary shared by the earliest source(s). */
+export function incomeOverview(save: Pick<CampaignSave, 'army' | 'completed' | 'incomeByCampaign'>, library: Library) {
+  const records = { ...save.incomeByCampaign };
+  // Legacy captures will start with these same rates at their first trusted settlement.
+  for (const id of save.completed) {
+    if (!Object.hasOwn(records, id)) records[id] = { throughMs: null, ...campaignRates(library.campaigns.find(campaign => campaign.id === id)) };
+  }
+  const sources = Object.entries(records).map(([id, record]) => {
+    const campaign = library.campaigns.find(item => item.id === id);
+    return { ...record, name: campaign?.planet ?? campaign?.name ?? `Uncharted planet (${id})` };
+  });
+  let next: { at: number; credits: number; recruits: number; planets: string[] } | undefined;
+  for (const source of sources) {
+    if (source.throughMs === null || (!source.creditsPerHour && !source.recruitsPerHour)) continue;
+    const at = source.throughMs + HOUR_MS;
+    if (!Number.isSafeInteger(at)) continue;
+    if (!next || at < next.at) next = { at, credits: 0, recruits: 0, planets: [] };
+    if (at !== next.at) continue;
+    next.credits += source.creditsPerHour;
+    next.recruits += source.recruitsPerHour;
+    next.planets.push(source.name);
+  }
+  const room = Math.max(0, MAX_ARMY - save.army.soldiers.length);
+  return { sources, rates: empireRates({ incomeByCampaign: records }),
+    next: next && { ...next, recruits: Math.min(room, next.recruits), armyLimited: next.recruits > room } };
+}
+
 const safe = (value: number) => {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error('Income could not be calculated safely.');
   return value;

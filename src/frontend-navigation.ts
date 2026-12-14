@@ -2,7 +2,7 @@
 import { snapshotSquadView, type SquadViewContext } from './squad-screen-state.ts';
 export type MissionContext = { planetId: string; missionId: string };
 export type MenuRoute =
-  | { id: 'home' | 'campaign' | 'armory' }
+  | { id: 'home' | 'campaign' | 'armory' | 'income' }
   | { id: 'planet'; planetId: string }
   | ({ id: 'mission-details' } & MissionContext);
 export type OpenRoute = MenuRoute | { id: 'squads' | 'hangar' | 'simulator'; selectedId?: string };

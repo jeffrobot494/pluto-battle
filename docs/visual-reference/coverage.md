@@ -9,6 +9,7 @@ This library captures implemented state on the local working tree, including pre
 | Area | Retained evidence |
 | --- | --- |
 | Primary frontend | Ship title, Command & Control, historical Settings/audio, reset confirmation and fresh/scrolled Armory, locked/completed/reopened progression, mission selection/details |
+| Income | Side-right Command & Control workstation, staggered income at 390×844, and pending trusted time at 320×568. Standalone browser fixture with seeded conquests. |
 | Deployment and battle | Empty/placed troops, soldier-type controls, enemy labels, running HUD, battle menu, live retreat warning, simulated victory/defeat, live victory and accepted campaign victory |
 | Squads | Unassigned and selected formations, new leader/assembly, equipment selection and equipped recipient, manage, add/remove/leader/duplicate, rename and delete confirmation |
 | Simulator | Player-facing ready/running states, unrestricted development sandbox, tuning groups, equipment/roster/AI pages where exposed, audio panel, diagnostics, soldier list/card, standalone replay controls |

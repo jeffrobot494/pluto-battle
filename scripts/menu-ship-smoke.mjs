@@ -1,5 +1,5 @@
 // Walks the ship main menu on a phone viewport: title → Start (C&C window dive) → main menu → Campaigns → mission →
-// battle → back out, plus Armory, Settings and Squad Management with Back. Screenshots go to the folder given as the
+// battle → back out, plus Armory, Settings and Income with Back. Screenshots go to the folder given as the
 // first argument (default: test-results/menu-ship). Run from the repo root: node scripts/menu-ship-smoke.mjs [outDir]
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
@@ -42,12 +42,12 @@ try {
   await openStation('Armory'); await page.getByRole('heading', { name: 'Armory' }).waitFor(); await shot('05-armory');
   await tap('Back'); await atTable();
 
-  await openStation('Squads');
-  await page.waitForTimeout(300); await shot('06-squads-green');
-  await page.waitForTimeout(3000); await shot('07-squads');
+  assert.equal(await station.getByRole('button', { name: 'Squads', exact: true }).count(), 0);
+  await openStation('Income'); await page.getByRole('heading', { name: 'Income' }).waitFor();
+  await shot('06-income');
   await page.keyboard.press('Escape');
   await atTable();
-  await page.waitForTimeout(800); await shot('08-back-from-squads');
+  await page.waitForTimeout(800); await shot('07-back-from-income');
 
   const planet = page.locator('.bridge-label[data-status="available"]').first();
   await planet.focus(); await page.keyboard.press('Enter');
