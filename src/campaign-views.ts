@@ -9,9 +9,8 @@ import { capturePromotions, captureTotals, compactCredits, honorPhrase, resultBu
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const safe = (value: unknown) => String(value).replace(/[&<>"']/g, char => entities[char]);
 export const credits = (value: number) => `${value.toLocaleString()} cr`;
-/** An amount with the credit symbol after it, as HTML ("1,250₵"); `large` for the credit pack buttons. Keep `credits` for plain text such as aria-labels. */
-export const creditAmount = (value: number, large = false) =>
-  `<span class="credit-amount">${value.toLocaleString()}${creditSymbolSvg(large ? 'credit-symbol credit-symbol-large' : 'credit-symbol')}</span>`;
+/** An amount with the credit symbol after it, as HTML ("1,250₵"). Keep `credits` for plain text such as aria-labels. */
+export const creditAmount = (value: number) => `<span class="credit-amount">${value.toLocaleString()}${creditSymbolSvg()}</span>`;
 export const upgradeName = (id: string) => UPGRADES.find(item => item.id === id)?.name ?? id;
 /** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name (campaign selection and victory). */
 export const rewardBadge = (id: string) => {

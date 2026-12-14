@@ -169,7 +169,7 @@ function creditPacks(shop: boolean, income = false) {
   const note = income ? (shop ? '' : 'Available in the RUN app.') : (shop ? 'Add credits to your war chest.' : 'Credit packs can be bought in the RUN app.');
   return `<article class="campaign-block armory-offer armory-credits"><div><h2>${title}</h2>
     ${note ? `<p class="campaign-muted">${note}</p>` : ''}</div>
-    <div class="armory-batches">${CREDIT_PACKS.map(pack => `<button type="button" data-buy-credits="${pack.itemId}" aria-label="Buy ${credits(pack.credits)} for ${pack.price}" ${shop ? '' : 'disabled'}>${creditAmount(pack.credits, true)} · ${pack.price}</button>`).join('')}</div></article>`;
+    <div class="armory-batches">${CREDIT_PACKS.map(pack => `<button type="button" data-buy-credits="${pack.itemId}" aria-label="Buy ${credits(pack.credits)} for ${pack.price}" ${shop ? '' : 'disabled'}>${creditAmount(pack.credits)} · ${pack.price}</button>`).join('')}</div></article>`;
 }
 
 const plutonians = (count: number) => `${count.toLocaleString()} Plutonian${count === 1 ? '' : 's'}`;
