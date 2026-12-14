@@ -39,7 +39,7 @@ export const DEFAULT_TUNING = {
   tankArmorLaser: TANK_ARMOR.laser, tankArmorBallistic: TANK_ARMOR.ballistic, tankArmorCannon: TANK_ARMOR.cannon,
   tankArmorExplosive: TANK_ARMOR.explosive, tankArmorImpact: TANK_ARMOR.impact,
   zenobianTankHealth: 900, zenobianTankSpeed: 6, zenobianTankReverseSpeed: 3, zenobianTankTurnRate: 1.1, zenobianTankRange: 26, zenobianTankDamage: 80, zenobianTankInterval: 1, zenobianTankSplashDamage: 12, zenobianTankSplashRadius: 1.2,
-  sectoidTankHealth: 1200, sectoidTankSpeed: 4.5, sectoidTankReverseSpeed: 2, sectoidTankTurnRate: 0.85, sectoidTankRange: 28, sectoidTankDamage: 120, sectoidTankInterval: 1.4, sectoidTankSplashDamage: 18, sectoidTankSplashRadius: 1.6,
+  sectoidTankHealth: 1000, sectoidTankSpeed: 4.5, sectoidTankReverseSpeed: 2, sectoidTankTurnRate: 0.85, sectoidTankRange: 28, sectoidTankDamage: 120, sectoidTankInterval: 1.4, sectoidTankSplashDamage: 18, sectoidTankSplashRadius: 1.6,
   terranTankHealth: 1500, terranTankSpeed: 3, terranTankReverseSpeed: 1.5, terranTankTurnRate: 0.6, terranTankRange: 32, terranTankDamage: 200, terranTankInterval: 2.2, terranTankSplashDamage: 25, terranTankSplashRadius: 2,
   plasmaCost: 2.4, plasmaCooldown: 25, plasmaDelay: 4, plasmaDuration: 1.2, plasmaDamage: 150, plasmaImpulse: 14,
   smokeCost: 0.2, smokeCooldown: 20, smokeDelay: 2, smokeDuration: 8,
