@@ -150,6 +150,23 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   void import('./menu-ship/ship-scene.js').then(async ({ createShipScene }) => {
     if (disposed) return;
     scene = createShipScene(view);
+    // A planet or globe close-up sits in the screen's free area: under the top bar, above (portrait) or beside
+    // (landscape) the pane. Measured live, so the framing follows the card's real size; held still during a jump.
+    let lensArea: { left: number; top: number; right: number; bottom: number } | null = null;
+    scene.setLensArea(() => {
+      if (jumping) return lensArea;
+      const box = view.getBoundingClientRect();
+      if (!box.width || !box.height) return null;
+      const area = { left: 0, top: 0, right: box.width, bottom: box.height };
+      const bar = ui.querySelector('.ship-bar')?.getBoundingClientRect();
+      const pane = ui.querySelector('.bridge-card, .ship-panel')?.getBoundingClientRect();
+      if (pane && pane.height) {
+        if (box.width > box.height && pane.left - box.left > box.width * 0.3) area.right = Math.min(area.right, pane.left - box.left);
+        else area.bottom = Math.min(area.bottom, pane.top - box.top);
+      }
+      if (bar && bar.height && bar.left - box.left < area.right - 1) area.top = Math.max(area.top, bar.bottom - box.top);
+      return (lensArea = area);
+    });
     scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
     scene.on('left', () => { phase = 'title'; fadeNext = true; closeCard(); render(); });
     scene.on('select', selection => {

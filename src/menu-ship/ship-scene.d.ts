@@ -75,6 +75,7 @@ export interface ShipScene {
   focusBody(id: string | null, options?: { seconds?: number }): Promise<boolean>;
   /** Close-up on the globe, framed like a planet close-up (`seconds: 0` snaps, e.g. under the jump vortex). */
   focusGlobe(options?: { seconds?: number }): Promise<boolean>;
+  setLensArea(fn: (() => { left: number; top: number; right: number; bottom: number } | null) | null): void;
   /** Close-up on a workstation's screen, or back to the room (null). */
   focusStation(id: StationId | null, options?: { seconds?: number }): Promise<boolean>;
   /** What the close-up lens is on, if anything. */

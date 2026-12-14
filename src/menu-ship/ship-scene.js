@@ -705,8 +705,21 @@ const LENS_FILL = { body: 0.62, globe: 0.62, station: 0.95 };
 // Portrait: the share of the view's height the subject gets at the top; the pane takes the rest. A planet's preview
 // card is tall, so a planet gets a smaller strip (keep in step with .bridge-card[data-lens=body] in menu-ship.css).
 const LENS_TOP = { body: 0.36, globe: 0.5, station: 0.5 };
+// A planet or the globe is framed in the screen's measured free area instead (below the top bar, above the pane), when
+// the menu reports one: `lensArea()` gives { left, top, right, bottom } in CSS px of the view. Eased so a pane that
+// changes size moves the subject smoothly.
+let lensArea = null;
+const lensFree = { ready: false, l: 0, t: 0, r: 1, b: 1 };
+function stepLensFree(dt) {
+  const w = screen.clientWidth, h = screen.clientHeight, a = w && h ? lensArea?.() : null;
+  if (!a || a.right - a.left < w * 0.2 || a.bottom - a.top < h * 0.15) { lensFree.ready = false; return; }
+  const k = lensFree.ready ? 1 - Math.exp(-dt * 8) : 1;
+  lensFree.l += (a.left / w - lensFree.l) * k; lensFree.t += (a.top / h - lensFree.t) * k;
+  lensFree.r += (a.right / w - lensFree.r) * k; lensFree.b += (a.bottom / h - lensFree.b) * k;
+  lensFree.ready = true;
+}
 const lens = { goal: null, p: 1, seconds: LENS_SECONDS, from: null, cur: null, resolve: null, settled: true };
-const lensPose = () => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), shift: 0, top: 0.5 });
+const lensPose = () => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), shift: 0, top: 0.5, fx: 0, fy: 0 });
 const lensCentre = new THREE.Vector3(), lensDir = new THREE.Vector3(), lensBase = lensPose(), lensGoalPose = lensPose();
 let stationTargets = []; // [{ id, center, normal, width }] in the room model's space (set when the room loads)
 /** Point the lens at `goal` ({ kind: 'body' | 'globe' | 'station', id }) or back at the room (null). Resolves when there. */
@@ -715,7 +728,7 @@ function setLens(goal, seconds = LENS_SECONDS) {
   return new Promise((resolve) => {
     const same = goal && lens.goal && goal.kind === lens.goal.kind && goal.id === lens.goal.id;
     if (same || (!goal && !lens.goal && lens.p >= 1)) { lens.resolve = null; resolve(true); return; }
-    lens.from = lens.cur ? { position: lens.cur.position.clone(), quaternion: lens.cur.quaternion.clone(), shift: lens.cur.shift, top: lens.cur.top } : null;
+    lens.from = lens.cur ? { position: lens.cur.position.clone(), quaternion: lens.cur.quaternion.clone(), shift: lens.cur.shift, top: lens.cur.top, fx: lens.cur.fx, fy: lens.cur.fy } : null;
     lens.goal = goal;
     lens.settled = false;
     lens.seconds = seconds;
@@ -745,12 +758,17 @@ function lensGoalFor(goal, base, out) {
   const landscape = camera.aspect > 1;
   // Half-extent of the focus region in NDC-y units (the full view is 2 high and 2 * aspect wide).
   const top = LENS_TOP[goal.kind];
-  const region = landscape ? Math.min(1, camera.aspect / 2) : Math.min(top, camera.aspect);
+  const free = goal.kind !== 'station' && lensFree.ready;
+  // Free area: half-extents in NDC-y units (2 = the view's height), and its centre as the offset of the view's centre.
+  const region = free ? Math.min(lensFree.b - lensFree.t, (lensFree.r - lensFree.l) * camera.aspect)
+    : landscape ? Math.min(1, camera.aspect / 2) : Math.min(top, camera.aspect);
   const distance = radius / (Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * region * fill);
   out.position.copy(lensCentre).addScaledVector(lensDir, distance);
   out.quaternion.setFromRotationMatrix(lookM.lookAt(out.position, lensCentre, UP));
   out.shift = 1;
   out.top = top;
+  out.fx = free ? 0.5 - (lensFree.l + lensFree.r) / 2 : landscape ? 0.25 : 0;
+  out.fy = free ? 0.5 - (lensFree.t + lensFree.b) / 2 : landscape ? 0 : (1 - top) / 2;
   return true;
 }
 function stepLens(dt) {
@@ -760,6 +778,7 @@ function stepLens(dt) {
     return;
   }
   lensBase.position.copy(camera.position); lensBase.quaternion.copy(camera.quaternion); lensBase.shift = 0;
+  stepLensFree(dt);
   const goal = lens.goal && lensGoalFor(lens.goal, lensBase, lensGoalPose) ? lensGoalPose : lensBase;
   lens.p = Math.min(1, lens.p + dt / lens.seconds);
   const k = ease(lens.p), from = lens.from ?? lensBase;
@@ -768,14 +787,17 @@ function stepLens(dt) {
   pose.quaternion.slerpQuaternions(from.quaternion, goal.quaternion, k);
   pose.shift = THREE.MathUtils.lerp(from.shift, goal.shift, k);
   pose.top = goal === lensBase ? from.top ?? 0.5 : THREE.MathUtils.lerp(from === lensBase ? goal.top : from.top ?? 0.5, goal.top, k);
+  // The offset's direction: a lens leaving for the room keeps its last one while the shift fades out.
+  const ox = goal === lensBase ? from.fx : from === lensBase ? goal.fx : THREE.MathUtils.lerp(from.fx, goal.fx, k);
+  const oy = goal === lensBase ? from.fy : from === lensBase ? goal.fy : THREE.MathUtils.lerp(from.fy, goal.fy, k);
+  pose.fx = ox; pose.fy = oy;
   if (lens.p >= 1 && lens.resolve) { const done = lens.resolve; lens.resolve = null; done(true); }
   if (!lens.goal && lens.p >= 1) { lens.cur = null; lens.from = null; if (camera.view?.enabled) camera.clearViewOffset(); return; }
   camera.position.copy(pose.position);
   camera.quaternion.copy(pose.quaternion);
   const w = screen.clientWidth, h = screen.clientHeight;
   if (w && h && pose.shift > 0.0005) {
-    const landscape = w > h;
-    camera.setViewOffset(w, h, landscape ? pose.shift * w / 4 : 0, landscape ? 0 : pose.shift * h * (1 - pose.top) / 2, w, h);
+    camera.setViewOffset(w, h, pose.shift * pose.fx * w, pose.shift * pose.fy * h, w, h);
   } else if (camera.view?.enabled) camera.clearViewOffset();
   if (lens.p >= 1 && !lens.settled) {
     lens.settled = true;
@@ -1688,6 +1710,8 @@ return {
   /** Close-up on the globe, framed like a planet close-up (seconds 0: at once, e.g. under the jump vortex). */
   focusGlobe: ({ seconds = LENS_SECONDS } = {}) => setLens({ kind: 'globe', id: 'globe' }, seconds),
   /** Close-up on a workstation's screen, or back to the room camera (null). */
+  /** Where planet and globe close-ups go: a function giving the free area { left, top, right, bottom } in CSS px of the view, or null. */
+  setLensArea(fn) { lensArea = fn; },
   focusStation: (id, { seconds = 0.9 } = {}) => setLens(id ? { kind: 'station', id } : null, seconds),
   /** What the lens is on: { kind, id } or null. */
   get focus() { return lens.goal ? { ...lens.goal } : null; },
