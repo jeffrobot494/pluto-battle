@@ -490,8 +490,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const key = JSON.stringify([bodies.map(b => [b.id, b.status, b.here]), planetId, sites?.map(s => [s.id, s.status]), selectedId, state.bridge.location]);
     if (key === mapKey) return;
     mapKey = key; mapToken++;
-    // Campaign worlds can be tapped for a preview even when travel is locked, but only open ones get the aim hint.
-    reticle.setPlanets(bodies.filter(body => body.campaign && canTravel(controller, state, body.id)).map(body => body.id));
+    // Campaign worlds can be tapped for a preview even when travel is locked, but only open ones get the aim hint, and
+    // never the one the ship is already at.
+    reticle.setPlanets(bodies.filter(body => body.campaign && !body.here && canTravel(controller, state, body.id)).map(body => body.id));
     const planet = planetId ? bodies.find(body => body.id === planetId) : undefined;
     const mapView: MapView = Object.freeze({
       token: mapToken, mode: planet && sites ? 'globe' as const : 'system' as const, location: state.bridge.location, selectedId,
