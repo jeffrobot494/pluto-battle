@@ -1,0 +1,18 @@
+{
+  "pixmith_version": "0.6.1",
+  "created_at": "2026-12-14T20:47:37.840Z",
+  "mode": "edit",
+  "prompt": "Edit only the selected middle console button (the glowing Smoke button with the cloud icon) at the bottom of this mobile game screen. Change its glow colour from lime green to a bright electric purple / violet (#c45cff, with hot near-white lavender in the brightest centre). The keycap face glows purple from within, the cloud icon is a bright white-lavender glowing inlay, the socket rim and bronze base catch a purple glow, and soft purple light spills onto the console around it. It stays pressed slightly into its socket. Make the purple saturated and luminous so it clearly reads as lit and selected against the dark plum console. Remove any lime tint from that button and from the console around it. Keep everything else identical: the other two buttons, the lime LAUNCH button, and the rest of the screen. No text.",
+  "image": "cockpit-console-3buttons-selected-purple.png",
+  "sha256": "213c652ee818d019476cf3aca7576385bc8fb52fe7061b79ebc403796dc493c6",
+  "size": "841x1870",
+  "width": 841,
+  "height": 1870,
+  "requested_size": "auto",
+  "background": "auto",
+  "has_alpha": false,
+  "source_image": "C:\\Users\\jeffr\\Documents\\my-games\\mobile-games\\pluto-battle\\art\\command-ability-buttons-mockup\\cockpit-console-3buttons-selected.png",
+  "reference_images": [],
+  "codex_session_id": "01a2764e-c832-7900-9044-97054cfd559a",
+  "duration_ms": 54829
+}
