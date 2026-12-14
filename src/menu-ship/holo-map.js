@@ -5,7 +5,7 @@
 // The table only draws and picks; the 2D frontend owns the cards, and every pick is reported as an id.
 import * as THREE from 'three';
 import { hashString, planetGeometry, plutoGeometry } from './world-bodies.js';
-import { SHIP_ORBIT_TILT, shipOrbitAngle, shipOrbitFrame } from './ship-orbit.js';
+import { shipOrbitAngle, shipOrbitAxes, shipOrbitFrame } from './ship-orbit.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS } from '../config.ts';
 
@@ -13,8 +13,9 @@ const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE 
 const DECORATIVE = /^ccmp_(p\d|halo\d|reticle|marker|stems)/;
 const BODY_RADIUS = 0.21, GLOBE_RADIUS = 0.78;
 const SUN_SCALE = 0.5;
-// Gap between the ship's orbit and the top of the planet's captured pennant (map units, before the system scales).
-const SHIP_ORBIT_CLEARANCE = 0.12;
+// The ship marker's scale on the map, its model length, and the gap it keeps from worlds (map units, before the
+// system scales).
+const SHIP_SCALE = 0.35, SHIP_LENGTH = 0.36, SHIP_ORBIT_GAP = 0.015;
 // Captured worlds: a camera-facing halo in the player's colour (a perfect circle, unlike the authored tilted orbit rings)
 // with a gold pennant planted on top (the gold of won sites and captured labels). The planet's own colours are washed
 // out so open targets stand out.
@@ -377,7 +378,8 @@ export function createHoloMap(root, { holoPatch }) {
     return { yaw, pitch: best };
   }
 
-  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), camLocal = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), camLocal = new THREE.Vector3();
+  const sunBounds = new THREE.Box3(), cameraTurn = new THREE.Quaternion();
   function project(worldPoint, camera, rect) {
     tmp.copy(worldPoint).project(camera);
     return { x: (tmp.x + 1) / 2 * rect.width, y: (1 - tmp.y) / 2 * rect.height, z: tmp.z };
@@ -484,22 +486,36 @@ export function createHoloMap(root, { holoPatch }) {
         at.mesh.getWorldPosition(tmp);
         group.worldToLocal(tmp);
         const scale = system.scale.x;
-        // Orbit the occupied world, clear of the planet and its captured halo and pennant (the far half of the
-        // orbit passes above them on screen, the near half below).
-        const r = at.radius * at.holder.scale.x;
-        const reach = at.badge ? r * 1.4 + Math.max(0.1, r * 0.75) : r * 1.2;
-        const orbitRadius = (reach + SHIP_ORBIT_CLEARANCE) / Math.sin(SHIP_ORBIT_TILT) * scale;
-        const frame = shipOrbitFrame(shipOrbitAngle(t, motion));
         group.getWorldQuaternion(markerParentRotation).invert();
         shipMarker.quaternion.copy(markerParentRotation).multiply(camera.quaternion);
+        // Orbit the occupied world clear of the planet and its halo (the pennant tip may peek past behind), but short
+        // of the sun and every other world as seen on the camera plane: the map is crowded on a portrait phone.
+        const keepOut = at.radius * at.holder.scale.x * (at.badge ? 1.4 : 1.1) * scale;
+        const toCamera = cameraTurn.copy(shipMarker.quaternion).invert();
+        const obstacles = [];
+        const addObstacle = (world, radius) => {
+          group.worldToLocal(tmp2.copy(world)).sub(tmp).applyQuaternion(toCamera);
+          obstacles.push({ dx: tmp2.x, dy: tmp2.y, radius });
+        };
+        for (const b of bodies) {
+          if (b === at) continue;
+          addObstacle(b.mesh.getWorldPosition(camLocal), b.radius * b.holder.scale.x * (b.badge ? 1.4 : 1) * scale);
+        }
+        if (sunMesh && sunBob?.visible !== false) {
+          sunBounds.setFromObject(sunMesh);
+          addObstacle(sunBounds.getCenter(camLocal), sunBounds.getSize(tmp3).x * 0.5 * 1.2); // the spikes reach past the gold body;
+        }
+        const shipHalf = SHIP_LENGTH * 0.5 * SHIP_SCALE * scale, gap = SHIP_ORBIT_GAP * scale;
+        const { across, upDown } = shipOrbitAxes({ keepOut, shipHalf, gap, obstacles, preferred: (keepOut + shipHalf + gap) * 1.3 });
+        const frame = shipOrbitFrame(shipOrbitAngle(t, motion), across, upDown);
         const [ox, oy, oz] = frame.position;
-        const bob = motion ? 0.03 * Math.sin(t * 2.3) : 0;
-        tmp2.set(ox * orbitRadius, oy * orbitRadius + bob * scale, oz * orbitRadius).applyQuaternion(shipMarker.quaternion);
+        const bob = motion ? 0.01 * Math.sin(t * 2.3) : 0;
+        tmp2.set(ox, oy + bob * scale, oz).applyQuaternion(shipMarker.quaternion);
         shipMarker.position.copy(tmp).add(tmp2);
-        shipMarker.scale.setScalar(0.72 * scale);
+        shipMarker.scale.setScalar(SHIP_SCALE * scale);
         shipPing.position.copy(tmp);
         shipPing.quaternion.copy(shipMarker.quaternion);
-        animateShipMarker(shipMarker, frame, motion, t, (reach + 0.03) * scale, orbitRadius * 0.85);
+        animateShipMarker(shipMarker, frame, motion, t, keepOut + 0.02 * scale, Math.max(keepOut + 0.04 * scale, Math.min(across, upDown) - shipHalf));
       }
     },
     /**
