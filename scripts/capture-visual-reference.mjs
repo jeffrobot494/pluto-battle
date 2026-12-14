@@ -104,7 +104,26 @@ try{
  }
  if(phases.includes('vehicles')){
  await context(1000,800);
- for(const[name,type,count]of[['truck',0,3],['walker',1,2],['dozer',2,1]]){await page.goto(origin+'/?sandbox=1&flat=1&terrain=74319');await page.waitForFunction(()=>window.__battle?.ready);const p=await page.evaluate(({type,count})=>{const g=window.__battle;g.setPaused(true);g.restart(count,74319,74319);g.setPaused(true);const s=g.sim;s.weaponsEnabled=false;s.vehicles.crewRank.fill(10);s.queue({type:'deployVehicleCrew',vehicle:type,ids:Array.from(s.id.slice(0,count))});g.step(30);if(s.vehicles.count!==1)throw Error('Expected one vehicle');return{x:s.vehicles.x[0],y:type===1?1.6:.6,z:s.vehicles.z[0],yaw:s.vehicles.yaw[0]};},{type,count});for(const rear of[false,true]){await page.evaluate(({p,d,rear})=>{const r=window.__battle.renderer,a=p.yaw+.5+(rear?Math.PI:0);r.controls.minDistance=.1;r.controls.enableDamping=false;r.controls.target.set(p.x,p.y,p.z);r.camera.position.set(p.x+Math.sin(a)*d,p.y+d*.45,p.z+Math.cos(a)*d);r.controls.update();},{p,d:type===1?7:4,rear});await shot(`vehicles/${name}-${rear?'rear':'front'}.png`,'Actual '+name+', '+(rear?'rear':'front')+' oblique relative to hull yaw; staged crew.');}}
+ for(const[name,type,count,y,d]of[['truck',0,3,.6,4],['walker',1,2,1.6,7],['dozer',2,1,.9,5.4]]){
+  await page.goto(origin+'/?sandbox=1&flat=1&terrain=74319');
+  await page.waitForFunction(()=>window.__battle?.ready);
+  const p=await page.evaluate(({type,count,y})=>{
+   const g=window.__battle;
+   g.setPaused(true);g.restart(count,74319,74319);g.setPaused(true);
+   const s=g.sim;s.weaponsEnabled=false;s.vehicles.crewRank.fill(10);
+   s.queue({type:'deployVehicleCrew',vehicle:type,ids:Array.from(s.id.slice(0,count))});g.step(30);
+   if(s.vehicles.count!==1)throw Error('Expected one vehicle');
+   return{x:s.vehicles.x[0],y,z:s.vehicles.z[0],yaw:s.vehicles.yaw[0]};
+  },{type,count,y});
+  for(const rear of[false,true]){
+   await page.evaluate(({p,d,rear})=>{
+    const r=window.__battle.renderer,a=p.yaw+.5+(rear?Math.PI:0);
+    r.controls.minDistance=.1;r.controls.enableDamping=false;r.controls.target.set(p.x,p.y,p.z);
+    r.camera.position.set(p.x+Math.sin(a)*d,p.y+d*.45,p.z+Math.cos(a)*d);r.controls.update();
+   },{p,d,rear});
+   await shot(`vehicles/${name}-${rear?'rear':'front'}.png`,'Actual '+name+', '+(rear?'rear':'front')+' oblique relative to hull yaw; staged crew.');
+  }
+ }
  await ctx.close();
  }
  if(phases.includes('tanks')){

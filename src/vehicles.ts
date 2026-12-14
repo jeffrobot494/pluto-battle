@@ -11,7 +11,7 @@ import { TruckTrace } from './truck-trace.ts';
 import { TruckRecovery } from './truck-recovery.ts';
 import { TruckFields, TruckGraph, needsTruckGraph } from './truck-navigation.ts';
 import type { Navigation } from './navigation.ts';
-import { isWalker, angleDelta, DRIVER, GUNNER, isGround, Maneuver, MAX_REACH, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK_TYPE, WALKER_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
+import { isWalker, angleDelta, DOZER_TYPE, DRIVER, GUNNER, isGround, Maneuver, MAX_REACH, PASSENGER, PULL_AWAY, SEAT_COUNT, TRUCK_TYPE, WALKER_TYPE, VEHICLE_TYPES } from './vehicle-types.ts';
 import type { WorldObjectRef } from './world-collision.ts';
 import type { TuningKey } from './tuning.ts';
 
@@ -782,13 +782,15 @@ export class VehicleFleet {
   private boardRecruits(v: number) {
     if (!this.hasReservation(v)) return;
     const sim = this.sim, speed = this.speed(v);
+    // A recruit approaching head-on must be able to board from outside the Dozer's blade.
+    const reach = this.type[v] === DOZER_TYPE ? this.boardingReach(v) : BOARD_REACH;
     for (let role = 0; role < this.seatCount(v); role++) {
       const k = v * SEAT_COUNT + role, i = this.reservedSlots[k];
       if (i < 0) continue;
       const distance = Math.hypot(this.x[v] - sim.x[i], this.z[v] - sim.z[i]);
       if (sim.waitingForGo[i] || sim.hp[i] <= 0 || !this.onFoot(i) || this.seat(v, role) >= 0 || sim.time >= this.reservedUntil[k]
         || distance > sim.tuning.truckRecruitRadius * 1.4 || this.seat(v, DRIVER) >= 0 && !this.canWaitForPickup(v)) this.release(v, role);
-      else if (distance <= BOARD_REACH + sim.radius[i] && Math.abs(this.y[v] - sim.y[i]) < 0.6 && sim.grounded[i]
+      else if (distance <= reach + sim.radius[i] && Math.abs(this.y[v] - sim.y[i]) < 0.6 && sim.grounded[i]
         && speed <= sim.tuning.truckBoardingSpeed) {
         this.board(v, role, i);
         if (role === DRIVER) { this.blocked[v] = 1; this.due[v] = sim.time; this.urgent[v] = 1; }

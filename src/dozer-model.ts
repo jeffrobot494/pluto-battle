@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DOZER } from './vehicle-types.ts';
+import { DOZER_BASE_HULL, DOZER_SCALE } from './vehicle-types.ts';
 
 /**
  * Placeholder dozer until the real model is built (art/MODELING.md): a chassis box, an engine hood, an open cab
- * roof on two posts over the driver's seat, a front blade and four wheels, sized from DOZER.hull. One merged mesh
+ * roof on two posts over the driver's seat, a front blade and four wheels. One merged mesh
  * with linear vertex colors, so it draws as one instanced call and takes the team tint like the truck. +Z is forward; Y=0 is ground contact.
  */
 export function dozerGeometry() {
-  const { halfWidth: w, halfLength: l, bottom, top } = DOZER.hull;
+  const { halfWidth: w, halfLength: l, bottom, top } = DOZER_BASE_HULL;
   const part = (geometry: THREE.BufferGeometry, hex: string, x: number, y: number, z: number) => {
     geometry.translate(x, y, z);
     const color = new THREE.Color(hex), count = geometry.getAttribute('position').count, colors = new Float32Array(count * 3);
@@ -29,6 +29,7 @@ export function dozerGeometry() {
     parts.push(part(new THREE.CylinderGeometry(wheel, wheel, wheelWidth, 14).rotateZ(Math.PI / 2), '#2b2b2e', side * (w - wheelWidth / 2), wheel, z));
   }
   const merged = mergeGeometries(parts)!;
+  merged.scale(DOZER_SCALE, DOZER_SCALE, DOZER_SCALE);
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
   return merged;

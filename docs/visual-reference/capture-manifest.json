@@ -1613,7 +1613,9 @@
       "viewport": {
         "width": 1000,
         "height": 800
-      }
+      },
+      "capturedAt": "2026-12-14T13:15:47.648Z",
+      "procedure": "Vehicles phase of scripts/capture-visual-reference.mjs, restricted to the resized Dozer, Chromium SwiftShader."
     },
     {
       "file": "vehicles/dozer-rear.png",
@@ -1623,7 +1625,9 @@
       "viewport": {
         "width": 1000,
         "height": 800
-      }
+      },
+      "capturedAt": "2026-12-14T13:15:47.648Z",
+      "procedure": "Vehicles phase of scripts/capture-visual-reference.mjs, restricted to the resized Dozer, Chromium SwiftShader."
     },
     {
       "file": "units/enemy-default.png",
