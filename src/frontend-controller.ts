@@ -26,7 +26,7 @@ import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, t
 export const FRONTEND_DESTINATIONS = [
   { id: 'campaign', label: 'Campaign' },
   { id: 'armory', label: 'Armory' },
-  { id: 'squads', label: 'Squads' },
+  { id: 'squads', label: 'Hangar' },
   { id: 'simulator', label: 'Simulator' },
 ] as const;
 export type FrontendDestination = typeof FRONTEND_DESTINATIONS[number]['id'];
@@ -274,7 +274,7 @@ export class FrontendController {
             change: async command => {
               await this.trackWrite(this.store.commit(previous => {
                 if (this.disposed || this.screen !== 'squads' || key !== this.squadSession) throw new Error('This squad screen is closed.');
-                if (previous.revision !== revision) throw new Error('The army changed. Reopen Squads to continue.');
+                if (previous.revision !== revision) throw new Error('The army changed. Reopen the Hangar to continue.');
                 if (command.type === 'give-equipment' && !new Set<string>(battleUnlocks(previous)).has(command.item)) throw new Error('This equipment is still locked.');
                 if (command.type === 'form-vehicles' && !new Set<string>(battleUnlocks(previous)).has(command.vehicle)) throw new Error('This vehicle is still locked.');
                 if ('item' in command) return assignSquadEquipment(previous, command);

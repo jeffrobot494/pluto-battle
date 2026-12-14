@@ -519,6 +519,23 @@ export function createHoloMap(root, { holoPatch }) {
       const edge = project(tmp2.clone().add(camLocal.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(GLOBE_RADIUS * globeHolder.scale.x)), camera, rect);
       return { x: c.x, y: c.y, radius: Math.hypot(edge.x - c.x, edge.y - c.y) };
     },
+    /**
+     * Where a system body is drawn (world position into `out`) and its drawn radius in world units, for the camera's
+     * planet focus; null if there is no such body.
+     */
+    bodyFocus(id, out) {
+      const b = bodies.find(item => item.id && item.id === id);
+      if (!b) return null;
+      b.mesh.getWorldPosition(out);
+      return b.radius * b.holder.getWorldScale(tmp).x;
+    },
+    /** The globe's centre (world, into `out`) and its radius at full size, for framing it. */
+    globeFocus(out) {
+      globeHolder.getWorldPosition(out);
+      return GLOBE_RADIUS * group.getWorldScale(tmp).x;
+    },
+    /** Finish a system/globe change at once (under the jump vortex, where the grow animation would be hidden anyway). */
+    settleMode() { modeBlend = modeGoal; },
     get frame() { return { discTop, discRadius, sunHeight, centre: centre.toArray() }; },
     get bodies() { return bodies.flatMap(b => b.id ? [b.id] : []); },
     get sites() { return sites.map(s => s.id); },

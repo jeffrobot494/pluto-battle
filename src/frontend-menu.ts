@@ -1,6 +1,6 @@
 import { VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
 import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
-import { STARTER_CAMPAIGN_ID, campaignStatus, missionStatus, openCampaigns, wonMissions, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
+import { STARTER_CAMPAIGN_ID, campaignStatus, missionStatus, openCampaigns, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
 import { campaignRates, ownedRates, INCOME_CATCH_UP_HOURS } from './income.ts';
 import { PLUTO, type PlanetRates } from './pluto-loop.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
@@ -139,16 +139,18 @@ export function bridgeSites(controller: FrontendPresenter, { save }: FrontendSta
   });
 }
 const rates = (value: PlanetRates) => `+${credits(value.creditsPerHour)}/h · +${value.recruitsPerHour} Plutonian${value.recruitsPerHour === 1 ? '' : 's'}/h`;
-/** A world's short preview on the bridge: art, difficulty, missions, rewards and what it gives once captured. */
+/** A world's short preview on the bridge: art, difficulty, rewards and what it gives once captured. */
 export function bodyPreview(controller: FrontendPresenter, state: FrontendState, body: BridgeBody) {
   if (body.kind === 'home') return `<p>Home system of the Plutonian fleet.${body.here ? ' The ship is holding position here.' : ''}</p>`;
-  const campaign = body.campaign!, won = wonMissions(state.save, campaign.id).length, total = campaign.levels.length;
+  const campaign = body.campaign!;
   const captured = body.status === 'captured';
   const rate = captured ? ownedRates(state.save, campaign.id) ?? campaignRates(campaign) : campaignRates(campaign);
   const income = rate.creditsPerHour || rate.recruitsPerHour ? rates(rate) : '';
-  return `${campaignPreview(campaign)}
-    ${facts([['Missions', `${won} of ${total} won`], ...(income ? [[captured ? 'Contributes' : 'Once captured', income] as [string, string]] : [])])}
-    ${campaign.rewards?.length ? `<p class="campaign-reward"><span>${captured ? 'Equipment won' : 'Equipment reward'}</span>${campaign.rewards.map(rewardBadge).join('')}</p>` : ''}`;
+  const rows: [string, string][] = [
+    ...(income ? [[captured ? 'Contributes' : 'Once captured', income] as [string, string]] : []),
+    ...(campaign.rewards?.length ? [[captured ? 'Equipment won' : 'Equipment reward', `<span class="campaign-reward">${campaign.rewards.map(rewardBadge).join('')}</span>`] as [string, string]] : []),
+  ];
+  return `${campaignPreview(campaign)}${rows.length ? facts(rows) : ''}`;
 }
 /** Why a locked world is locked: the starter campaign gates every other one. */
 export function lockedReason(controller: FrontendPresenter) {

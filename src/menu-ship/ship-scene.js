@@ -17,6 +17,8 @@ import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../mothership-arms.ts';
 import { MothershipRings } from '../mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
 import { createExterior } from './exterior.js';
+import { createJumpVortex, JUMP_STAGES, jumpEnd, jumpLevels, jumpPeak } from './jump-vortex.js';
+import { createStationScreens, placeFrontStations } from './station-screens.js';
 import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior, createRoomLights } from './room-view.js';
 
 const SHIP_FILES = {
@@ -483,8 +485,13 @@ function ensureRoom(section) {
   return roomLoads[section.key] ??= loadModel(section.interiorFile).then(async (gltf) => {
     if (disposed) return;
     const ship = current;
+    placeFrontStations(gltf.scene); // Armory and Hangar stand between the front windows
     section.roomModel = createModelInterior(gltf.scene, ship.sceneRoot, new Set([...section.shellMeshes, ...(section.roof?.meshes ?? [])]), ship.roomLights);
     ship.sceneRoot.add(section.roomModel.group);
+    // Three workstation screens are the menus (ARMORY, HANGAR, SETTINGS); the room group sits at the model origin, so
+    // their positions are in the ship model's space.
+    section.stations = createStationScreens(section.roomModel.group);
+    stationTargets = section.stations.stations;
     section.roomModel.update(0);
     // The ticker ring names the screen being shown; only the campaign map exists so far.
     section.roomModel.setTicker('Cartologia Solara', true);
@@ -513,6 +520,15 @@ function ensureRoom(section) {
 // Bloom so the lime lights and engines glow.
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+// The jump (jump-vortex.js): its vortex and shock ring are out in space ahead of the ship; its white-out pass goes before
+// the bloom, so the flash and the green lightning glow.
+const vortex = createJumpVortex();
+scene.add(vortex.group);
+composer.addPass(vortex.pass);
+// The vortex's light on the room: purple from ahead, with a green kick when its lightning strikes.
+const jumpLight = new THREE.DirectionalLight(0x8a4dff, 0);
+jumpLight.position.set(0, 40, 400);
+scene.add(jumpLight);
 // Tight glow: radius 0 with fast-falling mip weights, so the lights glow without a wide lime veil over the whole
 // frame (the veil lifted every dark to a green-grey and, through the tone mapper's toe, desaturated the hull).
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0, 0.95);
@@ -675,6 +691,96 @@ function settleTo(pose, seconds) {
     }
     settle = { from, to, p: 0, seconds, resolve };
   });
+}
+// The lens: a close camera on one thing in the room (a planet on the table, the globe, a workstation's screen), with the
+// projection shifted so that thing sits in the centre of the top half of the view (portrait) or of the left half
+// (landscape), leaving the other half to the 2D pane. It eases from wherever the camera is to the goal and back to the
+// room camera when the goal is cleared. Drags that would orbit the room are off while a goal is set.
+const LENS_SECONDS = 0.6;
+// Apparent radius as a fraction of the half-extent of the focus region (its half-height or half-width, whichever is less).
+const LENS_FILL = { body: 0.62, globe: 0.62, station: 0.95 };
+// Portrait: the share of the view's height the subject gets at the top; the pane takes the rest. A planet's preview
+// card is tall, so a planet gets a smaller strip (keep in step with .bridge-card[data-lens=body] in menu-ship.css).
+const LENS_TOP = { body: 0.36, globe: 0.5, station: 0.5 };
+const lens = { goal: null, p: 1, seconds: LENS_SECONDS, from: null, cur: null, resolve: null, settled: true };
+const lensPose = () => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), shift: 0, top: 0.5 });
+const lensCentre = new THREE.Vector3(), lensDir = new THREE.Vector3(), lensBase = lensPose(), lensGoalPose = lensPose();
+let stationTargets = []; // [{ id, center, normal, width }] in the room model's space (set when the room loads)
+/** Point the lens at `goal` ({ kind: 'body' | 'globe' | 'station', id }) or back at the room (null). Resolves when there. */
+function setLens(goal, seconds = LENS_SECONDS) {
+  lens.resolve?.(false);
+  return new Promise((resolve) => {
+    const same = goal && lens.goal && goal.kind === lens.goal.kind && goal.id === lens.goal.id;
+    if (same || (!goal && !lens.goal && lens.p >= 1)) { lens.resolve = null; resolve(true); return; }
+    lens.from = lens.cur ? { position: lens.cur.position.clone(), quaternion: lens.cur.quaternion.clone(), shift: lens.cur.shift, top: lens.cur.top } : null;
+    lens.goal = goal;
+    lens.settled = false;
+    lens.seconds = seconds;
+    lens.p = seconds <= 0 || roomReduceMotion?.matches ? 1 : 0;
+    if (lens.p === 1 && seconds > 0) dissolve();
+    lens.resolve = resolve;
+    if (lens.p === 1) { lens.resolve = null; resolve(true); }
+  });
+}
+/** The camera pose that frames lens goal `goal`, seen from the room camera's side; false if it can't be found. */
+function lensGoalFor(goal, base, out) {
+  const map = holo();
+  let radius = 0, fill = LENS_FILL[goal.kind];
+  if (goal.kind === 'body') radius = map?.bodyFocus(goal.id, lensCentre) ?? 0;
+  else if (goal.kind === 'globe') radius = map?.globeFocus(lensCentre) ?? 0;
+  else if (goal.kind === 'station') {
+    const station = stationTargets.find((s) => s.id === goal.id);
+    if (station) {
+      current.sceneRoot.updateWorldMatrix(true, false);
+      lensCentre.copy(station.center).applyMatrix4(current.sceneRoot.matrixWorld);
+      lensDir.copy(station.normal).transformDirection(current.sceneRoot.matrixWorld);
+      radius = station.width / 2;
+    }
+  }
+  if (!radius) return false;
+  if (goal.kind !== 'station') lensDir.copy(base.position).sub(lensCentre).normalize();
+  const landscape = camera.aspect > 1;
+  // Half-extent of the focus region in NDC-y units (the full view is 2 high and 2 * aspect wide).
+  const top = LENS_TOP[goal.kind];
+  const region = landscape ? Math.min(1, camera.aspect / 2) : Math.min(top, camera.aspect);
+  const distance = radius / (Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * region * fill);
+  out.position.copy(lensCentre).addScaledVector(lensDir, distance);
+  out.quaternion.setFromRotationMatrix(lookM.lookAt(out.position, lensCentre, UP));
+  out.shift = 1;
+  out.top = top;
+  return true;
+}
+function stepLens(dt) {
+  if (!lens.goal && lens.p >= 1) {
+    lens.cur = null;
+    if (camera.view?.enabled) camera.clearViewOffset();
+    return;
+  }
+  lensBase.position.copy(camera.position); lensBase.quaternion.copy(camera.quaternion); lensBase.shift = 0;
+  const goal = lens.goal && lensGoalFor(lens.goal, lensBase, lensGoalPose) ? lensGoalPose : lensBase;
+  lens.p = Math.min(1, lens.p + dt / lens.seconds);
+  const k = ease(lens.p), from = lens.from ?? lensBase;
+  const pose = (lens.cur ??= lensPose());
+  pose.position.lerpVectors(from.position, goal.position, k);
+  pose.quaternion.slerpQuaternions(from.quaternion, goal.quaternion, k);
+  pose.shift = THREE.MathUtils.lerp(from.shift, goal.shift, k);
+  pose.top = goal === lensBase ? from.top ?? 0.5 : THREE.MathUtils.lerp(from === lensBase ? goal.top : from.top ?? 0.5, goal.top, k);
+  if (lens.p >= 1 && lens.resolve) { const done = lens.resolve; lens.resolve = null; done(true); }
+  if (!lens.goal && lens.p >= 1) { lens.cur = null; lens.from = null; if (camera.view?.enabled) camera.clearViewOffset(); return; }
+  camera.position.copy(pose.position);
+  camera.quaternion.copy(pose.quaternion);
+  const w = screen.clientWidth, h = screen.clientHeight;
+  if (w && h && pose.shift > 0.0005) {
+    const landscape = w > h;
+    camera.setViewOffset(w, h, landscape ? pose.shift * w / 4 : 0, landscape ? 0 : pose.shift * h * (1 - pose.top) / 2, w, h);
+  } else if (camera.view?.enabled) camera.clearViewOffset();
+  if (lens.p >= 1 && !lens.settled) {
+    lens.settled = true;
+    // On the globe: a site turned to the front before the camera got here faces the old viewpoint; turn it again.
+    const map = holo();
+    const site = map?.focusedSite ?? (mapView?.mode === 'globe' ? mapView.selectedId : null);
+    if (lens.goal?.kind === 'globe' && site) { camera.updateMatrixWorld(); map.focus(site, camera); }
+  }
 }
 const atForward = () => Math.abs(wrapAngle(roomView.azimuth - FORWARD.azimuth)) < 0.05 && Math.abs(roomView.lookHeight - FORWARD.lookHeight) < 0.1;
 /** Reduced motion's cut: the canvas dips and fades back in over a quarter second. */
@@ -936,7 +1042,7 @@ function setZoom(value, immediate = false) {
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
   const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-  if (mapReady()) setMapZoom(roomView.radiusTarget * Math.exp(px * 0.0008));
+  if (mapReady()) { if (!lens.goal) setMapZoom(roomView.radiusTarget * Math.exp(px * 0.0008)); }
   else setZoom(zoomTarget * Math.exp(px * 0.0008)); // wheel down: zoom out (a trackpad pinch arrives as ctrl+wheel, same rule)
 }, { passive: false });
 
@@ -957,6 +1063,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
   down = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now(), t0: now(), section: null, dragging: false, globe: false };
+  current.sectionByKey?.['command-control']?.stations?.setPressed(stationAt(e.clientX, e.clientY));
   const map = mapReady() && holo();
   if (map?.globeActive) {
     const r = renderer.domElement.getBoundingClientRect(), g = map.globeScreen(camera, { width: r.width, height: r.height });
@@ -1000,6 +1107,7 @@ function releasePointer(e) {
 renderer.domElement.addEventListener('pointerup', (e) => {
   releasePointer(e);
   pressed = null;
+  current.sectionByKey?.['command-control']?.stations?.setPressed(null);
   if (deckReady() && down && e.pointerId === down.id && !down.cancelled) { // swipe left/right: move between squads
     const sx = e.clientX - down.x;
     if (Math.abs(sx) >= SWIPE_MIN_PX && Math.abs(sx) > Math.abs(e.clientY - down.y)) interiorView.focus(interiorView.index + (sx < 0 ? 1 : -1));
@@ -1034,9 +1142,14 @@ renderer.domElement.addEventListener('pointercancel', (e) => {
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!down && e.pointerType === 'mouse') { // hover glow on a menu workstation (mouse only)
+    const id = stationAt(e.clientX, e.clientY);
+    current.sectionByKey?.['command-control']?.stations?.setHover(id);
+    renderer.domElement.style.cursor = id ? 'pointer' : '';
+  }
   if (pinch && pointers.size >= 2) {
     const distance = pinch.z0 * pinch.d0 / Math.max(pointerSpread(), 1);
-    if (pinch.map) setMapZoom(distance, true);
+    if (pinch.map) { if (!lens.goal) setMapZoom(distance, true); }
     else setZoom(distance, true); // fingers apart: zoom in
     return;
   }
@@ -1044,6 +1157,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     if (down.cancelled) return;
     if (mapReady()) {
       if (jump || settle) return; // travel owns the camera
+      if (lens.goal && !down.globe) return; // a close-up holds still: only the globe turns
       if (!down.dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) return;
       down.dragging = true;
       const r = renderer.domElement.getBoundingClientRect();
@@ -1140,7 +1254,7 @@ function syncOccluders(ship) {
 // everything is tagged with the view's token so a pick made against an older map is recognisably stale.
 // ---------------------------------------------------------------------------------------------
 const holo = () => current.sectionByKey?.['command-control']?.roomModel?.holoMap ?? null;
-let mapView = null, mapApplied = null;
+let mapView = null, mapApplied = null, pendingSite = null;
 function pickAt(clientX, clientY) {
   const map = holo();
   if (!map || !mapView) return;
@@ -1152,37 +1266,89 @@ function pickAt(clientX, clientY) {
     // Nearest wins, then the one in front.
     if (d < target.radius && (d < bestDistance - 4 || (Math.abs(d - bestDistance) <= 4 && target.depth < best.depth))) { best = target; bestDistance = d; }
   }
+  // Nothing on the table: a tap on a menu workstation opens it.
+  const station = !best ? stationAt(clientX, clientY) : null;
+  if (station) { emit('station', station); return; }
   emit('select', { kind: best?.kind ?? null, id: best?.id ?? null, token: mapView.token, x: clientX, y: clientY });
 }
-// Travel: face the windows, warp, and swap the world at the warp's peak.
-// One timeline in seconds per stage; reduced motion only fades the warp.
-const JUMP_STAGES = {
-  normal: { warpIn: 0.85, hold: 0.35, warpOut: 0.9 },
-  quick: { warpIn: 0.3, hold: 0.15, warpOut: 0.45 },
-  reduced: { warpIn: 0.25, hold: 0.15, warpOut: 0.3 },
-};
-let jump = null, jumpFov = 0;
-function startJump(world, { quick = false, onPeak } = {}) {
+// The menu workstations (station-screens.js): picked by an enlarged box round each console, only from the room camera.
+const stationBox = new THREE.Box3(), stationHit = new THREE.Vector3();
+function stationAt(clientX, clientY) {
+  const screens = current.sectionByKey?.['command-control']?.stations;
+  if (!screens || lens.goal || lens.cur || !mapReady()) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set((clientX - r.left) / r.width * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(pointer, camera);
+  current.sceneRoot.updateWorldMatrix(true, false);
+  let best = null, bestDistance = Infinity;
+  for (const station of screens.stations) {
+    stationBox.copy(station.hitBox).applyMatrix4(current.sceneRoot.matrixWorld);
+    if (!raycaster.ray.intersectBox(stationBox, stationHit)) continue;
+    const d = stationHit.distanceTo(raycaster.ray.origin);
+    if (d < bestDistance) { best = station.id; bestDistance = d; }
+  }
+  return best;
+}
+/** Where each menu workstation's screen is on screen (CSS px in the scene element), for its accessible button. */
+// `side`: off screen to the left (-1) or right (1), from the camera's own view space (so behind the camera works too).
+const stationPoint = new THREE.Vector3(), stationView = new THREE.Vector3();
+function stationTargetsOnScreen(w, h) {
+  const screens = current.sectionByKey?.['command-control']?.stations;
+  if (!screens) return [];
+  return screens.stations.map((station) => {
+    stationPoint.copy(station.center).applyMatrix4(current.sceneRoot.matrixWorld);
+    stationView.copy(stationPoint).applyMatrix4(camera.matrixWorldInverse);
+    stationPoint.project(camera);
+    const onScreen = stationView.z < 0 && Math.abs(stationPoint.x) < 0.92 && Math.abs(stationPoint.y) < 0.92;
+    return { id: station.id, x: (stationPoint.x + 1) / 2 * w, y: (1 - stationPoint.y) / 2 * h,
+      visible: !lens.goal, side: onScreen ? 0 : stationView.x < 0 ? -1 : 1,
+      angle: Math.atan2(stationView.x, -stationView.z) };
+  });
+}
+// Travel: face the windows, then the jump plays outside the ship (jump-vortex.js): a vortex opens ahead, the ship runs
+// down the wormhole, and the light at its end whites out the view; at that peak the world outside and the table change
+// unseen, then the ship comes out the other side. Reduced motion: a short dark fade over the same peak.
+let jump = null, jumpFov = 0, jumpShake = 0, jumpView = null;
+function startJump(world, { quick = false, onPeak, onBurst } = {}) {
   jump?.resolve(false);
   const reduced = !!roomReduceMotion?.matches;
   return new Promise((resolve) => {
-    const job = { world, onPeak, stages: JUMP_STAGES[reduced ? 'reduced' : quick ? 'quick' : 'normal'], reduced, t: 0, running: false, swapped: false, resolve };
+    const job = { world, onPeak, onBurst, burst: false, stages: JUMP_STAGES[reduced ? 'reduced' : quick ? 'quick' : 'normal'], reduced, t: 0, running: false, swapped: false, waiting: false, resolve };
     jump = job;
-    // Turned away from the windows? Ease back first (reduced motion: a dissolve to the same pose).
-    void settleTo(FORWARD, atForward() ? 0 : quick ? 0.4 : 0.8).then(() => { if (jump === job) job.running = true; });
+    // From a close-up or turned away from the windows: ease back to the forward view first (lens and orbit together).
+    const seconds = quick ? 0.4 : 0.8;
+    const unlens = lens.goal || lens.cur ? setLens(null, seconds) : Promise.resolve(true);
+    void Promise.all([unlens, settleTo(FORWARD, atForward() ? 0 : seconds)]).then(() => {
+      if (jump !== job) return;
+      job.running = true;
+      jumpView = null; // placed on the next frame, from the camera as it stands facing the windows
+    });
   });
 }
+/** True while the jump fully covers the view: the world, the table and the camera can change unseen. */
+const jumpCovered = () => !!jump?.swapped && jump.t <= jumpPeak(jump.stages);
+let jumpNow = jumpLevels(0, JUMP_STAGES.normal, false);
 function stepJump(dt) {
   const job = jump;
-  if (!job?.running) return;
-  job.t += dt;
-  const { warpIn, hold, warpOut } = job.stages, t = job.t;
-  const peak = warpIn, end = peak + hold + warpOut;
-  const warp = windowOf(t, [0, peak]) * (1 - windowOf(t, [peak + hold, end]));
-  exterior.setWarp(warp);
-  jumpFov = job.reduced ? 0 : 9 * warp;
-  if (!job.swapped && t >= peak) { job.swapped = true; exterior.setWorld(job.world); job.onPeak?.(); }
-  if (t >= end) { exterior.setWarp(0); jumpFov = 0; jump = null; job.resolve(true); }
+  if (!job?.running) { jumpNow = jumpLevels(0, JUMP_STAGES.normal, false); return; }
+  // An onPeak that returns a promise holds the jump at its peak (fully covered) until it settles.
+  if (!job.waiting) job.t += dt;
+  const peak = jumpPeak(job.stages), end = jumpEnd(job.stages);
+  if (!job.swapped && job.t >= peak) {
+    job.swapped = true; job.t = peak;
+    exterior.setWorld(job.world);
+    const pending = job.onPeak?.();
+    if (pending && typeof pending.then === 'function') {
+      job.waiting = true;
+      const release = () => { job.waiting = false; };
+      pending.then(release, release);
+    }
+  }
+  const t = job.t;
+  jumpNow = jumpLevels(t, job.stages, job.reduced);
+  if (!job.burst && t > peak) { job.burst = true; job.onBurst?.(); }
+  if (t >= end) { jump = null; job.resolve(true); jumpNow = jumpLevels(0, job.stages, false); }
 }
 function stepSettle(dt) {
   if (!settle) return;
@@ -1194,7 +1360,7 @@ function stepSettle(dt) {
   if (settle.p >= 1) { const done = settle.resolve; settle = null; done(true); }
 }
 
-const listeners = { arrived: new Set(), left: new Set(), select: new Set(), targets: new Set(), pose: new Set() };
+const listeners = { arrived: new Set(), left: new Set(), select: new Set(), targets: new Set(), pose: new Set(), station: new Set() };
 const emit = (name, value) => { for (const fn of listeners[name]) fn(value); };
 function enterCommand() {
   const section = current.sectionByKey?.['command-control'];
@@ -1212,6 +1378,8 @@ function leaveCommand() {
   const section = roomView.section;
   if (jump || settle) return false;
   if (!section || dive.section || !mapReady()) return false;
+  if (lens.goal) return false; // close-ups come back to the room first
+  if (lens.cur) { lens.p = 1; lens.cur = lens.from = null; lens.resolve?.(true); lens.resolve = null; if (camera.view?.enabled) camera.clearViewOffset(); }
   commandExitPose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
   commandPath = null;
   dive.section = section; dive.p = 1; dive.goal = 0;
@@ -1230,16 +1398,20 @@ function stepCommandDive() {
   else if (!inside && roomView.section === s) { roomView.section = null; roomView.p = roomView.goal = 0; selected = null; }
   if (dive.p === 1 && dive.goal === 1) {
     dive.section = null; dive.p = dive.goal = 0;
+    firstOrbit = true;
     emit('arrived');
   }
   else if (dive.p === 0 && dive.goal === 0) { dive.section = null; commandExitPose = null; emit('left'); }
 }
 
-const ROOM_ORBIT_SPEED = 2 * Math.PI / 150; // rad/s: one lap of the map in two and a half minutes
+const ROOM_ORBIT_SPEED = 2 * Math.PI / 90; // rad/s: one lap of the map in a minute and a half
 const ROOM_ORBIT_HOLD_SECONDS = 4; // after a manual drag of the room camera
-// The room is the game's menu now: the camera holds the forward view (the windows show where the ship is) and only moves
-// when the player drags or the ship travels. The slow lap is kept for review (set true).
-const ROOM_AUTO_ORBIT = false;
+// On the clear table (the presenter turns it on: idleOrbit) the camera slowly circles the map, so the player sees the
+// room turns and comes across the workstations. Off under a close-up, a settle, a jump or a drag (eases back after).
+let idleOrbitOn = false;
+// The first lap starts the moment the camera's entrance ends, at full speed (no hold, no ease-in, before the menu fades
+// in). The first drag or close-up ends it; from then on the orbit waits ROOM_ORBIT_HOLD_SECONDS and eases back in.
+let firstOrbit = false;
 const roomReduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const smoothRamp = (x) => x * x * (3 - 2 * x);
 let roomOrbitRamp = 0;
@@ -1271,8 +1443,17 @@ function frame() {
   const commandDive = !!dive.section?.interior;
   stepSettle(dt);
   stepJump(dt);
+  exterior.setWarp(jumpNow.tunnel, jumpNow.speed);
+  jumpFov = jumpNow.fov;
+  jumpShake = jumpNow.shake;
   const map = holo();
-  if (map && mapView && mapView !== mapApplied) { map.setView(mapView, camera); mapApplied = mapView; }
+  if (map && mapView && mapView !== mapApplied) {
+    map.setView(mapView, camera);
+    if (jumpCovered()) map.settleMode(); // arriving under the vortex: the globe is simply there when it clears
+    mapApplied = mapView;
+  }
+  // A site focused before its globe was built (the same render that set the view) turns to the front now.
+  if (map && pendingSite && map.sites.includes(pendingSite)) { map.focus(pendingSite, camera); pendingSite = null; }
   if (roomView.section) {
     const limit = roomView.section.roomModel.maxCameraRadius(roomView.azimuth, roomView.section.interior.floorY);
     // Enforce clearance immediately while orbiting, and ease wheel zoom within that limit.
@@ -1280,8 +1461,9 @@ function frame() {
     roomView.radius = Math.min(limit, THREE.MathUtils.lerp(roomView.radius, distance, 1 - Math.exp(-dt * 14)));
   }
   // Inside C&C the camera slowly circles the map on its own. A drag takes over; it eases back in a few seconds after.
-  if (ROOM_AUTO_ORBIT && mapReady() && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
-    roomOrbitRamp = now() - lastManual < ROOM_ORBIT_HOLD_SECONDS ? 0 : Math.min(1, roomOrbitRamp + dt / 2.5);
+  if (firstOrbit && (down?.dragging || lens.goal || jump || settle || !roomView.section)) firstOrbit = false;
+  if ((idleOrbitOn || firstOrbit) && mapReady() && !dive.section && !lens.goal && !settle && !jump && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
+    roomOrbitRamp = firstOrbit ? 1 : now() - lastManual < ROOM_ORBIT_HOLD_SECONDS ? 0 : Math.min(1, roomOrbitRamp + dt / 2.5);
     roomView.azimuth += ROOM_ORBIT_SPEED * smoothRamp(roomOrbitRamp) * dt;
   } else roomOrbitRamp = 0;
   if (roomView.section) focusBlend = 0; // the room's own camera move does the zooming (see applyRoomCamera)
@@ -1344,6 +1526,7 @@ function frame() {
     const mine = s === roomView.section;
     updateRoof(s, mine ? windowOf(rp, WINDOWS.roof) : 0);
     s.roomModel?.update(mine ? windowOf(rp, WINDOWS.lights) : 0, camera, dt);
+    s.stations?.update(mine ? windowOf(rp, WINDOWS.lights) : 0, t);
     // Exterior plan-view edges use an unclipped shared material. Hide those with the replaced shell.
     for (const mesh of s.shellMeshes ?? []) for (const child of mesh.children) {
       if (child.isLineSegments) child.visible = !mine || windowOf(rp, WINDOWS.roof) === 0;
@@ -1410,6 +1593,17 @@ function frame() {
       camera.lookAt(interiorOverride.target);
     } else applyDeckEntry(interiorPose, entryS);
   }
+  if (roomView.section && swing >= 1 && !commandDive) stepLens(dt);
+  else if (lens.goal || lens.cur) { lens.goal = null; lens.p = 1; lens.cur = lens.from = null; lens.resolve?.(false); lens.resolve = null; if (camera.view?.enabled) camera.clearViewOffset(); }
+  if (jump?.running && !jumpView && !jump.reduced) { vortex.place(camera); jumpView = true; } // the vortex opens ahead of where the camera faces
+  vortex.update({ active: !!jump?.running, levels: jumpNow, time: t, aspect: camera.aspect, reduced: !!jump?.reduced });
+  jumpLight.intensity = jumpNow.glow * 2.2 + vortex.flicker * 5;
+  jumpLight.color.setRGB(0.54 + 0.3 * vortex.flicker, 0.3 + 0.7 * vortex.flicker, 1 - 0.7 * vortex.flicker);
+  if (jumpShake > 0.001) { // the ship bucks: a small, fast jolt of the camera (the room shakes with the view)
+    const a = 0.006 * jumpShake;
+    camera.rotateX(a * Math.sin(t * 53.1) * Math.sin(t * 7.3));
+    camera.rotateY(a * Math.sin(t * 61.7 + 1.3) * Math.cos(t * 5.1));
+  }
 
   // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
   const strengths = outlinePass.uniforms.strengths.value;
@@ -1445,7 +1639,8 @@ function frame() {
     camera.updateMatrixWorld();
     const ready = mapReady() && !dive.section;
     const list = ready && map ? map.targets(camera, { width: screen.clientWidth, height: screen.clientHeight }) : [];
-    emit('targets', { list, token: mapView?.token, moving: !!jump || !!settle || !ready });
+    const stations = ready ? stationTargetsOnScreen(screen.clientWidth, screen.clientHeight) : [];
+    emit('targets', { list, stations, token: mapView?.token, moving: !!jump || !!settle || lens.p < 1 || !ready });
   }
   renderer.setRenderTarget(idTarget);
   renderer.setClearColor(0x000000, 1);
@@ -1473,13 +1668,25 @@ return {
   on(name, fn) { listeners[name].add(fn); return () => listeners[name].delete(fn); },
   /** The hologram's view data (immutable; replaced, never mutated). */
   setMap(view) { mapView = view; },
+  idleOrbit(on) { idleOrbitOn = !!on; },
   /** Turn the globe to bring a site to the front. */
-  focusSite(id) { holo()?.focus(id, camera); },
+  focusSite(id) { const map = holo(); if (map?.sites.includes(id)) map.focus(id, camera); else pendingSite = id; },
   /** The world outside, without travel (session start, returning from a battle). Ignored while a jump runs. */
   setWorld(world) { if (!jump) exterior.setWorld(world); },
   /** Travel to `world`; resolves true once settled there, false if replaced or disposed. */
   jump: startJump,
   get travelling() { return !!jump; },
+  /**
+   * Close-up on a planet of the system map (`id`), or back to the room camera (null). The planet sits in the centre of
+   * the top half of the view (portrait) or the left half (landscape). Resolves true once there.
+   */
+  focusBody: (id, { seconds = LENS_SECONDS } = {}) => setLens(id ? { kind: 'body', id } : null, seconds),
+  /** Close-up on the globe, framed like a planet close-up (seconds 0: at once, e.g. under the jump vortex). */
+  focusGlobe: ({ seconds = LENS_SECONDS } = {}) => setLens({ kind: 'globe', id: 'globe' }, seconds),
+  /** Close-up on a workstation's screen (`armory`, `hangar`, `settings`), or back to the room camera (null). */
+  focusStation: (id, { seconds = 0.9 } = {}) => setLens(id ? { kind: 'station', id } : null, seconds),
+  /** What the lens is on: { kind, id } or null. */
+  get focus() { return lens.goal ? { ...lens.goal } : null; },
   /** Ease the room camera back to the forward view. */
   faceForward: (seconds = 0.8) => settleTo(FORWARD, atForward() ? 0 : seconds),
   /** Pause rendering while another screen (a mission or the squad hangar) covers the menu. */
@@ -1490,12 +1697,13 @@ return {
   },
   dispose() {
     disposed = true;
-    jump?.resolve(false); jump = null; settle?.resolve(false); settle = null;
+    jump?.resolve(false); jump = null; settle?.resolve(false); settle = null; lens.resolve?.(false); lens.resolve = null;
     for (const set of Object.values(listeners)) set.clear();
     if (raf) cancelAnimationFrame(raf);
     resizer.disconnect();
     composer.dispose?.();
     idTarget.dispose();
+    vortex.dispose();
     renderer.dispose();
     renderer.domElement.remove();
     flash.remove();

@@ -249,8 +249,8 @@ try {
 
     const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
     await menu.back(); await heading.waitFor();
+    // The ship is already above this planet: choosing it goes straight to its globe, no jump.
     await heading.press('Enter');
-    await game.locator('[data-travel]').press('Enter');
     await campaign.press('Enter');
     await game.locator('[data-launch="live"]').press('Enter');
     const mission = game.locator('.mission-battle');

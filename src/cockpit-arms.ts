@@ -1,15 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { armMount, type ArmAnchor, type ArmMount } from './arm-layout.ts';
-
-export { ARM_MOUNTS, armAnchors, armMount, type ArmAnchor, type ArmMount } from './arm-layout.ts';
 
 /**
  * The dropship's cannon arms around the mouth cockpit, one per soldier type the player can launch (deploy-categories.ts):
- * the laser-rifle arm always, a sniper arm once sniper rifles are unlocked, a rocket arm once rocket launchers are. Where
- * the arms come in depends on how many there are (arm-layout.ts armAnchors), so the view stays balanced. Each arm carries
- * its type's muzzle (a plain cannon, a long scoped barrel, a boxy rocket pod) and accent colour, so the three read apart
- * by shape as well as colour. They float on their joints
+ * the laser-rifle arm always, a sniper arm once sniper rifles are unlocked, a rocket arm once rocket launchers are. Each
+ * arm reaches in from its own corner of the view and carries its type's muzzle (a plain cannon, a long scoped barrel, a
+ * boxy rocket pod) and accent colour, so the three read apart by shape as well as colour. They float on their joints
  * while their nozzles stay trained on the landing X. The selected arm leans in and glows; the others sit back, dimmed.
  * Each hatch jump leaves from the selected arm's muzzle, with a flash, sparks and smoke.
  *
@@ -27,10 +23,28 @@ export { ARM_MOUNTS, armAnchors, armMount, type ArmAnchor, type ArmMount } from 
  */
 const modelURL = new URL('../art/plutonian-dropship-pieces/arm/arm.glb', import.meta.url).href;
 
+/**
+ * Where each arm's root mounting face sits (cockpit metres), and how its rest pose is turned there (radians, XYZ): top
+ * right, top left, bottom right, bottom left of the view. The exterior is never seen, so the roots float free of the
+ * hull. Each arm comes in along the edge of the view near the eye, bows out away from the center (concave as the pilot
+ * sees it) and hooks back so its nozzle, about 10 m out at about half the half-width from the center, points in toward
+ * the middle. Found by a search over mounts with the aiming below run on the view's center at the 9:19.5 portrait pilot
+ * camera, keeping every visible part of each arm beyond the glass (so it never passes through the cockpit), its joints
+ * farther from the eye toward the tip, and its middle (where not hidden by the cockpit) outward of the line from root
+ * to nozzle. `mirror` builds a left-hand copy (x and the y and z
+ * turns negated).
+ */
+export interface ArmMount { readonly position: readonly [number, number, number]; readonly rotation: readonly [number, number, number]; readonly mirror: boolean }
 /** Muzzle styles: a plain cannon (rifle), a long scoped barrel (sniper), a four-tube pod (rocket). */
 export type ArmVariant = 'rifle' | 'sniper' | 'rocket';
 /** One arm: the soldier type it launches (a deploy category id), its muzzle style, mount and accent colour. */
 export interface ArmSpec { readonly id: string; readonly variant: ArmVariant; readonly mount: ArmMount; readonly accent: number }
+export const ARM_MOUNTS: ArmMount[] = [
+  { position: [-2.15, -0.45, 5.05], rotation: [-0.2, -0.2, 0.4], mirror: false },
+  { position: [2.15, -0.45, 5.05], rotation: [-0.2, 0.2, -0.4], mirror: true },
+  { position: [-2.0, -5.0, -1.0], rotation: [-1.2, 0.35, 0.4], mirror: false },
+  { position: [2.0, -5.0, -1.0], rotation: [-1.2, -0.35, -0.4], mirror: true },
+];
 
 /**
  * Aiming: each pass turns every joint, tip first, a WEIGHT share of the way toward pointing the bore at the aim point,
@@ -52,10 +66,15 @@ const SPARKS = 16, SPARK_SPEED = [5, 12], SPARK_LIFE = [0.18, 0.4], SPARK_SPREAD
 const SPARK_HOT = new THREE.Color(0xfff07a), SPARK_COOL = new THREE.Color(0xff8a1a);
 const SMOKE = 6, SMOKE_LIFE = [0.9, 1.5], SMOKE_SIZE = [0.5, 1.9], SMOKE_OPACITY = 0.75, SMOKE_COLOR = 0xd6cad2;
 const SPARK_POOL = 128, SMOKE_POOL = 32;
+/**
+ * Arm slots by soldier type (index into ARM_MOUNTS): the rifle arm bottom right (the right thumb), the sniper arm bottom
+ * left (above the LAUNCH key, clear of it), the rocket arm top right. Keyed by type, never by list order.
+ */
+export const ARM_SLOT: Readonly<Record<ArmVariant, number>> = { rifle: 2, sniper: 3, rocket: 0 };
 /** Accent colours (the upgrade colours of upgrades.ts; the rifle keeps the ship's lime). */
 export const ARM_ACCENT: Readonly<Record<ArmVariant, number>> = { rifle: 0xb8ff1a, sniper: 0x7fd6ff, rocket: 0xff6b3d };
-/** The arm for a soldier type, coming in at `anchor` (one of armAnchors). */
-export const armSpec = (id: string, variant: ArmVariant, anchor: ArmAnchor): ArmSpec => ({ id, variant, mount: armMount(anchor), accent: ARM_ACCENT[variant] });
+/** The arm for a soldier type. */
+export const armSpec = (id: string, variant: ArmVariant): ArmSpec => ({ id, variant, mount: ARM_MOUNTS[ARM_SLOT[variant]], accent: ARM_ACCENT[variant] });
 /**
  * Selection: the selected arm leans LEAN metres in toward the view and glows at full accent; the others sit back by
  * SIT_BACK and dim to UNSELECTED_GLOW. EASE (1/s) sets how fast they move; a selection also gives a short nod (NOD radians

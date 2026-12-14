@@ -114,6 +114,46 @@ export function playGateSound() {
   } catch { /* Travel never depends on audio. */ }
 }
 
+/** A short burst of filtered noise (the vortex's crackles), on the effects bus. */
+function crackle(ctx: AudioContext, at: number, length: number, level: number, frequency: number) {
+  const samples = Math.ceil(ctx.sampleRate * length), buffer = ctx.createBuffer(1, samples, ctx.sampleRate), data = buffer.getChannelData(0);
+  let seed = Math.floor(frequency * 7919) >>> 0;
+  for (let i = 0; i < samples; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    // Spiky: most samples near zero, a few full-scale snaps.
+    const r = seed / 2147483648 - 1;
+    data[i] = r * r * r * (1 - i / samples);
+  }
+  const start = ctx.currentTime + at, noise = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  noise.buffer = buffer; filter.type = 'highpass'; filter.frequency.value = frequency; gain.gain.value = level;
+  noise.connect(filter); filter.connect(gain); gain.connect(output);
+  noise.start(start); noise.stop(start + length + 0.02);
+}
+
+/**
+ * The jump vortex opening (menu-ship/jump-vortex.js): a low swirl that rises as it engulfs the view, with electric
+ * crackles while the green lightning strikes. Call inside the Attack tap. `playJumpBurst` is the "pow" as it blows open.
+ */
+export function playJumpSound(seconds = 1.2) {
+  try {
+    const ctx = audio();
+    if (!ctx) return;
+    sweep(ctx, 'sawtooth', 48, 96, seconds + 0.3, 0.05);
+    sweep(ctx, 'sine', 70, 140, seconds + 0.3, 0.12);
+    sweep(ctx, 'triangle', 220, 660, seconds * 0.9, 0.03, 0.1);
+    for (let i = 0; i < 7; i++) crackle(ctx, seconds * 0.4 + i * seconds * 0.11 + (i % 3) * 0.03, 0.05 + (i % 2) * 0.04, 0.22, 1800 + i * 450);
+  } catch { /* Travel never depends on audio. */ }
+}
+export function playJumpBurst() {
+  try {
+    const ctx = audio();
+    if (!ctx) return;
+    sweep(ctx, 'sine', 150, 38, 0.45, 0.32);
+    sweep(ctx, 'triangle', 900, 120, 0.25, 0.05);
+    crackle(ctx, 0, 0.18, 0.3, 1200);
+  } catch { /* Travel never depends on audio. */ }
+}
+
 /** One cockpit owns its cue tails and rate limits. Fast streams coalesce irrespective of the simulation tick rate. */
 export class CockpitSound {
   private sources = new Set<OscillatorNode>();

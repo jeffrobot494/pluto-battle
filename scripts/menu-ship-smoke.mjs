@@ -19,31 +19,34 @@ try {
   page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
   const shot = name => page.screenshot({ path: `${out}/${name}.png` });
   const tap = async (name, options = {}) => { await page.getByRole('button', { name, exact: true, ...options }).click(); };
+  // The menus are the room's workstations: their buttons are the keyboard route (taps go through to the 3D consoles).
+  const station = page.locator('.bridge-stations:not([hidden])');
+  const openStation = async (name) => { await station.getByRole('button', { name, exact: true }).press('Enter'); };
+  const atTable = () => station.waitFor({ timeout: 15000 });
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?frontend=ship`);
   await page.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 60000 });
   await page.waitForTimeout(800);
   await shot('01-title');
   await tap('Start');
   for (const [i, ms] of [400, 500, 400, 300, 500].entries()) { await page.waitForTimeout(ms); await shot(`02-dive-${i}`); }
-  await page.getByRole('button', { name: 'Armory' }).waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => window.__menu?.map?.ready, null, { timeout: 30000 }); await atTable();
   await page.waitForTimeout(600);
   await shot('03-main-menu');
 
-  await tap('Settings'); await page.waitForTimeout(500); await shot('04-settings');
+  await openStation('Settings'); await page.getByRole('heading', { name: 'Settings' }).waitFor(); await shot('04-settings');
   await tap('Reset profile'); await page.getByRole('dialog', { name: 'Reset profile' }).waitFor(); await shot('04-reset-confirm');
   await tap('Keep profile');
   await tap('Reset profile'); await tap('Erase everything');
-  await page.getByRole('button', { name: 'Reset profile' }).and(page.locator(':enabled')).waitFor();
+  await atTable(); // a reset closes Settings and the camera returns to the table
   assert.equal(await page.locator('.ship-error:not([hidden])').count(), 0, 'reset profile reported an error');
-  await tap('Back'); await page.getByRole('button', { name: 'Armory' }).waitFor();
-  await tap('Armory'); await page.waitForTimeout(500); await shot('05-armory');
-  await tap('Back'); await page.getByRole('button', { name: 'Armory' }).waitFor();
+  await openStation('Armory'); await page.getByRole('heading', { name: 'Armory' }).waitFor(); await shot('05-armory');
+  await tap('Back'); await atTable();
 
-  await tap('Squads');
+  await openStation('Hangar');
   await page.waitForTimeout(300); await shot('06-squads-green');
   await page.waitForTimeout(3000); await shot('07-squads');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Armory' }).waitFor({ timeout: 15000 });
+  await atTable();
   await page.waitForTimeout(800); await shot('08-back-from-squads');
 
   const planet = page.locator('.bridge-label[data-status="available"]').first();

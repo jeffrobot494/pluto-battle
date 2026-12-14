@@ -9,28 +9,33 @@ export const EXTERIOR = {
   warpRadius: 330,
 };
 function makeWarp() {
-  // A shell around the ship: inside the hull's lights and the room, outside everything else. Opaque at its peak.
+  // The wormhole (jump-vortex.js): a shell round the ship, inside the hull's lights and the room, outside everything else.
+  // Opaque at its peak. Streaks run along the ship's heading (+Z) and turn round it, past every window; the light at the
+  // end of the tunnel is ahead.
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, transparent: true, depthWrite: false, toneMapped: false,
-    uniforms: { uWarp: { value: 0 }, uT: { value: 0 }, uMotion: { value: 1 } },
+    uniforms: { uWarp: { value: 0 }, uPhase: { value: 0 }, uSpin: { value: 0 }, uSpeed: { value: 1 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uWarp; uniform float uT; uniform float uMotion; varying vec3 vDir;
+    fragmentShader: `uniform float uWarp; uniform float uPhase; uniform float uSpin; uniform float uSpeed; varying vec3 vDir;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main(){
-        // Streaks run along the ship's heading (+Z): angle around it picks a lane, distance along it scrolls.
-        float around = atan(vDir.y, vDir.x);
-        float lane = floor(around * 40.0);
-        float along = vDir.z * 3.0 - uT * 2.6 * uMotion + hash(vec2(lane, 1.0)) * 7.0;
-        float streak = smoothstep(0.55, 1.0, fract(along)) * step(0.45, hash(vec2(lane, floor(along))));
+        // Angle around the heading picks a lane (the lanes turn: the tunnel swirls), distance along it scrolls.
+        float around = atan(vDir.y, vDir.x) / 6.2832 + 0.5 + uSpin;
+        float lane = floor(fract(around) * 240.0);
+        float along = vDir.z * 3.0 - uPhase + hash(vec2(lane, 1.0)) * 7.0;
+        float len = clamp(0.3 + 0.15 * uSpeed, 0.3, 0.9); // the faster, the longer the streaks
+        float streak = smoothstep(1.0 - len, 1.0, fract(along)) * step(0.45, hash(vec2(lane, floor(along))));
         float ahead = smoothstep(-0.2, 1.0, vDir.z);
-        vec3 base = mix(vec3(0.05, 0.02, 0.09), vec3(0.20, 0.32, 0.04), ahead);
-        vec3 col = base + vec3(0.75, 1.0, 0.35) * streak * (0.6 + 1.6 * ahead) + vec3(1.0) * pow(ahead, 8.0) * 1.4;
+        vec3 base = mix(vec3(0.004, 0.008, 0.04), vec3(0.07, 0.015, 0.12), ahead) * (0.7 + 0.6 * hash(vec2(lane, 3.0)));
+        vec3 tint = hash(vec2(lane, 5.0)) > 0.55 ? vec3(0.55, 0.2, 1.0) : vec3(0.7, 1.0, 0.25);
+        vec3 col = base + tint * streak * (0.5 + 1.4 * ahead);
+        col += vec3(0.9, 1.0, 0.8) * pow(max(vDir.z, 0.0), 24.0 / uSpeed) * 1.6 * uSpeed; // the light at the end
         gl_FragColor = vec4(col, smoothstep(0.0, 0.8, uWarp));
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(EXTERIOR.warpRadius, 48, 24), material);
   mesh.name = 'warp-shell';
-  mesh.renderOrder = -1; // after the opaque world, before the room's own transparent holograms
+  mesh.renderOrder = -2; // after the opaque world, before the jump's vortex disc and the room's transparent holograms
   mesh.frustumCulled = false;
   mesh.visible = false;
   return { mesh, material };
@@ -98,7 +103,7 @@ export function createExterior(scene) {
 
   const warp = makeWarp();
   scene.add(warp.mesh);
-  let warpAmount = 0, home = true, customWorld = false;
+  let warpAmount = 0, warpSpeed = 1, warpPhase = 0, warpSpin = 0, lastT = 0, home = true, customWorld = false;
   const titlePluto = new THREE.Vector3(-76, -74, -680);
   const titleCampaign = new THREE.Vector3(-101, 43, 135);
   const bridgeWorld = new THREE.Vector3().fromArray(EXTERIOR.world.position);
@@ -121,8 +126,8 @@ export function createExterior(scene) {
   return {
     setWorld,
     get worldKey() { return worldKey; },
-    /** Warp 0..1: the shell hides everything outside the ship at 1. */
-    setWarp(value) { warpAmount = value; },
+    /** Warp 0..1: the wormhole shell hides everything outside the ship at 1. `speed` (1 and up) runs its streaks faster. */
+    setWarp(value, speed = 1) { warpAmount = value; warpSpeed = speed; },
     /** Review aid: override the exterior framing for a capture. */
     place({ world, sun: s } = {}) {
       if (world) {
@@ -135,10 +140,16 @@ export function createExterior(scene) {
     },
     update(t, motion, title) {
       stageWorld(title);
+      const dt = Math.min(0.1, Math.max(0, t - lastT));
+      lastT = t;
       warp.mesh.visible = warpAmount > 0.001;
+      // Inside the closed wormhole nothing outside shows (the Sun's corona and the world's haze would draw over it).
+      sun.visible = worldGroup.visible = warpAmount < 0.99;
+      if (warp.mesh.visible) { warpPhase = (warpPhase + dt * 2.6 * warpSpeed * (motion ? 1 : 0)) % 1000; warpSpin = (warpSpin + dt * 0.06 * warpSpeed) % 1; }
       warp.material.uniforms.uWarp.value = warpAmount;
-      warp.material.uniforms.uT.value = t;
-      warp.material.uniforms.uMotion.value = motion ? 1 : 0;
+      warp.material.uniforms.uPhase.value = warpPhase;
+      warp.material.uniforms.uSpin.value = warpSpin;
+      warp.material.uniforms.uSpeed.value = warpSpeed;
       if (worldMesh) worldMesh.rotation.y = worldMesh.userData.yaw + (motion ? 0.06 * Math.sin(t * 0.02) : 0); // a slow turn back and forth
     },
   };

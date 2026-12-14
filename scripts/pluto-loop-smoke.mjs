@@ -26,7 +26,8 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
     if (sites === 3) await markers.nth(1).press('Enter');
     else await button('[data-map-kind="site"]:not([data-off])').tap({ force: true });
     await button('[data-launch="live"]').waitFor();
-    const firstMission = (await events()).find(event => event.name === 'site_selected')?.payload.mission_id;
+    // Arrival opens the first ready site by itself, so the mission shown is the latest selection.
+    const firstMission = (await events()).filter(event => event.name === 'site_selected').at(-1)?.payload.mission_id;
     assert.ok(ids.includes(firstMission), 'Selecting a site records an authored mission ID.');
     const firstIndex = ids.indexOf(firstMission);
     const expectedMissions = [...ids.slice(firstIndex), ...ids.slice(0, firstIndex)];

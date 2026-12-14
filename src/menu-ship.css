@@ -195,3 +195,36 @@
   .bridge-label { transition: none; }
 }
 .bridge-launch .ship-start-mission { min-height: 58px !important; font-size: 18px !important; }
+
+/* Planet hint reticle (menu-ship/planet-reticle.ts) */
+.planet-reticle-box { position: absolute; left: 0; top: 0; opacity: 0; color: #b8ff1a; filter: drop-shadow(0 0 4px rgba(184, 255, 26, .75)); will-change: transform, opacity; }
+.planet-reticle-corner { position: absolute; width: 8px; height: 8px; border: 0 solid #b8ff1a; }
+.planet-reticle-tl { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+.planet-reticle-tr { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+.planet-reticle-bl { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+.planet-reticle-br { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+.planet-reticle-label { position: absolute; left: 50%; bottom: 100%; margin-bottom: 4px; overflow: visible; fill: none; stroke: #b8ff1a; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Close-ups (a planet, its globe, a workstation): the camera puts the subject in the top half (portrait) or the left
+   half (landscape) and the pane sits in the other half, at most half the screen, scrolling inside. */
+.ship-menu-ui[data-split] .bridge-card { max-height: 50%; }
+/* A planet's strip is the top 36% (LENS_TOP in menu-ship/ship-scene.js); its card takes the rest. */
+.ship-menu-ui[data-split] .bridge-card[data-lens="body"] { max-height: 64%; }
+.ship-menu-ui[data-split] .ship-panel { flex: 0 1 auto; max-height: 50%; margin-top: auto; }
+@media (min-aspect-ratio: 1/1) {
+  .ship-menu-ui[data-split] { inset: 0 0 0 50%; }
+  .ship-menu-ui[data-split] .bridge-card, .ship-menu-ui[data-split] .bridge-card[data-lens="body"], .ship-menu-ui[data-split] .ship-panel { max-height: none; }
+  .ship-menu-ui[data-split] .ship-panel { flex: 1 1 auto; }
+  /* The pane's bar ends at the window's edge, so the floating sound button moves out of the phone column with it. */
+  :root:has(.ship-menu-ui[data-split]) .game-audio-floating { right: calc(max(env(safe-area-inset-right), var(--rundot-safe-area-right, 0px)) + 12px); }
+}
+
+/* Workstation buttons: invisible boxes over the ARMORY / HANGAR / SETTINGS screens for keyboard and screen readers
+   (and the hint arrows). Pointers pass through to the room, which picks the console itself. */
+.bridge-stations { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.bridge-stations[hidden] { display: none; }
+.bridge-station { position: absolute; left: 0; top: 0; width: 80px; height: 48px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; pointer-events: none; will-change: transform; }
+.bridge-station[data-off] { visibility: hidden; }
+.bridge-station:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
+.bridge-station > span { display: none; }
