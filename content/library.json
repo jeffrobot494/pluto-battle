@@ -1866,8 +1866,8 @@
       "creditReward": 329,
       "planet": "Zenovia IV",
       "published": true,
-      "creditsPerHour": 10,
-      "recruitsPerHour": 1,
+      "creditsPerHour": 30,
+      "recruitsPerHour": 5,
       "rewards": [
         "rocket"
       ],
@@ -1886,8 +1886,8 @@
       "id": "702732531-430726628-122970823-810878989",
       "name": "Sectoid Prime",
       "published": true,
-      "creditsPerHour": 10,
-      "recruitsPerHour": 1,
+      "creditsPerHour": 20,
+      "recruitsPerHour": 10,
       "rewards": [
         "truck"
       ],
@@ -1920,8 +1920,8 @@
       "name": "Epsilon IV",
       "published": true,
       "creditReward": 30,
-      "creditsPerHour": 10,
-      "recruitsPerHour": 1,
+      "creditsPerHour": 20,
+      "recruitsPerHour": 0,
       "levels": [
         "1403785823-667967081-513658031-2602943539"
       ],
@@ -1950,8 +1950,8 @@
       "id": "1091126003-1581441682-141015587-1023341455",
       "name": "Ancient Terra",
       "published": true,
-      "creditsPerHour": 10,
-      "recruitsPerHour": 1,
+      "creditsPerHour": 50,
+      "recruitsPerHour": 5,
       "levels": [
         "1870018698-1351552411-1748386995-532202609"
       ],

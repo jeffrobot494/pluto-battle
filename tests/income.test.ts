@@ -203,7 +203,7 @@ test('authored rates: optional validated integers with positive defaults through
   assert.ok(fresh.creditsPerHour! > 0 && fresh.recruitsPerHour! > 0, 'a new editor campaign stores positive rates');
   const shipped = parseLibrary(readFileSync(new URL('../content/library.json', import.meta.url), 'utf8'));
   for (const campaign of shipped.campaigns) {
-    assert.ok(campaign.creditsPerHour! > 0 && campaign.recruitsPerHour! > 0, campaign.name);
+    assert.ok(campaign.creditsPerHour! > 0 && campaign.recruitsPerHour! >= 0, campaign.name);
   }
 });
 
