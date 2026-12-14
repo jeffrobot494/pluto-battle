@@ -7,7 +7,7 @@ import { routeKey } from './frontend-navigation.ts';
 import { DEFAULT_PLANET } from './content.ts';
 import { PLUTO } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
-import { playDeniedSound, playJumpBurst, playJumpSound, playRecruitSound } from './ui-sounds.ts';
+import { playDeniedSound, playJumpBurst, playJumpSound, playPurchaseSound, playRecruitSound } from './ui-sounds.ts';
 import { hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
 import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
@@ -263,6 +263,18 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     flash(ui.querySelector(`[data-recruit="${count}"]`));
     if (saved) flash(ui.querySelector('[data-soldier-count]'));
   }
+  /**
+   * Armory chassis and ability purchases get the recruit buttons' feedback: the press flash on tap, then a cha-ching
+   * and a flash on the result once saved (the bought ability's Unlocked label replaces its button), or the denied burp.
+   */
+  async function purchase(button: HTMLButtonElement, buy: () => Promise<void>, result: () => Element | null) {
+    flash(button);
+    await buy();
+    if (disposed) return;
+    if (controller.state.error) { playDeniedSound(); flash(result()); return; }
+    playPurchaseSound();
+    flash(result());
+  }
   /** Deploy: the one live launch action. The dark wipe covers the bridge until the battle's first frame. */
   async function startMission(mode: MissionMode) {
     const route = controller.state.navigation.current.route;
@@ -517,8 +529,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       hints.reset(); visited.clear(); globePoses.clear(); closeStation();
     });
     else if (data.recruit) void recruit(Number(data.recruit));
-    else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
-    else if (data.buyVehicle) void controller.buyVehicle(data.buyVehicle);
+    else if (data.buyCredits) { flash(button); void controller.buyCredits(data.buyCredits); }
+    else if (data.buyVehicle) {
+      const key = data.buyVehicle;
+      void purchase(button, () => controller.buyVehicle(key), () => ui.querySelector(`[data-buy-vehicle="${key}"]`));
+    }
     else if (button.hasAttribute('data-assign-walker')) {
       const scope = button.parentElement!, value = (name: string) => scope.querySelector<HTMLSelectElement>(`[data-walker-${name}]`)!.value;
       const chassis = value('chassis');
@@ -526,7 +541,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     } else if (data.releaseWalker) void controller.assignWalker([], Number(data.releaseWalker));
     else {
       const offer = ARMORY.find(item => item.id === data.unlock);
-      if (offer) void controller.unlock(offer.id);
+      if (offer) void purchase(button, () => controller.unlock(offer.id),
+        () => ui.querySelector(`[data-unlocked="${offer.id}"]`) ?? ui.querySelector(`[data-unlock="${offer.id}"]`));
     }
   }, { signal: events.signal });
   // Escape on a menu screen is the on-screen Back button; battles and the hangar keep the controller's Back.

@@ -195,7 +195,7 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
     // The purchase button carries the ability's battle-rail icon (upgrades.ts) in its colour.
     const look = UPGRADES.find(upgrade => upgrade.id === offer.id), icon = look ? iconSvg(look.icon) : '';
     return `<article class="campaign-block armory-offer armory-ability" style="--upgrade:${look?.color ?? 'currentColor'}"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
-      ${save.abilities.includes(offer.id) ? '<span class="campaign-status">Unlocked</span>' : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${icon}${credits(price)}</button>`}</article>`;
+      ${save.abilities.includes(offer.id) ? `<span class="campaign-status" data-unlocked="${offer.id}">Unlocked</span>` : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${icon}${credits(price)}</button>`}</article>`;
   }).join('')}</div>`;
 }
 
