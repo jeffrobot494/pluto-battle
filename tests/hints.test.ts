@@ -89,7 +89,7 @@ test('mission select points only at Deploy while Simulate is hidden', () => {
   const { manager, tap } = setup();
   manager.screenShown('MissionSelect');
   assert.equal(manager.current?.id, 'mission_select_live');
-  assert.equal(manager.current?.text, 'Deploy to fight this battle.\nTroops lost in battle stay dead.');
+  assert.equal(manager.current?.text, 'Deploy to fight this battle.');
   tap();
   assert.equal(manager.current, undefined);
   manager.screenHidden('MissionSelect'); manager.screenShown('MissionSelect');

@@ -86,7 +86,7 @@ export const HINTS: readonly Hint[] = [
     arrowSide: 'down', text: 'Tap the new arm to switch troops.', dismissOn: 'cockpit_rocket_selected' },
   { id: 'mission_select_live', screen: 'MissionSelect', placement: 'anchored',
     target: '.ship-menu-ui [data-launch="live"]', arrowSide: 'down',
-    text: 'Deploy to fight this battle.\nTroops lost in battle stay dead.', dismissOn: 'tapAnywhere' },
+    text: 'Deploy to fight this battle.', dismissOn: 'tapAnywhere' },
 ];
 
 /** How a tap can dismiss `hint`: on any tap ('anywhere'), on a tap on an element matching a selector, or not at all
