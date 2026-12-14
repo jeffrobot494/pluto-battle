@@ -142,7 +142,8 @@ export default defineConfig(({ mode }) => ({
   // The RUN SDK uses top-level await.
   esbuild: { target: 'es2022' },
   optimizeDeps: { esbuildOptions: { target: 'es2022' } },
-  server: { host: '0.0.0.0', port: 5181, strictPort: true },
+  // 5181 if it's free, otherwise the next free port (Vite prints the one it picked).
+  server: { host: '0.0.0.0', port: 5181, strictPort: false },
   preview: { host: '0.0.0.0', port: 4181, strictPort: true },
   build: { target: 'es2022' },
 }));
