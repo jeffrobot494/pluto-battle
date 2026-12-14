@@ -718,7 +718,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     syncLens(state);
     if (map) ensureSitePane(state);
     const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${jumping}|${html}`;
-    if (ui.dataset.key !== key) {
+    // While an in-place jump holds the preview up, keep its markup as it stands: rebuilding it would replay the card's entrance.
+    if (ui.dataset.key !== key && !jumpCard) {
       disposeAudio?.(); disposeAudio = undefined;
       ui.innerHTML = html; ui.dataset.key = key;
       const audio = ui.querySelector<HTMLElement>('[data-audio]');
