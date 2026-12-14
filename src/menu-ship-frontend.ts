@@ -568,7 +568,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
           : !open ? `<p class="bridge-locked">${GLYPHS.locked}${lockedReason(controller)}</p>`
           : body.here ? `<button type="button" class="holo ship-start-mission" data-travel="${safe(body.id)}">Open globe</button>`
           : `<button type="button" class="holo ship-start-mission${body.status === 'captured' ? '' : ' danger'}" data-travel="${safe(body.id)}">${body.status === 'captured' ? 'Travel' : 'Attack'}</button>`;
-        panel = `<section class="bridge-card holo" aria-label="${safe(body.label)}">
+        panel = `<section class="bridge-card holo" data-lens="body" aria-label="${safe(body.label)}">
           <header><h2>${GLYPHS[body.status]}${safe(body.label)}</h2><span class="bridge-status" data-status="${body.status}">${safe(body.statusLabel)}${body.here ? ' · Ship here' : ''}</span>
             <button type="button" class="bridge-close" data-close-card aria-label="Close">×</button></header>
           <div class="bridge-card-body bridge-preview">${bodyPreview(controller, state, body)}</div>

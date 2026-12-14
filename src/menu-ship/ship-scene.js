@@ -698,9 +698,12 @@ function settleTo(pose, seconds) {
 // room camera when the goal is cleared. Drags that would orbit the room are off while a goal is set.
 const LENS_SECONDS = 0.6;
 // Apparent radius as a fraction of the half-extent of the focus region (its half-height or half-width, whichever is less).
-const LENS_FILL = { body: 0.42, globe: 0.62, station: 0.95 };
+const LENS_FILL = { body: 0.62, globe: 0.62, station: 0.95 };
+// Portrait: the share of the view's height the subject gets at the top; the pane takes the rest. A planet's preview
+// card is tall, so a planet gets a smaller strip (keep in step with .bridge-card[data-lens=body] in menu-ship.css).
+const LENS_TOP = { body: 0.36, globe: 0.5, station: 0.5 };
 const lens = { goal: null, p: 1, seconds: LENS_SECONDS, from: null, cur: null, resolve: null, settled: true };
-const lensPose = () => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), shift: 0 });
+const lensPose = () => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), shift: 0, top: 0.5 });
 const lensCentre = new THREE.Vector3(), lensDir = new THREE.Vector3(), lensBase = lensPose(), lensGoalPose = lensPose();
 let stationTargets = []; // [{ id, center, normal, width }] in the room model's space (set when the room loads)
 /** Point the lens at `goal` ({ kind: 'body' | 'globe' | 'station', id }) or back at the room (null). Resolves when there. */
@@ -709,7 +712,7 @@ function setLens(goal, seconds = LENS_SECONDS) {
   return new Promise((resolve) => {
     const same = goal && lens.goal && goal.kind === lens.goal.kind && goal.id === lens.goal.id;
     if (same || (!goal && !lens.goal && lens.p >= 1)) { lens.resolve = null; resolve(true); return; }
-    lens.from = lens.cur ? { position: lens.cur.position.clone(), quaternion: lens.cur.quaternion.clone(), shift: lens.cur.shift } : null;
+    lens.from = lens.cur ? { position: lens.cur.position.clone(), quaternion: lens.cur.quaternion.clone(), shift: lens.cur.shift, top: lens.cur.top } : null;
     lens.goal = goal;
     lens.settled = false;
     lens.seconds = seconds;
@@ -738,11 +741,13 @@ function lensGoalFor(goal, base, out) {
   if (goal.kind !== 'station') lensDir.copy(base.position).sub(lensCentre).normalize();
   const landscape = camera.aspect > 1;
   // Half-extent of the focus region in NDC-y units (the full view is 2 high and 2 * aspect wide).
-  const region = landscape ? Math.min(1, camera.aspect / 2) : Math.min(0.5, camera.aspect);
+  const top = LENS_TOP[goal.kind];
+  const region = landscape ? Math.min(1, camera.aspect / 2) : Math.min(top, camera.aspect);
   const distance = radius / (Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * region * fill);
   out.position.copy(lensCentre).addScaledVector(lensDir, distance);
   out.quaternion.setFromRotationMatrix(lookM.lookAt(out.position, lensCentre, UP));
   out.shift = 1;
+  out.top = top;
   return true;
 }
 function stepLens(dt) {
@@ -759,6 +764,7 @@ function stepLens(dt) {
   pose.position.lerpVectors(from.position, goal.position, k);
   pose.quaternion.slerpQuaternions(from.quaternion, goal.quaternion, k);
   pose.shift = THREE.MathUtils.lerp(from.shift, goal.shift, k);
+  pose.top = goal === lensBase ? from.top ?? 0.5 : THREE.MathUtils.lerp(from === lensBase ? goal.top : from.top ?? 0.5, goal.top, k);
   if (lens.p >= 1 && lens.resolve) { const done = lens.resolve; lens.resolve = null; done(true); }
   if (!lens.goal && lens.p >= 1) { lens.cur = null; lens.from = null; if (camera.view?.enabled) camera.clearViewOffset(); return; }
   camera.position.copy(pose.position);
@@ -766,7 +772,7 @@ function stepLens(dt) {
   const w = screen.clientWidth, h = screen.clientHeight;
   if (w && h && pose.shift > 0.0005) {
     const landscape = w > h;
-    camera.setViewOffset(w, h, landscape ? pose.shift * w / 4 : 0, landscape ? 0 : pose.shift * h / 4, w, h);
+    camera.setViewOffset(w, h, landscape ? pose.shift * w / 4 : 0, landscape ? 0 : pose.shift * h * (1 - pose.top) / 2, w, h);
   } else if (camera.view?.enabled) camera.clearViewOffset();
   if (lens.p >= 1 && !lens.settled) {
     lens.settled = true;

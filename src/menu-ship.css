@@ -208,10 +208,12 @@
 /* Close-ups (a planet, its globe, a workstation): the camera puts the subject in the top half (portrait) or the left
    half (landscape) and the pane sits in the other half, at most half the screen, scrolling inside. */
 .ship-menu-ui[data-split] .bridge-card { max-height: 50%; }
+/* A planet's strip is the top 36% (LENS_TOP in menu-ship/ship-scene.js); its card takes the rest. */
+.ship-menu-ui[data-split] .bridge-card[data-lens="body"] { max-height: 64%; }
 .ship-menu-ui[data-split] .ship-panel { flex: 0 1 auto; max-height: 50%; margin-top: auto; }
 @media (min-aspect-ratio: 1/1) {
   .ship-menu-ui[data-split] { inset: 0 0 0 50%; }
-  .ship-menu-ui[data-split] .bridge-card, .ship-menu-ui[data-split] .ship-panel { max-height: none; }
+  .ship-menu-ui[data-split] .bridge-card, .ship-menu-ui[data-split] .bridge-card[data-lens="body"], .ship-menu-ui[data-split] .ship-panel { max-height: none; }
   .ship-menu-ui[data-split] .ship-panel { flex: 1 1 auto; }
   /* The pane's bar ends at the window's edge, so the floating sound button moves out of the phone column with it. */
   :root:has(.ship-menu-ui[data-split]) .game-audio-floating { right: calc(max(env(safe-area-inset-right), var(--rundot-safe-area-right, 0px)) + 12px); }
