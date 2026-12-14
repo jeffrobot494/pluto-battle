@@ -41,10 +41,12 @@ const KEY_TRAVEL = 0.012;
 /** Nodes the cockpit model must have (validated on load: a settled load can still be missing geometry). */
 export const COCKPIT_NODES = ['launch', 'dropmouth_bottom_hull'] as const;
 /**
- * The lower hull's side pods (hull, dark and lime parts of dropmouth_bottom) are every triangle of these meshes ahead of
- * POD_FRONT (model z); the console and its shell sit behind it (z -1 to -0.5).
+ * The lower hull's side pods (hull, dark and lime parts of dropmouth_bottom) are every triangle of these meshes reaching
+ * ahead of POD_FRONT (model z) or centred out past POD_SIDE (model |x|); the console and its shell sit behind and inside
+ * them (z -1 to -0.5). Cutting by any corner, not the centre, leaves no long slivers poking into the side bays on wide
+ * screens.
  */
-const POD_MESHES = ['dropmouth_bottom_hull', 'dropmouth_bottom_dark', 'dropmouth_bottom_lime'], POD_FRONT = -0.3;
+const POD_MESHES = ['dropmouth_bottom_hull', 'dropmouth_bottom_dark', 'dropmouth_bottom_lime'], POD_FRONT = -0.3, POD_SIDE = 1.3;
 /** How fast (1/s) the arms' aim point follows a new landing X: a switch sweeps the nozzles over rather than snapping. */
 const AIM_RATE = 5;
 
@@ -112,7 +114,7 @@ export class HatchScene implements ForegroundLayer {
     // The lower hull's two side pods out past the glass, in the bottom corners of the view: the lower arms come in there.
     for (const name of POD_MESHES) {
       const mesh = model.getObjectByName(name) as THREE.Mesh | undefined;
-      if (mesh?.isMesh) dropTriangles(mesh, (a, b, c) => (a.z + b.z + c.z) / 3 > POD_FRONT);
+      if (mesh?.isMesh) dropTriangles(mesh, (a, b, c) => Math.max(a.z, b.z, c.z) > POD_FRONT || Math.abs(a.x + b.x + c.x) / 3 > POD_SIDE);
     }
     model.traverse(object => {
       const mesh = object as THREE.Mesh;
