@@ -61,12 +61,12 @@ export async function exerciseSquadManagement(page, viewport) {
   await button('Save').click(); await settled();
   assert.match(await page.locator('.hangar-current').innerText(), /^Red squad/);
   for (let i = 0; i < 4; i++) {
-    await button('Manage').click(); await button('Duplicate').click(); await bounds(); await button('Duplicate · 0 cr').click(); await settled();
+    await button('Manage').click(); await button('Duplicate').click(); await bounds(); await button('Duplicate · 0').click(); await settled();
     assert.equal(await page.evaluate(() => window.__hangar.formation.slots.length), 20);
   }
   assert.equal((await state()).filter(f => f.id !== 'unassigned').length, 5);
   assert.ok(await button('New squad').isDisabled());
-  await button('Manage').click(); await button('Duplicate').click(); assert.ok(await button('Duplicate · 0 cr').isDisabled()); await button('Cancel').click();
+  await button('Manage').click(); await button('Duplicate').click(); assert.ok(await button('Duplicate · 0').isDisabled()); await button('Cancel').click();
   const selectedSquad = await page.evaluate(() => window.__hangar.formation.id);
   await button('Leader').click();
   const newLeader = await tap(selectedSquad, 1);

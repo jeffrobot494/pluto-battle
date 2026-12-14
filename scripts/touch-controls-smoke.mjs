@@ -402,7 +402,7 @@ try {
     assert.equal(vehicle?.type, 'deployVehicleCrew');
     assert.equal(vehicle.ids.length, 3);
     assert.equal(await view.locator('[data-upgrade=truck]').getAttribute('aria-pressed'), 'true');
-    assert.equal(await view.locator('[data-upgrade=smoke] small').textContent(), '8 cr');
+    assert.equal(await view.locator('[data-upgrade=smoke] small').textContent(), '8');
     const status = view.locator('#upgrade-status');
     await arm('smoke');
     assert.equal(await status.count(), 0, 'selecting a Just Tap ability leaves the battlefield clear');

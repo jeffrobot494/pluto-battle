@@ -17,7 +17,7 @@ import type { GameSettings } from './game-settings.ts';
 import type { MissionResult } from './mission.ts';
 import type { ResultActions } from './pluto-loop.ts';
 import { resultsSummary, trackHonorBaseline, type ResultAction, type ResultsLayout, type ResultsSummary } from './result-summary.ts';
-import { iconSvg, TANK_ICON } from './ui-icons.ts';
+import { creditAmountHtml, iconSvg, TANK_ICON } from './ui-icons.ts';
 import { UPGRADES } from './upgrades.ts';
 import { VEHICLE_TYPES } from './vehicle-types.ts';
 
@@ -127,7 +127,7 @@ export function mountLiveResults(host: HTMLElement, key: string, layoutOf: () =>
     if (!reportSlot.firstElementChild) reportSlot.innerHTML = liveReportView(state.result, state.heading, summary);
     const card = reportSlot.firstElementChild as HTMLElement;
     replace(card.querySelector<HTMLElement>('[data-ledger]')!, resultLedgerView(state.result, summary));
-    card.querySelector('[data-ledger-total]')!.textContent = `${summary.balance.toLocaleString()} cr`;
+    card.querySelector('[data-ledger-total]')!.innerHTML = creditAmountHtml(summary.balance.toLocaleString());
     const count = card.querySelector<HTMLElement>('[data-honor-count]');
     if (count && summary.honors) replace(count, honorCountView(summary.honors));
     card.inert = !expanded; card.hidden = !expanded;

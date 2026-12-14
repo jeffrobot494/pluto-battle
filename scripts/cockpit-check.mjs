@@ -107,8 +107,8 @@ for (const [count, commands] of [[2, UNLOCK_SNIPER], [3, UNLOCK_BOTH]]) {
   await hideHints(page);
   await page.screenshot({ path: `${out}/arms-3-sniper-active-390x844.png` });
   const label = await page.locator('.hatch-arm[data-category="sniper"] small').textContent();
-  check(/30 cr/.test(label), `the sniper arm shows the next price (${label})`);
-  check((await page.locator('[data-hatch-price]').textContent()).includes('30 cr'), 'the price shows above LAUNCH before a paid launch');
+  check(/30/.test(label), `the sniper arm shows the next price (${label})`);
+  check((await page.locator('[data-hatch-price]').textContent()).includes('30'), 'the price shows above LAUNCH before a paid launch');
   const shot = await page.evaluate(() => {
     const h = window.__mission.hatch, arms = h.scene.arms, i = arms.index('sniper'), V = h.scene.camera.position.constructor;
     const p = new V(), d = new V(); arms.muzzle(i, p, d); p.applyMatrix4(h.scene.ship); return p.toArray();
@@ -128,7 +128,7 @@ for (const [count, commands] of [[2, UNLOCK_SNIPER], [3, UNLOCK_BOTH]]) {
   await press(page, 1500);
   s = await state(page);
   check(s.jumps - j0 === 2 && s.credits === c0, `a held stream sent the two free carriers and stopped at the price change (${s.jumps - j0} sent, ${c0 - s.credits} cr)`);
-  check(/costs 30 cr/.test(await page.locator('[data-hatch-message]').textContent()), 'it says why it stopped');
+  check(/costs 30\./.test(await page.locator('[data-hatch-message]').textContent()), 'it says why it stopped');
   // Supplies opens the battle's purchase rail (the unlocked weapons here) and hides the cockpit controls under it.
   check(await page.locator('[data-hatch-supplies]').isVisible(), 'Supplies appears once the battle runs');
   await page.locator('[data-hatch-supplies]').click(); await page.waitForTimeout(200);
@@ -142,7 +142,7 @@ for (const [count, commands] of [[2, UNLOCK_SNIPER], [3, UNLOCK_BOTH]]) {
   const poor = await page.locator('.hatch-arm[data-category="rocket"]').getAttribute('class');
   check(/empty/.test(poor), `an unaffordable arm is marked (${await page.locator('.hatch-arm[data-category="rocket"] small').textContent()})`);
   await page.locator('.hatch-arm[data-category="rocket"]').click({ force: true }); await page.waitForTimeout(150);
-  check(/Need 45 cr/.test(await page.locator('[data-hatch-message]').textContent()), 'choosing it says what it needs');
+  check(/Need 45 to buy/.test(await page.locator('[data-hatch-message]').textContent()), 'choosing it says what it needs');
   await page.screenshot({ path: `${out}/arms-3-unaffordable-390x844.png` });
   await context.close();
 }

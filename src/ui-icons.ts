@@ -8,10 +8,24 @@ export const SOLDIER_ICON = '<path d="M6 8.5a4 4 0 0 1 8 0z"/><path d="M6.5 8.5v
 /**
  * The credit currency symbol: a bold gold C drawn as an orbital arc with Pluto (a navy dot) riding it on the left.
  * It follows an amount like a letter ("1,250₵"); size it with CSS height in em (see `.credit-symbol`). Filled in its
- * own colours, not currentColor, on a 9.5×10 grid. Use creditAmount (campaign-views.ts) for an amount with it.
+ * own colours, not currentColor, on a 9.5×10 grid. Use credits (campaign-views.ts) or creditAmountHtml for an amount with it.
  */
 export const creditSymbolSvg = (className = 'credit-symbol') =>
   `<svg class="${className}" viewBox="-.5 0 9.5 10" aria-hidden="true"><path d="M7.8 2.4A3.8 3.8 0 1 0 7.8 7.6" fill="none" stroke="#ffd76a" stroke-width="1.8"/><circle cx="1.7" cy="5" r="1.9" fill="#3d6bff" stroke="#0b0710" stroke-width=".5"/></svg>`;
+/** An amount (already formatted, such as "1,250" or "12k") followed by the credit symbol, as HTML. */
+export const creditAmountHtml = (amount: string) => `<span class="credit-amount">${amount}${creditSymbolSvg()}</span>`;
+const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/**
+ * Plain text as HTML (escaped), with every "N cr" shown as N followed by the credit symbol. For text that is built
+ * as plain words with "cr" (prices, reasons, labels shared with aria-labels and tests) and shown in an element.
+ */
+export const withCreditSymbols = (text: string) =>
+  text.replace(/[&<>"']/g, c => escapes[c]).replace(/(\d[\d,.]*[kM]?) cr\b/g, (_, amount: string) => creditAmountHtml(amount));
+/** Sets `element` to `text` through withCreditSymbols, skipping the write when the text is unchanged. */
+export function setCreditText(element: HTMLElement, text: string) {
+  if (element.dataset.creditText === text) return;
+  element.dataset.creditText = text; element.innerHTML = withCreditSymbols(text);
+}
 /** A galactic credit: a ringed planet stamped on a coin. */
 export const CREDITS_ICON = '<circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="3"/><path d="M3.5 12.5c3 .5 10-2 13-5"/>';
 export const TANK_ICON = '<rect x="2" y="12" width="16" height="5" rx="2"/><path d="M4 12V9h11l2 3M7 9V6h7v3m0-2h5M6 14.5h8"/>';

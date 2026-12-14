@@ -61,7 +61,7 @@ try {
   assert.equal(await page.locator('[data-buy-credits]:disabled').count(), 2);
   assert.match(await page.locator('.income-rates').innerText(), /Credits\s+30\s+Plutonians\s+3/);
   assert.equal(await page.locator('.income-sources li').count(), 2);
-  assert.equal(await page.locator('.income-payout-amount').innerText(), '+10 cr · +1 Plutonian');
+  assert.equal(await page.locator('.income-payout-amount').innerText(), '+10 · +1 Plutonian');
   await page.waitForFunction(() => /^\d/.test(document.querySelector('[role=timer]')?.textContent));
   const before = await timer.innerText();
   await page.waitForFunction(previous => document.querySelector('[role=timer]')?.textContent !== previous, before);
@@ -73,8 +73,8 @@ try {
     window.__incomeOffsetMs = next - Date.now() - 3500;
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await page.waitForFunction(() => document.querySelector('.income-payout-amount')?.textContent === '+20 cr · +2 Plutonians', null, { timeout: 12_000 });
-  assert.match(await page.locator('.income-notice').innerText(), /\+10 cr.*\+1 recruit/i);
+  await page.waitForFunction(() => document.querySelector('.income-payout-amount')?.textContent === '+20 · +2 Plutonians', null, { timeout: 12_000 });
+  assert.match(await page.locator('.income-notice').innerText(), /\+10.*\+1 recruit/i);
   await back().tap();
   await workstation('income').waitFor();
 

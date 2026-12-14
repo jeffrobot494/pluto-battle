@@ -76,7 +76,7 @@ try {
   const campaign = page.locator('.placeholder-app [data-destination="campaign"]');
   await campaign.tap();
   assert.equal(await page.locator('[data-start]').count(), 0);
-  assert.match(await page.locator('.campaign-money').innerText(), /147 cr/);
+  assert.match(await page.locator('.campaign-money').innerText(), /147/);
   const captured = page.locator('[data-campaign="' + epsilon.id + '"]');
   assert.match(await captured.innerText(), /Completed/);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -90,7 +90,7 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Return to menu', exact: true }).tap();
   await page.locator('.placeholder-app [data-destination="armory"]').tap();
-  assert.match(await page.locator('.campaign-money').innerText(), /147 cr/);
+  assert.match(await page.locator('.campaign-money').innerText(), /147/);
   assert.equal(stored, original, 'Travel, resume and cancel leave the full captured save intact.');
   assert.deepEqual(writes, []);
   assert.equal(timeRequests, 0, 'Paused income needs no trusted clock requests.');

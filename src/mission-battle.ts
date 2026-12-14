@@ -1,5 +1,6 @@
 import './holo-theme.css';
 import { playDeniedSound } from './ui-sounds.ts';
+import { setCreditText } from './ui-icons.ts';
 import './mission.css';
 import { abilityCost, castRadius } from './abilities.ts';
 import { BattleAudio } from './audio.ts';
@@ -342,8 +343,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
       // Soft-disabled, so a tap on a tile that cannot be used still arrives and is answered with the denied sound.
       button.setAttribute('aria-disabled', String(!!status && !chosen));
       const label = status || (chosen ? upgrade.kind === 'ability' ? 'Aiming' : 'Give' : upgrade.kind === 'ability' ? (justTap ? fixedQuote : 'By area') : `${shop.quote(upgrade, 0)} cr`);
-      const small = button.querySelector('small')!;
-      if (small.textContent !== label) small.textContent = label;
+      setCreditText(button.querySelector('small')!, label);
     }
   }
 
@@ -790,7 +790,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
         const projected = renderer.worldScreen(point.x, point.y, point.z);
         aim.hidden = !projected;
         if (projected) {
-          if (aim.textContent !== label) aim.textContent = label;
+          setCreditText(aim, label);
           const margin = aim.offsetWidth / 2 + 4, width = find('#viewport').clientWidth;
           aim.style.left = `${Math.max(margin, Math.min(projected.x, width - margin))}px`;
           aim.style.top = `${Math.max(28, projected.y - 22)}px`;

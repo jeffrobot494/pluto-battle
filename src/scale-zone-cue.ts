@@ -1,6 +1,7 @@
 import type { GroundPoint } from './battle-input.ts';
 import type { BattleRenderer } from './renderer.ts';
 import type { Terrain } from './terrain.ts';
+import { setCreditText } from './ui-icons.ts';
 
 type ScaleState = 'initial' | 'scaling' | 'ready';
 
@@ -91,7 +92,7 @@ export class ScaleZoneCue {
     this.count.hidden = count === undefined;
     if (this.count.textContent !== countText) this.count.textContent = countText;
     this.quote.hidden = !quote;
-    if (this.quote.textContent !== quote) this.quote.textContent = quote;
+    setCreditText(this.quote, quote);
     this.readout.hidden = !quote && (count === undefined || state === 'ready');
     this.button.hidden = state !== 'ready';
     this.button.disabled = count === 0;

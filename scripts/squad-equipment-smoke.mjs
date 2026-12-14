@@ -51,7 +51,7 @@ export async function exerciseSquadEquipment(page, viewport) {
   await tile('sniper').click(); assert.equal(await tile('sniper').getAttribute('aria-pressed'), 'true');
   await rectangle(firstHalf);
   const snipers = await owners(1 << 2); assert.deepEqual(snipers, firstHalf.map(i => i + 1));
-  assert.equal(await credits(), '700 cr'); assert.deepEqual(await floats(), ['−300 cr']);
+  assert.equal(await credits(), '700'); assert.deepEqual(await floats(), ['−300']);
   assert.equal(await tile('sniper').getAttribute('aria-pressed'), 'true', 'The held item stays highlighted after a purchase.');
   await pinchHangar(page); await pinchHangar(page, false);
   assert.deepEqual(await owners(1 << 2), snipers, 'Pinching while holding an item buys nothing.');
@@ -60,13 +60,13 @@ export async function exerciseSquadEquipment(page, viewport) {
   await rectangle(firstHalf); await bounds();
   assert.deepEqual(await owners(1 << 6), snipers, 'Boxing the same soldiers equips exactly them.');
   assert.equal(await page.evaluate(() => window.__hangar.scene.getObjectByName('Plutonian jumpjets').count), 10);
-  assert.equal(await credits(), '450 cr');
+  assert.equal(await credits(), '450');
   await page.screenshot({ path: `artifacts/squad-equipment-${viewport.width}x${viewport.height}.png` });
   await tile('shotgun').click(); await rectangle(secondHalf);
-  assert.deepEqual(await owners(1 << 3), secondHalf.map(i => i + 1)); assert.equal(await credits(), '250 cr');
+  assert.deepEqual(await owners(1 << 3), secondHalf.map(i => i + 1)); assert.equal(await credits(), '250');
   await tile('rocket').click(); await rectangle(everyone);
   assert.equal((await owners(1 << 4)).length, 5, 'Only what the credits cover is bought.');
-  assert.equal(await credits(), '25 cr'); assert.equal((await floats()).at(-1), '−225 cr · 15 short');
+  assert.equal(await credits(), '25'); assert.equal((await floats()).at(-1), '−225 · 15 short');
   await page.screenshot({ path: `artifacts/squad-equipment-shortfall-${viewport.width}x${viewport.height}.png` });
   await rectangle(everyone);
   assert.equal((await owners(1 << 4)).length, 5); assert.equal((await floats()).at(-1), 'Not enough credits');
@@ -76,7 +76,7 @@ export async function exerciseSquadEquipment(page, viewport) {
   assert.match(await tile('rocket').innerText(), /1 in stock/);
   const unarmed = (await page.evaluate(() => window.__hangar.formation.slots.findIndex(s => !(s.soldier.inventory & (1 << 4)))));
   await tapSoldier(unarmed);
-  assert.equal((await owners(1 << 4)).length, 5); assert.equal(await credits(), '25 cr'); assert.equal((await floats()).at(-1), 'From stock');
+  assert.equal((await owners(1 << 4)).length, 5); assert.equal(await credits(), '25'); assert.equal((await floats()).at(-1), 'From stock');
   await tile('rocket').click(); assert.equal(await tile('rocket').getAttribute('aria-pressed'), 'false', 'Tapping the held item puts it down.');
   const before = await owners(1 << 4); await tapSoldier(unarmed === 0 ? 1 : 0);
   assert.deepEqual(await owners(1 << 4), before, 'With nothing held, tapping soldiers changes nothing.');

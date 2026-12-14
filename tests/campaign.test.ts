@@ -334,7 +334,8 @@ test('mission results lead with kills, actual Plutonian deaths and the signed cr
   assert.equal(report.leftBehind, 0);
   assert.equal(report.evacuated, 1);
   assert.ok(result.defeated > 0);
-  const stat = (html: string, name: string) => html.match(new RegExp(`data-stat="${name}"[^>]*><dt>[^<]*</dt><dd>([^<]*)</dd>`))?.[1];
+  // The value's text, with the credit symbol (an SVG after the number) written as " cr".
+  const stat = (html: string, name: string) => html.match(new RegExp(`data-stat="${name}"[^>]*><dt>[^<]*</dt><dd>(.*?)</dd>`))?.[1].replace(/<svg class="credit-symbol".*?<\/svg>/g, ' cr').replace(/<[^>]+>/g, '');
   const view = (closing: number) => reportView({ ...result, report: { ...report, closing } }, 'Level 1', false, 'live');
   const html = view(report.opening + 120);
   assert.ok(html.indexOf('report-stats') < html.indexOf('report-section'), 'the stats come before both expanders');

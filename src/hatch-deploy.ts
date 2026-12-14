@@ -18,6 +18,7 @@ import {
   sniperLensGeometry, sniperLensMaterial, usesSniperModel,
 } from './soldier-model.ts';
 import { CockpitSound, playDeniedSound } from './ui-sounds.ts';
+import { setCreditText } from './ui-icons.ts';
 
 /**
  * Live deployment from the dropship's cockpit (hatch deployment), the campaign's way into a live battle: the battle is
@@ -387,7 +388,7 @@ export class HatchDeploy {
       const m = this.message, w = m.offsetWidth, h = m.offsetHeight;
       m.style.transform = `translate(${Math.max(8, Math.min(width - w - 8, this.messageAt.x - w / 2))}px, ${Math.max(60, Math.min(height - h - 8, this.messageAt.y - h - 18))}px)`;
     }
-    if (this.message.textContent && now > this.messageUntil) this.say('');
+    if (this.message.dataset.creditText && now > this.messageUntil) this.say('');
   }
 
   /** The X is behind terrain when the ground seen at its screen point is clearly nearer the camera than the X. */
@@ -420,7 +421,7 @@ export class HatchDeploy {
     for (const category of this.categories) {
       const button = this.arms.get(category.id)!, status = this.status(category.id), selected = category.id === this.category;
       const small = button.querySelector('small')!;
-      if (small.textContent !== status.text) small.textContent = status.text;
+      setCreditText(small, status.text);
       button.classList.toggle('selected', selected);
       button.classList.toggle('empty', !status.ok);
       button.classList.toggle('paid', status.ok && status.price > 0);
@@ -429,7 +430,7 @@ export class HatchDeploy {
     }
     const price = this.readyState.ok ? this.nextPrice() : 0;
     this.price.hidden = !price || this.ended;
-    if (price) this.price.textContent = `Next: ${price} cr`;
+    if (price) setCreditText(this.price, `Next: ${price} cr`);
     this.buzzer.setAttribute('aria-disabled', String(!this.readyState.ok));
     this.scene.setBuzzer(this.readyState.ok, !!this.hold);
     this.buzzer.title = this.readyState.ok ? (price ? `Press to buy a ${SHORT_NAMES[this.category]?.toLowerCase() ?? ''} soldier's weapon for ${price} cr and send them.` : 'Press to send one soldier; hold to send a stream.') : this.readyState.reason;
@@ -439,7 +440,7 @@ export class HatchDeploy {
   canLaunch() { return this.categories.some(category => this.status(category.id).ok); }
 
   private say(text: string, at?: { x: number; y: number }) {
-    this.message.textContent = text;
+    setCreditText(this.message, text);
     this.message.hidden = !text;
     this.messageAt = text ? at : undefined;
     this.message.classList.toggle('anchored', !!this.messageAt);

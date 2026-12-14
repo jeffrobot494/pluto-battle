@@ -4,7 +4,7 @@ import { STARTER_CAMPAIGN_ID, campaignStatus, missionStatus, openCampaigns, type
 import { campaignRates, incomeOverview, ownedRates, INCOME_CATCH_UP_HOURS } from './income.ts';
 import { PLUTO, type PlanetRates } from './pluto-loop.ts';
 import { RECRUIT_BATCHES, armoryCost, recruitCost } from './armory.ts';
-import { campaignPreview, creditAmount, credits, facts, rewardBadge, safe, upgradeName } from './campaign-views.ts';
+import { campaignPreview, credits, creditsText, facts, rewardBadge, safe, upgradeName } from './campaign-views.ts';
 import type { FrontendPresenter, FrontendState } from './frontend-controller.ts';
 import { ownedVehicles } from './owned-vehicles.ts';
 import { walkerRankEligible } from './walker-crew.ts';
@@ -169,7 +169,7 @@ function creditPacks(shop: boolean, income = false) {
   const note = income ? (shop ? '' : 'Available in the RUN app.') : (shop ? 'Add credits to your war chest.' : 'Credit packs can be bought in the RUN app.');
   return `<article class="campaign-block armory-offer armory-credits"><div><h2>${title}</h2>
     ${note ? `<p class="campaign-muted">${note}</p>` : ''}</div>
-    <div class="armory-batches">${CREDIT_PACKS.map(pack => `<button type="button" data-buy-credits="${pack.itemId}" aria-label="Buy ${credits(pack.credits)} for ${pack.price}" ${shop ? '' : 'disabled'}>${creditAmount(pack.credits)} · ${pack.price}</button>`).join('')}</div></article>`;
+    <div class="armory-batches">${CREDIT_PACKS.map(pack => `<button type="button" data-buy-credits="${pack.itemId}" aria-label="Buy ${creditsText(pack.credits)} for ${pack.price}" ${shop ? '' : 'disabled'}>${credits(pack.credits)} · ${pack.price}</button>`).join('')}</div></article>`;
 }
 
 const plutonians = (count: number) => `${count.toLocaleString()} Plutonian${count === 1 ? '' : 's'}`;
@@ -219,8 +219,8 @@ export function updateIncomeCountdown(menu: HTMLElement, sample: FrontendState['
 export function armoryMenu(controller: FrontendPresenter, { save }: FrontendState) {
   const settings = controller.content.settings, each = recruitCost(settings), soldiers = save.army.soldiers.length;
   const recruitment = `<article class="campaign-block armory-offer armory-recruit"><div><h2>Recruitment</h2>
-    <p class="campaign-muted"><strong class="armory-count" data-soldier-count>${soldiers}</strong> soldier${soldiers === 1 ? '' : 's'} · ${creditAmount(each)} per recruit</p></div>
-    <div class="armory-batches">${RECRUIT_BATCHES.map(count => `<button type="button" data-recruit="${count}" aria-label="Recruit ${count} soldier${count === 1 ? '' : 's'} for ${credits(count * each)}" ${recruitPrice(save, count, settings) !== null ? '' : 'disabled'}>${iconSvg(SOLDIER_ICON)}+${count} · ${creditAmount(count * each)}</button>`).join('')}</div></article>`;
+    <p class="campaign-muted"><strong class="armory-count" data-soldier-count>${soldiers}</strong> soldier${soldiers === 1 ? '' : 's'} · ${credits(each)} per recruit</p></div>
+    <div class="armory-batches">${RECRUIT_BATCHES.map(count => `<button type="button" data-recruit="${count}" aria-label="Recruit ${count} soldier${count === 1 ? '' : 's'} for ${creditsText(count * each)}" ${recruitPrice(save, count, settings) !== null ? '' : 'disabled'}>${iconSvg(SOLDIER_ICON)}+${count} · ${credits(count * each)}</button>`).join('')}</div></article>`;
   const minimum = Math.min(controller.content.settings.ranks.length, controller.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
   const vehicles = ownedVehicles(save.army), reserved = new Set(vehicles.flatMap(v => v.crew));
   const eligible = save.army.soldiers.filter(s => walkerRankEligible(s.level, minimum) && !reserved.has(s.id));
@@ -228,7 +228,7 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
   const free = vehicles.filter(v => v.type === VEHICLE_TYPES[WALKER_TYPE].key && !v.crew.length);
   const walker = `<section class="campaign-block"><h2>Assault walkers</h2><p>Driver and gunner · minimum rank ${minimum} each</p>
     <label>Driver<select data-walker-driver>${options}</select></label><label>Gunner<select data-walker-gunner>${eligible.map((s, index) => `<option value="${s.id}" ${index === 1 ? 'selected' : ''}>${safe(s.name)} · Rank ${s.level}</option>`).join('')}</select></label>
-    <label>Chassis<select data-walker-chassis><option value="">New · ${credits(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
+    <label>Chassis<select data-walker-chassis><option value="">New · ${creditsText(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
     <button data-assign-walker ${eligible.length < VEHICLE_TYPES[WALKER_TYPE].seats.length ? 'disabled' : ''}>Assign pair</button>
     ${vehicles.filter(v => v.type === VEHICLE_TYPES[WALKER_TYPE].key && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
   const chassis = VEHICLE_TYPES.map(kind => {
@@ -236,14 +236,14 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
     const price = CAMPAIGN_PRICES[kind.key], icon = UPGRADES.find(upgrade => upgrade.id === kind.key);
     return `<article class="campaign-block armory-offer"><div><h2>${safe(kind.name)}</h2>
       <p class="campaign-muted">${kind.crew.minimum} ${kind.crew.minimum === 1 ? 'operator' : 'operators'}</p></div>
-      <button type="button" data-buy-vehicle="${kind.key}" aria-label="Buy ${safe(kind.name)} for ${credits(price)}" ${save.army.credits < price ? 'disabled' : ''}>${icon ? iconSvg(icon.icon) : ''}${creditAmount(price)}</button></article>`;
+      <button type="button" data-buy-vehicle="${kind.key}" aria-label="Buy ${safe(kind.name)} for ${creditsText(price)}" ${save.army.credits < price ? 'disabled' : ''}>${icon ? iconSvg(icon.icon) : ''}${credits(price)}</button></article>`;
   }).join('');
   return (SHOW_WALKER_ARMORY ? walker : '') + `<div class="armory-list">${creditPacks(controller.canBuyCredits)}${recruitment}${chassis}${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     // The purchase button carries the ability's battle-rail icon (upgrades.ts) in its colour.
     const look = UPGRADES.find(upgrade => upgrade.id === offer.id), icon = look ? iconSvg(look.icon) : '';
     return `<article class="campaign-block armory-offer armory-ability" style="--upgrade:${look?.color ?? 'currentColor'}"><div><h2>${safe(upgradeName(offer.id))}</h2><p class="campaign-muted">${safe(offer.description)}</p></div>
-      ${save.abilities.includes(offer.id) ? `<span class="campaign-status" data-unlocked="${offer.id}">Unlocked</span>` : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${credits(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${icon}${creditAmount(price)}</button>`}</article>`;
+      ${save.abilities.includes(offer.id) ? `<span class="campaign-status" data-unlocked="${offer.id}">Unlocked</span>` : `<button type="button" data-unlock="${offer.id}" aria-label="Unlock ${safe(upgradeName(offer.id))} for ${creditsText(price)}" ${armoryPrice(save, offer.id, controller.content.settings.armoryPrices) !== null ? '' : 'disabled'}>${icon}${credits(price)}</button>`}</article>`;
   }).join('')}</div>`;
 }
 

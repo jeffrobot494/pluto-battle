@@ -2,15 +2,16 @@ import type { acceptMission } from './campaign.ts';
 import type { MissionResult } from './mission.ts';
 import { DEFAULT_PLANET, DIFFICULTY_NAMES, MAX_DIFFICULTY, validPreviewImage, type Campaign } from './content.ts';
 import { UPGRADES } from './upgrades.ts';
-import { creditSymbolSvg } from './ui-icons.ts';
+import { creditAmountHtml, withCreditSymbols } from './ui-icons.ts';
 import type { CaptureReceipt, PlanetRates, ResultActions } from './pluto-loop.ts';
 import { capturePromotions, captureTotals, compactCredits, honorPhrase, resultButtons, type HonorTally, type ResultAction, type ResultsLayout, type ResultsSummary } from './result-summary.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const safe = (value: unknown) => String(value).replace(/[&<>"']/g, char => entities[char]);
-export const credits = (value: number) => `${value.toLocaleString()} cr`;
-/** An amount with the credit symbol after it, as HTML ("1,250₵"). Keep `credits` for plain text such as aria-labels. */
-export const creditAmount = (value: number) => `<span class="credit-amount">${value.toLocaleString()}${creditSymbolSvg()}</span>`;
+/** An amount with the credit symbol after it, as HTML ("1,250₵"). Use `creditsText` for plain text such as aria-labels. */
+export const credits = (value: number) => creditAmountHtml(value.toLocaleString());
+/** An amount as plain text ("1,250 cr"), for attributes and option text, where the symbol cannot go. */
+export const creditsText = (value: number) => `${value.toLocaleString()} cr`;
 export const upgradeName = (id: string) => UPGRADES.find(item => item.id === id)?.name ?? id;
 /** A campaign's equipment reward: the upgrade's rail icon in its colour, then its name (campaign selection and victory). */
 export const rewardBadge = (id: string) => {
@@ -144,9 +145,9 @@ function saveNote(summary: ResultsSummary) {
 export function compactResultsView(summary: ResultsSummary, layout: ResultsLayout) {
   const honors = honorPhrase(summary.honors, layout === 'strip' ? 'progress' : 'ready');
   const deaths = `<span class="results-deaths" data-summary="deaths"${summary.deaths ? ' data-loss' : ''}>${deathGlyph}${summary.deaths.toLocaleString()} dead</span>`;
-  const balance = `<span class="results-balance" data-summary="balance" title="${safe(credits(summary.balance))}">${safe(compactCredits(summary.balance))}${saveNote(summary)}</span>`;
+  const balance = `<span class="results-balance" data-summary="balance" title="${safe(creditsText(summary.balance))}">${withCreditSymbols(compactCredits(summary.balance))}${saveNote(summary)}</span>`;
   const honorPart = honors ? `<span class="results-honors" data-summary="honors">${starGlyph}${honors.replace(/ (promoted|ready|honored)$/, '<span class="results-word"> $1</span>')}</span>` : '';
-  const label = [summary.title, `${summary.deaths} dead`, `${credits(summary.balance)}${summary.balancePending ? ' (saving)' : ''}`, honors].filter(Boolean).join(', ');
+  const label = [summary.title, `${summary.deaths} dead`, `${creditsText(summary.balance)}${summary.balancePending ? ' (saving)' : ''}`, honors].filter(Boolean).join(', ');
   const title = `<strong class="results-title" data-outcome="${summary.outcome}">${summary.title}</strong>`;
   return layout === 'strip'
     ? `<button type="button" class="results-compact results-strip" data-expand aria-expanded="false" aria-label="${safe(label)}. Show report">${title}${deaths}${balance}${honorPart}${chevron('down')}</button>`

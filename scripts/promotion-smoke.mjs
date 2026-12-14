@@ -239,7 +239,7 @@ try {
     assert.match(await receipt.locator('.receipt-kicker').textContent(), /Planet captured/);
     assert.equal(await receipt.locator('h1').textContent(), 'Test Planet A');
     assert.match(await receipt.locator('[data-receipt="unlocked"]').textContent(), /Sniper/);
-    assert.match(await receipt.locator('[data-receipt="rates"]').textContent(), /\+10 cr\/hour.*\+1 Plutonian\/hour/s);
+    assert.match(await receipt.locator('[data-receipt="rates"]').textContent(), /\+10\/hour.*\+1 Plutonian\/hour/s);
     assert.match(await receipt.locator('[data-receipt="empire"]').textContent(), /Empire total/);
     await page.screenshot({ path: `${shots}/capture-receipt-${size}.png` });
     await tap(receipt.locator('summary'));
@@ -263,11 +263,11 @@ try {
     await page.locator('[data-mission="test-landing"][data-mode="live"]').waitFor();
     await launch('test-landing', 3);
     await finish({ tie: 2 });
-    await bothLayouts('large-balance', async layout => assert.match(await compact.textContent(), /\dM cr|\d+k cr/, `${layout}: a large balance is abbreviated`));
+    await bothLayouts('large-balance', async layout => assert.match(await compact.textContent(), /\dM|\d+k/, `${layout}: a large balance is abbreviated`));
     await setLayout('strip');
     await tap(compact); await report.waitFor();
     const ledger = await report.locator('[data-ledger]').textContent();
-    assert.match(ledger, /Planet capture bonus \(one time\)\s*\+99,999 cr/, 'the capture bonus is itemized');
+    assert.match(ledger, /Planet capture bonus \(one time\)\s*\+99,999/, 'the capture bonus is itemized');
     assert.match(ledger, /After the battle/);
     await page.screenshot({ path: `${shots}/large-balance-expanded-${size}.png` });
     await tap(results.locator('[data-collapse]'));
@@ -276,8 +276,8 @@ try {
     await settled();
     await tap(action('return'));
     await receipt.waitFor();
-    assert.match(await receipt.locator('[data-receipt="grant"]').textContent(), /\+99,999 cr/);
-    assert.match(await receipt.locator('[data-receipt="empire"]').textContent(), /\+20 cr\/hour.*\+2 Plutonians\/hour/s, 'two captured planets');
+    assert.match(await receipt.locator('[data-receipt="grant"]').textContent(), /\+99,999/);
+    assert.match(await receipt.locator('[data-receipt="empire"]').textContent(), /\+20\/hour.*\+2 Plutonians\/hour/s, 'two captured planets');
     await page.screenshot({ path: `${shots}/capture-receipt-bonus-${size}.png` });
     await page.keyboard.press('Escape');
     await receipt.waitFor({ state: 'detached' });
