@@ -2,13 +2,13 @@
 
 **Status** Open-backed interior split into three editable pilot-view segments. Hull attachment dimensions remain provisional pending the dropship assembly.
 
-**Forma parts** `dropmouth_` prefix. `shell.forma` builds the brow, cheeks, jaw, panes, rails, glazing frame and console. `details.forma` builds the teeth, bronze fangs, chin details, separate roof and chin lights, and four individual keycaps. Each file can be evaluated as written in a shared Forma session.
+**Forma parts** `dropmouth_` prefix. `shell.forma` builds the brow, cheeks, jaw, panes, rails, glazing frame and console. `details.forma` builds the teeth, bronze fangs, chin details, separate roof and chin lights, the LAUNCH keycap and the three command ability keys (`key_plasma`, `key_smoke`, `key_teleport`, with `key_sockets`, `key_plates` and `key_rivets` around them). Each file can be evaluated as written in a shared Forma session.
 
 | Interior segment | Geometry |
 | --- | --- |
 | [Roof](segments/roof.glb) | Brow, ceiling header and lights, upper window rail, top teeth and bronze fangs |
 | [Glazing](segments/glazing.glb) | Three transparent panes, slim mullions and outer window edges |
-| [Bottom](segments/bottom.glb) | Sill, jaw, lower teeth, console and four independent keycaps. Also carries the chin housings and lights visible at the lower side edges. |
+| [Bottom](segments/bottom.glb) | Sill, jaw, lower teeth, console, and four independent keys (nodes `launch`, `plasma`, `smoke`, `teleport`, each with its own pivot and material). Also carries the chin housings and lights visible at the lower side edges. |
 | Sides (`dropmouth_sides`) | Desktop side bays from `sides.forma`: a wide side pane each side past the outer posts, wrapping back to x ±6.5, with purple `hull` armor above and below and dark strips on the pane edges. Only seen on screens wider than 9:16 (`node render-wide.mjs` → `previews/pilot-wide-*.png`). |
 
 The section GLBs share the assembled model's coordinates and can be loaded at the same origin. The cheeks and keel stay in a separate assembly group for exterior fit checks. Hiding that group leaves the fixed pilot render pixel-identical.
@@ -38,7 +38,8 @@ The provisional hub clearance box spans Forma x ±0.65, y 1.00–2.30 and z ≤ 
 - A stepped sill carries six faceted lower teeth in alternating large and small pairs. Twin short housings and the bevelled keel form the chin.
 - Three lightly tinted panes sit inside the lip with two slim mullions and one uninterrupted center pane. The pilot reference drove the deep rake. In exterior views the glazing therefore appears taller than in the V6 painting.
 - The rear is open for interior use. The rear closure, liner, rear light strip and their mounting points were removed. The nominal brow seam, side profile behind the fangs and hub envelope remain inferred. The reference sheet records the earlier closed-back concept.
-- The lower panel follows the concept's angled side rails, stepped center bridge, lower gasket and recessed button bays at the fixed pilot camera. The four chamfered cap footprints are traced from the concept and sit on the tilted carrier. LAUNCH is on the left and the three weapon keys on the right. No weapon key is painted as selected (the game lights the selected one). The machine gun cap uses a filled pale glyph; the sniper and rocket caps reuse the stroke paths and colors from `src/upgrades.ts`.
+- The lower panel follows the concept's angled side rails, stepped center bridge, lower gasket and recessed button bays at the fixed pilot camera. LAUNCH's chamfered footprint is traced from the concept and sits on the tilted carrier (0.672 rad; `key-layout.json`).
+- The three right-hand keys are the command abilities (approved mockups: `art/command-ability-buttons-mockup/cockpit-console-3buttons.png`, `-selected-purple.png`). They replaced the old machine gun, sniper and rocket keys (the cannon arms choose soldier type). Each is a chunky faceted plum keycap (octagon loft, top face 0.054 above the carrier) in its own bevelled `dark` socket on a dark bronze `key_plate` base plate with four copper `bronze` rivets. The plates' lower edge falls below the 9:16 frame, so the bronze shows as a rim and the rivets sit in the socket's chamfered corners. Faces carry the `src/upgrades.ts` icon as a glowing stroke inlay in the ability's colour on a plum face (`key-faces.mjs`), with no text. Nothing is painted selected: the game sinks the selected key and turns its emissive purple (`src/hatch-scene.ts`), which lights the whole plum face and turns the icon white-lavender. [Console close-up](previews/ability-keys-console.png).
 
 ## Rebuild and verify
 

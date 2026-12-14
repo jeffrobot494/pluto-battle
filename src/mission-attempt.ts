@@ -203,6 +203,8 @@ export class MissionAttempt {
     return '';
   }
 
+  /** The zone radius a quick tap casts `upgrade` with (the player's just-tap ability settings). */
+  tapRadius(upgrade: AbilityUpgrade) { return justTapAbilityRadius(upgrade.ability, this.justTapAbilities); }
   private cooldown(upgrade: AbilityUpgrade) { return this.sim.abilities.readyTime(1, ABILITY[upgrade.ability]) - this.sim.time; }
   quote(upgrade: Upgrade, radius: number) {
     return upgrade.kind === 'ability' ? abilityCost(this.sim.tuning, upgrade.ability, radius) : CAMPAIGN_PRICES[upgrade.id];

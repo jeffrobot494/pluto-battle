@@ -18,6 +18,7 @@ import { justTapAbilityRadius } from './just-tap.ts';
 import { deployArmy, hatchSpawn, prepareMission, stageActiveFleet, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
 import type { CockpitEvent, HatchDeploy } from './hatch-deploy.ts';
 import { hatchCategories } from './deploy-categories.ts';
+import { isCockpitAbility } from './cockpit-abilities.ts';
 import { hints } from './hints.ts';
 import { MissionAttempt, type AttemptRules } from './mission-attempt.ts';
 import { PausedOrderMarkers } from './paused-orders.ts';
@@ -682,7 +683,9 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     if (event.repeat || dialog.open || event.target instanceof Element && event.target.closest('input,select,textarea')) return;
     // Behind the cockpit's curtain only Escape works (it leaves).
     if (hatchMode && !hatchReady) { if (event.code === 'Escape') { event.preventDefault(); requestBack(); } return; }
-    if (event.code === 'Escape') { event.preventDefault(); requestBack(); }
+    // In the cockpit, Escape first puts down a selected ability; the ability number keys work its ability keys.
+    if (event.code === 'Escape' && hatch?.dropAbility()) event.preventDefault();
+    else if (event.code === 'Escape') { event.preventDefault(); requestBack(); }
     else if (event.code === 'KeyC') renderer.resetCamera();
     else if (event.code === 'KeyD') togglePanel();
     else if (event.code === 'Space' && event.target === find('#viewport') && buying()) {
@@ -696,6 +699,9 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     else if (!player && !result && !hatchMode) {
       const upgrade = upgradeForKey(event.code, false);
       if (upgrade) menu.toggle(upgrade.id);
+    } else if (!player && !result && hatch) {
+      const upgrade = upgradeForKey(event.code, false);
+      if (upgrade && isCockpitAbility(upgrade.id)) hatch.pressKey(upgrade.id);
     }
   }, eventOptions);
   find('#viewport').addEventListener('keyup', event => {
@@ -839,6 +845,13 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
           }
           if (price) showSpends([{ cost: price, at }]);
           updateHud();
+        },
+        // The cockpit's ability keys cast through the same purchase path as the battle's ability tiles (quick-tap aim).
+        cast(upgrade, point) {
+          if (!attempt || paused || dialog.open || result || sim.result !== 'running') return false;
+          const ordered = attempt.issue(upgrade, point, 'just-tap');
+          if (ordered) updateHud();
+          return ordered;
         },
         event: cockpitEvent,
       }, categories);

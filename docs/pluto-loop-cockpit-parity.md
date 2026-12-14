@@ -22,7 +22,8 @@ on the placement screen with nothing spent.
 | Choose the soldier type to deploy (rifle / sniper / rocket buttons) | Adapted | Arms, keyed by deploy category; pre-equipped carriers keep their arm without an unlock |
 | Equip a weapon on placed soldiers before battle (sniper, rocket, shotgun) | Adapted for arm types | A sniper/rocket arm buys the weapon per jump (price shown first, stream stops at a price change); shotgun: Plan deployment instead |
 | Gear (jumpjets) on soldiers | **Not in the cockpit** | Plan deployment instead |
-| Abilities queued before battle (plasma, smoke, teleport beam, drop pod) | **Not in the cockpit** | Plan deployment instead |
+| Abilities in battle (plasma, smoke, teleport beam) | Adapted | Console ability keys right of LAUNCH (`cockpit-abilities.ts`): tap a key to select (again to deselect; number keys 5–7 too, Escape puts it down), tap ground through the glazing to cast with the quick-tap radius (plasma's fixed circle) through `MissionAttempt.issue`: cost by area, cooldowns and unlocks as in battle. Locked, cooling or unaffordable keys stay dark (cooldown refills the glow). Never moves the X or launches; casting needs the clock running (first launch) |
+| Abilities queued before battle; drop pod | **Not in the cockpit** | Plan deployment instead (drop pod stays plan-only) |
 | Buy a vehicle (truck, walker, dozer) | **Not in the cockpit** | Plan deployment instead |
 | Owned vehicles with assigned crews (walkers, trucks) deploy at the start | **Not adapted** in the cockpit | Plan deployment instead. In a cockpit battle they stay owned with crews untouched (`deployHatch`), never lost |
 | Squads: squad zones and Go orders (saved plans with `squadId`) | **Not adapted** in the cockpit | Plan deployment instead. Squad records and membership are untouched by cockpit battles |
@@ -38,8 +39,11 @@ on the placement screen with nothing spent.
 1. Owned crewed vehicles and squad Go orders are the two features only the planning screen offers. A player who owns a
    walker should see why it is not in the cockpit: the menu note says so; an in-cockpit vehicle arm or a vehicle tile that
    deploys owned vehicles free would close the gap.
-2. Pre-battle ability queueing has no cockpit equivalent (abilities wait for the first launch). Judge in playtest whether
-   that matters; the clock is stopped until then, so nothing is lost by waiting.
+2. Pre-battle ability queueing has no cockpit equivalent (the ability keys work once the first launch starts the clock).
+   Judge in playtest whether that matters; the clock is stopped until then, so nothing is lost by waiting.
+3. Cockpit abilities cast at a fixed radius per tap (the player's just-tap settings). A hold-to-size gesture is possible
+   later if fixed sizes feel limiting. The keys draw small on phones (about 35 px); their tap areas are at least 48 px
+   tall and meet at the midpoints between keys. Check: `node scripts/cockpit-abilities-check.mjs` (dev server).
 
 ## Moving X (§5 C2): cause and measurement
 
@@ -63,8 +67,9 @@ that drew the frame).
 
 The battle root (`#battle-app`) dispatches a bubbling `cockpit` DOM event whose `detail` is a `CockpitEvent`
 (`src/hatch-deploy.ts`): `select` (arm chosen), `target` (X set; `first`), `launch` (`first`, `category`, `price`,
-`streamed`), `stream` (`on` true at the second jump of a hold, false on stop), `landing` (running count), `denied`
-(reason). `BattleOptions`: `onReady` (first whole frame), `onTargetSet` (first X), `onStarted` (first accepted launch),
+`streamed`), `stream` (`on` true at the second jump of a hold, false on stop), `landing` (running count), `ability`
+(an ability key selected or deselected: `ability`, `selected`), `cast` (`ability`, `price`, `point`), `denied` (reason;
+`ability` when an ability key or cast was refused). `BattleOptions`: `onReady` (first whole frame), `onTargetSet` (first X), `onStarted` (first accepted launch),
 `onLoadFailed(reason)`.
 
 ## Cockpit and gate sound

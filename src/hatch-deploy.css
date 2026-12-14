@@ -18,6 +18,13 @@
   pointer-events: auto; appearance: none; border: 0; border-radius: 50%; background: transparent; box-shadow: none; will-change: transform;
   cursor: var(--cursor-dart, pointer); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .hatch-arm:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
+
+/* Command ability keys: invisible tap areas over the model's keycaps (the keys themselves are drawn and lit in 3D). */
+.hatch-keys { position: absolute; inset: 0; pointer-events: none; }
+.hatch-key, .mission-battle .hatch-ui .hatch-key { position: absolute; min-width: 0; min-height: 0; padding: 0; margin: 0; pointer-events: auto;
+  appearance: none; border: 0; border-radius: 10px; background: transparent; box-shadow: none;
+  cursor: var(--cursor-dart, pointer); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.hatch-key:focus-visible { outline: 2px solid #c45cff; outline-offset: 2px; }
 .hatch-arm-label { position: absolute; left: 50%; bottom: calc(100% - 14px); translate: -50% 0; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 4px;
   padding: 2px 6px 2px 4px; border: 1px solid var(--holo-dim); border-radius: 6px; background: var(--holo-tint); color: var(--holo-ink-dim);
   font: 700 10px/1.1 system-ui, sans-serif; white-space: nowrap; pointer-events: none; transition: transform .15s ease-out; }

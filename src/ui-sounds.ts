@@ -188,6 +188,12 @@ export class CockpitSound {
           cue('triangle', 1110 + Math.random() * 175, 345, 0.155, event.streamed ? 0.045 : 0.072, 0.025);
           break;
         case 'landing': cue('sine', 264, 105, 0.13, 0.056); break;
+        case 'ability':
+          // An ability key: LAUNCH's two-part latch going down; a lighter, rising click coming back up.
+          if (event.selected) { cue('triangle', 1180, 255, 0.052, 0.1); cue('sine', 350, 93, 0.115, 0.13, 0.021); }
+          else cue('triangle', 420, 760, 0.06, 0.06);
+          break;
+        case 'cast': cue('triangle', 980, 240, 0.08, 0.08); cue('sine', 260, 70, 0.18, 0.12, 0.02); break;
       }
     } catch { /* Feedback cannot interrupt a committed jump. */ }
   }

@@ -19,6 +19,10 @@ import {
 } from './soldier-model.ts';
 import { CockpitSound, playDeniedSound } from './ui-sounds.ts';
 import { setCreditText } from './ui-icons.ts';
+import {
+  AbilitySelection, COCKPIT_ABILITIES, abilityKeyState, cockpitAbility, keyLook, keyTapBoxes, type AbilityKeyState, type CockpitAbilityId,
+} from './cockpit-abilities.ts';
+import type { AbilityUpgrade } from './upgrades.ts';
 
 /**
  * Live deployment from the dropship's cockpit (hatch deployment), the campaign's way into a live battle: the battle is
@@ -69,7 +73,11 @@ export type CockpitEvent =
   | { type: 'launch'; first: boolean; category: string; price: number; streamed: boolean }
   | { type: 'stream'; on: boolean }
   | { type: 'landing'; count: number }
-  | { type: 'denied'; reason: string };
+  /** An ability key selected (or deselected: back to soldier targeting). */
+  | { type: 'ability'; ability: CockpitAbilityId; selected: boolean }
+  /** The selected ability was cast at `point` for `price` credits. */
+  | { type: 'cast'; ability: CockpitAbilityId; price: number; point: GroundPoint }
+  | { type: 'denied'; reason: string; ability?: CockpitAbilityId };
 
 export interface HatchHost {
   sim(): BattleSimulation;
@@ -78,6 +86,11 @@ export interface HatchHost {
   canAct(): boolean;
   /** A jump left the ship (after it was committed): `price` credits were spent on it. */
   jumped(price: number, at: GroundPoint, first: boolean): void;
+  /**
+   * Casts `upgrade` at `point` with a quick-tap aim through the battle's purchase path (cost, cooldown, radius rules);
+   * false when refused. Without it the ability keys stay dark.
+   */
+  cast?(upgrade: AbilityUpgrade, point: GroundPoint): boolean;
   /** Everything the cockpit reports, for sounds, hints and analytics. */
   event?(event: CockpitEvent): void;
 }
@@ -116,6 +129,12 @@ export class HatchDeploy {
   private ended = false;
   private landings = 0;
   private readonly sound = new CockpitSound();
+  /** The command ability keys (cockpit-abilities.ts): the selection, each key's state and its tap area over the model. */
+  private readonly abilities = new AbilitySelection();
+  private readonly keyStates = new Map<CockpitAbilityId, AbilityKeyState>();
+  private readonly keys = new Map<CockpitAbilityId, HTMLButtonElement>();
+  private keyBoxes: ReturnType<typeof keyTapBoxes> = [];
+  private keyDown?: { id: CockpitAbilityId; pointer: number };
 
   private notify(event: CockpitEvent) {
     this.host.event?.(event);
@@ -137,6 +156,7 @@ export class HatchDeploy {
     this.root.innerHTML = `
       <div class="hatch-target" data-hatch-target hidden aria-hidden="true"><span></span><span></span></div>
       <div class="hatch-arms" data-hatch-arms role="group" aria-label="Cannon arms: choose who launches next"></div>
+      <div class="hatch-keys" data-hatch-keys role="group" aria-label="Command abilities: choose one, then tap the ground"></div>
       <p class="hatch-message" role="status" data-hatch-message hidden></p>
       <p class="hatch-price" data-hatch-price hidden></p>
       <button type="button" class="hatch-buzzer" data-hatch-buzzer aria-label="Launch: send a soldier out of the hatch"><span>GO</span></button>`;
@@ -152,6 +172,22 @@ export class HatchDeploy {
       button.innerHTML = `<span class="hatch-arm-label"><i aria-hidden="true"><svg viewBox="0 0 20 20">${category.icon}</svg></i><strong>${SHORT_NAMES[category.id] ?? category.name}</strong><small></small></span>`;
       button.addEventListener('click', () => this.choose(category.id));
       arms.append(button); this.arms.set(category.id, button);
+    }
+    // The ability keys are the model's own keycaps: each button is an invisible tap area over one (place()).
+    const keys = this.root.querySelector('[data-hatch-keys]')!;
+    for (const upgrade of COCKPIT_ABILITIES) {
+      const id = upgrade.id as CockpitAbilityId, button = document.createElement('button');
+      button.type = 'button'; button.className = 'hatch-key'; button.dataset.ability = id; button.hidden = true;
+      button.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        this.keyDown = { id, pointer: event.pointerId }; this.drawKeys();
+      });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) button.addEventListener(type, event => {
+        if (this.keyDown?.pointer !== event.pointerId) return;
+        this.keyDown = undefined; this.drawKeys();
+      });
+      button.addEventListener('click', () => this.pressKey(id));
+      keys.append(button); this.keys.set(id, button);
     }
     // The rifle arm first when it has soldiers, otherwise the first arm that can send someone.
     this.category = categories[0].id;
@@ -186,10 +222,14 @@ export class HatchDeploy {
   tap(clientX: number, clientY: number) {
     if (!this.ready) return;
     const canvas = this.renderer.webgl.domElement, rect = canvas.getBoundingClientRect(), x = clientX - rect.left, y = clientY - rect.top;
+    const key = this.scene.pickKey(x, y, rect.width, rect.height);
+    if (key) { this.pressKey(key); return; }
     const arm = this.scene.pickArm(x, y, rect.width, rect.height);
     if (arm !== undefined) { this.choose(arm); return; }
     if (this.scene.covers(x, y, rect.width, rect.height)) return;
     const point = this.renderer.pickGround(clientX, clientY, this.host.sim());
+    // With an ability selected, ground taps cast it; the landing X stays where it was.
+    if (this.abilities.selected) { this.castAt(point, { x, y }); return; }
     const issue = targetIssue(this.ground, point);
     if (issue) { this.deny(issue, { x, y }); return; }
     // Later jumps use the new X; soldiers already in the air keep the spots they were given.
@@ -212,6 +252,8 @@ export class HatchDeploy {
     if (this.ended || !this.ready || !this.host.canAct() || !this.arms.has(id)) return;
     // A held stream never changes type under the finger: it stops, and the next press uses the new arm.
     this.stop();
+    // Choosing an arm is soldier targeting again: any selected ability is put down.
+    this.dropAbility();
     this.category = id;
     this.scene.select(id);
     this.refresh(true);
@@ -220,6 +262,81 @@ export class HatchDeploy {
     if (!status.ok) this.say(status.reason, anchor);
     else this.say('');
     this.notify({ type: 'select', category: id });
+  }
+
+  // ---- Ability keys -------------------------------------------------------------------------------------------------
+
+  /** The selected ability, or null (soldier targeting). */
+  get ability() { return this.abilities.selected; }
+
+  /** A press on ability key `id`: selects it, deselects it if it was selected, or says why it cannot be used. */
+  pressKey(id: CockpitAbilityId) {
+    if (this.ended || !this.ready) return;
+    if (!this.host.canAct()) { this.deny('Resume the battle to use abilities.', this.keyAnchor(id), id); return; }
+    this.stop();
+    const action = this.abilities.press(this.keyState(id, true)), upgrade = cockpitAbility(id);
+    if (action.kind === 'denied') this.deny(action.reason, this.keyAnchor(id), id);
+    else if (action.kind === 'select') {
+      this.say(`Tap the ground to cast ${upgrade.label}: ${this.keyStates.get(id)!.price} cr.`, this.keyAnchor(id));
+      this.notify({ type: 'ability', ability: id, selected: true });
+    } else {
+      this.say('');
+      this.notify({ type: 'ability', ability: id, selected: false });
+    }
+    this.drawKeys();
+  }
+
+  /** Puts down the selected ability (back to soldier targeting); false if none was selected. */
+  dropAbility() {
+    const id = this.abilities.clear();
+    if (!id) return false;
+    this.say('');
+    this.drawKeys();
+    this.notify({ type: 'ability', ability: id, selected: false });
+    return true;
+  }
+
+  /** A ground tap with an ability selected: cast it there (and go back to soldier targeting), or say why not. */
+  private castAt(point: GroundPoint | null, at: { x: number; y: number }) {
+    const id = this.abilities.selected!;
+    const action = this.abilities.cast(point, this.keyState(id, true), (upgrade, ground) => this.host.cast?.(upgrade, ground) ?? false);
+    if (action?.kind === 'cast') {
+      this.say('');
+      this.notify({ type: 'cast', ability: id, price: action.price, point: point! });
+    } else if (action?.kind === 'denied') this.deny(action.reason, at, id);
+    this.refresh(true);
+  }
+
+  /** Ability key `id`'s state, re-read when `fresh`. */
+  private keyState(id: CockpitAbilityId, fresh = false) {
+    let state = this.keyStates.get(id);
+    if (!state || fresh) {
+      state = abilityKeyState(this.host.attempt(), cockpitAbility(id));
+      // Without a way to cast, a key is never usable.
+      if (!this.host.cast && state.ok) state = { ...state, ok: false, reason: `${cockpitAbility(id).label} is not available here.` };
+      this.keyStates.set(id, state);
+    }
+    return state;
+  }
+
+  /** Draws every ability key's state on the model and its tap area. */
+  private drawKeys() {
+    for (const [id, button] of this.keys) {
+      const state = this.keyState(id), look = this.ended ? 'unavailable' : keyLook(state, this.abilities.selected), upgrade = cockpitAbility(id);
+      this.scene.setAbilityKey(id, look, this.keyDown?.id === id && !this.ended, this.ended ? 0 : state.charge);
+      button.setAttribute('aria-pressed', String(look === 'selected'));
+      button.setAttribute('aria-disabled', String(!state.ok && look !== 'selected'));
+      const what = look === 'selected' ? 'selected: tap the ground to cast' : state.ok ? `${state.price} cr` : state.reason;
+      button.setAttribute('aria-label', `${upgrade.name}: ${what}`);
+      button.title = `${upgrade.label}: ${what}`;
+    }
+  }
+
+  private keyAnchor(id: CockpitAbilityId) {
+    const button = this.keys.get(id);
+    if (!button || button.hidden) return undefined;
+    const r = button.getBoundingClientRect(), v = this.viewport.getBoundingClientRect();
+    return { x: r.left - v.left + r.width / 2, y: r.top - v.top };
   }
 
   private press(event: PointerEvent) {
@@ -249,6 +366,7 @@ export class HatchDeploy {
   /** The battle is decided: the controls go. */
   end() {
     this.stop();
+    this.abilities.clear(); this.keyDown = undefined;
     this.ended = true;
     this.sound.dispose();
     this.scene.hideLaunch();
@@ -270,9 +388,9 @@ export class HatchDeploy {
     return false;
   }
 
-  private deny(reason: string, at?: { x: number; y: number }) {
+  private deny(reason: string, at?: { x: number; y: number }, ability?: CockpitAbilityId) {
     this.say(reason, at); playDeniedSound();
-    this.notify({ type: 'denied', reason });
+    this.notify(ability ? { type: 'denied', reason, ability } : { type: 'denied', reason });
   }
 
   private evaluate(): { ok: boolean; reason: string } {
@@ -368,7 +486,15 @@ export class HatchDeploy {
     buzzer.y = Math.max(buzzer.size / 2, Math.min(height - buzzer.size / 2, buzzer.y));
     Object.assign(this.buzzer.style, { left: `${buzzer.x - buzzer.size / 2}px`, top: `${buzzer.y - buzzer.size / 2}px`, width: `${buzzer.size}px`, height: `${buzzer.size}px` });
     this.price.style.transform = `translate(${buzzer.x}px, ${buzzer.y - buzzer.size / 2}px)`;
-    // Each arm's hit region over its nozzle segment, kept on screen and off the LAUNCH tap area.
+    // Each ability key's tap area over its keycap as drawn (at least KEY_MIN_TAP square).
+    this.keyBoxes = keyTapBoxes(this.scene.keySpots(width, height));
+    for (const [id, button] of this.keys) {
+      const box = this.keyBoxes.find(b => b.id === id);
+      button.hidden = !box || this.ended;
+      if (!box) continue;
+      Object.assign(button.style, { left: `${box.x - box.width / 2}px`, top: `${box.y - box.height / 2}px`, width: `${box.width}px`, height: `${box.height}px` });
+    }
+    // Each arm's hit region over its nozzle segment, kept on screen and off the LAUNCH and ability keys' tap areas.
     for (const { id, x, y, visible: shown } of this.scene.armAnchors(width, height)) {
       const button = this.arms.get(id)!;
       button.hidden = !shown || this.ended;
@@ -376,6 +502,9 @@ export class HatchDeploy {
       const half = ARM_TAP / 2;
       let ax = Math.max(half, Math.min(width - half, x)), ay = Math.max(half + 40, Math.min(height - half, y));
       if (Math.abs(ax - buzzer.x) < half + buzzer.size / 2 && Math.abs(ay - buzzer.y) < half + buzzer.size / 2) ay = buzzer.y - buzzer.size / 2 - half - 4;
+      for (const box of this.keyBoxes) {
+        if (Math.abs(ax - box.x) < half + box.width / 2 && Math.abs(ay - box.y) < half + box.height / 2) ay = Math.min(ay, box.y - box.height / 2 - half - 4);
+      }
       button.style.transform = `translate(${ax - half}px, ${ay - half}px)`;
       // The label stays wholly on screen, sliding along its arm's edge.
       const label = button.firstElementChild as HTMLElement, lw = label.offsetWidth / 2;
@@ -428,6 +557,11 @@ export class HatchDeploy {
       button.setAttribute('aria-pressed', String(selected));
       button.setAttribute('aria-label', `${SHORT_NAMES[category.id] ?? category.name} arm: ${status.ok ? status.text : status.reason}${selected ? ', selected' : ''}`);
     }
+    for (const upgrade of COCKPIT_ABILITIES) this.keyState(upgrade.id as CockpitAbilityId, true);
+    // A selected ability that can no longer be used (credits spent on jumpers, say) is put down.
+    const selected = this.abilities.selected;
+    if (selected && !this.keyStates.get(selected)!.ok) this.dropAbility();
+    this.drawKeys();
     const price = this.readyState.ok ? this.nextPrice() : 0;
     this.price.hidden = !price || this.ended;
     if (price) setCreditText(this.price, `Next: ${price} cr`);

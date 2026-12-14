@@ -21,10 +21,12 @@ const partsBySegment = {
   glazing: ['glass', 'glazing_frame'],
   bottom: ['jaw', 'sill', 'console', 'console_armor', 'console_bevels', 'console_bays', 'sill_gasket',
     'lower_teeth', 'chin', 'chin_recess', 'chin_lights',
-    'key_launch', 'key_machine_gun', 'key_sniper', 'key_rocket'],
+    'key_plates', 'key_rivets', 'key_sockets', 'key_launch', 'key_plasma', 'key_smoke', 'key_teleport'],
   sides: ['side_roof', 'side_glass', 'side_frame', 'side_floor'],
   exterior: ['cheeks', 'keel'],
 };
+/** The pressable keys: each its own node with its own pivot (the game sinks and lights them by these names). */
+const KEYS = ['launch', 'plasma', 'smoke', 'teleport'];
 const materials = new Map();
 let triangles = 0;
 for (const [segment, parts] of Object.entries(partsBySegment)) {
@@ -39,7 +41,7 @@ for (const [segment, parts] of Object.entries(partsBySegment)) {
       throw new Error('Forma must export baked coordinates: ' + node.getName());
     }
     const mapping = mergeDocuments(doc, input);
-    const key = part.startsWith('key_') ? part.slice(4) : null;
+    const key = part.startsWith('key_') && KEYS.includes(part.slice(4)) ? part.slice(4) : null;
     const parent = key ? doc.createNode(key) : segmentNode;
     if (key) segmentNode.addChild(parent);
     const byMaterial = groups.get(parent) ?? new Map();

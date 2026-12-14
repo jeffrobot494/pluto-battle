@@ -45,7 +45,7 @@ try {
   for (const segment of ['roof', 'glazing', 'bottom']) {
     if (!stats.segments['dropmouth_' + segment]?.length) throw new Error('Missing pilot segment: ' + segment);
   }
-  for (const key of ['launch', 'machine_gun', 'sniper', 'rocket']) {
+  for (const key of ['launch', 'plasma', 'smoke', 'teleport']) {
     if (!stats.segments.dropmouth_bottom.includes(key)) throw new Error('Missing separate button: ' + key);
   }
   const imageFor = async(view) => Buffer.from((await page.evaluate((v)=>window.renderView(v),view)).split(',')[1],'base64');
