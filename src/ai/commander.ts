@@ -243,7 +243,7 @@ export class Commander {
     const reaches = members.map(i => this.reach[i]).sort((a, b) => a - b), ownReach = reaches[reaches.length >> 1] || 0;
     let spread = 0;
     for (const i of members) spread = Math.max(spread, Math.hypot(sim.x[i] - s.cx, sim.z[i] - s.cz));
-    const radius = Math.min(spread, 10) + Math.max(ownReach, enemyReach) + sim.tuning.speed * LEAD;
+    const radius = Math.min(spread, 10) + Math.max(ownReach, enemyReach) + sim.tuning.speed * sim.movementScale * LEAD;
     // No enemy farther from the centre than spread + the longest reach on the field can be in anyone's reach.
     let engaged = false;
     const beyond = spread + this.maxReach;

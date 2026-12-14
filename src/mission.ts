@@ -582,6 +582,7 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}, sett
   // Navigation owns mutable search fields, so the battle builds its own.
   tuning.walkerMinCrewRank = Math.min(settings.ranks.length, tuning.walkerMinCrewRank);
   const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain, undefined, undefined, MAX_ARMY + (level.emptyVehicles?.length ?? 0));
+  sim.movementScale = settings.movementSpeed ?? 1;
   const region = largestRegion(navigation), occupied = new Set<number>(), crews: number[][] = [];
   const mission: PreparedMission = { level, sim, defaults, region, occupied, assetWarnings: [] };
   const assets: { x: number; z: number; radius: number }[] = [];

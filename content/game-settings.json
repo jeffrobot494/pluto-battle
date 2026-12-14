@@ -53,6 +53,7 @@
     "desktop": "tap-to-hold"
   },
   "squadGoOrders": true,
+  "movementSpeed": 0.7,
   "armoryPrices": {
     "plasma": 250,
     "smoke": 100,

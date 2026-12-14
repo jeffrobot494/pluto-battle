@@ -15,7 +15,7 @@ import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, sa
 import { parseTuningDefaults } from '../src/tuning.ts';
 import { button, campaignEditor, FLEET_ANCHOR_MARKER, gameSettingsEditor, html, levelEditor, markersFor, select, type AssetTool, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
-  defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
+  defaultGameSettings, MAX_MOVEMENT_SPEED, MIN_MOVEMENT_SPEED, validMovementSpeed, type GameSettings } from '../src/game-settings.ts';
 import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue } from '../src/just-tap.ts';
 import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH, validStatGrowth } from '../src/progression.ts';
 import { ARMORY, MAX_ARMORY_PRICE, validArmoryPrice } from '../src/armory.ts';
@@ -268,6 +268,14 @@ export async function mountEditors(root: HTMLElement) {
       settings.touchControlStyles[platform] = field.value;
     } else if (key === 'squad-go-orders' && field instanceof HTMLInputElement) {
       settings.squadGoOrders = field.checked;
+    } else if (key === 'movement-speed' && field instanceof HTMLInputElement) {
+      if (!field.value && !field.validity.badInput) delete settings.movementSpeed;
+      else if (validMovementSpeed(field.valueAsNumber / 100)) settings.movementSpeed = field.valueAsNumber / 100;
+      else {
+        field.value = settings.movementSpeed !== undefined ? String(+(settings.movementSpeed * 100).toFixed(4)) : '';
+        setStatus(`Enter a percentage between ${MIN_MOVEMENT_SPEED * 100} and ${MAX_MOVEMENT_SPEED * 100}.`, true);
+        return;
+      }
     } else if (armoryOffer && field instanceof HTMLInputElement) {
       const prices = settings.armoryPrices ?? {};
       if (!field.value && !field.validity.badInput) delete prices[armoryOffer.id];

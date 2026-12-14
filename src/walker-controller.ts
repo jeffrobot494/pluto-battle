@@ -85,7 +85,7 @@ export class WalkerController {
     const turn = Math.max(-t.walkerTurnRate * CONFIG.step, Math.min(t.walkerTurnRate * CONFIG.step, angleDelta(f.desiredYaw[v], f.yaw[v])));
     const yaw = f.yaw[v] + turn;
     // Advance behind the infantry front and retain a cannon lane. No stop-to-fire condition.
-    const distance = Math.hypot(dx, dz), stride = distance > t.walkerCannonRange * 0.65 ? t.walkerSpeed * CONFIG.step : 0;
+    const distance = Math.hypot(dx, dz), stride = distance > t.walkerCannonRange * 0.65 ? t.walkerSpeed * s.movementScale * CONFIG.step : 0;
     let moved = false;
     for (const offset of [0, 0.45, -0.45, 0.9, -0.9, Math.PI]) {
       const direction = yaw + offset, amount = offset === Math.PI ? stride * 0.4 : stride;
@@ -97,7 +97,7 @@ export class WalkerController {
     if (!moved) {
       // A blocked turn must not invalidate every escape translation. Preserve the
       // currently supported heading while backing out or stepping sideways.
-      const heading = f.yaw[v], escape = t.walkerSpeed * CONFIG.step * .5;
+      const heading = f.yaw[v], escape = t.walkerSpeed * s.movementScale * CONFIG.step * .5;
       for (const offset of [Math.PI, Math.PI / 2, -Math.PI / 2, 0]) {
         const tx = f.x[v] + Math.sin(heading + offset) * escape, tz = f.z[v] + Math.cos(heading + offset) * escape;
         if (!this.tryPose(v, tx, tz, heading)) continue;

@@ -191,7 +191,7 @@ export class Battlefield {
       const team = fleet.team[v], ex = fleet.x[v], ez = fleet.z[v], reach = sim.tuning[gun.range];
       const dps = fleet.operational(v) ? sim.tuning[gun.damage] / sim.tuning[gun.interval] : 0;
       for (let role = 0; role < fleet.seatCount(v); role++) if (fleet.seat(v, role) >= 0) alive[team]++;
-      const far = reach + sim.tuning[kind.drive?.speed ?? 'walkerSpeed'] * ENGAGE_LEAD;
+      const far = reach + sim.tuning[kind.drive?.speed ?? 'walkerSpeed'] * sim.movementScale * ENGAGE_LEAD;
       for (let r = Math.max(0, Math.floor((ez - far + hd) / THREAT_CELL)); r <= Math.min(this.rows - 1, Math.floor((ez + far + hd) / THREAT_CELL)); r++) {
         for (let c = Math.max(0, Math.floor((ex - far + hw) / THREAT_CELL)); c <= Math.min(this.columns - 1, Math.floor((ex + far + hw) / THREAT_CELL)); c++) {
           const d = Math.hypot((c + 0.5) * THREAT_CELL - hw - ex, (r + 0.5) * THREAT_CELL - hd - ez), k = r * this.columns + c;

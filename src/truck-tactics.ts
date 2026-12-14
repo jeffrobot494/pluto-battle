@@ -79,7 +79,10 @@ export class TruckTactics {
 
   private readonly f: VehicleFleet;
   /** A ground vehicle's driving stat (its live tuning value). */
-  private stat(v: number, key: Exclude<keyof GroundDrive, 'ramCause' | 'crowdRisk' | 'crushesAllies'>) { return this.f.sim.tuning[VEHICLE_TYPES[this.f.type[v]].drive![key]]; }
+  private stat(v: number, key: Exclude<keyof GroundDrive, 'ramCause' | 'crowdRisk' | 'crushesAllies'>) {
+    const value = this.f.sim.tuning[VEHICLE_TYPES[this.f.type[v]].drive![key]];
+    return key === 'speed' || key === 'reverseSpeed' ? value * this.f.sim.movementScale : value;
+  }
   constructor(f: VehicleFleet) {
     this.f = f;
     this.width = f.sim.grid.columns + 1;
@@ -470,7 +473,7 @@ export class TruckTactics {
 
   /** One fan per truck, independent of the number of enemies. Include the natural curvature of a firing pass. */
   private bends(v: number, target: number, tx: number, tz: number, aim: number, distance: number, armed: boolean, stand: number, routed: boolean) {
-    const f = this.f, t = f.sim.tuning, top = t.truckSpeed;
+    const f = this.f, t = f.sim.tuning, top = t.truckSpeed * f.sim.movementScale;
     const pass = armed && distance < stand + top && (!routed || this.routeStart < stand + top + 3);
     const full = t.truckTurnRate / (1 + 0.075 * top);
     const orbit = Math.min(full * 0.8, top / Math.max(1, stand));

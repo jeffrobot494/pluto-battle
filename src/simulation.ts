@@ -231,6 +231,8 @@ export class BattleSimulation {
   readonly aimScale: Float64Array;
   readonly speedScale: Float64Array;
   readonly healthScale: Float64Array;
+  /** Game Settings movement speed (GameSettings.movementSpeed): every soldier, walker and vehicle speed is multiplied by it. 1 = base. */
+  movementScale = 1;
   readonly radius: Float32Array;
   readonly team: Uint8Array;
   readonly weapon: Uint8Array;
@@ -621,7 +623,7 @@ export class BattleSimulation {
   /** Soldier i's full health: the battle's health times its Health stat. */
   maxHealth(i: number) { return this.tuning.health * this.healthScale[i]; }
   /** Soldier i's walking speed: the battle's speed times its Speed stat (before slowing effects). */
-  speedOf(i: number) { return this.tuning.speed * this.speedScale[i]; }
+  speedOf(i: number) { return this.tuning.speed * this.movementScale * this.speedScale[i]; }
   /** Soldier i's walking speed right now: speedOf, slowing effects, and steep terrain underfoot. */
   private walkSpeed(i: number) {
     const speed = this.speedOf(i) * this.abilities.slow[i];
@@ -1388,7 +1390,7 @@ export class BattleSimulation {
     if (this.tick === 1 || this.tick % 60 === 0) {
       this.goalCounts.fill(0); this.congestedCounts.fill(0);
       // Stationary = covered under a quarter of a second's walk since the last rebuild (firing, holding or stuck).
-      const still = this.tuning.speed * 0.25;
+      const still = this.tuning.speed * this.movementScale * 0.25;
       for (let i = 0; i < this.used; i++) if (this.hp[i] > 0) {
         const team = 1 - this.team[i], cell = this.terrain.cell(this.x[i], this.z[i]);
         const node = nav.walkable[cell] ? cell : nav.nodeAt(this.x[i], this.z[i]);

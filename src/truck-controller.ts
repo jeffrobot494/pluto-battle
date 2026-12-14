@@ -298,12 +298,12 @@ export class TruckController {
 
   /** Calculate one physics step without changing the vehicle. The result is reused. */
   nextMotion(yaw: number, vx: number, vz: number, speed: number, heading: number, wanted: number, type = TRUCK_TYPE) {
-    const t = this.fleet.sim.tuning, dt = CONFIG.step, drive = VEHICLE_TYPES[type].drive!;
+    const t = this.fleet.sim.tuning, dt = CONFIG.step, drive = VEHICLE_TYPES[type].drive!, pace = this.fleet.sim.movementScale;
     const angle = wanted ? angleDelta(heading, yaw) : 0;
     const turn = t[drive.turnRate] * dt / (1 + 0.075 * speed);
     const nextYaw = yaw + Math.max(-turn, Math.min(turn, angle));
     const sn = Math.sin(nextYaw), cs = Math.cos(nextYaw);
-    wanted = Math.max(-t[drive.reverseSpeed], Math.min(t[drive.speed], wanted)) * Math.max(0.14, Math.cos(angle));
+    wanted = Math.max(-t[drive.reverseSpeed] * pace, Math.min(t[drive.speed] * pace, wanted)) * Math.max(0.14, Math.cos(angle));
     const forward = vx * sn + vz * cs, sideways = (vx * cs - vz * sn) * Math.max(0, 1 - t.truckGrip * dt);
     const limit = (Math.sign(wanted) === Math.sign(forward) && Math.abs(wanted) > Math.abs(forward) || !forward && wanted ? t[drive.acceleration] : t[drive.braking]) * dt;
     const nextForward = forward + Math.max(-limit, Math.min(limit, wanted - forward));

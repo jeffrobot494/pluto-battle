@@ -1,7 +1,7 @@
 import { CAMPAIGN_PRICES, DEFAULT_PLANET, MAX_CREDIT_REWARD, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, DIFFICULTY_NAMES, MAX_PREVIEW_DESCRIPTION, DEFAULT_SPAWN_MARGIN, MAX_SPAWN_MARGIN, MAX_VICTORY_PAYOUT, MAX_LEVEL_DESCRIPTION, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH, spawnMargin, enemyCount, MAX_ARMY, missionIssue, type ArmySetup, type Campaign, type Level, type Library, type Position } from '../src/content.ts';
 import { ARMY_ITEMS, equipmentPercent, type ArmyEquipment } from '../src/equipment.ts';
 import type { Marker } from './map.ts';
-import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_RANKS, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
+import { BUILT_IN_PROFILE, CONTROL_STYLE_OPTIONS, MAX_MOVEMENT_SPEED, MAX_RANKS, MIN_MOVEMENT_SPEED, profileById, profileSummary, profileUses, rankCap, type GameSettings } from '../src/game-settings.ts';
 import { JUST_TAP_ABILITY_FIELDS } from '../src/just-tap.ts';
 import { DEFAULT_STAT_GROWTH, GROWTH_KEYS, MAX_STAT_GROWTH } from '../src/progression.ts';
 import { ARMORY, MAX_ARMORY_PRICE } from '../src/armory.ts';
@@ -259,6 +259,9 @@ export function gameSettingsEditor(settings: GameSettings, library: Library, mod
       ${select('Mobile control style', 'mobile-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.mobile)}
       ${select('Desktop control style', 'desktop-control-style', CONTROL_STYLE_OPTIONS, settings.touchControlStyles.desktop)}
       <label class="editor-field"><span>Squad Go orders</span><input type="checkbox" data-field="squad-go-orders"${settings.squadGoOrders !== false ? ' checked' : ''}></label>
+      <label class="editor-field" title="Every soldier, walker and vehicle moves at this share of its normal speed. Blank = 100%."><span>Movement speed (%)</span>
+        <input type="number" inputmode="decimal" data-field="movement-speed" min="${MIN_MOVEMENT_SPEED * 100}" max="${MAX_MOVEMENT_SPEED * 100}" step="1"
+          placeholder="100" value="${settings.movementSpeed !== undefined ? +(settings.movementSpeed * 100).toFixed(4) : ''}"></label>
     </div></section>`;
   if (tab === 'abilities') return `${heading}<section class="editor-panel editor-section">
     <h3>Armory store costs</h3>

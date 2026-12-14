@@ -23,7 +23,13 @@ export interface GameSettings {
   statGrowth?: StatGrowth;
   /** Squads wait for a one-way Go order; absent means enabled. */
   squadGoOrders?: boolean;
+  /** Multiplier on every soldier, walker and vehicle movement speed in campaign battles; absent means 1. */
+  movementSpeed?: number;
 }
+
+export const MIN_MOVEMENT_SPEED = 0.1, MAX_MOVEMENT_SPEED = 3;
+export const validMovementSpeed = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= MIN_MOVEMENT_SPEED && value <= MAX_MOVEMENT_SPEED;
 
 export const CONTROL_STYLE_OPTIONS: [TouchControlStyle, string][] = [['tap-to-hold', 'Tap to Hold'], ['tap-to-scale', 'Tap to Scale'], ['just-tap', 'Just Tap']];
 export const CONTROL_STYLE_KEYS = { mobile: 'pluto-battle-controls-mobile-v1', desktop: 'pluto-battle-controls-desktop-v1' } as const;
@@ -71,6 +77,10 @@ export function parseGameSettings(raw: string | null): GameSettings {
   const settings: GameSettings = { version: 1, profiles, ranks: data.ranks as Rank[], touchControlStyles };
   if (data.squadGoOrders !== undefined && typeof data.squadGoOrders !== 'boolean') throw new Error('Squad Go orders must be on or off.');
   settings.squadGoOrders = data.squadGoOrders ?? true;
+  if (data.movementSpeed !== undefined) {
+    if (!validMovementSpeed(data.movementSpeed)) throw new Error(`Movement speed must be between ${MIN_MOVEMENT_SPEED * 100}% and ${MAX_MOVEMENT_SPEED * 100}%.`);
+    settings.movementSpeed = data.movementSpeed;
+  }
   if (data.armoryPrices !== undefined) {
     if (!isRecord(data.armoryPrices)) throw new Error('The Armory prices could not be read.');
     const prices: ArmoryPrices = {};
