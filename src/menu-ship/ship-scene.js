@@ -1251,6 +1251,7 @@ window.__menu = {
   showInterior(key) { if (key) { dive.section = current.sectionByKey[key]; dive.p = dive.goal = 1; } else { dive.section = null; dive.p = dive.goal = 0; } }, // jump straight inside / back out
   get interior() { return interiorView ? { soldiers: interiorView.soldierCount, squad: interiorView.index, squads: interiorView.layout.formations.length } : null; },
   placeExterior: (spec) => exterior.place(spec),
+  setExteriorWorld: (world) => exterior.setWorld(world), // review aid: show a world outside ({ id, appearance? })
   get map() { return { ready: mapReady(), travelling: !!jump, settling: !!settle, world: exterior.worldKey, shipLocation: holo()?.shipLocation ?? null, bodies: holo()?.bodies ?? [], sites: holo()?.sites ?? [], globe: holo()?.globeActive ?? false, pose: holo()?.pose ?? null, frame: holo()?.frame ?? null }; },
   globeScreen() { const map = holo(), r = screen.getBoundingClientRect(); if (!map) return null; const g = map.globeScreen(camera, { width: r.width, height: r.height }); return { x: g.x + r.left, y: g.y + r.top, radius: g.radius }; },
   mapTargets() { const map = holo(); return map ? map.targets(camera, { width: screen.clientWidth, height: screen.clientHeight }).map(t => ({ ...t, x: t.x + screen.getBoundingClientRect().left, y: t.y + screen.getBoundingClientRect().top })) : []; },

@@ -1,6 +1,6 @@
 // The occupied world, the exterior Sun, and the warp shell that hides the world swap during travel.
 import * as THREE from 'three';
-import { hashString, hazeColor, planetGeometry, plutoGeometry, plutoMoonGeometry } from './world-bodies.js';
+import { WORLD_LOOK_BY_ID, hashString, hazeColor, planetGeometry, plutoGeometry, plutoMoonGeometry } from './world-bodies.js';
 import { plutoLightning } from './pluto-storm.js';
 
 /** World layout, in the menu scene's world space (ship at the origin, +Z ahead, Y up). */
@@ -93,13 +93,14 @@ export function createExterior(scene) {
   const geometries = new Map();
   /** `world`: `{ id: 'pluto' }` or `{ id, appearance: { ground, rock, sky } }`. */
   function setWorld(world) {
-    const key = world.appearance ? `${world.id}:${world.appearance.ground}:${world.appearance.rock}:${world.appearance.sky}` : world.id;
+    if (world.appearance && WORLD_LOOK_BY_ID[world.id]) world = { ...world, appearance: WORLD_LOOK_BY_ID[world.id] };
+    const key = world.appearance ? `${world.id}:${JSON.stringify(world.appearance)}` : world.id;
     if (key === worldKey) return;
     worldKey = key;
     home = !world.appearance;
     lastTitle = -1;
     if (!geometries.has(key)) geometries.set(key, world.appearance
-      ? planetGeometry(radius, world.appearance, hashString(world.id), 4) : plutoGeometry(radius, 10));
+      ? planetGeometry(radius, world.appearance, hashString(world.id), world.appearance.style ? 24 : 4) : plutoGeometry(radius, 10));
     if (!worldMesh) {
       worldMesh = new THREE.Mesh(geometries.get(key), worldMaterial);
       worldMesh.name = 'exterior-world-body';

@@ -6,6 +6,17 @@
 import * as THREE from 'three';
 import { stormCloudColor } from './pluto-storm.js';
 
+/**
+ * Each campaign world's look by destination id, matching its system-map slot (holo-map.js SLOT_BY_ID): used by the
+ * mission-select globe and the planet outside the windows, in place of the campaign's editor appearance.
+ */
+export const WORLD_LOOK_BY_ID = {
+  '4123333119-474400363-3153281688-1255250403': { style: 'continents', ocean: '#2472be', ground: '#369d3b', rock: '#277a2c', sky: '#2472be' },
+  '702732531-430726628-122970823-810878989': { style: 'plain', ground: '#d8722b', rock: '#a9521c', sky: '#d8722b' },
+  '3771915158-661579380-3118479143-1294242304': { style: 'ore', ground: '#3a2214', rock: '#0c0b0c', sky: '#7f8894' },
+  '1091126003-1581441682-141015587-1023341455': { style: 'radioactive', ground: '#1c1e20', rock: '#0b0c0d', sky: '#7fff10' },
+};
+
 /** A small, stable 32-bit hash of a string (FNV-1a). */
 export function hashString(text) {
   let h = 0x811c9dc5;
