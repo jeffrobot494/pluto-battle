@@ -279,7 +279,7 @@ export class TruckTactics {
   }
 
   private plan(v: number, waiting: number) {
-    const f = this.f, sim = f.sim, t = sim.tuning, gunner = f.seat(v, GUNNER), range = f.rangeOf(v);
+    const f = this.f, sim = f.sim, t = sim.tuning, gunner = f.gunner(v), range = f.rangeOf(v);
     const trace = f.trace;
     const x = f.x[v], z = f.z[v], yaw = f.yaw[v], enemy = 1 - f.team[v];
     // A truck with no clear cruise route can work its way out on a shorter sweep.
@@ -547,7 +547,7 @@ export class TruckTactics {
     route.turnRate = NaN; route.clearSteps = SAMPLES;
     route.mode = mode; route.yaw = heading; route.speed = targetSpeed; route.target = target; route.routed = routed;
     let x = f.x[v], z = f.z[v], yaw = f.yaw[v], speed = f.vx[v] * f.sin[v] + f.vz[v] * f.cos[v];
-    const team = f.team[v], range = f.rangeOf(v), rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
+    const team = f.team[v], range = f.rangeOf(v), rifle = sim.rifle.range, armed = f.gunner(v) >= 0 && sim.weaponsEnabled;
     const tx = target < 0 ? sim.centerX[1 - team] : sim.x[target], tz = target < 0 ? sim.centerZ[1 - team] : sim.z[target];
     const initial = Math.hypot(tx - x, tz - z), stand = armed ? this.standoff(range) : 0;
     let risk = 0, congestion = 0, lane = 0, wall = 0, nearest = initial, traffic = 0, crowded = 0;
@@ -711,7 +711,7 @@ export class TruckTactics {
       for (let n = 1; n < SAMPLES; n += 2) {
         const x = route.x[n], z = route.z[n], y = sim.terrain.heightAt(x, z) + (VEHICLE_TYPES[f.type[v]].turret?.y ?? 0);
         if (Math.hypot(sim.x[i] - x, h - y, sim.z[i] - z) <= range) {
-          score += sim.turretLane(f.seat(v, GUNNER), x, y, z, i, range) ? 1.45 : -1.25;
+          score += sim.turretLane(f.gunner(v), x, y, z, i, range) ? 1.45 : -1.25;
         }
       }
     }

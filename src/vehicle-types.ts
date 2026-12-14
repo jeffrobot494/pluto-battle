@@ -36,7 +36,8 @@ export interface VehicleType {
   readonly armor: ArmorProfile;
   readonly controller: 'ground' | 'walker';
   readonly ridersHidden: boolean;
-  readonly crew: { readonly minimum: number; readonly full: boolean; readonly minRank?: TuningKey };
+  /** `soloGunner`: with the gunner seat empty, the driver works the turret (a one-person tank still fights). */
+  readonly crew: { readonly minimum: number; readonly full: boolean; readonly minRank?: TuningKey; readonly soloGunner?: boolean };
   readonly purchasable: boolean;
   /** Ground footprint: disk centers along local +Z (forward), each `radius` wide; `reach` bounds them. */
   readonly disks: readonly number[];
@@ -132,7 +133,7 @@ function tank<Key extends string>(key: Key, name: string, tuning: TankTuning, di
   const radius = halfWidth * 1.12, axle = halfLength - halfWidth * .34;
   return {
     key, name, armor: TANK_ARMOR, controller: 'ground', ridersHidden: true, purchasable: false,
-    crew: { minimum: tankSeats.length, full: true }, seats: tankSeats,
+    crew: { minimum: 1, full: false, soloGunner: true }, seats: tankSeats,
     disks: [-axle, 0, axle], radius, reach: axle + radius,
     hull: { halfWidth, halfLength, bottom: 0, top }, aimHeight: top * .66,
     health: `${tuning}Health`,

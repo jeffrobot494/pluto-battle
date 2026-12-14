@@ -721,7 +721,8 @@ export class Battlefield {
     // ---- Cover slots (v7): hide at an anchor's protected point, peek and fire when ready ----
     const opportunity = sim.assetSeeking?.suggest(i);
     if (opportunity) {
-      const move = build('advance', true, opportunity.x, opportunity.z, false, 'approach battlefield equipment');
+      // Keeps firing on the way: walking to the gear is no reason to stop shooting.
+      const move = build('advance', true, opportunity.x, opportunity.z, true, 'approach battlefield equipment');
       move.opportunity = opportunity;
       candidates.push(move);
     }

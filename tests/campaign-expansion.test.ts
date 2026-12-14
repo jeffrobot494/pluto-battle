@@ -34,27 +34,22 @@ function chassis(id: number, type: OwnedVehicle['type'], active?: boolean, crew:
   return { id, type, active, crew, team: 0 };
 }
 
-test('the fifth operator commits a whole tank and simultaneous competing sides never mix', () => {
+test('one operator commits a tank, the other side cannot then board it, and the driver works the cannon alone', () => {
   for (const team of [0, 1] as const) {
     const sim = flat(), fleet = sim.vehicles;
     const id = fleet.spawnEmpty(0, 0, 0, zen, { localId: 'tank' })!, v = fleet.byId.get(id)!;
     const first = people(sim, team, -1.94), other = people(sim, (1 - team) as 0 | 1, 1.94);
-    for (const soldier of first.slice(0, 4)) assert.ok(fleet.requestBoard(id, soldier));
-    fleet.resolveBoarding();
-    assert.equal(fleet.team[v], NEUTRAL_VEHICLE);
-    assert.equal(fleet.operational(v), false);
-    for (const soldier of [...other, first[4]]) assert.ok(fleet.requestBoard(id, soldier));
+    assert.ok(fleet.requestBoard(id, first[0]));
     fleet.resolveBoarding();
     assert.equal(fleet.team[v], team);
     assert.equal(fleet.operational(v), true);
-    assert.deepEqual(first.map(id => fleet.ride[slot(sim, id)]), Array(5).fill(v));
-    assert.ok(other.every(id => fleet.ride[slot(sim, id)] === -1));
+    assert.equal(fleet.gunner(v), slot(sim, first[0]));
+    assert.ok(other.every(soldier => !fleet.requestBoard(id, soldier) && fleet.ride[slot(sim, soldier)] === -1));
     fleet.damage(id, 9999);
     const wreck = fleet.takeWreck();
-    assert.deepEqual(wreck.crew, first);
-    assert.equal(new Set(wreck.crew).size, 5);
+    assert.deepEqual(wreck.crew, [first[0]]);
     assert.equal(fleet.pendingDestructions, 0);
-    assert.ok(first.every(id => fleet.ride[slot(sim, id)] === -1 && fleet.awaitingEjection[slot(sim, id)]));
+    assert.ok(fleet.ride[slot(sim, first[0])] === -1 && fleet.awaitingEjection[slot(sim, first[0])]);
   }
 });
 
@@ -63,9 +58,10 @@ test('all three tanks use configured armor and fire one cannon projectile each c
     const sim = flat(), f = sim.vehicles;
     const battleId = f.spawnEmpty(0, 0, 0, type, { localId: 'tank' })!, v = f.byId.get(battleId)!;
     const kind = VEHICLE_TYPES[type], reach = kind.radius + .45;
-    const crew = people(sim, 0, reach);
-    for (const id of crew) assert.ok(f.requestBoard(battleId, id));
+    // A single crew member drives and fires.
+    assert.ok(f.requestBoard(battleId, spawn(sim, 0, reach, 0)));
     f.resolveBoarding();
+    assert.equal(f.seat(v, 1), -1);
     const enemy = spawn(sim, 1, 0, sim.tuning[kind.turret!.range] - 7);
     sim.waitingForGo[slot(sim, enemy)] = 1; sim.inventory[slot(sim, enemy)] = 0;
     const x = f.x[v], z = f.z[v];
@@ -102,7 +98,7 @@ test('a contested pickup survives multiple deaths under one ID and a spent rocke
   assert.equal(assets.spent.length, 1);
 });
 
-test('either army autonomously approaches a nearby upgrade and crews a tank with five operators', () => {
+test('either army autonomously approaches a nearby upgrade and crews a tank', () => {
   for (const team of [0, 1] as const) {
     const sim = flat(), enemy = (1 - team) as 0 | 1;
     const a = sim.enableBattleAssets([{ id: 'rack', kind: 'sniper', count: 1, x: -9, z: -3 }]);
@@ -140,7 +136,7 @@ test('trained profiles score nearby racks with their existing inputs and respect
 
 test('typed and legacy crew preferences migrate once; losses bench the newest active hull', () => {
   const save = initialCampaign();
-  save.army.soldiers = save.army.soldiers.slice(0, 7); save.nextTruck = 6; save.revision = 1;
+  save.army.soldiers = save.army.soldiers.slice(0, 3); save.nextTruck = 6; save.revision = 1;
   save.army = withVehicles(save.army, [chassis(1, 'zenobian-tank'), chassis(4, 'walker', undefined, [1, 2]), chassis(5, 'dozer', false)]);
   let roundTrip = save;
   for (let n = 0; n < 3; n++) {
@@ -170,13 +166,14 @@ test('large fleets round trip without a storage cap and stolen tanks held by ene
   save.army = withVehicles(save.army, Array.from({ length: 3000 }, (_, i) => chassis(i + 1, 'zenobian-tank')));
   const reloaded = decodeCampaign(JSON.stringify(save));
   assert.equal(ownedVehicles(reloaded.army).length, 3000);
-  assert.equal(ownedVehicles(reloaded.army).filter(v => v.active).length, 20);
+  // One operator per tank: every soldier can crew one.
+  assert.equal(ownedVehicles(reloaded.army).filter(v => v.active).length, save.army.soldiers.length);
   assert.equal(reloaded.nextTruck, 3001);
 
   const sim = flat(), fleet = sim.vehicles;
   sim.enableBattleAssets();
   const id = fleet.spawnEmpty(0, 0, 0, zen, { ownedId: 1 })!;
-  for (const soldier of people(sim, 1, 1.95)) assert.ok(fleet.requestBoard(id, soldier));
+  assert.ok(fleet.requestBoard(id, people(sim, 1, 1.95)[2]));
   fleet.resolveBoarding();
   const carried = [chassis(1, 'zenobian-tank', true), chassis(2, 'walker', false)];
   for (const won of [true, false]) {

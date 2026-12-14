@@ -296,6 +296,11 @@ export class VehicleFleet {
     for (let role = 1; role < kind.crew.minimum; role++) if (this.seat(v, role) < 0) return false;
     return true;
   }
+  /** Who works the turret: the gunner, or the driver of a solo-gunner kind (tanks) when that seat is empty. */
+  gunner(v: number) {
+    const gunner = this.seat(v, GUNNER);
+    return gunner >= 0 || !VEHICLE_TYPES[this.type[v]].crew.soloGunner ? gunner : this.seat(v, DRIVER);
+  }
   speed(v: number) { return Math.hypot(this.vx[v], this.vz[v]); }
 
   startTrace() { return this.trace ??= new TruckTrace(this); }

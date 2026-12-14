@@ -17,7 +17,7 @@ import { Jumpjets } from './jumpjets.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 import { VehicleFleet, type Wreck } from './vehicles.ts';
 import { KILL_CAUSE } from './kill-cause.ts';
-import { GUNNER, groundType, turretByEffect, VEHICLE_TYPES, type VehicleTurret } from './vehicle-types.ts';
+import { groundType, turretByEffect, VEHICLE_TYPES, type VehicleTurret } from './vehicle-types.ts';
 import { ABILITY, ABILITY_TUNING, AbilityZones, PLASMA, castRadius, ZONE_ACTIVE, ZONE_DONE, ZONE_FAILED, ZONE_FREE, ZONE_LINGER, ZONE_PENDING, type AbilityId, type DropSoldier } from './abilities.ts';
 import type { CoverAnchor } from './cover.ts';
 import { HatchJumps, type Jump } from './hatch-jumps.ts';
@@ -1199,7 +1199,7 @@ export class BattleSimulation {
     if (!f.count) return;
     const started = performance.now();
     for (let n = 0; n < f.count; n++) {
-      const v = f.active[n], i = f.seat(v, GUNNER);
+      const v = f.active[n], i = f.gunner(v);
       if (i < 0 || this.abilities.smoked[i]) continue;
       const kind = VEHICLE_TYPES[f.type[v]], gun = kind.turret;
       if (!gun) continue;
