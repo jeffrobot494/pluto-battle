@@ -30,12 +30,17 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
     assert.ok(ids.includes(firstMission), 'Selecting a site records an authored mission ID.');
     const firstIndex = ids.indexOf(firstMission);
     const expectedMissions = [...ids.slice(firstIndex), ...ids.slice(0, firstIndex)];
+    let viaNext = false;
     for (let i = 1; i <= sites; i++) {
-      const deploy = button('[data-launch="live"]');
-      await deploy.waitFor();
-      assert.equal(await page.locator('[data-launch="simulate"]').count(), 0);
-      await shot('briefing-' + i);
-      await deploy.tap();
+      // Next Mission skips the briefing and goes straight into the cockpit.
+      if (viaNext) assert.equal(await page.locator('[data-launch="live"]').count(), 0, 'Next Mission skips mission select');
+      else {
+        const deploy = button('[data-launch="live"]');
+        await deploy.waitFor();
+        assert.equal(await page.locator('[data-launch="simulate"]').count(), 0);
+        await shot('briefing-' + i);
+        await deploy.tap();
+      }
       await page.waitForFunction(() => window.__mission?.hatch?.ready && !document.querySelector('.ship-cover[data-on]'));
       assert.equal(await page.locator('.hatch-arm').count(), 1);
       assert.equal((await events()).filter(e => e.name === 'mission_started').length, i - 1);
@@ -78,7 +83,9 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
         assert.equal(await won.getAttribute('data-map-id'), firstMission);
         assert.match(await page.locator('.ship-bar h1').innerText(), /1 of 2 sites won/);
         await markers.and(page.locator('[data-status="ready"]')).press('Enter');
+        viaNext = false;
       } else {
+        viaNext = primary === next;
         await primary.tap();
         if (await button('[data-prompt="promote"]').isVisible()) await button('[data-prompt="promote"]').tap();
       }
@@ -95,7 +102,12 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
       assert.match(await receipt.locator('[data-receipt="' + field + '"]').innerText(), /\+10 cr\/hour[\s\S]*\+1 Plutonian\/hour/i);
     }
     await button('.bridge-receipt [data-return]').tap();
-    await page.waitForFunction(count => document.querySelectorAll('[data-map-kind="site"][data-status="won"]').length === count, sites);
+    // View the map zooms out from the captured globe to the system map, with the captured planet marked.
+    await button('[data-map-kind="body"][data-map-id="' + starter + '"][data-status="captured"]').waitFor();
+    assert.equal(await page.locator('[data-map-kind="site"]').count(), 0, 'View the map leaves the globe');
+    assert.equal(await page.locator('.bridge-receipt [data-return]').count(), 0);
+    await page.waitForTimeout(800);
+    await shot('system-map');
     await page.evaluate(() => { window.__incomeOffsetMs = 3600000; document.dispatchEvent(new Event('visibilitychange')); });
     const notice = button('[data-dismiss-income]');
     await notice.waitFor();

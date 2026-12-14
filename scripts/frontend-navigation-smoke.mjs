@@ -97,12 +97,17 @@ try {
     const awards = page.locator('[data-results-promote]');
     if (await awards.count()) { await awards.click(); await awards.waitFor({ state: 'detached' }); }
     await page.locator('[data-result-action="next"]').click();
+    // Next Mission goes straight into the next deployment; leaving it lands on that mission's preview.
+    await page.waitForFunction(() => window.__mission?.deploying);
+    assert.equal(await page.locator('.mission-result[data-results]').count(), 0, 'The results are gone after Next Mission');
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').getByRole('button', { name: 'Return to menu', exact: true }).click();
     await page.locator(`[data-mission="${campaign.levels[1]}"]:enabled`).waitFor();
     assert.ok(await button(`${level.name}, Completed`).isDisabled());
     assert.deepEqual(errors, []);
     await context.close();
   }
-  console.log('Navigation browser checks passed: modal-first Back, caller/scroll restoration, deployment exit, battle menu delegation, protected results and Next Mission at 320x568 and 1280x800.');
+  console.log('Navigation browser checks passed: modal-first Back, caller/scroll restoration, deployment exit, battle menu delegation, protected results and Next Mission straight to deployment at 320x568 and 1280x800.');
 } catch (error) {
   for (const context of browser.contexts()) for (const page of context.pages()) {
     console.log('Navigation failure:', await page.locator('h1, [role="alert"], .deploy-error').allTextContents());

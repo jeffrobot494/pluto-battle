@@ -8,7 +8,7 @@
  *    battle). Expand / collapse / Back, one individual promotion, then Promote All (13): one award save, one celebration.
  *    While awards wait only Promote shows; once none wait, Next Mission is the large primary action, Return to Ship the
  *    smaller secondary. Promote and Return/Next are never visible together.
- * 2. Next Mission opens mission 2 directly. Its win completes the planet: Promote All alone, then one primary Return to
+ * 2. Next Mission goes straight into mission 2's deployment. Its win completes the planet: Promote All alone, then one primary Return to
  *    Ship, which returns once; the bridge shows the capture receipt.
  * 3. Test Planet B: a defeat (single Return to Ship, no awards), then a win with a very large balance and a capture bonus.
  *
@@ -71,8 +71,8 @@ try {
     const fanfares = () => page.evaluate(() => window.__fanfares);
 
     /** Opens `levelId` live, places at least `soldiers` and starts the battle. */
-    async function launch(levelId, soldiers) {
-      await page.locator(`[data-mission="${levelId}"][data-mode="live"]`).click();
+    async function launch(levelId, soldiers, opened = false) {
+      if (!opened) await page.locator(`[data-mission="${levelId}"][data-mode="live"]`).click();
       await page.waitForFunction(() => window.__mission?.deploying);
       const spawn = fixture.levels.find(level => level.id === levelId).spawn;
       await page.evaluate(async ({ spawn, soldiers }) => {
@@ -209,11 +209,13 @@ try {
     assert.equal(await report.locator('[data-honor-promote]:not([hidden])').count(), 0);
     await tap(results.locator('[data-collapse]'));
 
-    // 2 · Next Mission opens mission 2 directly.
+    // 2 · Next Mission goes straight into mission 2's deployment (no mission select).
     await tap(action('next'));
-    await page.locator('[data-mission="test-ridge"][data-mode="live"]').waitFor();
+    await page.waitForFunction(() => window.__mission?.deploying);
+    assert.equal(await page.locator('[data-mission="test-ridge"][data-mode="live"]:visible').count(), 0, 'Next Mission skips mission select');
     assert.equal(await page.locator('.mission-result[data-results]').count(), 0, 'The results are gone after navigation');
-    await launch('test-ridge', 3);
+    await page.screenshot({ path: `${shots}/next-mission-deploy-${size}.png` });
+    await launch('test-ridge', 3, true);
     await finish({ tie: 2 });
     // Awards waiting: only Promote All; Return to Ship appears once they are saved.
     assert.equal(await results.locator('[data-result-action]').count(), 0, 'No Return to Ship while awards wait');
