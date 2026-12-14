@@ -297,6 +297,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       const body = bridgeBodies(controller, state, visited).find(item => item.id === id);
       // The planet the ship is already above: straight to its globe and mission pane, no jump.
       if (body?.here && body.kind !== 'home' && canTravel(controller, state, id)) { closeCard(); fadeNext = true; await controller.travel(id); return; }
+      // A locked world still opens its preview (with the reason), but the tap sounds refused.
+      if (body?.campaign && !canTravel(controller, state, id)) playDeniedSound();
       openCard('body', id);
     }
     else if (kind === 'site' && id && 'planetId' in route) {
@@ -450,8 +452,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const key = JSON.stringify([bodies.map(b => [b.id, b.status, b.here]), planetId, sites?.map(s => [s.id, s.status]), selectedId, state.bridge.location]);
     if (key === mapKey) return;
     mapKey = key; mapToken++;
-    // Campaign worlds can be tapped for a preview even when travel is locked.
-    reticle.setPlanets(bodies.filter(body => body.campaign).map(body => body.id));
+    // Campaign worlds can be tapped for a preview even when travel is locked, but only open ones get the aim hint.
+    reticle.setPlanets(bodies.filter(body => body.campaign && canTravel(controller, state, body.id)).map(body => body.id));
     const planet = planetId ? bodies.find(body => body.id === planetId) : undefined;
     const mapView: MapView = Object.freeze({
       token: mapToken, mode: planet && sites ? 'globe' as const : 'system' as const, location: state.bridge.location, selectedId,

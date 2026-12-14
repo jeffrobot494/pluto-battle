@@ -21,6 +21,9 @@ const SHIP_SCALE = 0.35, SHIP_LENGTH = 0.36, SHIP_ORBIT_GAP = 0.015;
 // out so open targets stand out.
 const PLAYER = new THREE.Color(TEAM_COLORS[0]);
 const CAPTURED_DESATURATE = 0.65, CAPTURED_DIM = 0.8;
+/** Authored planets with no destination behind them (not tappable) are drawn fully grey. */
+const INERT = { amount: 1, dim: 0.7 };
+const CAPTURED = { amount: CAPTURED_DESATURATE, dim: CAPTURED_DIM };
 // The pale ash world represents Pluto. The other slots are used in campaign order.
 const PLANET_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 const MODE_SECONDS = 0.8;
@@ -43,26 +46,26 @@ function washOut(color, amount = CAPTURED_DESATURATE, dim = CAPTURED_DIM) {
   const grey = color.r * 0.299 + color.g * 0.587 + color.b * 0.114;
   return color.lerp(new THREE.Color(grey, grey, grey), amount).multiplyScalar(dim);
 }
-function washOutGeometry(geometry) {
+function washOutGeometry(geometry, { amount, dim } = CAPTURED) {
   const colors = geometry.getAttribute('color');
   if (!colors) return geometry;
   const c = new THREE.Color();
+  const k = 1 - amount;
   for (let i = 0; i < colors.count; i++) {
     c.setRGB(colors.getX(i), colors.getY(i), colors.getZ(i));
     const grey = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
-    const k = 1 - CAPTURED_DESATURATE;
-    colors.setXYZ(i, (grey + (c.r - grey) * k) * CAPTURED_DIM, (grey + (c.g - grey) * k) * CAPTURED_DIM, (grey + (c.b - grey) * k) * CAPTURED_DIM);
+    colors.setXYZ(i, (grey + (c.r - grey) * k) * dim, (grey + (c.g - grey) * k) * dim, (grey + (c.b - grey) * k) * dim);
   }
   colors.needsUpdate = true;
   return geometry;
 }
 /** A washed-out copy of a planet material that keeps its hologram shader patch. */
-function washOutMaterial(material) {
+function washOutMaterial(material, { amount, dim } = CAPTURED) {
   const copy = material.clone();
   copy.onBeforeCompile = material.onBeforeCompile;
   if (material.customProgramCacheKey) copy.customProgramCacheKey = material.customProgramCacheKey;
-  if (copy.color) washOut(copy.color);
-  if (copy.emissive) washOut(copy.emissive);
+  if (copy.color) washOut(copy.color, amount, dim);
+  if (copy.emissive) washOut(copy.emissive, amount, dim);
   return copy;
 }
 /** The "captured" marker: halo and pennant, drawn flat and turned to face the camera each frame. */
@@ -264,9 +267,12 @@ export function createHoloMap(root, { holoPatch }) {
   const baseMaterial = () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }), 0.85);
 
   const washedMaterials = new Map();
-  const washed = (material) => {
-    if (!washedMaterials.has(material)) washedMaterials.set(material, washOutMaterial(material));
-    return washedMaterials.get(material);
+  const washed = (material, wash) => {
+    const key = wash === INERT ? 'inert' : 'captured';
+    if (!washedMaterials.has(key)) washedMaterials.set(key, new Map());
+    const cache = washedMaterials.get(key);
+    if (!cache.has(material)) cache.set(material, washOutMaterial(material, wash));
+    return cache.get(material);
   };
 
   let bodies = [], bodyKey = '', sites = [], siteKey = '', view = null;
@@ -297,10 +303,11 @@ export function createHoloMap(root, { holoPatch }) {
       const mesh = new THREE.Group();
       holder.add(mesh);
       const captured = body?.status === 'captured';
+      const wash = !body ? INERT : captured ? CAPTURED : null;
       if (authored) {
         for (const part of authored.parts) {
           const geometry = part.geometry.clone().applyMatrix4(part.matrix);
-          mesh.add(captured ? new THREE.Mesh(washOutGeometry(geometry), washed(part.material)) : new THREE.Mesh(geometry, part.material));
+          mesh.add(wash ? new THREE.Mesh(washOutGeometry(geometry, wash), washed(part.material, wash)) : new THREE.Mesh(geometry, part.material));
         }
       } else {
         const geometry = body.appearance ? planetGeometry(radius, body.appearance, hashString(body.id), 2) : plutoGeometry(radius, 2);
