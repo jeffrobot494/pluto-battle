@@ -16,15 +16,18 @@ Implement three distinct capture-only ground vehicles. Keep the model and stats 
 
 Start with a shared incoming damage multiplier of 0.20 laser, 0.15 ballistic, 0.75 cannon, 1.0 explosive and 0.5 impact. At the current 150 vehicle damage per full rocket hit, that takes **6, 8 or 10 hits** from full health. For comparison the walker has 600 HP and the dozer 800. Reuse dozer acceleration, braking and contact behavior initially. Use cannon damage and walker-style splash falloff, excluding allies and the direct target from splash. Alternate the Sectoid's two barrels to keep the listed damage per cycle. Expose these values through the existing tuning system. Playtest the siege tank against infantry-only forces before placing it in early missions.
 
+## Confirmed campaign rules
+
+- **Weapon ownership** — Reuse the existing player weapon totals and distribution rules. On victory, add unequipped recoveries to `CampaignSave.equipmentStock` and keep equipped weapons on survivors. Moving a friendly weapon between soldiers or back into stock leaves the total owned unchanged. Keep pickup tracking local to the battle. No new persistent weapon inventory is needed.
+- **Vehicle damage** — Damage lasts only for the current battle. Every surviving or recovered vehicle starts its next mission at full health. Destroyed vehicles are lost. Omit hull HP from campaign saves.
+
 ## Decisions to review before shipping
 
 These are proposed defaults where the brief leaves a choice or differs from the current code. They can be tested independently.
 
 | Question | Proposed behavior |
 |---|---|
-| Where do spare weapons go? | Add to existing `CampaignSave.equipmentStock`. Squads issues stock first. Allow issuing a captured item even while its purchase is locked, stopping at zero stock. Never grant a permanent unlock. |
 | Which vehicles stay active? | Use the entire living roster including reserves. Count one driver for a truck (the game's jeep equivalent), one for a dozer, two for a walker and five per tank. A truck needs a gunner to fire. Preserve existing active vehicles first. Deactivate newest active IDs first on losses. Try new acquisitions in stable ID order, skipping ones that don't fit. Leave manual inactive choices alone. |
-| Does damage carry over? | Keep the current full-health start for surviving vehicles. Destroyed chassis are gone. |
 | How do squad vehicle controls coexist with automatic deployment? | Keep squad formation, duplication, equipment and vehicle commands working. Treat saved crew lists as squad preferences only. Never bind soldiers at spawn, auto-board them or count them twice. Make Hangar activity authoritative. Explicitly test this change to the meaning of squad assignments. |
 | Where can players buy vehicles? | The current Armory covers abilities and recruits. Squad commands can buy vehicles and battle supplies have purchase paths. Add unlocked purchasable chassis to Armory at existing prices, reuse one purchase operation and preserve existing purchase shortcuts pending design review. No buying in Hangar. Keep captured tank types out of all shops. Confirm whether to retire any shortcuts before changing existing flows. |
 | Can enemies steal a player's unattended vehicle? | Treat all empty operational hulls as contestable. Keep ownership separate from control. An enemy-operated hull still held at battle end is unavailable for recovery. Verify this edge case against mission end conditions. |
@@ -91,7 +94,7 @@ Use a pure settlement function in `mission-attempt.ts` shared with other result 
 - Apply the army, stock delta, next ID, progress and crew reconciliation together in `campaign.ts` through existing `acceptMission` / `acceptDefeat` and `frontend-controller.ts` acceptance handling. Keep the existing single-save Run `appStorage.compareAndSwap` path in `campaign-storage.ts`. Retry the same immutable result on save failure. Never grant again on refresh, retry, simulation, replay or reopening results.
 - In the live results view mounted by `frontend.ts`, add one compact icon and quantity per newly acquired type. Reuse available icons. Hide empty summaries. Keep the finale, unlocks and credit payments separate.
 
-**Exit test** — Win with six untouched neutral hulls, one surviving owned hull, one destroyed hull, a friendly drop, a carried enemy sniper and three unused rack rockets. Expect six new IDs, seven surviving deployed hulls, one equipped sniper and four stock additions. Repeat with save failure and retry, then defeat, evacuation, retreat and simulation. Verify no duplicate gains and existing casualty and credit rules.
+**Exit test** — Win with six untouched neutral hulls, one damaged owned hull, one destroyed hull, a friendly shotgun drop, a carried enemy sniper and three unused rack rockets. Expect six new IDs and seven surviving deployed hulls. Verify the damaged vehicle starts the next mission at full HP after a reload. Owned shotgun totals stay unchanged, sniper ownership increases by one and rocket ownership increases by three. Repeat with save failure and retry, then defeat, evacuation, retreat and simulation. Verify no duplicate gains and existing casualty and credit rules.
 
 ### 7. Connect Hangar and verify the campaign loop
 
