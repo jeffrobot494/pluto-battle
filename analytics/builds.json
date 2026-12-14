@@ -46,5 +46,11 @@
     "buildId": "2026-12-11T08:28:38Z-5cf35fa-dirty",
     "gameId": "DJ4Oxa36Nu37dumd86GS",
     "deployedAtUtc": "2026-12-11T08:28:59.312Z"
+  },
+  {
+    "runVersion": "1.59.0",
+    "buildId": "2026-12-14T05:35:22Z-a8cadec-dirty",
+    "gameId": "DJ4Oxa36Nu37dumd86GS",
+    "deployedAtUtc": "2026-12-14T05:36:08.286Z"
   }
 ]
