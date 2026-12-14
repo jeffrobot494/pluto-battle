@@ -102,7 +102,12 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
       assert.match(await receipt.locator('[data-receipt="' + field + '"]').innerText(), /\+10 cr\/hour[\s\S]*\+1 Plutonian\/hour/i);
     }
     await button('.bridge-receipt [data-return]').tap();
-    await page.waitForFunction(count => document.querySelectorAll('[data-map-kind="site"][data-status="won"]').length === count, sites);
+    // View the map zooms out from the captured globe to the system map, with the captured planet marked.
+    await button('[data-map-kind="body"][data-map-id="' + starter + '"][data-status="captured"]').waitFor();
+    assert.equal(await page.locator('[data-map-kind="site"]').count(), 0, 'View the map leaves the globe');
+    assert.equal(await page.locator('.bridge-receipt [data-return]').count(), 0);
+    await page.waitForTimeout(800);
+    await shot('system-map');
     await page.evaluate(() => { window.__incomeOffsetMs = 3600000; document.dispatchEvent(new Event('visibilitychange')); });
     const notice = button('[data-dismiss-income]');
     await notice.waitFor();

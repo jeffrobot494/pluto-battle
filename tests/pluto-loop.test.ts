@@ -110,8 +110,10 @@ test('first win of a two-site planet leads with Next Mission and captures nothin
   assert.equal(receipt.campaign.id, planet.id);
   assert.deepEqual(receipt.unlocked, ['sniper', 'rocket']);
   assert.equal(receipt.balance, f.store.save.army.credits);
-  f.controller.dismissReceipt();
-  assert.equal(await f.controller.back(), 'back');
+  await f.controller.viewMap();
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'home' }, 'View the map zooms out to the system map');
+  assert.equal(f.controller.state.screen, 'home');
+  assert.equal(await f.controller.back(), 'root', 'the system map is the root; Back cannot return to the receipt');
   assert.equal(f.controller.state.bridge.receipt, undefined);
   assert.equal(f.store.save.revision, revision, 'reading the receipt grants nothing');
   assert.equal(f.controller.state.bridge.location, planet.id, 'the ship waits above the captured planet');

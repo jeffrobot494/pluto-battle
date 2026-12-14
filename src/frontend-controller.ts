@@ -546,6 +546,19 @@ export class FrontendController {
     if (this.disposed || !this.bridge.receipt) return;
     this.bridge = { ...this.bridge, receipt: undefined }; this.publish();
   }
+  /**
+   * The receipt's View the map: closes it and zooms out from the captured planet's globe to the system map (route
+   * `home`, where Back from a globe lands). The ship stays above the captured planet.
+   */
+  viewMap() {
+    return this.work(async () => {
+      if (!this.bridge.receipt) return;
+      this.bridge = { ...this.bridge, receipt: undefined };
+      if (!['home', 'campaign'].includes(this.screen)) { this.publish(); return; }
+      await this.settleWrites();
+      this.menu('home', { id: 'home' }, 'reset');
+    });
+  }
   dismissIncome() {
     if (this.disposed || !this.bridge.income) return;
     this.bridge = { ...this.bridge, income: undefined }; this.publish();
@@ -766,7 +779,7 @@ export class FrontendController {
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
   | 'openMission' | 'continueCampaign' | 'retryMission' | 'playLive' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'
-  | 'returnToShip' | 'nextMission' | 'promoteSoldier' | 'promoteAll' | 'travel' | 'dismissReceipt' | 'dismissIncome' | 'checkIncome'>;
+  | 'returnToShip' | 'nextMission' | 'promoteSoldier' | 'promoteAll' | 'travel' | 'dismissReceipt' | 'viewMap' | 'dismissIncome' | 'checkIncome'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 
 /** The bridge receipt for a capture, from the victory and the save that recorded it. */

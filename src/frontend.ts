@@ -177,7 +177,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
         receiptHost.innerHTML = captureReceiptView(receipt, capturePromotions(receipt, honorIds));
         receiptHost.dataset.resultCard = key;
         const card = receiptHost.firstElementChild as HTMLElement;
-        card.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => controller.dismissReceipt();
+        card.querySelector<HTMLButtonElement>('[data-return]')!.onclick = () => void controller.viewMap();
         card.querySelector<HTMLElement>('.receipt-unlock')?.addEventListener('animationend', event => { if (event.animationName === 'equipment-sheen') (event.currentTarget as HTMLElement).classList.remove('equipment-sheen'); });
         receiptHost.hidden = false;
         card.querySelector<HTMLButtonElement>('[data-return]')!.focus({ preventScroll: true });
