@@ -3,7 +3,7 @@
 // Needs the dev server: `npx vite --port 5287 --host 127.0.0.1` (or set HATCH_ORIGIN); `--ramp` for builds with
 // LOOP_PRESENTATION.hatchCampaign off. Writes screenshots to artifacts/pluto-loop/cockpit/arms-check/ (the reference art
 // in art/hatch-deploy/ stays as it is).
-// Checks: the rifle, sniper and rocket arms load in their corners (bottom right, bottom left, top right), nozzles in view
+// Checks: the rifle, sniper and rocket arms load in their places (bottom right, bottom left, top centre: cockpit-arms armAnchors), nozzles in view
 // clear of the center; no visible part of an arm is ever inside the cockpit (in front of the glazing) while they aim around
 // the view; the bores stay trained on the X while the ship pans and turns; a new X sweeps them over; every jump leaves from
 // the selected arm's muzzle opening (its flight starts there and is drawn there); repeated presses send one soldier each;
@@ -50,7 +50,7 @@ async function mission(width, height) {
       /**
        * Visible arm points that are inside the cockpit (nearer the eye than the cockpit's first surface on their line of
        * sight), out of sampled vertices; also how many sampled arm points are within the middle of the screen
-       * (|ndc x| < 0.25: the middle of the center pane; the nozzles reach in toward it from the corners).
+       * (|ndc x| < 0.25 below the middle: the lower center pane; the top-centre arm comes down above it).
        */
       clearance(raycaster) {
         cockpit.traverse(o => { if (o.isMesh && o.material.transparent && Object.hasOwn(o, 'raycast')) { o.__raycast = o.raycast; delete o.raycast; } });
@@ -65,7 +65,7 @@ async function mission(width, height) {
             n.copy(p).project(camera);
             if (n.z > 1 || Math.abs(n.x) > 1 || Math.abs(n.y) > 1) continue;
             visible++;
-            if (Math.abs(n.x) < 0.25) center++;
+            if (Math.abs(n.x) < 0.25 && n.y < 0) center++;
             const dir = p.clone().sub(camera.position), distance = dir.length(); dir.normalize();
             raycaster.set(camera.position, dir); raycaster.far = distance;
             // Inside the cockpit: between the eye and the first surface of the cockpit along the line of sight (the
@@ -124,12 +124,12 @@ const shipPose = page => page.evaluate(() => window.__mission.hatch.scene.ship.e
   const screen = await page.evaluate(() => window.__arms.screen());
   console.log('muzzles on screen (ndc)', JSON.stringify(screen.map(s => s.map(v => +v.toFixed(2)))));
   // The sniper's long barrel reaches furthest in (its tip about 0.4 from the middle); the middle itself stays clear (below).
-  check(screen.every(([x, y]) => Math.abs(x) > 0.3 && Math.abs(x) < 1 && Math.abs(y) < 0.9), 'every nozzle is in view, out toward its side');
-  check(screen[0][0] > 0 && screen[0][1] < 0 && screen[1][0] < 0 && screen[1][1] < 0 && screen[2][0] > 0 && screen[2][1] > 0, 'rifle bottom right, sniper bottom left, rocket top right');
+  check(screen.every(([x, y], i) => (i === 2 || Math.abs(x) > 0.3) && Math.abs(x) < 1 && Math.abs(y) < 0.9), 'every nozzle is in view, the corner ones out toward their side');
+  check(screen[0][0] > 0 && screen[0][1] < 0 && screen[1][0] < 0 && screen[1][1] < 0 && screen[2][1] > 0, 'rifle bottom right, sniper bottom left, rocket top centre');
   let c = await clearance(page);
   console.log('clearance at rest', JSON.stringify(c));
   check(c.inside === 0, `no visible arm point inside the cockpit (${c.inside} of ${c.visible})`);
-  check(clearMiddle(c), `the middle of the view (|ndc x| < 0.25) is clear of the arms (${c.center} points)`);
+  check(clearMiddle(c), `the lower middle of the view (|ndc x| < 0.25, below centre) is clear of the arms (${c.center} points)`);
   await page.screenshot({ path: `${out}/arms-idle-390x844.png` });
 
   // Sweep: aim at ground all around the view; the arms must stay clear of the cockpit and the center.
