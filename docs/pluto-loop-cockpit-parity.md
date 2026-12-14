@@ -12,7 +12,6 @@ on the placement screen with nothing spent.
 | Path | When | What it gives |
 | --- | --- | --- |
 | Cockpit arms + LAUNCH | Always | Infantry by type (rifle, sniper, rocket), one per press or a held stream, bought weapons charged per jump |
-| **Supplies** button (bottom right) | After the first launch, when anything purchasable is unlocked | The battle's own purchase rail (`UpgradeMenu`), exactly as in a plan-deployed battle |
 | **Plan deployment instead** (battle menu) | Before the first launch | The placement deploy screen for this mission (same options, saved plan, purchases), nothing spent |
 
 ## Inventory
@@ -21,17 +20,17 @@ on the placement screen with nothing spent.
 | --- | --- | --- |
 | Place infantry anywhere outside enemy clearance (tap groups, zones, counts) | Adapted | X + LAUNCH; landing spot search with spacing (`hatch-targeting.ts`) |
 | Choose the soldier type to deploy (rifle / sniper / rocket buttons) | Adapted | Arms, keyed by deploy category; pre-equipped carriers keep their arm without an unlock |
-| Equip a weapon on placed soldiers before battle (sniper, rocket, shotgun) | Adapted for arm types; shotgun via Supplies | A sniper/rocket arm buys the weapon per jump (price shown first, stream stops at a price change); Supplies rail equips fielded soldiers in battle |
-| Gear (jumpjets) on soldiers | Supported | Supplies rail, on fielded soldiers |
-| Abilities queued before battle (plasma, smoke, teleport beam, drop pod) | Supported in battle | Supplies rail after the first launch (same costs, cooldowns, pause planning); pre-battle queueing: Plan deployment instead |
-| Buy a vehicle (truck, walker, dozer) | Supported in battle | Supplies rail (crew drawn from the field, as in any battle) |
+| Equip a weapon on placed soldiers before battle (sniper, rocket, shotgun) | Adapted for arm types | A sniper/rocket arm buys the weapon per jump (price shown first, stream stops at a price change); shotgun: Plan deployment instead |
+| Gear (jumpjets) on soldiers | **Not in the cockpit** | Plan deployment instead |
+| Abilities queued before battle (plasma, smoke, teleport beam, drop pod) | **Not in the cockpit** | Plan deployment instead |
+| Buy a vehicle (truck, walker, dozer) | **Not in the cockpit** | Plan deployment instead |
 | Owned vehicles with assigned crews (walkers, trucks) deploy at the start | **Not adapted** in the cockpit | Plan deployment instead. In a cockpit battle they stay owned with crews untouched (`deployHatch`), never lost |
 | Squads: squad zones and Go orders (saved plans with `squadId`) | **Not adapted** in the cockpit | Plan deployment instead. Squad records and membership are untouched by cockpit battles |
 | Squads panel on the deploy screen | Hidden in plan deployment too (`mission-deploy.ts`: "coming back in a different spot") | n/a |
 | Saved deployment plans (`savePlan`, legacy saves) | Kept, readable | Plan deployment instead uses the saved plan; cockpit never writes it |
 | Pre-battle purchase refunds on leaving | Kept | Leaving before the first launch spends nothing; plan path unchanged |
 | Retreat after the battle starts | Kept | Starts at the first accepted launch; warning counts field and airborne |
-| Control styles (tap-to-hold, tap-to-scale, just-tap) for purchases | Kept | Apply to the Supplies rail |
+| Control styles (tap-to-hold, tap-to-scale, just-tap) for purchases | Plan deployment only | The cockpit has no purchase rail |
 | Replays, explicit spawns, editor playtests, sandbox | Unchanged | Never use the cockpit |
 
 ## Recommendations for release

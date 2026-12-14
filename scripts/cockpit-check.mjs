@@ -3,7 +3,7 @@
 // LOOP_PRESENTATION.hatchCampaign off. Screenshots go to artifacts/pluto-loop/cockpit/.
 // Checks: black curtain until the first whole frame, then ready; one/two/three arms by unlock (keyed by type); choosing an
 // arm only selects; launches leave from the chosen arm and charge only bought weapons; a held stream stops at a price
-// change; empty and unaffordable arms explain themselves; first-launch hints; Supplies and Plan deployment instead;
+// change; empty and unaffordable arms explain themselves; first-launch hints; no Supplies button; Plan deployment instead;
 // missing or malformed models and a failed import show Retry and Back to map; Back during load leaves; Retry recovers.
 import { mkdirSync } from 'node:fs';
 import { launchBattleBrowser } from './battle-browser.mjs';
@@ -61,7 +61,6 @@ async function press(page, ms = 60) { const b = await buzzerCentre(page); await 
   await page.waitForTimeout(500);
   check(!(await hint(page)), 'the launch hint is dismissed by the first launch');
   check((await state(page)).tick > 0, 'the first launch started the clock');
-  check(!(await page.locator('[data-hatch-supplies]').isVisible()), 'with nothing unlocked to buy, there is no Supplies button');
   const before = (await state(page)).jumps;
   await press(page, 1050);
   const held = (await state(page)).jumps - before;
@@ -81,7 +80,7 @@ for (const [count, commands] of [[2, UNLOCK_SNIPER], [3, UNLOCK_BOTH]]) {
     check(s.arms.length === count, `${width}x${height}: ${count} arms (${s.arms})`);
     await page.screenshot({ path: `${out}/arms-${count}-${width}x${height}.png` });
     // Every arm's hit region is on screen, separate from LAUNCH and from each other.
-    const boxes = await page.evaluate(() => [...document.querySelectorAll('.hatch-arm, [data-hatch-buzzer], [data-pause], [data-hatch-supplies]:not([hidden]), .mission-hud .mission-counts')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.category ?? (e.matches('[data-hatch-buzzer]') ? 'launch' : e.className), r.left, r.top, r.right, r.bottom]; }));
+    const boxes = await page.evaluate(() => [...document.querySelectorAll('.hatch-arm, [data-hatch-buzzer], [data-pause], .mission-hud .mission-counts')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.category ?? (e.matches('[data-hatch-buzzer]') ? 'launch' : e.className), r.left, r.top, r.right, r.bottom]; }));
     const overlap = (a, b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4];
     const inside = boxes.every(b => b[1] >= -1 && b[2] >= -1 && b[3] <= width + 1 && b[4] <= height + 1);
     const clashes = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b => overlap(a, b)).map(b => `${a[0]}/${b[0]}`));
@@ -129,13 +128,8 @@ for (const [count, commands] of [[2, UNLOCK_SNIPER], [3, UNLOCK_BOTH]]) {
   s = await state(page);
   check(s.jumps - j0 === 2 && s.credits === c0, `a held stream sent the two free carriers and stopped at the price change (${s.jumps - j0} sent, ${c0 - s.credits} cr)`);
   check(/costs 30\./.test(await page.locator('[data-hatch-message]').textContent()), 'it says why it stopped');
-  // Supplies opens the battle's purchase rail (the unlocked weapons here) and hides the cockpit controls under it.
-  check(await page.locator('[data-hatch-supplies]').isVisible(), 'Supplies appears once the battle runs');
-  await page.locator('[data-hatch-supplies]').click(); await page.waitForTimeout(200);
-  check(await page.locator('.mission-equipment').isVisible() && !(await page.locator('[data-hatch-buzzer]').isVisible()), 'Supplies shows the purchase rail in place of the cockpit controls');
-  await page.screenshot({ path: `${out}/supplies-open-390x844.png` });
-  await page.locator('[data-hatch-supplies]').click(); await page.waitForTimeout(200);
-  check(await page.locator('[data-hatch-buzzer]').isVisible(), 'closing Supplies brings LAUNCH back');
+  // The cockpit has no Supplies button and no purchase rail, even with purchases unlocked.
+  check(await page.locator('.mission-supplies, [data-hatch-supplies]').count() === 0 && !(await page.locator('.mission-equipment').isVisible()), 'the cockpit has no Supplies button or purchase rail');
   // Unaffordable and empty arms explain themselves where they are.
   await page.evaluate(() => { window.__mission.attempt.balance = 10; });
   await page.waitForTimeout(400);

@@ -164,7 +164,6 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
       <button type="button" class="mission-cancel-zone" data-cancel-zone hidden>Cancel zone</button></div>
     <p class="mission-fleet-warning" role="status" data-fleet-warning hidden></p>
     <button type="button" class="mission-pause" data-pause aria-label="Pause battle" title="Pause battle" aria-pressed="false">${PAUSE_ICON}</button>
-    ${hatchMode ? '<button type="button" class="mission-supplies" data-hatch-supplies aria-expanded="false" hidden>Supplies</button>' : ''}
     <dialog class="mission-dialog" aria-label="Battle menu" data-menu></dialog>
     <div class="mission-result" data-result hidden></div>
     ${options.mode ? `<p class="mission-mode" data-mission-mode="${options.mode}">${options.mode === 'live' ? 'Live' : 'Simulated'}</p>` : ''}
@@ -294,7 +293,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     inspect(0);
     audio.reset(sim);
     showRanks();
-    // The cockpit keeps the view through the glazing clear: its purchase rail opens from the Supplies button instead.
+    // The cockpit keeps the view through the glazing clear: it has no purchase rail.
     menu.element.hidden = !!player || hatchMode;
     watchUpgrades();
     // Replays keep the playback toggle even though equipment purchases are hidden.
@@ -448,8 +447,8 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     tap(x, y) {
       void audio.unlock();
       if (dialog.open) return;
-      // The cockpit owns canvas taps, unless a purchase from its Supplies rail is armed.
-      if (hatchMode && !app.classList.contains('hatch-supplies-open')) { if (!player && hatchReady) hatch?.tap(x, y); return; }
+      // The cockpit owns canvas taps.
+      if (hatchMode) { if (!player && hatchReady) hatch?.tap(x, y); return; }
       const scaling = canScale();
       if (deploy?.tap || scaling) {
         const point = renderer.pickGround(x, y, sim);
@@ -504,7 +503,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
   /** The battle is decided: the survivors celebrate (a draw just goes quiet) and the battle controls go away. */
   function endBattle(now: number) {
     result = attempt?.finish();
-    hatch?.end(); closeSupplies(); if (hatchMode) hints.screenHidden('Cockpit');
+    hatch?.end(); if (hatchMode) hints.screenHidden('Cockpit');
     const outcome = result?.outcome ?? sim.result;
     showResultsAt = now + (outcome === 'plutonians' ? VICTORY_RESULTS_DELAY : RESULTS_DELAY);
     input.reset(); clearAim();
@@ -694,7 +693,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
       if (justTap) tapAim(point);
       else if (point) hold = { point, at: performance.now() + HOLD_DELAY_MS };
     } else if (event.code === 'Space' && !(event.target instanceof Element && event.target.closest('button'))) { event.preventDefault(); setPaused(!paused); }
-    else if (!player && !result) {
+    else if (!player && !result && !hatchMode) {
       const upgrade = upgradeForKey(event.code, false);
       if (upgrade) menu.toggle(upgrade.id);
     }
@@ -837,8 +836,6 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
             // The first accepted launch starts the battle's clock: from here, leaving is a retreat.
             lastFrame = 0; accumulator = 0;
             options.onStarted?.();
-            // Only with something to buy or cast: a new player's rail would be empty.
-            if (UPGRADES.some(upgrade => unlocked.has(upgrade.id))) supplies?.removeAttribute('hidden');
           }
           if (price) showSpends([{ cost: price, at }]);
           updateHud();
@@ -919,21 +916,6 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     if (!hatch || !hatchReady || result) return;
     hints.screenShown('Cockpit', { cockpitTarget: !!hatch.target, cockpitSniper: categories.some(c => c.id === 'sniper'), cockpitRocket: categories.some(c => c.id === 'rocket') }, level.id);
   }
-  /** Supplies: the battle's purchase rail (abilities, equipment, vehicles), opened from a compact button once the battle runs. */
-  const supplies = app.querySelector<HTMLButtonElement>('[data-hatch-supplies]');
-  function closeSupplies() {
-    if (!supplies) return;
-    menu.select(null); menu.element.hidden = true;
-    supplies.setAttribute('aria-expanded', 'false'); app.classList.remove('hatch-supplies-open');
-  }
-  supplies?.addEventListener('click', () => {
-    if (!hatch?.committed || result || player) return;
-    if (supplies.getAttribute('aria-expanded') === 'true') { closeSupplies(); return; }
-    hatch.stop(); input.reset();
-    menu.element.hidden = false;
-    supplies.setAttribute('aria-expanded', 'true'); app.classList.add('hatch-supplies-open');
-    updateTiles();
-  }, eventOptions);
   loadHatch();
   frame = requestAnimationFrame(animate);
   // Dev builds: browser scripts reach the live battle here, as the sandbox's window.__battle.

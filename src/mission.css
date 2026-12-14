@@ -85,10 +85,6 @@
 .hatch-failed .hatch-failed-note { color: var(--holo-ink-dim, #9fb48a); font-size: 12px; }
 .hatch-failed button { min-height: 44px; }
 .hatch-empty { z-index: 7; }
-/* Supplies: the cockpit's compact way to the battle's purchase rail, once the first soldier has launched. */
-.mission-battle > .mission-supplies { position: absolute; right: calc(var(--safe-right) + 10px); bottom: calc(var(--safe-bottom) + 8px); z-index: 4; min-height: 44px; padding: 6px 12px; pointer-events: auto; font: 700 13px system-ui, sans-serif; }
-.mission-battle > .mission-supplies[aria-expanded="true"] { border-color: var(--holo, #b8ff1a); box-shadow: var(--holo-glow-strong); }
-.hatch-supplies-open .hatch-ui .hatch-arm, .hatch-supplies-open .hatch-ui .hatch-buzzer, .hatch-supplies-open .hatch-ui .hatch-price { visibility: hidden; pointer-events: none; }
 .mission-battle.hatch-mode > .mission-pause { top: calc(var(--safe-top) + 62px); bottom: auto; left: auto; right: calc(var(--safe-right) + 12px); }
 .mission-plan-note { margin: 0; font-size: 12px; color: var(--holo-ink-dim, #9fb48a); }
 .credit-floats { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
