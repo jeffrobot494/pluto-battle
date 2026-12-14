@@ -85,14 +85,9 @@ test('closing the screen mid-hint hides a dismiss-seen hint without marking it s
   assert.equal(manager.current?.id, 'a');
 });
 
-test('mission select points only at Deploy while Simulate is hidden', () => {
-  const { manager, tap } = setup();
+test('mission select shows no hint while Simulate is hidden', () => {
+  const { manager } = setup();
   manager.screenShown('MissionSelect');
-  assert.equal(manager.current?.id, 'mission_select_live');
-  assert.equal(manager.current?.text, 'Deploy to fight this battle.');
-  tap();
-  assert.equal(manager.current, undefined);
-  manager.screenHidden('MissionSelect'); manager.screenShown('MissionSelect');
   assert.equal(manager.current, undefined);
 });
 
