@@ -4,187 +4,28 @@
 <meta charset="utf-8">
 <title>Credit symbol options</title>
 <style>
-  :root { --lime: #b8ff1a; --ink: #efffd0; --dim: #c3d8a0; --gold: #e8b84a; }
-  body { margin: 0; padding: 24px; background: #0b0710; color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
-  h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: .08em; text-transform: uppercase; }
-  p.lead { margin: 0 0 20px; color: var(--dim); max-width: 900px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
-  .opt { border: 1px solid #b8ff1a55; border-radius: 6px; background: #071003e0; padding: 14px; }
-  .opt h2 { margin: 0; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--lime); }
-  .opt p { margin: 4px 0 12px; color: var(--dim); font-size: 12px; min-height: 48px; }
-  .hero { display: flex; gap: 10px; }
-  .hero > div { flex: 1; display: grid; place-items: center; padding: 14px 0; border-radius: 4px; }
-  .hero .dark { background: radial-gradient(circle at 50% 40%, #2a2433, #120d18); }
-  .hero .light { background: linear-gradient(#f4f5f8, #dfe2e8); }
-  .hero svg { width: 120px; height: 120px; }
-  .sizes { display: flex; align-items: flex-end; gap: 16px; justify-content: center; margin: 12px 0 6px; }
-  .sizes svg { display: block; }
-  .usage { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
-  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #0d1a08d0; border: 1px solid #b8ff1a66; font-weight: 700; color: var(--ink); }
-  .pill svg { width: 22px; height: 22px; }
-  .price { display: inline-flex; align-items: center; gap: 3px; padding: 6px 12px; border-radius: 4px; background: linear-gradient(#4a4f58, #2b2f36); border: 1px solid #6c7380; font-weight: 700; color: #ffe9a8; font-size: 13px; }
-  .price svg { width: 18px; height: 18px; }
-  .float { font-weight: 800; font-size: 20px; color: #ffd76a; text-shadow: 0 2px 3px #000; display: inline-flex; align-items: center; gap: 2px; }
-  .float svg { width: 20px; height: 20px; }
-  .inline-text { font-size: 13px; color: var(--dim); }
-  .inline-text svg { width: 1.3em; height: 1.3em; vertical-align: -0.12em; }
-  .scene { margin-top: 10px; height: 70px; border-radius: 4px; background: url(../../docs/visual-reference/screens/battle-hud.png) center 30%/cover, #333; position: relative; }
-  .scene .pill { position: absolute; left: 8px; top: 8px; }
+  body { margin: 0; padding: 24px; background: #0b0710; color: #efffd0; font: 14px/1.4 system-ui, sans-serif; }
+  h1 { margin: 0 0 16px; font-size: 16px; letter-spacing: .08em; text-transform: uppercase; }
+  .row { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px solid #ffffff14; }
+  .row b { width: 150px; color: #b8ff1a; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .amount { font-size: 20px; font-weight: 700; color: #ffe9a8; }
+  /* The symbol sits after the number like a letter: cap height, on the baseline. */
+  .amount svg { height: .72em; width: auto; margin-left: .15em; vertical-align: 0; }
+  .amount svg.px { shape-rendering: crispEdges; }
 </style>
 </head>
 <body>
-<h1>Credit symbol — "orbit C"</h1>
-<p class="lead">A gold C drawn as an orbital arc, with Pluto riding the arc on the left. Each card shows the symbol large on dark and light, at 48 / 32 / 20 / 14 px, and in the places it will actually appear: the HUD credit pill, a shop price button, a floating "+30", and inline in text. Pick a letter (or mix: e.g. B for big art, A for the HUD).</p>
-<div class="grid" id="grid"></div>
+<h1>Credit symbol — pick one</h1>
 
-<script>
-// All variants share one geometry on a 100×100 grid: an arc of radius 30 around (50,50), open on the right
-// (ends at ±42° from the right-hand axis), with the planet centred on the leftmost point of the arc.
-const R = 30, C = 56, OPEN = 42 * Math.PI / 180;
-const ex = (C + R * Math.cos(OPEN)).toFixed(2), eyT = (C - R * Math.sin(OPEN)).toFixed(2), eyB = (C + R * Math.sin(OPEN)).toFixed(2);
-const ARC = `M${ex} ${eyT} A${R} ${R} 0 1 0 ${ex} ${eyB}`;
-const PX = C - R, PY = C; // planet centre
-// Highlight along the outer edge of the arc's upper half (for the metal style).
-const HI = `M${(C + (R + 5) * Math.cos(OPEN)).toFixed(2)} ${(C - (R + 5) * Math.sin(OPEN)).toFixed(2)} A${R + 5} ${R + 5} 0 0 0 ${C - R - 5} ${C}`;
+<!-- Drawn on a cap-height grid (height 10) so each sits like a letter after the digits. Gold #ffd76a, planet #3d6bff. -->
+<div class="row"><b>1 · Hairline</b><span class="amount">1,250<svg viewBox="-.5 0 9.5 10"><path d="M8 2.2A4 4 0 1 0 8 7.8" fill="none" stroke="#ffd76a" stroke-width="1.1"/><circle cx="1.6" cy="5" r="1.7" fill="#3d6bff"/></svg></span></div>
 
-let uid = 0;
-const svg = (body, view = '0 0 100 100') => `<svg viewBox="${view}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+<div class="row"><b>2 · Bold</b><span class="amount">1,250<svg viewBox="-.5 0 9.5 10"><path d="M7.8 2.4A3.8 3.8 0 1 0 7.8 7.6" fill="none" stroke="#ffd76a" stroke-width="1.8"/><circle cx="1.7" cy="5" r="1.9" fill="#3d6bff" stroke="#0b0710" stroke-width=".5"/></svg></span></div>
 
-const variants = [
-  {
-    key: 'A', name: 'Flat gold',
-    note: 'Two flat colours, square-cut arc ends, a thin dark gap either side of the planet like the reference. Cleanest at HUD sizes.',
-    draw() {
-      return svg(`
-        <path d="${ARC}" fill="none" stroke="#e8b84a" stroke-width="12" stroke-linecap="butt"/>
-        <circle cx="${PX}" cy="${PY}" r="13.5" fill="#0b0710"/>
-        <circle cx="${PX}" cy="${PY}" r="11.5" fill="#2c55c4"/>
-        <circle cx="${PX - 3.5}" cy="${PY - 3.5}" r="3" fill="#7d9cf0"/>`);
-    },
-  },
-  {
-    key: 'B', name: 'Polished metal',
-    note: 'Closest to the reference: bevelled gold with a highlight edge, a glossy navy sphere with a specular spot. Best for big art (shop header, results screen); gets muddy under 16 px.',
-    draw() {
-      const id = 'b' + (uid++);
-      return svg(`
-        <defs>
-          <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#f7dc8a"/><stop offset=".45" stop-color="#d9a640"/><stop offset=".55" stop-color="#c8902e"/><stop offset="1" stop-color="#e9c46a"/>
-          </linearGradient>
-          <radialGradient id="${id}s" cx=".36" cy=".32" r=".75">
-            <stop offset="0" stop-color="#6f8fe0"/><stop offset=".35" stop-color="#25469e"/><stop offset=".8" stop-color="#0d1f55"/><stop offset="1" stop-color="#08143a"/>
-          </radialGradient>
-        </defs>
-        <path d="${ARC}" fill="none" stroke="#8a5f1a" stroke-width="14"/>
-        <path d="${ARC}" fill="none" stroke="url(#${id}g)" stroke-width="12"/>
-        <path d="${HI}" fill="none" stroke="#fff3c4" stroke-opacity=".8" stroke-width="1.4"/>
-        <circle cx="${PX}" cy="${PY + 1.5}" r="14" fill="#000" opacity=".25"/>
-        <circle cx="${PX}" cy="${PY}" r="13" fill="url(#${id}s)" stroke="#061030" stroke-width="1"/>
-        <ellipse cx="${PX - 4}" cy="${PY - 5}" rx="4.5" ry="3" fill="#fff" opacity=".75"/>`);
-    },
-  },
-  {
-    key: 'C', name: 'Line icon',
-    note: 'Matches the existing HUD icon set (20 px grid, 1.5 stroke, follows currentColor) with the planet as a solid dot. Drop-in replacement for today\'s CREDITS_ICON; takes the colour of whatever it sits in.',
-    tint: true,
-    draw(color = 'currentColor') {
-      // Same geometry scaled to the 20×20 icon grid.
-      const r = 7, c = 10, x = (c + r * Math.cos(OPEN)).toFixed(2), yt = (c - r * Math.sin(OPEN)).toFixed(2), yb = (c + r * Math.sin(OPEN)).toFixed(2);
-      return `<svg viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round">
-        <path d="M${x} ${yt} A${r} ${r} 0 0 0 ${c - r + 0.2} ${c - 3.3}"/><path d="M${c - r + 0.2} ${c + 3.3} A${r} ${r} 0 0 0 ${x} ${yb}"/>
-        <circle cx="${c - r}" cy="${c}" r="2.4" fill="${color}" stroke="none"/></svg>`;
-    },
-  },
-  {
-    key: 'D', name: 'Thin orbit',
-    note: 'Leans into "orbit": a slimmer arc that tapers to points at both ends, a bigger planet. Feels more sci-fi than "letter C"; the C still reads at a glance.',
-    draw() {
-      const id = 'd' + (uid++);
-      // Tapered arc: outer arc then inner arc with smaller radius, meeting at points.
-      const ro = 34, ri = 24, a0 = 50 * Math.PI / 180;
-      const pt = (r, a) => `${(C + r * Math.cos(a)).toFixed(2)} ${(C - r * Math.sin(a)).toFixed(2)}`;
-      const tipT = pt(29, a0), tipB = pt(29, -a0);
-      const d = `M${tipT} L${pt(ro, a0 + .25)} A${ro} ${ro} 0 1 0 ${pt(ro, -a0 - .25)} L${tipB} L${pt(ri, -a0 - .25)} A${ri} ${ri} 0 1 1 ${pt(ri, a0 + .25)} Z`;
-      return svg(`
-        <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#c98d22"/></linearGradient>
-        <radialGradient id="${id}p" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#4f73d6"/><stop offset="1" stop-color="#0e1f5c"/></radialGradient></defs>
-        <path d="${d}" fill="url(#${id})"/>
-        <circle cx="${C - 29}" cy="${C}" r="15.5" fill="#0b0710"/>
-        <circle cx="${C - 29}" cy="${C}" r="13.5" fill="url(#${id}p)"/>`);
-    },
-  },
-  {
-    key: 'E', name: 'Pluto heart',
-    note: 'Like A, but the planet is recognisably Pluto: navy sphere with the pale "heart" (Tombaugh Regio). A nice detail at 32 px+, drops to a plain dot at small sizes.',
-    draw() {
-      const id = 'e' + (uid++);
-      return svg(`
-        <defs><radialGradient id="${id}" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#4a72e0"/><stop offset="1" stop-color="#1a347e"/></radialGradient>
-        <clipPath id="${id}c"><circle cx="${PX}" cy="${PY}" r="12"/></clipPath></defs>
-        <path d="${ARC}" fill="none" stroke="#e8b84a" stroke-width="12"/>
-        <circle cx="${PX}" cy="${PY}" r="14" fill="#0b0710"/>
-        <circle cx="${PX}" cy="${PY}" r="12" fill="url(#${id})"/>
-        <path clip-path="url(#${id}c)" fill="#e6d3b0" opacity=".9"
-          d="M${PX + 1} ${PY + 7} C${PX - 6} ${PY + 2} ${PX - 6} ${PY - 4} ${PX - 2.5} ${PY - 4} C${PX - 0.5} ${PY - 4} ${PX + 0.6} ${PY - 2.5} ${PX + 1} ${PY - 1.5}
-             C${PX + 1.6} ${PY - 3.5} ${PX + 3.2} ${PY - 4.5} ${PX + 5} ${PY - 4} C${PX + 8} ${PY - 3} ${PX + 7} ${PY + 2} ${PX + 1} ${PY + 7} Z"/>`);
-    },
-  },
-  {
-    key: 'F', name: 'Struck coin',
-    note: 'The symbol embossed on a round gold coin. Reads as "money" instantly and holds up at any size; better for pickups/rewards than for inline text.',
-    draw() {
-      const id = 'f' + (uid++);
-      return svg(`
-        <defs><radialGradient id="${id}" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ffe39a"/><stop offset=".7" stop-color="#d9a640"/><stop offset="1" stop-color="#a8741f"/></radialGradient>
-        <radialGradient id="${id}p" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#4f73d6"/><stop offset="1" stop-color="#0e1f5c"/></radialGradient></defs>
-        <circle cx="50" cy="50" r="47" fill="#8a5f1a"/>
-        <circle cx="50" cy="50" r="44" fill="url(#${id})"/>
-        <circle cx="50" cy="50" r="38" fill="none" stroke="#a8741f" stroke-width="1.5" stroke-dasharray="2 2.6"/>
-        <g transform="translate(50 50) scale(.72) translate(-45.5 -50)">
-          <path d="${ARC}" fill="none" stroke="#9a6a1e" stroke-width="12" transform="translate(1.5 1.5)"/>
-          <path d="${ARC}" fill="none" stroke="#f6d27a" stroke-width="12"/>
-          <circle cx="${PX}" cy="${PY}" r="14.5" fill="#9a6a1e"/>
-          <circle cx="${PX}" cy="${PY}" r="12.5" fill="url(#${id}p)"/>
-        </g>`);
-    },
-  },
-  {
-    key: 'G', name: 'Holo glow',
-    note: 'Emissive gold arc with a soft glow and a navy planet ringed in light, to match the lime holographic menus. Strong on the dark HUD, weak on light backgrounds.',
-    draw() {
-      const id = 'g' + (uid++);
-      return svg(`
-        <defs><filter id="${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-        <g filter="url(#${id})">
-          <path d="${ARC}" fill="none" stroke="#ffcf5a" stroke-width="8" stroke-linecap="round"/>
-          <path d="${ARC}" fill="none" stroke="#fff4c8" stroke-width="2.5" stroke-linecap="round"/>
-          <circle cx="${PX}" cy="${PY}" r="13" fill="#0b1a4a" stroke="#ffcf5a" stroke-width="2.5"/>
-          <circle cx="${PX - 3}" cy="${PY - 3}" r="3" fill="#6f8fe0"/>
-        </g>`);
-    },
-  },
-];
+<div class="row"><b>3 · Angular</b><span class="amount">1,250<svg viewBox="-.5 0 9.5 10"><path d="M8.2 1.2H3.4L1.4 3.2V6.8L3.4 8.8H8.2" fill="none" stroke="#ffd76a" stroke-width="1.5"/><rect x="-.2" y="3.4" width="3.2" height="3.2" fill="#3d6bff" stroke="#0b0710" stroke-width=".5"/></svg></span></div>
 
-const grid = document.getElementById('grid');
-for (const v of variants) {
-  const at = (px, color) => v.draw(color).replace('<svg ', `<svg width="${px}" height="${px}" `);
-  const tinted = v.tint ? '#e8b84a' : undefined;
-  grid.insertAdjacentHTML('beforeend', `
-    <section class="opt">
-      <h2>${v.key} · ${v.name}</h2>
-      <p>${v.note}</p>
-      <div class="hero"><div class="dark" style="color:#e8b84a">${v.draw(tinted)}</div><div class="light" style="color:#b07d1c">${v.draw(v.tint ? '#b07d1c' : undefined)}</div></div>
-      <div class="sizes">${[48, 32, 20, 14].map(s => at(s, tinted)).join('')}</div>
-      <div class="usage">
-        <span class="pill" style="color:#efffd0">${v.draw(v.tint ? '#ffd76a' : undefined)}1,250</span>
-        <span class="price">${v.draw(v.tint ? '#ffe9a8' : undefined)}&nbsp;120</span>
-        <span class="float">+30${v.draw(v.tint ? '#ffd76a' : undefined)}</span>
-        <span class="inline-text">Costs 80 ${v.draw(tinted)} per mission</span>
-      </div>
-      <div class="scene"><span class="pill">${v.draw(v.tint ? '#ffd76a' : undefined)}1,250</span></div>
-    </section>`);
-}
-</script>
+<div class="row"><b>4 · Squared</b><span class="amount">1,250<svg viewBox="-.5 0 9.5 10"><path d="M8.2 1.2H1.4V8.8H8.2" fill="none" stroke="#ffd76a" stroke-width="1.5"/><rect x="-.2" y="3.4" width="3.2" height="3.2" fill="#3d6bff" stroke="#0b0710" stroke-width=".5"/></svg></span></div>
+
+<div class="row"><b>5 · Pixel</b><span class="amount">1,250<svg class="px" viewBox="0 0 6 9"><path d="M2 0h4v1H2zM1 1h1v2H1zM1 6h1v2H1zM2 8h4v1H2z" fill="#ffd76a"/><path d="M0 3h3v3H0z" fill="#3d6bff"/></svg></span></div>
 </body>
 </html>
