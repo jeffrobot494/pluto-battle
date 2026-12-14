@@ -463,17 +463,34 @@ export class VehicleFleet {
         else this.claims.delete(id);
         continue;
       }
-      const crew = winner.slice(0, required).map(claim => sim.byId.get(claim.soldier)!);
-      this.grid.remove(v);
-      this.team[v] = sim.team[crew[0]];
-      this.controlled.add(v);
-      this.grid.insert(v, this.x[v], this.z[v]);
-      crew.forEach((i, role) => this.board(v, role, i));
-      if (isWalker(this.type[v])) this.walker.initialize(v);
-      this.recovery.reset(v);
-      this.due[v] = sim.time;
+      this.takeOver(v, winner.slice(0, required).map(claim => sim.byId.get(claim.soldier)!));
       this.claims.delete(id);
     }
+  }
+
+  /**
+   * Seats `soldiers` (simulation IDs, driver first) in empty chassis `id` before the battle starts: the crew a hangar
+   * reserved for an active vehicle. Fails unless the chassis is empty and the crew is alive, on foot and large enough.
+   */
+  seatCrew(id: number, soldiers: readonly number[]) {
+    const v = this.byId.get(id), sim = this.sim;
+    if (v === undefined || this.team[v] !== NEUTRAL_VEHICLE) return false;
+    const crew = soldiers.map(soldier => sim.byId.get(soldier));
+    if (crew.length < VEHICLE_TYPES[this.type[v]].crew.minimum || crew.length > this.seatCount(v)
+      || crew.some(i => i === undefined || sim.hp[i] <= 0 || !this.onFoot(i))) return false;
+    this.takeOver(v, crew as number[]);
+    return true;
+  }
+
+  private takeOver(v: number, crew: readonly number[]) {
+    this.grid.remove(v);
+    this.team[v] = this.sim.team[crew[0]];
+    this.controlled.add(v);
+    this.grid.insert(v, this.x[v], this.z[v]);
+    crew.forEach((i, role) => this.board(v, role, i));
+    if (isWalker(this.type[v])) this.walker.initialize(v);
+    this.recovery.reset(v);
+    this.due[v] = this.sim.time;
   }
 
   /**

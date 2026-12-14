@@ -8,7 +8,7 @@ import { changeSquadVehicles, reconcileSquadVehicles, vehiclePreview } from '../
 import { duplicateSquad, duplicateSquadPreview } from '../src/squad-management.ts';
 import { layoutHangar, VEHICLE_FOOTPRINT } from '../src/squad-hangar-layout.ts';
 import { walkerRankEligible } from '../src/walker-crew.ts';
-import { createMission } from '../src/mission.ts';
+import { createMission, hatchSpawn } from '../src/mission.ts';
 
 const rifle = 1 << WEAPON_ID.rifle, TRUCK = CAMPAIGN_PRICES.truck, WALKER = CAMPAIGN_PRICES.walker;
 /** Alpha holds soldiers 1–8; 9–16 are unassigned. */
@@ -118,6 +118,19 @@ test('Hangar activity deploys an empty truck independently of squad preferences'
   };
   assert.equal(fielded([], true), 1);
   assert.equal(fielded([1, 2, 3], false), 0);
+});
+
+test('active vehicles start the battle with their hangar crew aboard, driver first', () => {
+  const level = sampleLibrary().levels[0], save = fixture();
+  const army = withVehicles(save.army, [{ id: 1, type: 'truck', team: 0, crew: [11, 9, 10], active: true }]);
+  for (const spawn of [level.spawn, hatchSpawn()]) {
+    const { sim, trucks, soldiers, reserve } = createMission(level, army, spawn);
+    const [battleId] = [...trucks.keys()], v = sim.vehicles.byId.get(battleId)!;
+    const seated = [0, 1, 2].map(role => soldiers.get(sim.id[sim.vehicles.seat(v, role)])?.id);
+    assert.deepEqual(seated, [11, 9, 10]);
+    assert.equal(sim.vehicles.team[v], 0);
+    assert.ok(!reserve.soldiers.some(soldier => [9, 10, 11].includes(soldier.id)), 'crew is not held in reserve');
+  }
 });
 
 test('hangar parks walkers in the back rows and trucks in place, hiding their crew', () => {

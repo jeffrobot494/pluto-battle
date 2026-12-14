@@ -1,4 +1,4 @@
-import { ownedVehicles, withVehicles, vehicleTypeId, type OwnedVehicle } from './owned-vehicles.ts';
+import { ownedVehicles, requiredOperators, withVehicles, vehicleTypeId, type OwnedVehicle } from './owned-vehicles.ts';
 import { PULL_AWAY, TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE, vehicleKeyOf, vehicleTypeOf } from './vehicle-types.ts';
 import type { CrewStart } from './vehicles.ts';
 import { levelBiome, levelPalette } from './biomes.ts';
@@ -535,6 +535,45 @@ export function stageActiveFleet(mission: PreparedMission, army: MissionArmy) {
   return mission.placedFleet;
 }
 
+/**
+ * Seats each staged vehicle's hangar crew, driver first, so active vehicles start the battle crewed. Crew members already
+ * on the field (`onField`, record ID → simulation ID) are moved aboard; the rest are spawned beside the chassis and added
+ * to `soldiers`. A vehicle whose crew is short stays empty. Returns the record IDs now in the battle that were not before.
+ */
+function seatReservedCrews(mission: PreparedMission, army: MissionArmy, soldiers: Map<number, MissionSoldier>, onField: ReadonlyMap<number, number>) {
+  const { sim } = mission, records = new Map(army.soldiers.map(soldier => [soldier.id, soldier]));
+  const owned = new Map(ownedVehicles(army).map(vehicle => [vehicle.id, vehicle])), seated = new Set<number>();
+  for (const [battleId, ownedId] of mission.placedFleet?.vehicles ?? []) {
+    const vehicle = owned.get(ownedId), v = sim.vehicles.byId.get(battleId);
+    if (!vehicle || v === undefined || vehicle.crew.length < requiredOperators(vehicle)) continue;
+    const crew = vehicle.crew.map(id => records.get(id));
+    if (crew.some(record => !record || seated.has(record.id))) continue;
+    const missing = crew.filter(record => !onField.has(record!.id)) as MissionSoldier[];
+    const spawned = placeOn(sim, 0, nodesNear(mission, sim.vehicles.x[v], sim.vehicles.z[v], VEHICLE_TYPES[sim.vehicles.type[v]].reach + 4),
+      missing.map(record => record.inventory), new Set(mission.occupied), '');
+    const ids = new Map(missing.map((record, index) => [record.id, spawned.ids[index]]));
+    // Anyone spawned joins the battle; if the crew still cannot board, they fight on foot beside the chassis.
+    for (const [record, id] of ids) if (id !== undefined) { soldiers.set(id, records.get(record)!); seated.add(record); }
+    const slots = crew.map(record => onField.get(record!.id) ?? ids.get(record!.id));
+    if (slots.some(id => id === undefined) || !sim.vehicles.seatCrew(battleId, slots as number[])) continue;
+    for (const record of crew) seated.add(record!.id);
+  }
+  return seated;
+}
+
+/** Walkable navigation nodes within `radius` of (x, z), nearest first. */
+function nodesNear(mission: PreparedMission, x: number, z: number, radius: number) {
+  const nav = mission.sim.navigation!, terrain = nav.terrain, columns = terrain.columns, nodes: { node: number; distance: number }[] = [];
+  const left = terrain.cell(x - radius, z - radius), right = terrain.cell(x + radius, z + radius);
+  for (let row = Math.floor(left / columns); row <= Math.floor(right / columns); row++) {
+    for (let col = left % columns; col <= right % columns; col++) {
+      const node = row * columns + col, distance = Math.hypot(nav.x(node) - x, nav.z(node) - z);
+      if (nav.walkable[node] && distance <= radius) nodes.push({ node, distance });
+    }
+  }
+  return nodes.sort((a, b) => a.distance - b.distance);
+}
+
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
 export function prepareMission(level: Level, defaults: TuningDefaults = {}, settings = defaultGameSettings()): PreparedMission {
   const issue = missionIssue(level);
@@ -662,6 +701,8 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   const playerIds = strict(placeArmy(mission, spawn, inventories, army.soldiers.length));
   const soldiers = new Map(playerIds.map((id, index) => [id, assignedArmy[index]]));
   const byRecord = new Map(playerIds.map((id, index) => [assignedArmy[index].id, id]));
+  const seated = seatReservedCrews(mission, army, soldiers, byRecord);
+  for (const [id, record] of soldiers) if (seated.has(record.id)) byRecord.set(record.id, id);
   // Soldiers left out of free deployment sit the battle out; crews made only of them stay together for the next one.
   const held = army.soldiers.filter(soldier => !byRecord.has(soldier.id)), heldIds = new Set(held.map(soldier => soldier.id));
   const reserve: Reserve = { soldiers: held, crews: army.crews.filter(crew => crew.length && crew.every(id => heldIds.has(id))) };
@@ -698,9 +739,10 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
 function deployHatch(mission: PreparedMission, army: MissionArmy, ai: MissionAi | undefined, nextTruck: number) {
   const { sim, level } = mission;
   const soldiers = new Map<number, MissionSoldier>();
-  const reserve: Reserve = { soldiers: [...army.soldiers], crews: army.crews.filter(crew => crew.length) };
-  const carried = ownedVehicles(army);
   const staged = stageActiveFleet(mission, army), trucks = new Map(staged.vehicles);
+  const seated = seatReservedCrews(mission, army, soldiers, new Map());
+  const reserve: Reserve = { soldiers: army.soldiers.filter(soldier => !seated.has(soldier.id)), crews: army.crews.filter(crew => crew.length && !crew.some(id => seated.has(id))) };
+  const carried = ownedVehicles(army);
   const truckIds = { next: Math.max(nextTruck, ...carried.map(truck => truck.id + 1)) };
   sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) {
     const persistent = carriedId ?? truckIds.next++; trucks.set(id, persistent); sim.vehicles.persistentId[sim.vehicles.byId.get(id)!] = persistent;
@@ -708,7 +750,7 @@ function deployHatch(mission: PreparedMission, army: MissionArmy, ai: MissionAi 
   // The AI's arrival hook replaces configureDrop, so it goes first and the rank grants wrap it.
   if (ai) installMissionAi(sim, level, soldiers, ai, true);
   applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
-  sim.jumps.open = army.soldiers.length > 0;
+  sim.jumps.open = reserve.soldiers.length > 0;
   const deployed = new Set(staged.vehicles.values());
   reserve.vehicles = carried.filter(v => !deployed.has(v.id));
   reserve.deployedVehicles = carried.filter(v => deployed.has(v.id));

@@ -168,14 +168,15 @@ test('a controller can name a tagged hull and can hold fire without the generic 
   assert.equal(s.intents.worldTargets.get(i)?.kind, VEHICLE);
 });
 
-test('mission deployment fields a typed chassis empty and retains its crew preference', () => {
+test('mission deployment fields a typed chassis with its crew aboard and retains its crew preference', () => {
   const level = sampleLibrary().levels[0];
   const army = openingArmy({ ...level.testArmy, count: 8, level: 3, trucks: 0, walkers: 25 }, level.seed);
   const vehicle = ownedVehicles(army)[0]; assert.equal(vehicle.type, 'walker');
   const made = createMission(level, army, level.spawn, undefined, { walkerMinCrewRank: 3 });
-  const active = Array.from(made.sim.vehicles.active.subarray(0, made.sim.vehicles.count)).find(v => made.sim.vehicles.type[v] === 1 && made.sim.vehicles.team[v] === 2);
+  const active = Array.from(made.sim.vehicles.active.subarray(0, made.sim.vehicles.count)).find(v => made.sim.vehicles.type[v] === 1 && made.sim.vehicles.persistentId[v] === vehicle.id);
   assert.notEqual(active, undefined);
-  assert.equal(made.sim.vehicles.seat(active!, 0), -1);
+  assert.equal(made.sim.vehicles.team[active!], 0);
+  assert.equal(made.soldiers.get(made.sim.id[made.sim.vehicles.seat(active!, 0)])?.id, vehicle.crew[0], 'the hangar driver drives');
   const attempt = new MissionAttempt(made, army, { finale: false, payout: 0, nextTruck: 5, unlocks: [] });
   made.sim.result = 'plutonians';
   const result = attempt.finish(); assert.equal(attempt.finish(), result, 'results commit once');
