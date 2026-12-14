@@ -1694,6 +1694,7 @@
       "name": "Mining Camp",
       "terrain": "hills",
       "biome": "canyon",
+      "scenery": "mining",
       "seed": 74363,
       "width": 40,
       "length": 50,
