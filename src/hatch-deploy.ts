@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './hatch-deploy.css';
 import { CONFIG, WEAPON_ID } from './config.ts';
 import type { GroundPoint } from './battle-input.ts';
-import { armSpec, type ArmVariant } from './cockpit-arms.ts';
+import { armAnchors, armSpec, type ArmVariant } from './cockpit-arms.ts';
 import type { DeployCategory } from './deploy-categories.ts';
 import { landingNodes, type PreparedMission } from './mission.ts';
 import type { MissionAttempt } from './mission-attempt.ts';
@@ -28,9 +28,9 @@ import { CockpitSound, playDeniedSound } from './ui-sounds.ts';
  * price together; the battle (simulation `jump`) lands them and they fight at once.
  *
  * Arms (cockpit-arms.ts): one per soldier type the player can launch (`categories`, from deploy-categories.ts, keyed by
- * type, never by list order). Each arm has a hit region over it (a real button, so it can be focused and pressed from the
- * keyboard) with its type and how many are aboard or the price of the next one; tapping the arm itself in the view does
- * the same. Choosing an arm never moves the X, launches or spends. Jumps leave from the chosen arm's muzzle.
+ * type; where they come into the view depends only on how many there are: armAnchors). Each arm has a hit region over
+ * it (a real button, so it can be focused and pressed from the keyboard) with its type and how many are aboard or the
+ * price of the next one; tapping the arm itself in the view does the same. Choosing an arm never moves the X, launches or spends. Jumps leave from the chosen arm's muzzle.
  *
  * The landing X is one immutable world point per accepted ground tap. Its screen position is set in place(), which the
  * battle calls after the renderer has moved the camera for the frame (prepare() runs before), so the X is drawn with the
@@ -127,7 +127,8 @@ export class HatchDeploy {
   constructor(private readonly viewport: HTMLElement, private readonly renderer: BattleRenderer, mission: PreparedMission,
     private readonly host: HatchHost, readonly categories: readonly DeployCategory[]) {
     if (!categories.length) throw new Error('The cockpit needs at least one soldier type.');
-    this.scene = new HatchScene(categories.map(category => armSpec(category.id, category.id as ArmVariant)));
+    const anchors = armAnchors(categories.length);
+    this.scene = new HatchScene(categories.map((category, index) => armSpec(category.id, category.id as ArmVariant, anchors[index])));
     this.ground = landingNodes(mission);
     this.viewFov = renderer.camera.fov;
     renderer.foreground = this.scene; renderer.setShipView(true);
