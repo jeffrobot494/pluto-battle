@@ -1,8 +1,9 @@
 import type { Level, Position } from '../src/content.ts';
 import { levelMapPixels } from '../src/level-map.ts';
 import { enemyClearance } from '../src/mission.ts';
+import { VEHICLE_TYPES, vehicleTypeOf } from '../src/vehicle-types.ts';
 
-export interface Marker { position: Position; label: string; action?: string; id?: string; enemy?: boolean; selected?: boolean }
+export interface Marker { position: Position; label: string; action?: string; id?: string; enemy?: boolean; asset?: boolean; selected?: boolean }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 /** Map point (percent, kept 3-97 like placement) under a pointer. */
@@ -38,7 +39,7 @@ function draggable(pin: HTMLElement, map: HTMLElement, id: string, move: (id: st
 }
 
 export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], place?: (point: Position) => void,
-  moveGroup?: (id: string, point: Position) => void) {
+  moveMarker?: (id: string, point: Position, asset: boolean) => void) {
   const map = document.createElement('div');
   map.className = 'terrain-map';
   map.classList.toggle('placing', Boolean(place));
@@ -50,6 +51,21 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
   canvas.setAttribute('aria-label', `${terrain.name} battlefield, viewed from above`);
   const context = canvas.getContext('2d')!;
   context.putImageData(new ImageData(data, canvas.width, canvas.height), 0, 0);
+  if (markers.some(marker => marker.asset)) {
+    for (const vehicle of level.emptyVehicles ?? []) {
+      const kind = VEHICLE_TYPES[vehicleTypeOf(vehicle.kind)];
+      context.save();
+      context.translate((vehicle.x / level.width + .5) * canvas.width, (vehicle.z / level.length + .5) * canvas.height);
+      context.scale(canvas.width / level.width, canvas.height / level.length);
+      context.rotate(-vehicle.yaw);
+      context.strokeStyle = '#d9ffa4'; context.lineWidth = .25;
+      const { halfWidth, halfLength } = kind.hull;
+      context.strokeRect(-halfWidth, -halfLength, halfWidth * 2, halfLength * 2);
+      context.beginPath(); context.moveTo(0, halfLength); context.lineTo(0, halfLength + 2);
+      context.lineTo(.5, halfLength + 1.35); context.moveTo(0, halfLength + 2); context.lineTo(-.5, halfLength + 1.35); context.stroke();
+      context.restore();
+    }
+  }
   // Editor only: cover anchors with their peek lines, and (free deployment) the no-deploy ground around each enemy group.
   context.strokeStyle = '#9fe8d3a0'; context.fillStyle = '#9fe8d3'; context.lineWidth = 1;
   for (const a of terrain.cover.anchors) {
@@ -90,10 +106,13 @@ export function terrainMap(host: HTMLElement, level: Level, markers: Marker[], p
       pin.setAttribute('aria-pressed', String(Boolean(marker.selected)));
     }
     pin.classList.toggle('enemy', Boolean(marker.enemy));
+    pin.classList.toggle('asset', Boolean(marker.asset));
     pin.classList.toggle('selected', Boolean(marker.selected));
     pin.style.left = `${marker.position.x}%`; pin.style.top = `${marker.position.z}%`;
     pin.textContent = marker.label;
-    if (moveGroup && marker.enemy && marker.action && marker.id) draggable(pin, map, marker.id, moveGroup);
+    if (moveMarker && (marker.enemy || marker.asset) && marker.action && marker.id) {
+      draggable(pin, map, marker.id, (id, point) => moveMarker(id, point, Boolean(marker.asset)));
+    }
     map.append(pin);
   }
   host.replaceChildren(map);

@@ -121,3 +121,4 @@
 .editor-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .editor-field textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 14px; padding: 6px 8px;
   background: var(--editor-field); color: var(--editor-ink); border: 1px solid var(--editor-line); border-radius: 6px; }
+.terrain-marker.asset { border-color: #a0cf7d; color: #e6ffd5; background: #253622; }

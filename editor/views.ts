@@ -11,6 +11,14 @@ import { UPGRADES } from '../src/upgrades.ts';
 import { campaignRates } from '../src/income.ts';
 import { ALL_COVER_KINDS, COVER_KINDS, COVER_NAMES, MAX_HILLS_MAGNITUDE, type CoverKind, type CoverStyle } from '../src/cover.ts';
 import { MAX_FORMATION_SIZE, type GroupFormation } from '../src/group-formation.ts';
+import type { BattlefieldPoint, RackWeapon } from '../src/content.ts';
+import { VEHICLE_TYPES, type VehicleKey } from '../src/vehicle-types.ts';
+
+export interface AssetTool {
+  id: string; vehicle: VehicleKey; rack: RackWeapon; yaw: number; count: number;
+  anchor?: BattlefieldPoint; warnings: string[];
+}
+export const FLEET_ANCHOR_MARKER = '@vehicle-spawn';
 
 export const html = (value: unknown) => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]!));
 export const button = (action: string, label: string, attrs = '') => `<button type="button" data-action="${action}" ${attrs}>${label}</button>`;
@@ -38,7 +46,7 @@ function formationFields(formation: GroupFormation | undefined) {
     : `${number('Width (u)', 'group-width', formation.width, 1, MAX_FORMATION_SIZE)}${number('Depth (u)', 'group-depth', formation.depth, 1, MAX_FORMATION_SIZE)}${number('Rotation (°)', 'group-angle', formation.angle, 0, 179)}`;
   return `<div class="editor-fields">${shape}${size}</div>${formation ? `<p class="editor-muted">Soldiers spread evenly over the area, around cover and rocks; walker and truck crews keep room for their vehicles.${formation.shape === 'rect' ? ' A rectangle faces its long side nearer the player, vehicles included.' : ''}</p>` : ''}`;
 }
-export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false): Marker[] {
+export function markersFor(level: Level, groupId?: string, zone?: number, interactive = false, assets?: AssetTool): Marker[] {
   const starts = level.spawnMode === 'fixed' ? [level.spawn] : level.spawnMode === 'choice' ? level.zones : [];
   return [
     ...starts.map((position, i) => ({ position, label: level.spawnMode === 'fixed' ? 'Spawn' : `Zone ${i+1}`,
@@ -47,9 +55,16 @@ export function markersFor(level: Level, groupId?: string, zone?: number, intera
       id: group.id, action: interactive ? 'select-group' : undefined, selected: group.id === groupId, enemy: true })),
     ...(level.cover?.placements ?? []).map(p => ({ position: { x: (p.x / level.width + 0.5) * 100, z: (p.z / level.length + 0.5) * 100 }, label: `C${p.id}`,
       id: String(p.id), action: interactive ? 'select-cover' : undefined })),
+    ...(assets ? [
+      ...(assets.anchor ? [{ ...assets.anchor, id: FLEET_ANCHOR_MARKER, label: level.vehicleSpawn ? 'Fleet' : 'Fleet (auto)' }] : []),
+      ...(level.emptyVehicles ?? []).map((v, i) => ({ ...v, label: `V${i + 1}` })),
+      ...(level.weaponRacks ?? []).map(r => ({ ...r, label: `${r.kind === 'sniper' ? 'Sniper' : 'Rocket'} ×${r.count}` })),
+    ].map(asset => ({ id: asset.id, asset: true, label: asset.label, action: 'select-asset',
+      selected: assets.id === asset.id, position: { x: (asset.x / level.width + .5) * 100, z: (asset.z / level.length + .5) * 100 } })) : []),
   ];
 }
-export function levelEditor(library: Library, settings: GameSettings, level: Level | undefined, groupId: string, zone: number, placing: '' | 'spawn' | 'group' | 'cover', open: Set<string>, coverTool: { id: number; kind: CoverKind; style: CoverStyle; angle: number } = { id: 0, kind: 'barricade', style: 'human', angle: 0 }) {
+export function levelEditor(library: Library, settings: GameSettings, level: Level | undefined, groupId: string, zone: number,
+  placing: string, open: Set<string>, coverTool: { id: number; kind: CoverKind; style: CoverStyle; angle: number }, assets: AssetTool) {
   if (!level) return `<div class="editor-heading"><h2>Saved levels</h2>${button('new-level', '+ New level', 'class="primary"')}</div>`;
   const fixed = level.spawnMode === 'fixed', free = level.spawnMode === 'free', point = fixed ? level.spawn : level.zones[zone];
   const group = level.groups.find(group => group.id === groupId);
@@ -72,14 +87,31 @@ export function levelEditor(library: Library, settings: GameSettings, level: Lev
             ${number('Seed', 'seed', level.seed, 0, 0xffffffff)}
           </div>
         </div><div data-map></div>
-        <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'cover' ? 'cover' : placing === 'group' ? html(group?.name) : 'the selected spawn'}.` :
-          '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select a marker to edit it; drag an enemy group to move it.</span>'}</div></section>
+        <div class="editor-map-note" aria-live="polite">${placing ? `Tap the map to place ${placing === 'cover' ? 'cover' : placing === 'group' ? html(group?.name) : placing.startsWith('asset-') ? 'the battlefield asset' : 'the selected spawn'}.` :
+          '<span class="friend">Player spawn</span><span class="foe">Enemy groups</span><span>Select or drag a map marker.</span>'}</div></section>
         <details class="editor-panel" ${detail('test-army')}><summary>Test army <small data-army-count>${level.testArmy.count} soldiers</small></summary>
           <div class="editor-section">${armyFields(level.testArmy, settings)}<p class="editor-muted">Equipment percentages are independent. A soldier can carry multiple weapons.</p></div>
         </details>
         <p class="editor-error" data-mission-issue ${issue ? '' : 'hidden'}>${html(issue)}</p>
       </div>
       <aside class="editor-stack" aria-label="Level settings">
+        <details class="editor-panel" ${detail('battlefield-assets')}><summary>Battlefield assets</summary>
+          <div class="editor-section">
+            <div class="editor-row">${button('place-fleet', 'Place fleet anchor')}${button('reset-fleet', 'Use automatic anchor', level.vehicleSpawn ? '' : 'disabled')}</div>
+            <div class="editor-fields">
+              ${select('Empty chassis', 'asset-vehicle', VEHICLE_TYPES.map(v => [v.key, v.name]), assets.vehicle)}
+              ${number('Facing (°)', 'asset-yaw', Math.round(assets.yaw * 180 / Math.PI), -360, 360)}
+              ${select('Rack weapon', 'asset-rack', [['sniper', 'Sniper rifle'], ['rocket', 'Rocket launcher']], assets.rack)}
+              ${number('Rack stock', 'asset-count', assets.count, 1, Number.MAX_SAFE_INTEGER)}
+            </div>
+            <div class="editor-row">${button('place-vehicle', placing === 'asset-vehicle' ? 'Cancel placement' : 'Add vehicle')}
+              ${button('place-rack', placing === 'asset-rack' ? 'Cancel placement' : 'Add rack')}
+              ${button('duplicate-asset', 'Duplicate selected', assets.id && assets.id !== FLEET_ANCHOR_MARKER ? '' : 'disabled')}
+              ${button('delete-asset', 'Delete selected', assets.id && assets.id !== FLEET_ANCHOR_MARKER ? '' : 'disabled')}</div>
+            ${assets.warnings.length ? `<ul class="editor-error">${assets.warnings.map(warning => `<li>${html(warning)}</li>`).join('')}</ul>` : ''}
+            <div class="editor-row">${button('export-level', 'Export level')}<label class="editor-field">Import level<input type="file" data-field="import-level" accept=".json,application/json"></label></div>
+          </div>
+        </details>
         <section class="editor-panel editor-section">
           <h3>Battlefield cover</h3>
           <div class="editor-fields">

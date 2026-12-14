@@ -1,4 +1,4 @@
-import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, enemyCount, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
+import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS, newDeployPlan } from '../src/campaign.ts';
 import { campaignRates } from '../src/income.ts';
@@ -6,13 +6,14 @@ import { ARMY_ITEMS } from '../src/equipment.ts';
 import { terrainMap } from './map.ts';
 import { COVER_KINDS, MAX_HILLS_MAGNITUDE, type CoverKind, type CoverStyle, type CoverPlacement, type CoverSettings } from '../src/cover.ts';
 import { ROLLING_HILLS_MAGNITUDE } from '../src/terrain-archetypes.ts';
-import { levelTerrain } from '../src/mission.ts';
+import { battlefieldAssetWarnings, defaultVehicleSpawn, levelTerrain } from '../src/mission.ts';
+import { VEHICLE_KEYS, type VehicleKey } from '../src/vehicle-types.ts';
 import { biomeById } from '../src/biomes.ts';
 import { defaultFormation } from '../src/group-formation.ts';
 import { WEIGHTS, modelLabel } from '../src/ai-catalog.ts';
 import { loadGameSettings, loadLibrary, loadTuningDefaults, saveGameSettings, saveLibrary, uploadCampaignPreview } from './storage.ts';
 import { parseTuningDefaults } from '../src/tuning.ts';
-import { button, campaignEditor, gameSettingsEditor, html, levelEditor, markersFor, select, type SettingsTab } from './views.ts';
+import { button, campaignEditor, FLEET_ANCHOR_MARKER, gameSettingsEditor, html, levelEditor, markersFor, select, type AssetTool, type SettingsTab } from './views.ts';
 import { BUILT_IN_PROFILE, MAX_RANKS, deleteProfile, isTouchControlStyle, makeProfile, parseGameSettings, profileById, profileUses,
   defaultGameSettings, type GameSettings } from '../src/game-settings.ts';
 import { JUST_TAP_ABILITY_FIELDS, validJustTapAbilityValue } from '../src/just-tap.ts';
@@ -92,8 +93,19 @@ export async function mountEditors(root: HTMLElement) {
   let editor: Editor = 'level-editor';
   let levelId = library.levels[0]?.id ?? '', campaignId = library.campaigns[0]?.id ?? '';
   let groupId = library.levels[0]?.groups[0]?.id ?? '', zone = 0, previewId = '';
-  let placing: '' | 'spawn' | 'group' | 'cover' = '', pendingDelete = false, uploading = false;
+  let placing: '' | 'spawn' | 'group' | 'cover' | 'asset-fleet' | 'asset-vehicle' | 'asset-rack' = '', pendingDelete = false, uploading = false;
   const coverTool: { id: number; kind: CoverKind; style: CoverStyle; angle: number } = { id: 0, kind: 'barricade', style: 'human', angle: 0 };
+  const assetTool: AssetTool = { id: '', vehicle: 'zenobian-tank', rack: 'sniper', yaw: 0, count: 1, warnings: [] };
+  const assetTuning = await loadTuningDefaults().then(parseTuningDefaults).catch(() => ({}));
+  const worldPoint = (level: Level, point: { x: number; z: number }) =>
+    ({ x: Math.round((point.x / 100 - .5) * level.width * 100) / 100, z: Math.round((point.z / 100 - .5) * level.length * 100) / 100 });
+  const asset = (level: Level, id = assetTool.id) => level.emptyVehicles?.find(v => v.id === id) ?? level.weaponRacks?.find(r => r.id === id);
+  function selectAsset(level: Level, id: string) {
+    assetTool.id = id;
+    const selected = asset(level, id);
+    if (selected && 'yaw' in selected) Object.assign(assetTool, { vehicle: selected.kind, yaw: selected.yaw });
+    else if (selected) Object.assign(assetTool, { rack: selected.kind, count: selected.count });
+  }
   let dirty = false, saving = false, revision = 0, status = '', error = false;
   let run: Playtest | undefined;
   let mapHost: HTMLElement;
@@ -110,7 +122,7 @@ export async function mountEditors(root: HTMLElement) {
   const activeStage = () => root.querySelector<HTMLElement>('.editor-scroll');
 
   function chooseLevel(id = '') {
-    levelId = id; groupId = level()?.groups[0]?.id ?? ''; zone = 0; placing = ''; coverTool.id = 0;
+    levelId = id; groupId = level()?.groups[0]?.id ?? ''; zone = 0; placing = ''; coverTool.id = 0; assetTool.id = '';
   }
   function changed() {
     dirty = true; revision++; status = ''; error = false;
@@ -144,20 +156,39 @@ export async function mountEditors(root: HTMLElement) {
     if (!target || !mapHost) return;
     try {
       if (editor === 'campaign-editor') terrainMap(mapHost, target, markersFor(target));
-      else terrainMap(mapHost, target, markersFor(target, groupId, zone, true), placing ? point => {
+      else terrainMap(mapHost, target, markersFor(target, groupId, zone, true, assetTool), placing ? point => {
         if (placing === 'cover') {
           const id = coverTool.id || Math.max(0, ...(target.cover?.placements ?? []).map(p => p.id)) + 1;
           const prop: CoverPlacement = { id, kind: coverTool.kind, style: coverTool.style, angle: coverTool.angle, version: 1,
             x: Math.round((point.x / 100 - 0.5) * target.width * 10) / 10, z: Math.round((point.z / 100 - 0.5) * target.length * 10) / 10 };
           if (!editCover(target, [...(target.cover?.placements ?? []).filter(p => p.id !== id), prop])) return;
           coverTool.id = id;
+        } else if (placing === 'asset-fleet') {
+          target.vehicleSpawn = worldPoint(target, point); assetTool.id = FLEET_ANCHOR_MARKER;
+        } else if (placing === 'asset-vehicle') {
+          const id = makeId();
+          (target.emptyVehicles ??= []).push({ id, kind: assetTool.vehicle, yaw: assetTool.yaw, ...worldPoint(target, point) });
+          selectAsset(target, id);
+        } else if (placing === 'asset-rack') {
+          const id = makeId();
+          (target.weaponRacks ??= []).push({ id, kind: assetTool.rack, count: assetTool.count, ...worldPoint(target, point) });
+          selectAsset(target, id);
         } else if (placing === 'group') group()!.position = point;
         else Object.assign(spawn(target), point);
         placing = ''; changed(); renderEditor();
-      } : undefined, (id, point) => {
-        const moved = target.groups.find(item => item.id === id);
-        if (!moved) return;
-        moved.position = point; groupId = id; changed(); renderEditor();
+      } : undefined, (id, point, isAsset) => {
+        if (isAsset) {
+          const moved = asset(target, id);
+          if (id === FLEET_ANCHOR_MARKER) target.vehicleSpawn = worldPoint(target, point);
+          else if (moved) Object.assign(moved, worldPoint(target, point));
+          else return;
+          selectAsset(target, id); details.add('battlefield-assets');
+        } else {
+          const moved = target.groups.find(item => item.id === id);
+          if (!moved) return;
+          moved.position = point; groupId = id;
+        }
+        changed(); renderEditor();
       });
     } catch (reason) { mapHost.textContent = reason instanceof Error ? reason.message : 'The terrain preview could not be generated.'; }
   }
@@ -183,6 +214,12 @@ export async function mountEditors(root: HTMLElement) {
     const host = activeStage()!;
     const currentScroll = host.firstChild ? host.scrollTop : scroll[editor];
     const selectedLevel = level(), selectedCampaign = campaign();
+    if (editor === 'level-editor' && selectedLevel) {
+      try {
+        assetTool.anchor = selectedLevel.vehicleSpawn ?? defaultVehicleSpawn(selectedLevel, assetTuning);
+        assetTool.warnings = battlefieldAssetWarnings(selectedLevel, assetTuning);
+      } catch { assetTool.anchor = selectedLevel.vehicleSpawn; assetTool.warnings = ['Battlefield ground could not be validated.']; }
+    }
     const references = selectedLevel ? library.campaigns.filter(item => item.levels.includes(selectedLevel.id)).length : 0;
     host.innerHTML = `<header class="editor-chrome"><div class="editor-chrome-inner">
       <div class="editor-brand"><span aria-hidden="true"></span><strong>Pluto Battle</strong></div>
@@ -202,7 +239,7 @@ export async function mountEditors(root: HTMLElement) {
         ${editor === 'game-settings' ? profileDeleteNote() : ''}
         <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
       </section>` : ''}
-      ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details, coverTool)
+      ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details, coverTool, assetTool)
         : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'), uploading)
         : gameSettingsEditor(settings, library, models, settingsTab, profileId)}
       <p class="editor-status" data-editor-status aria-live="polite"></p>
@@ -333,6 +370,34 @@ export async function mountEditors(root: HTMLElement) {
     if (!key || key === 'add-level') return;
     if (editor === 'game-settings') { settingsChange(field, key); return; }
     const current = level(), item = group(), planet = campaign();
+    if (editor === 'level-editor' && key === 'import-level' && field instanceof HTMLInputElement && field.files?.[0]) {
+      void field.files[0].text().then(raw => {
+        const parsed = parseLibrary(raw);
+        if (parsed.levels.length !== 1) throw new Error('Choose an export containing one level.');
+        const [imported] = parsed.levels;
+        if (library.levels.some(level => level.id === imported.id)) imported.id = makeId();
+        library.levels.push(imported); chooseLevel(imported.id);
+        changed(); renderEditor();
+      }).catch(reason => setStatus(reason instanceof Error ? reason.message : 'The level could not be imported.', true));
+      return;
+    }
+    if (current && key.startsWith('asset-')) {
+      const selected = asset(current);
+      if (key === 'asset-vehicle' && VEHICLE_KEYS.includes(field.value as VehicleKey)) {
+        assetTool.vehicle = field.value as VehicleKey;
+        if (selected && 'yaw' in selected) { selected.kind = assetTool.vehicle; changed(); }
+      } else if (key === 'asset-rack' && (field.value === 'sniper' || field.value === 'rocket')) {
+        assetTool.rack = field.value;
+        if (selected && 'count' in selected) { selected.kind = assetTool.rack; changed(); }
+      } else if (key === 'asset-yaw' && field instanceof HTMLInputElement) {
+        assetTool.yaw = numberValue(field) * Math.PI / 180;
+        if (selected && 'yaw' in selected) { selected.yaw = assetTool.yaw; changed(); }
+      } else if (key === 'asset-count' && field instanceof HTMLInputElement) {
+        assetTool.count = numberValue(field);
+        if (selected && 'count' in selected) { selected.count = assetTool.count; changed(); }
+      }
+      renderEditor(`[data-field="${key}"]`); return;
+    }
     if (planet && key.startsWith('preview-')) { previewChange(planet, field, key); return; }
     if (editor === 'campaign-editor' && planet && key === 'campaign-credit-reward') {
       const value = Number(field.value);
@@ -435,12 +500,8 @@ export async function mountEditors(root: HTMLElement) {
       if (key.startsWith('army-') && army) armyChange(army, key, value);
       else if (current) {
         updateLevelNumber(current, item, key, value);
-        if (['width','length','seed','spawn-margin','spawn-x','spawn-z','group-x','group-z','group-count','group-radius','group-width','group-depth','group-angle'].includes(key)) drawEditorMap();
-        if (key === 'group-count') {
-          root.querySelector('[data-level-summary]')!.textContent = `${enemyCount(current)} enemies · ${current.groups.length} groups`;
-          const issue = missionIssue(current), label = root.querySelector<HTMLElement>('[data-mission-issue]')!;
-          label.textContent = issue; label.hidden = !issue;
-          root.querySelector<HTMLButtonElement>('[data-action=test-level]')!.disabled = Boolean(issue);
+        if (['width','length','seed','spawn-margin','spawn-x','spawn-z','group-x','group-z','group-count','group-radius','group-width','group-depth','group-angle'].includes(key)) {
+          changed(); renderEditor(`[data-field="${key}"]`); return;
         }
       }
     }
@@ -448,6 +509,12 @@ export async function mountEditors(root: HTMLElement) {
   }
   function updateLevelNumber(level: Level, item: EnemyGroup | undefined, key: string, value: number) {
     if (key === 'width' || key === 'length' || key === 'seed') level[key] = value;
+    if (key === 'width' || key === 'length') {
+      const axis = key === 'width' ? 'x' : 'z', half = value / 2;
+      for (const point of [level.vehicleSpawn, ...level.emptyVehicles ?? [], ...level.weaponRacks ?? []]) {
+        if (point) point[axis] = Math.max(-half, Math.min(half, point[axis]));
+      }
+    }
     if (key === 'spawn-margin') { if (value === DEFAULT_SPAWN_MARGIN) delete level.spawnMargin; else level.spawnMargin = value; }
     if (key === 'victory-payout') { if (value) level.victoryPayout = value; else delete level.victoryPayout; }
     if (key === 'spawn-x' || key === 'spawn-z') spawn(level)[key === 'spawn-x' ? 'x' : 'z'] = value;
@@ -472,6 +539,28 @@ export async function mountEditors(root: HTMLElement) {
     const current = level(), planet = campaign();
     let focus: string | undefined;
     switch (action) {
+      case 'select-asset': if (current) selectAsset(current, id); details.add('battlefield-assets'); placing = ''; break;
+      case 'place-fleet': placing = placing === 'asset-fleet' ? '' : 'asset-fleet'; break;
+      case 'reset-fleet': if (current) { delete current.vehicleSpawn; changed(); } break;
+      case 'place-vehicle': placing = placing === 'asset-vehicle' ? '' : 'asset-vehicle'; break;
+      case 'place-rack': placing = placing === 'asset-rack' ? '' : 'asset-rack'; break;
+      case 'duplicate-asset': {
+        const selected = current && asset(current);
+        if (!current || !selected) break;
+        const copyId = makeId(), x = Math.max(-current.width / 2 + .5, Math.min(current.width / 2 - .5, selected.x + 4));
+        if ('yaw' in selected) (current.emptyVehicles ??= []).push({ ...selected, x, id: copyId });
+        else (current.weaponRacks ??= []).push({ ...selected, x, id: copyId });
+        selectAsset(current, copyId); changed(); break;
+      }
+      case 'delete-asset': if (current) {
+        current.emptyVehicles = current.emptyVehicles?.filter(v => v.id !== assetTool.id);
+        current.weaponRacks = current.weaponRacks?.filter(r => r.id !== assetTool.id);
+        assetTool.id = ''; changed();
+      } break;
+      case 'export-level':
+        if (current) void downloadJson(JSON.stringify({ version: 1, levels: [current], campaigns: [] }, null, 2), `${current.id}.json`)
+          .catch(reason => setStatus(String(reason), true));
+        return;
       case 'place-cover': coverTool.id = 0; placing = placing === 'cover' ? '' : 'cover'; break;
       case 'move-cover': if (coverTool.id) placing = 'cover'; break;
       case 'select-cover': {
@@ -493,6 +582,7 @@ export async function mountEditors(root: HTMLElement) {
       case 'save': void save(); return;
       case 'new-level': {
         const fresh: Level = { ...makeLevel(), spawnMode: 'free', zones: [] }; library.levels.push(fresh); chooseLevel(fresh.id);
+        fresh.vehicleSpawn = defaultVehicleSpawn(fresh, assetTuning);
         pendingDelete = false; focus = '[data-field=level-name]'; changed(); break;
       }
       case 'new-campaign': {
