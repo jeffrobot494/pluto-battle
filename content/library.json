@@ -113,7 +113,23 @@
       },
       "victoryPayout": 309,
       "description": "Destroy the defenders of the planet's long-range receiver.",
-      "spawnMargin": 9
+      "spawnMargin": 9,
+      "emptyVehicles": [
+        {
+          "id": "zenobian-tank-near",
+          "kind": "zenobian-tank",
+          "x": -7,
+          "z": -16,
+          "yaw": 0
+        },
+        {
+          "id": "zenobian-tank-far",
+          "kind": "zenobian-tank",
+          "x": 17,
+          "z": 8,
+          "yaw": 0
+        }
+      ]
     },
     {
       "id": "3108361068-487241329-1908014164-1547061481",
@@ -281,7 +297,23 @@
         "z": 35
       },
       "victoryPayout": 205,
-      "description": "Three Zenobian platoons were backed into a corner and decided to fight."
+      "description": "Three Zenobian platoons were backed into a corner and decided to fight.",
+      "emptyVehicles": [
+        {
+          "id": "zenobian-tank-near",
+          "kind": "zenobian-tank",
+          "x": -1,
+          "z": -10,
+          "yaw": 0
+        },
+        {
+          "id": "zenobian-tank-far",
+          "kind": "zenobian-tank",
+          "x": 23,
+          "z": -1,
+          "yaw": 3.141592653589793
+        }
+      ]
     },
     {
       "id": "3310739367-537510091-1427952054-1613781390",
@@ -936,7 +968,23 @@
         "trucks": 0
       },
       "spawnMargin": 2,
-      "description": "The expected Sectoid counter attack. Commit your forces wisely."
+      "description": "The expected Sectoid counter attack. Commit your forces wisely.",
+      "emptyVehicles": [
+        {
+          "id": "sectoid-tank-near",
+          "kind": "sectoid-tank",
+          "x": -1.5,
+          "z": -10,
+          "yaw": 0
+        },
+        {
+          "id": "sectoid-tank-far",
+          "kind": "sectoid-tank",
+          "x": -34.5,
+          "z": 3,
+          "yaw": 0
+        }
+      ]
     },
     {
       "id": "1403389159-2222388689-116399625-4196556107",
@@ -1040,7 +1088,23 @@
       },
       "spawnMargin": 2,
       "description": "We've located the main body of their military. Destroy it.",
-      "victoryPayout": 695
+      "victoryPayout": 695,
+      "emptyVehicles": [
+        {
+          "id": "sectoid-tank-near",
+          "kind": "sectoid-tank",
+          "x": 10,
+          "z": 6,
+          "yaw": 0
+        },
+        {
+          "id": "sectoid-tank-far",
+          "kind": "sectoid-tank",
+          "x": -32,
+          "z": -6,
+          "yaw": 0
+        }
+      ]
     },
     {
       "id": "1024374036-1624170414-229889577-87202256",
