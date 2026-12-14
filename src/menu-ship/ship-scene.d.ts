@@ -28,7 +28,12 @@ export interface MapView {
 export interface MapTarget { kind: 'body' | 'site'; id: string; x: number; y: number; labelX: number; labelY: number; depth: number; radius: number; visible: boolean }
 /** `x`/`y`: the tap in client px (so a presenter can map a tap on one of its own labels to that label). */
 export interface MapSelection { kind: 'body' | 'site' | null; id: string | null; token: number | undefined; x: number; y: number }
-export interface MapTargets { list: MapTarget[]; token: number | undefined; moving: boolean }
+/** A menu workstation's screen on screen (CSS px inside the scene element); hidden while a close-up is on. */
+export interface StationTarget { id: StationId; x: number; y: number; visible: boolean }
+export interface MapTargets { list: MapTarget[]; stations: StationTarget[]; token: number | undefined; moving: boolean }
+
+/** The workstations that are menus. */
+export type StationId = 'armory' | 'hangar' | 'settings';
 
 export interface ShipScene {
   readonly ready: Promise<void>;
@@ -46,6 +51,8 @@ export interface ShipScene {
   on(name: 'targets', listener: (targets: MapTargets) => void): () => void;
   /** After a drag ends: the globe's orientation, to remember per planet. */
   on(name: 'pose', listener: (pose: GlobePose | undefined) => void): () => void;
+  /** A tap on a menu workstation (the room camera only, never during a close-up). */
+  on(name: 'station', listener: (id: StationId) => void): () => void;
   setMap(view: MapView): void;
   focusSite(id: string): void;
   setWorld(world: ExteriorWorld): void;
@@ -53,7 +60,19 @@ export interface ShipScene {
    * Travel: face the windows, warp, swap the world at the peak (then `onPeak`), settle. Resolves true
    * once settled, false if another jump replaced it or the scene was disposed. Reduced motion: a short fade only.
    */
-  jump(world: ExteriorWorld, options?: { quick?: boolean; onPeak?: () => void }): Promise<boolean>;
+  /**
+   * `inPlace`: start the jump wherever the camera is looking (a planet close-up) instead of turning to the windows first.
+   * `onPeak` runs while the view is fully covered; if it returns a promise the jump holds there until it settles.
+   */
+  jump(world: ExteriorWorld, options?: { quick?: boolean; inPlace?: boolean; onPeak?: () => void | Promise<unknown> }): Promise<boolean>;
+  /** Close-up on a system-map planet (top half in portrait, left half in landscape), or back to the room (null). */
+  focusBody(id: string | null, options?: { seconds?: number }): Promise<boolean>;
+  /** Close-up on the globe, framed like a planet close-up (`seconds: 0` snaps, e.g. under the jump vortex). */
+  focusGlobe(options?: { seconds?: number }): Promise<boolean>;
+  /** Close-up on a workstation's screen, or back to the room (null). */
+  focusStation(id: StationId | null, options?: { seconds?: number }): Promise<boolean>;
+  /** What the close-up lens is on, if anything. */
+  readonly focus: { kind: 'body' | 'globe' | 'station'; id: string } | null;
   faceForward(seconds?: number): Promise<boolean>;
   setActive(on: boolean): void;
   dispose(): void;

@@ -41,7 +41,7 @@ export async function exerciseSquadEquipment(page, viewport) {
   // Purchase feedback floats up from the credits and removes itself; record each one as it appears.
   const floats = () => page.evaluate(() => window.__walletFloats);
   const firstHalf = Array.from({ length: 10 }, (_, i) => i), secondHalf = firstHalf.map(i => i + 10), everyone = [...firstHalf, ...secondHalf];
-  await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
+  await button('Hangar').click(); await page.waitForFunction(() => window.__hangar);
   await page.evaluate(() => { window.__walletFloats = []; new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(n =>
     n.classList?.contains('hangar-wallet-float') && window.__walletFloats.push(n.textContent)))).observe(document.querySelector('.hangar-heading'), { childList: true }); });
   assert.deepEqual(await page.locator('.hangar-controls button').allInnerTexts(), ['Equip', 'Manage'], 'A squad\'s bar offers Equip and Manage only.');
@@ -85,7 +85,7 @@ export async function exerciseSquadEquipment(page, viewport) {
   assert.ok(await page.evaluate(() => window.__hangar.formation.slots.every(s => s.soldier.inventory === 1)), 'Unaffordable duplication copies headcount without extra equipment.');
   await button('Equip').click(); await page.waitForFunction(() => window.__hangar.selected.size === 0);
   await page.getByRole('button', { name: 'Back to squad', exact: true }).click();
-  await button('Back').click(); await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
+  await button('Back').click(); await button('Hangar').click(); await page.waitForFunction(() => window.__hangar);
   assert.deepEqual(await owners(1 << 2), snipers, 'Purchased inventories survive leaving and reopening.');
   await button('Back').click(); await touch?.detach();
 }

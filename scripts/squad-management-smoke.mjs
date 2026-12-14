@@ -34,7 +34,7 @@ export async function exerciseSquadManagement(page, viewport) {
     if (result.audio) assert.ok(apart(result.audio, result.plus) && apart(result.audio, result.back) && result.audio.right > viewport.width - 30 && result.audio.top < 30,
       'The audio controls sit in the top right corner, clear of the corner buttons.');
   };
-  await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
+  await button('Hangar').click(); await page.waitForFunction(() => window.__hangar);
   await button('New squad').click(); await settled();
   assert.equal((await state()).length, 2, 'An empty draft reserves space before leader selection.');
   assert.ok(await button('Done').isDisabled());
@@ -95,12 +95,12 @@ export async function exerciseSquadManagement(page, viewport) {
   assert.equal(groups.find(f => f.id === 'unassigned').members.length, 40);
   assert.equal(new Set(groups.flatMap(f => f.members)).size, 100);
   assert.equal(groups.flatMap(f => f.members).length, 100);
-  await button('Back').click(); await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
+  await button('Back').click(); await button('Hangar').click(); await page.waitForFunction(() => window.__hangar);
   assert.equal((await state()).filter(f => f.id !== 'unassigned').length, 3, 'Roster edits survive leaving and reopening the screen.');
   await button('Back').click();
   if (viewport.width === 412) {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await button('Squads').click(); await page.waitForFunction(() => window.__hangar);
+    await button('Hangar').click(); await page.waitForFunction(() => window.__hangar);
     await page.waitForFunction(() => !window.__hangar.motion && window.__hangar.lastTime === 0);
     await button('New squad').click();
     await page.waitForFunction(() => !!window.__hangar.motion);

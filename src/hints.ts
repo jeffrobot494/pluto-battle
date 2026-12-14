@@ -90,7 +90,7 @@ export const HINTS: readonly Hint[] = [
     target: '.ship-menu-ui [data-launch="live"]', arrowSide: 'down',
     text: 'Deploy to fight this battle.\nTroops lost in battle stay dead.', dismissOn: 'tapAnywhere' },
   { id: 'main_menu_few_troops', screen: 'MainMenu', condition: 'fewTroops', placement: 'anchored',
-    target: '.ship-menu-ui .ship-main-menu [data-go="settings"]', arrowSide: 'down',
+    target: '.bridge-stations [data-station="settings"]', arrowSide: 'down',
     text: 'Running low on troops?\nYou can reset your profile in Settings.', dismissOn: 'tapTarget' },
 ];
 
