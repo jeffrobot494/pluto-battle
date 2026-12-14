@@ -96,6 +96,10 @@ export const WALKER = {
  terrainSlope: 1.1,
 } as const;
 
+/** Shared scale for the Dozer's geometry, footprint and driver mount. */
+export const DOZER_SCALE = 1.5;
+export const DOZER_BASE_HULL = { halfWidth: 0.76, halfLength: 1.28, bottom: 0.2, top: 1.35 } as const;
+
 /** Unarmed, slow, heavily armored construction vehicle that runs soldiers over. One driver. */
 export const DOZER = {
   key: 'dozer',
@@ -105,14 +109,19 @@ export const DOZER = {
   ridersHidden: false,
   crew: { minimum: 1, full: false },
   purchasable: true,
-  disks: [-0.55, 0, 0.55],
-  radius: 0.78,
-  reach: 1.33,
-  hull: { halfWidth: 0.76, halfLength: 1.28, bottom: 0.2, top: 1.35 },
-  seats: [{ name: 'Driver', x: 0, y: 0.62, z: -0.45 }],
+  disks: [-0.55 * DOZER_SCALE, 0, 0.55 * DOZER_SCALE],
+  radius: 0.78 * DOZER_SCALE,
+  reach: 1.33 * DOZER_SCALE,
+  hull: {
+    halfWidth: DOZER_BASE_HULL.halfWidth * DOZER_SCALE,
+    halfLength: DOZER_BASE_HULL.halfLength * DOZER_SCALE,
+    bottom: DOZER_BASE_HULL.bottom * DOZER_SCALE,
+    top: DOZER_BASE_HULL.top * DOZER_SCALE,
+  },
+  seats: [{ name: 'Driver', x: 0, y: 0.62 * DOZER_SCALE, z: -0.45 * DOZER_SCALE }],
   turret: null,
   health: 'dozerHealth',
-  aimHeight: 0.9,
+  aimHeight: 0.9 * DOZER_SCALE,
   drive: {
     speed: 'dozerSpeed', reverseSpeed: 'dozerReverseSpeed', acceleration: 'dozerAcceleration', braking: 'dozerBraking', turnRate: 'dozerTurnRate',
     ramSpeed: 'dozerRamSpeed', ramDamage: 'dozerRamDamage', ramImpulse: 'dozerRamImpulse', impactLoss: 'dozerImpactLoss', ramCause: 'crush', crowdRisk: 0.2, crushesAllies: false,

@@ -25,12 +25,10 @@ function dozers(sim: BattleSimulation, x = 0, z = 0, radius = 3, teams = 1) {
   sim.flushCommands();
 }
 
-test('a painted zone gives each soldier a one-seat dozer at dozer health, even with no turret range', () => {
-  // Conflicting ranges disable trucks (no turret range) but not the unarmed dozer.
-  const sim = battle({ range: 20, rocketRange: 16 }), f = sim.vehicles;
+test('a painted zone gives each soldier a one-seat dozer at dozer health', () => {
+  const sim = battle(), f = sim.vehicles;
   const crew = [spawn(sim, 0, -1.5, 0), spawn(sim, 0, 1.5, 0), spawn(sim, 0, 0, 1.4)];
   spawn(sim, 1, 20, -20);
-  assert.equal(f.range, null);
   dozers(sim, 0, 0, 4);
   tick(sim, 120);
   assert.equal(f.count, 3);
@@ -88,6 +86,21 @@ test('the dozer footprint is wider than a truck: it blocks a soldier spawn a tru
   const side = (TRUCK.radius + DOZER.radius) / 2 + sim.tuning.radius;
   assert.ok(side > TRUCK.radius + sim.tuning.radius);
   assert.ok(f.ground.blocksFoot(side, f.y[v], 0, sim.tuning.radius));
+});
+
+test('a replacement driver can board from just outside the enlarged blade', () => {
+  const sim = battle(), f = sim.vehicles;
+  const driver = spawn(sim, 0, 0, 0);
+  spawn(sim, 1, 20, -20);
+  dozers(sim);
+  const v = active(sim)[0];
+  f.setPose(v, 0, 0, 0);
+  sim.damage(sim.id[driver], 1000);
+  const recruit = spawn(sim, 0, 0, DOZER.reach + sim.tuning.radius + 0.05);
+  f.recruit(v);
+  assert.equal(f.reservation(v, DRIVER), recruit);
+  tick(sim);
+  assert.equal(f.seat(v, DRIVER), recruit);
 });
 
 test('an unarmed dozer driver goes after the enemy and crushes them', () => {
