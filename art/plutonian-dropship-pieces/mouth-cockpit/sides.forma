@@ -1,0 +1,22 @@
+# Desktop side bays: wide side panes past the outer glazing posts, purple armor above and below.
+# The pilot sees them only on screens wider than the 9:16 design aspect. Z-up metres, front -Y.
+# Evaluate as one transaction (defs repeated from shell.forma).
+units("m")
+def armor(m)=mat(flat(m),"hull",color=(0.34,0.056,0.405),metallic=0.08,roughness=0.64)
+def frame(m)=mat(flat(m),"dark",color=(0.052,0.031,0.068),roughness=0.76)
+# Pane: starts at the shoulder pane's outer edge (shell.forma _tw/_bw) and wraps back toward the pilot.
+_t0 = (1.54,-2.00,-0.278)
+_t1 = (3.4,-1.35,-0.22)
+_t2 = (6.5,-0.2,-0.15)
+_b0 = (1.56,0.01,-1.27)
+_b1 = (3.4,0.55,-1.05)
+_b2 = (6.5,1.4,-0.85)
+_pane = sheet([[_t0,_t1,_t2],[_b0,_b1,_b2]],t=0.012)
+dropmouth_side_glass = add(_pane,mirror(_pane,x)) | mat("glass",color=(0.54,0.66,0.31),alpha=0.105,roughness=0.22,double_sided=true)
+_roof = sheet([[(1.50,-1.75,1.0),(3.4,-1.0,1.0),(6.5,0.1,1.0)],[(1.52,-2.03,-0.19),(3.4,-1.38,-0.14),(6.5,-0.23,-0.07)]],t=0.06)
+dropmouth_side_roof = armor(add(_roof,mirror(_roof,x)))
+_floor = sheet([[(1.58,0.05,-1.34),(3.4,0.6,-1.13),(6.5,1.45,-0.93)],[(1.6,1.2,-2.4),(3.4,1.6,-2.3),(6.5,2.4,-2.2)]],t=0.06)
+dropmouth_side_floor = armor(add(_floor,mirror(_floor,x)))
+_top_strip = sheet([[(1.54,-2.01,-0.22),(3.4,-1.36,-0.16),(6.5,-0.21,-0.09)],[(1.54,-2.0,-0.30),(3.4,-1.35,-0.25),(6.5,-0.2,-0.18)]],t=0.05)
+_bot_strip = sheet([[(1.56,0.0,-1.24),(3.4,0.54,-1.02),(6.5,1.39,-0.82)],[(1.57,0.06,-1.33),(3.4,0.6,-1.12),(6.5,1.45,-0.92)]],t=0.05)
+dropmouth_side_frame = frame(add(add(_top_strip,mirror(_top_strip,x)),add(_bot_strip,mirror(_bot_strip,x))))

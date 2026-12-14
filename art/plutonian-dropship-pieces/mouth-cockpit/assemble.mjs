@@ -22,6 +22,7 @@ const partsBySegment = {
   bottom: ['jaw', 'sill', 'console', 'console_armor', 'console_bevels', 'console_bays', 'sill_gasket',
     'lower_teeth', 'chin', 'chin_recess', 'chin_lights',
     'key_launch', 'key_machine_gun', 'key_sniper', 'key_rocket'],
+  sides: ['side_roof', 'side_glass', 'side_frame', 'side_floor'],
   exterior: ['cheeks', 'keel'],
 };
 const materials = new Map();

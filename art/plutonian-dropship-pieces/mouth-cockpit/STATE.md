@@ -9,6 +9,7 @@
 | [Roof](segments/roof.glb) | Brow, ceiling header and lights, upper window rail, top teeth and bronze fangs |
 | [Glazing](segments/glazing.glb) | Three transparent panes, slim mullions and outer window edges |
 | [Bottom](segments/bottom.glb) | Sill, jaw, lower teeth, console and four independent keycaps. Also carries the chin housings and lights visible at the lower side edges. |
+| Sides (`dropmouth_sides`) | Desktop side bays from `sides.forma`: a wide side pane each side past the outer posts, wrapping back to x ±6.5, with purple `hull` armor above and below and dark strips on the pane edges. Only seen on screens wider than 9:16 (`node render-wide.mjs` → `previews/pilot-wide-*.png`). |
 
 The section GLBs share the assembled model's coordinates and can be loaded at the same origin. The cheeks and keel stay in a separate assembly group for exterior fit checks. Hiding that group leaves the fixed pilot render pixel-identical.
 
@@ -41,7 +42,7 @@ The provisional hub clearance box spans Forma x ±0.65, y 1.00–2.30 and z ≤ 
 
 ## Rebuild and verify
 
-1. Evaluate `shell.forma` then `details.forma`. If a stale part must be removed, remove it by its exact `dropmouth_` name.
+1. Evaluate `shell.forma`, `details.forma` and `sides.forma`. If a stale part must be removed, remove it by its exact `dropmouth_` name.
 2. Use Forma MCP to export each named part into `forma-exports/` as a GLB with the `dropmouth_` prefix omitted from the filename. Export parts individually in the shared session.
 3. Run `node assemble.mjs` from this directory. It reads the named part list, applies keycap legends and pivots, batches static geometry by segment and material, and writes the assembled GLB, three segment GLBs and per-material files. Scripts use the repo's Node dependencies plus `sharp`.
 4. Run `node render.mjs` for the Three.js previews, pilot segment sheet and comparisons. Run `node make-viewer.mjs` to rebuild the offline viewer. It opens at the fixed portrait pilot camera with options for All, Roof, Glazing and Bottom. Orbit uses its own camera.
