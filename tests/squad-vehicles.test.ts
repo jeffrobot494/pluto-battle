@@ -30,7 +30,7 @@ test('a full crew forms one vehicle and charges once; idle chassis are used befo
   assert.equal(truck.nextTruck, 2);
   assert.equal(JSON.stringify(save), before, 'the source save is untouched');
   const idle = changeSquadVehicles(truck, { type: 'disband-vehicle', id: 'a', vehicle: 1 });
-  assert.deepEqual(vehicles(idle), [{ id: 1, type: 'truck', team: 0, crew: [], active: true }], 'disbanding removes the crew preference');
+  assert.deepEqual(vehicles(idle).map(v => [v.squadId, v.active, v.crew.length]), [[undefined, true, 1]], 'disbanding returns the truck to the hangar crew');
   assert.equal(idle.army.credits, 1000 - TRUCK, 'no refund');
   assert.equal(vehiclePreview(idle, 'a', 'truck').stock, 1);
   const reused = changeSquadVehicles(idle, { type: 'form-vehicles', id: 'a', vehicle: 'truck', crews: [[4, 5, 6], [1, 2, 3]] });
@@ -69,9 +69,10 @@ test('removing a crew member or deleting the squad returns its vehicles to stock
   let save = fixture();
   save = changeSquadVehicles(save, { type: 'form-vehicles', id: 'a', vehicle: 'truck', crews: [[1, 2, 3], [4, 5, 6]] });
   save = changeSquads(save, { type: 'remove', id: 'a', soldiers: [2] });
-  assert.deepEqual(vehicles(save).map(v => [v.crew, v.squadId]), [[[], undefined], [[4, 5, 6], 'a']]);
+  assert.deepEqual(vehicles(save).map(v => v.squadId), [undefined, 'a']);
+  assert.deepEqual(vehicles(save)[1].crew, [4, 5, 6]);
   save = changeSquads(save, { type: 'delete', id: 'a' });
-  assert.ok(vehicles(save).every(v => !v.crew.length && v.squadId === undefined));
+  assert.ok(vehicles(save).every(v => v.squadId === undefined && v.active), 'stock is hangar-crewed');
 });
 
 test('duplicate copies vehicles with the copied crew in the same seats, on stock first, and prices the rest', () => {
@@ -97,23 +98,26 @@ test('after a battle, survivors keep their vehicle; strangers, battle purchases 
     { id: 3, type: 'walker', team: 0, crew: [4], squadId: 'a' },
     { id: 4, type: 'truck', team: 0, crew: [], squadId: 'a' },
   ]);
-  assert.deepEqual(ownedVehicles(reconcileSquadVehicles(army, save.squads, true)).map(v => [v.id, v.crew, v.squadId]),
-    [[1, [1], 'a'], [2, [], undefined], [3, [], undefined], [4, [], undefined]]);
+  const after = ownedVehicles(reconcileSquadVehicles(army, save.squads, true));
+  assert.deepEqual(after.map(v => [v.id, v.squadId]), [[1, 'a'], [2, undefined], [3, undefined], [4, undefined]]);
+  assert.deepEqual(after[0].crew, [1]);
 });
 
 test('saves from before squad vehicles load with their crewed chassis in stock', () => {
   const save = fixture();
   save.revision = 1; save.nextTruck = 3;
   save.army = withVehicles(save.army, [{ id: 1, type: 'truck', team: 0, crew: [9, 10, 11] }, { id: 2, type: 'walker', team: 0, crew: [1, 2], squadId: 'a' }]);
-  assert.deepEqual(ownedVehicles(decodeCampaign(JSON.stringify(save)).army).map(v => v.crew), [[], [1, 2]]);
+  const loaded = ownedVehicles(decodeCampaign(JSON.stringify(save)).army);
+  assert.deepEqual(loaded.map(v => v.squadId), [undefined, 'a']);
+  assert.deepEqual(loaded[1].crew, [1, 2]);
 });
 
-test('Hangar activity deploys an empty truck independently of squad preferences', () => {
+test('Hangar activity decides deployment independently of squad preferences', () => {
   const level = sampleLibrary().levels[0], save = fixture();
   const fielded = (crew: number[], active: boolean) => {
     const army = withVehicles(save.army, [{ id: 1, type: 'truck', team: 0, crew, active, ...(crew.length ? { squadId: 'a' } : {}) }]);
     const { sim, trucks } = createMission(level, army, level.spawn);
-    for (const id of trucks.keys()) assert.equal(sim.vehicles.seat(sim.vehicles.byId.get(id)!, 0), -1);
+    for (const id of trucks.keys()) assert.notEqual(sim.vehicles.seat(sim.vehicles.byId.get(id)!, 0), -1, 'it starts crewed');
     return trucks.size;
   };
   assert.equal(fielded([], true), 1);
@@ -143,7 +147,7 @@ test('hangar parks walkers in the back rows and trucks in place, hiding their cr
   assert.deepEqual(alpha.slots.map(s => s.soldier.id), [1, 7, 8]);
   assert.equal(alpha.members, 8);
   assert.deepEqual(alpha.vehicles.map(v => v.type).sort(), ['truck', 'walker']);
-  assert.deepEqual(free.vehicles.map(v => [v.id, v.crew.length]), [[7, 0]], 'idle chassis park with the unassigned');
+  assert.deepEqual(free.vehicles.map(v => v.id), [7], 'stock chassis park with the unassigned');
   assert.equal(free.slots.length, 8);
   const walker = alpha.vehicles.find(v => v.type === 'walker')!;
   const halfDepth = VEHICLE_FOOTPRINT.walker.rows * .94 / 2;

@@ -145,17 +145,18 @@ test('typed and legacy crew preferences migrate once; losses bench the newest ac
   }
   assert.throws(() => setVehicleActivity(save.army, 5, true), /needs 1 operators. 0 available/);
   save.army.soldiers.pop();
-  assert.deepEqual(ownedVehicles(save.army).map(v => v.active), [true, false, false]);
+  // Losses free a seat only by death: the walker keeps its crew and the tank waits for a free soldier.
+  assert.deepEqual(ownedVehicles(save.army).map(v => v.active), [undefined, true, false]);
   save.equipment.push('truck');
   const bought = purchaseChassis({ ...save, army: { ...save.army, soldiers: [] } }, 'truck');
-  assert.equal(ownedVehicles(bought.army).find(v => v.id === 6)?.active, false);
+  assert.ok(!ownedVehicles(bought.army).find(v => v.id === 6)?.active, 'with nobody to crew it, a new chassis waits inactive');
   assert.throws(() => purchaseChassis(save, 'zenobian-tank' as 'truck'), /unavailable/);
   const old = initialCampaign();
   old.nextTruck = 12; old.revision = 1;
   old.army = { ...old.army, vehicles: undefined, trucks: [{ id: 11, crew: [1, 2] }], crews: [[3, 4, 5]] };
   const parsed = decodeCampaign(JSON.stringify(old));
   assert.equal(parsed.nextTruck, 12);
-  assert.deepEqual(ownedVehicles(parsed.army), [chassis(11, 'truck', true)]);
+  assert.deepEqual(ownedVehicles(parsed.army).map(v => [v.id, v.type, v.active, v.crew.length]), [[11, 'truck', true, 1]], 'a migrated truck is hangar-crewed');
   const crewsOnly = decodeCampaign(JSON.stringify({ ...old, army: { ...old.army, trucks: undefined } }));
   assert.deepEqual(ownedVehicles(crewsOnly.army).map(v => v.id), [1]);
 });
@@ -207,7 +208,8 @@ test('victory conserves weapons and vehicles, saves once across a retry, and rel
   const [[damaged], [destroyed]] = [...battle.trucks];
   fleet.damage(damaged, 73); fleet.damage(destroyed, 9999);
   for (let n = 0; n < 6; n++) fleet.spawnEmpty(18, -25 + n * 3, 0, zen, { localId: `neutral-${n}` });
-  const [[fallen], [survivor]] = [...battle.soldiers];
+  // Vehicle crews start aboard; the pickup test needs soldiers on foot.
+  const [[fallen], [survivor]] = [...battle.soldiers].filter(([id]) => fleet.onFoot(slot(sim, id)));
   const at = slot(sim, survivor), x = sim.x[at], z = sim.z[at];
   sim.battleAssets = new BattleAssets(sim, [{ id: 'rockets', kind: 'rocket', x, z, count: 3 }]);
   // A sniper token crosses to a survivor. The shotgun returns as stock after its owner falls.
@@ -245,8 +247,9 @@ test('victory conserves weapons and vehicles, saves once across a retry, and rel
   const [firstHull] = [...next.trucks].find(([, id]) => id === 4)!;
   const v = next.sim.vehicles.byId.get(firstHull)!;
   assert.equal(next.sim.vehicles.hp[v], 900);
-  assert.equal(next.sim.vehicles.seat(v, 0), -1);
-  assert.equal(next.reserve.soldiers.length, reloaded.army.soldiers.length);
+  assert.notEqual(next.sim.vehicles.seat(v, 0), -1, 'the reloaded tank starts crewed');
+  const crews = ownedVehicles(reloaded.army).filter(v => v.active).reduce((n, v) => n + v.crew.length, 0);
+  assert.equal(next.reserve.soldiers.length, reloaded.army.soldiers.length - crews);
 });
 
 test('authored anchors are deterministic and mixed fleets fit all 15 levels with full reserves', () => {
@@ -262,7 +265,8 @@ test('authored anchors are deterministic and mixed fleets fit all 15 levels with
       const army = withVehicles(save.army, stock);
       const battle = deployArmy(prepareMission(level, defaults), army, hatchSpawn());
       assert.equal(battle.trucks.size, stock.length, `${level.name} ${battle.assignmentIssues}`);
-      assert.equal(battle.reserve.soldiers.length, army.soldiers.length);
+      const crews = ownedVehicles(army).filter(v => v.active).reduce((n, v) => n + v.crew.length, 0);
+      assert.equal(battle.reserve.soldiers.length, army.soldiers.length - crews, 'everyone but the seated crews waits in reserve');
       assert.equal(battle.assignmentIssues.length, 0, level.name);
     }
   }

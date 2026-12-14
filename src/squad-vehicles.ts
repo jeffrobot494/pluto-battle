@@ -7,9 +7,9 @@ import type { SquadRecord } from './squads.ts';
 import type { CampaignSave } from './campaign.ts';
 
 /**
- * Vehicles as squad equipment. A crewed vehicle always belongs to one squad and its crew are members of that squad.
- * Every other chassis is idle stock: no crew and no squad. Idle chassis are reused before a new one is bought,
- * stay out of battle, and are shown with the unassigned soldiers.
+ * Vehicles as squad equipment. A squad vehicle's crew are members of that squad. Every other chassis is stock: it
+ * has no squad, and the hangar crews it from free soldiers (owned-vehicles.ts). Stock chassis are reused before a new
+ * one is bought, their hangar crew stepping out, and are shown with the unassigned soldiers.
  */
 /** Every registered kind has a hangar model and can be crewed as squad equipment. */
 export type VehicleKind = OwnedVehicle['type'];
@@ -56,7 +56,7 @@ export interface VehiclePreview {
 }
 
 export const idleVehicles = (vehicles: readonly OwnedVehicle[], kind?: OwnedVehicle['type']) =>
-  vehicles.filter(v => !v.crew.length && v.squadId === undefined && (!kind || v.type === kind)).sort((a, b) => a.id - b.id);
+  vehicles.filter(v => v.squadId === undefined && (!kind || v.type === kind)).sort((a, b) => a.id - b.id);
 
 /**
  * Makes the vehicle records agree with the squads. A vehicle whose squad is gone, which never had one, or that has a
@@ -100,7 +100,7 @@ function seatable(save: CampaignSave, id: string, soldiers: readonly number[]) {
   const squad = save.squads.find(q => q.id === id);
   if (!squad) throw new Error('This squad no longer exists.');
   if (new Set(soldiers).size !== soldiers.length) throw new Error('Select each soldier only once.');
-  const members = new Set(squad.members), riding = new Set(ownedVehicles(save.army).flatMap(v => v.crew));
+  const members = new Set(squad.members), riding = new Set(ownedVehicles(save.army).filter(v => v.squadId !== undefined).flatMap(v => v.crew));
   if (soldiers.some(s => !members.has(s))) throw new Error('Select soldiers from this squad only.');
   if (soldiers.some(s => riding.has(s))) throw new Error('A selected soldier is already in a vehicle.');
 }

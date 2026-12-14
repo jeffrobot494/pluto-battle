@@ -127,7 +127,8 @@ test('typed ownership migrates truck aliases once and pair release retains the s
   const assigned = assignOwnedWalker(withVehicles(army, vehicles), 8, [1, 2], 3);
   assert.equal(ownedVehicles(assigned).length, 2); assert.deepEqual(assigned.crews, [[3]]);
   assert.throws(() => assignOwnedWalker(assigned, 8, [1, 3], 3), /another vehicle/);
-  const released = assignOwnedWalker(assigned, 8, [], 3); assert.deepEqual(ownedVehicles(released).find(v => v.id === 8)!.crew, []);
+  // Released, the walker is hangar-crewed again from the free soldiers.
+  const released = assignOwnedWalker(assigned, 8, [], 3); assert.deepEqual(ownedVehicles(released).find(v => v.id === 8)!.crew, [1, 2]);
 });
 test('fixed-tick walker worlds reproduce and checksum gait, hulls and crew qualifications', () => {
   const run = () => { const s = battle(); pair(s); soldier(s, 0, -20, 1); ticks(s, 120); return s; };

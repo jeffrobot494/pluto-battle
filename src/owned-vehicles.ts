@@ -36,17 +36,21 @@ function crewUp(vehicle: OwnedVehicle, soldiers: readonly MissionArmy['soldiers'
 /**
  * Vehicles are active by default: any vehicle the player has not deactivated (`active: false`) is crewed from free
  * soldiers (crewUp) and activated. One that cannot get its minimum crew is left inactive with `active` unset, so it
- * activates once soldiers free up. An inactive vehicle outside a squad holds no soldiers.
+ * activates once soldiers free up. An inactive vehicle outside a squad holds no soldiers. Squad crews win any soldier
+ * a hangar crew also holds, and only the squad seats its own vehicles.
  */
 function reconcileActivity(vehicles: OwnedVehicle[], soldiers: readonly MissionArmy['soldiers'][number][]) {
   const living = new Set(soldiers.map(s => s.id)), taken = new Set<number>();
-  for (const vehicle of vehicles) {
+  // Squad crews are the player's explicit choice, so they claim their soldiers before any hangar crew.
+  const claimOrder = [...vehicles.filter(v => v.squadId !== undefined), ...vehicles.filter(v => v.squadId === undefined)];
+  for (const vehicle of claimOrder) {
     vehicle.crew = vehicle.crew.filter(id => living.has(id) && !taken.has(id));
     if (vehicle.active === false && vehicle.squadId === undefined) vehicle.crew = [];
     vehicle.crew.forEach(id => taken.add(id));
   }
   for (const vehicle of vehicles) {
     if (vehicle.active === false) continue;
+    if (vehicle.squadId !== undefined) { if (vehicle.crew.length >= requiredOperators(vehicle)) vehicle.active = true; else delete vehicle.active; continue; }
     if (crewUp(vehicle, soldiers, taken)) vehicle.active = true;
     else { delete vehicle.active; if (vehicle.squadId === undefined) { vehicle.crew.forEach(id => taken.delete(id)); vehicle.crew = []; } }
   }
