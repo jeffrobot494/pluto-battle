@@ -232,7 +232,7 @@ try {
       for (let i = 0; i < 120 && sim.result === 'running'; i++) sim.step();
     });
     await page.waitForFunction(() => window.__music.snapshot().ducked);
-    await page.locator('[data-result-action]').first().waitFor();
+    await page.locator('[data-result-action], [data-results-promote]').first().waitFor();
     assert.equal(await page.locator('[data-hatch-buzzer]').isVisible(), false);
     assert.equal(await page.evaluate(() => window.__mission.hatch.scene.launch.visible), false, 'the painted LAUNCH key leaves with its hit region');
     await playing(page, 'ui');

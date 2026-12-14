@@ -101,9 +101,10 @@ try {
       return sim.result;
     }), 'plutonians');
     await page.locator('[data-expand]').filter({ hasText: 'Victory' }).waitFor();
-    await page.locator('[data-result-action="return"]:enabled').waitFor();
+    await page.locator('[data-results-promote]:enabled, [data-result-action="return"]:enabled').first().waitFor();
     const awards = page.locator('[data-results-promote]');
     if (await awards.count()) { await awards.tap(); await awards.waitFor({ state: 'detached' }); }
+    await page.locator('[data-result-action="return"]:enabled').waitFor();
   };
   await page.goto(origin + prefix + '?frontend=buttons');
   await button('Armory').tap();

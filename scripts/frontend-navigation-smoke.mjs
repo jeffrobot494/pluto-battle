@@ -88,7 +88,7 @@ try {
     }), 'plutonians');
     const compact = page.locator('[data-expand]').filter({ hasText: 'Victory' });
     await compact.waitFor();
-    await page.locator('[data-result-action="next"]:enabled').waitFor();
+    await page.locator('[data-results-promote]:enabled, [data-result-action="next"]:enabled').first().waitFor();
     await page.keyboard.press('Escape');
     await heading('Victory').waitFor();
     assert.equal(await page.locator('dialog[open]').count(), 0, 'Results cannot be bypassed with Back.');

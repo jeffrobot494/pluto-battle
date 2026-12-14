@@ -10,7 +10,7 @@ import type { CaptureReceipt, ResultActions } from './pluto-loop.ts';
 /** The two compact layouts under review: A top strip, B two-line tab. */
 export const RESULTS_LAYOUTS = ['strip', 'tab'] as const;
 export type ResultsLayout = typeof RESULTS_LAYOUTS[number];
-/** The tab keeps "View report" and the honor label visible even on 320px phones. */
+/** The tab keeps the honor label visible even on 320px phones. */
 export const DEFAULT_RESULTS_LAYOUT: ResultsLayout = 'tab';
 
 /** `?results=strip|tab` picks a layout for review in dev and browser-test builds; release builds always get the default. */
@@ -113,6 +113,21 @@ export function resultsSummary(input: SummaryInput): ResultsSummary {
     save, honors: outcome === 'victory' && input.honors.length ? honorTally(input.honors, input.cap, input.baseline) : undefined,
     actions: next ? ['next', 'return'] : ['return'], nextReady: saved && !!actions.next,
   };
+}
+
+/**
+ * The results action area's buttons, decided in one place. While any award waits, ONLY Promote shows (Promote All when
+ * several wait); Next Mission / Return to Ship appear only once nothing is left to promote. The two never show together.
+ */
+export type ResultButtons =
+  | { kind: 'promote'; target: 'all' | number; count: number; name: string }
+  | { kind: 'navigate'; actions: ResultAction[] };
+
+export function resultButtons(summary: Pick<ResultsSummary, 'honors' | 'actions'>): ResultButtons {
+  const outstanding = summary.honors?.outstanding ?? [];
+  if (outstanding.length > 1) return { kind: 'promote', target: 'all', count: outstanding.length, name: '' };
+  if (outstanding.length === 1) return { kind: 'promote', target: outstanding[0].soldier.id, count: 1, name: outstanding[0].soldier.name };
+  return { kind: 'navigate', actions: summary.actions };
 }
 
 /** The strip's / tab's honor phrase: "0/14 promoted", "14 ready", "All promoted"; undefined without honors. */
