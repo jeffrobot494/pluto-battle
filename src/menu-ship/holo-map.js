@@ -256,6 +256,7 @@ function radioactivePart(geometry, material, holoPatch) {
 }
 // Epsilon IV's ore-world look: a half-size body with a brown and charcoal crust, silver ridge plates and gold flecks,
 // plus a handful of low-poly surface bits (spires, shards, a crater rim, ore nodules). Cloned materials only.
+const ORE_DROP = 1.2;
 const ORE_SCALE = 0.5;
 const ORE_BROWN = new THREE.Color(0x3a2214), ORE_BROWN_LIGHT = new THREE.Color(0x5a361c), ORE_BLACK = new THREE.Color(0x0c0b0c);
 const ORE_SILVER = new THREE.Color(0x7f8894), ORE_GOLD = new THREE.Color(1.0, 0.72, 0.18);
@@ -372,6 +373,8 @@ export function createHoloMap(root, { holoPatch }) {
       const at = parts.findIndex(part => part.geometry === body.geometry);
       const ore = oreParts(body.geometry, body.material, parts[at].matrix, radius * ORE_SCALE, holoPatch);
       parts.splice(at, 1, ...ore);
+      // Sits lower than its authored spot, which left it floating alone above the others.
+      origin.y -= ORE_DROP;
       return { origin, radius: radius * ORE_SCALE, parts };
     }
     return { origin, radius, parts };
