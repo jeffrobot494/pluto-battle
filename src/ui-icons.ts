@@ -5,6 +5,13 @@
 
 /** A soldier: helmeted head with visor over shoulders. */
 export const SOLDIER_ICON = '<path d="M6 8.5a4 4 0 0 1 8 0z"/><path d="M6.5 8.5v1a3.5 3.5 0 0 0 7 0v-1"/><path d="M8 10h4"/><path d="M3 18.5c0-3.5 3-5 7-5s7 1.5 7 5"/>';
+/**
+ * The credit currency symbol: a bold gold C drawn as an orbital arc with Pluto (a navy dot) riding it on the left.
+ * It follows an amount like a letter ("1,250₵"); size it with CSS height in em (see `.credit-symbol`). Filled in its
+ * own colours, not currentColor, on a 9.5×10 grid. Use creditAmount (campaign-views.ts) for an amount with it.
+ */
+export const creditSymbolSvg = (className = 'credit-symbol') =>
+  `<svg class="${className}" viewBox="-.5 0 9.5 10" aria-hidden="true"><path d="M7.8 2.4A3.8 3.8 0 1 0 7.8 7.6" fill="none" stroke="#ffd76a" stroke-width="1.8"/><circle cx="1.7" cy="5" r="1.9" fill="#3d6bff" stroke="#0b0710" stroke-width=".5"/></svg>`;
 /** A galactic credit: a ringed planet stamped on a coin. */
 export const CREDITS_ICON = '<circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="3"/><path d="M3.5 12.5c3 .5 10-2 13-5"/>';
 export const TANK_ICON = '<rect x="2" y="12" width="16" height="5" rx="2"/><path d="M4 12V9h11l2 3M7 9V6h7v3m0-2h5M6 14.5h8"/>';

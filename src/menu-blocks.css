@@ -17,6 +17,10 @@
 .armory-ability button .ui-icon { color: var(--upgrade); }
 .armory-credits button .ui-icon { color: var(--money); }
 .armory-batches { display: flex; gap: 6px; }
+/* The credit symbol after an amount, like a letter on the baseline (ui-icons.ts creditSymbolSvg). */
+.credit-amount { white-space: nowrap; }
+.credit-symbol { display: inline; height: .47em; width: auto; margin-left: .12em; vertical-align: 0; }
+.credit-symbol-large { height: .8em; }
 .campaign-error { color: var(--threat); margin: 0; }
 
 .income-menu { display: grid; gap: 6px; width: 100%; }
