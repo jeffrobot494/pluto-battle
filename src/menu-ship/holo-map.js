@@ -5,6 +5,7 @@
 // The table only draws and picks; the 2D frontend owns the cards, and every pick is reported as an id.
 import * as THREE from 'three';
 import { hashString, planetGeometry, plutoGeometry } from './world-bodies.js';
+import { shipOrbitAngle, shipOrbitAxes, shipOrbitFrame } from './ship-orbit.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS } from '../config.ts';
 
@@ -12,6 +13,9 @@ const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE 
 const DECORATIVE = /^ccmp_(p\d|halo\d|reticle|marker|stems)/;
 const BODY_RADIUS = 0.21, GLOBE_RADIUS = 0.78;
 const SUN_SCALE = 0.5;
+// The ship marker's scale on the map, its model length, and the gap it keeps from worlds (map units, before the
+// system scales).
+const SHIP_SCALE = 0.35, SHIP_LENGTH = 0.36, SHIP_ORBIT_GAP = 0.015;
 // Captured worlds: a camera-facing halo in the player's colour (a perfect circle, unlike the authored tilted orbit rings)
 // with a gold pennant planted on top (the gold of won sites and captured labels). The planet's own colours are washed
 // out so open targets stand out.
@@ -93,6 +97,7 @@ const SHIP_HULL = new THREE.Color(0xd9ccff), SHIP_TRIM = new THREE.Color(0x8a3cf
 const SHIP_GLOW = new THREE.Color(1.4, 0.55, 2.2);
 const SHIP_LIGHT = new THREE.Vector3(-0.35, 0.85, 0.55).normalize();
 const SHIP_OUTLINE = 0.022;
+const PING_RADIUS = 0.29; // mid-line of the ping ring geometry
 function shadeShipPart(geometry, color) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
   g.deleteAttribute('uv');
@@ -162,7 +167,8 @@ function createShipMarker() {
   model.add(outline, body, ...glows);
   model.scale.setScalar(1.5);
   marker.add(model);
-  // A ring in the camera plane that pings outwards: the "you are here" beat. Dark backing keeps it off the lime table.
+  // A ring in the camera plane that pings outwards round the occupied world, inside the ship's orbit: the "you are
+  // here" beat. Dark backing keeps it off the lime table. The map places it (it is not part of the flying ship).
   const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   const ping = new THREE.Group();
   ping.name = 'holo-map-ship-ping';
@@ -170,21 +176,25 @@ function createShipMarker() {
   const pingRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.3, 40), flat(SHIP_GLOW, 0.8));
   pingBack.renderOrder = 10; pingRing.renderOrder = 11;
   ping.add(pingBack, pingRing);
-  marker.add(ping);
   marker.userData = { model, glowMaterial, ping, pingMaterials: [pingBack.material, pingRing.material] };
   return marker;
 }
-const shipTilt = new THREE.Quaternion(), shipEuler = new THREE.Euler(0, 0, 0, 'XYZ');
-/** Pose the ship marker: model in 3/4 view nosing towards the world, exhaust and ping pulsing (still without motion). */
-function animateShipMarker(marker, noseRight, motion, t) {
+const shipBasis = new THREE.Matrix4(), shipNose = new THREE.Vector3(), shipDeck = new THREE.Vector3(), shipSide = new THREE.Vector3();
+const shipBank = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.18);
+/**
+ * Pose the ship marker: the model flies along its orbit (nose on the direction of travel, deck on the orbit's up,
+ * banked a little into the turn), exhaust pulsing, and the ping swelling from `pingFrom` to `pingTo` map units round the
+ * world (still without motion). The marker group itself faces the camera, so the orbit frame, given in camera space,
+ * is the marker's own space.
+ */
+function animateShipMarker(marker, frame, motion, t, pingFrom, pingTo) {
   const { model, glowMaterial, ping, pingMaterials } = marker.userData;
-  const sway = motion ? 0.12 * Math.sin(t * 0.9) : 0;
-  // Pitch shows the top deck, yaw turns it three-quarters so the side and the far wing read as depth.
-  shipEuler.set(0.55, (noseRight ? 0 : Math.PI) + (noseRight ? 0.6 : -0.6) + sway, noseRight ? 0.08 : -0.08, 'XYZ');
-  model.quaternion.copy(shipTilt.setFromEuler(shipEuler));
+  shipNose.fromArray(frame.heading); shipDeck.fromArray(frame.up);
+  shipSide.crossVectors(shipNose, shipDeck);
+  model.quaternion.setFromRotationMatrix(shipBasis.makeBasis(shipNose, shipDeck, shipSide)).multiply(shipBank);
   glowMaterial.opacity = motion ? 0.7 + 0.3 * Math.sin(t * 6) : 0.95;
   const phase = motion ? (t * 0.6) % 1 : 0.35;
-  ping.scale.setScalar(0.85 + 0.45 * phase);
+  ping.scale.setScalar((pingFrom + (pingTo - pingFrom) * phase) / PING_RADIUS);
   const fade = motion ? Math.sin(phase * Math.PI) : 1;
   pingMaterials[0].opacity = 0.4 * fade;
   pingMaterials[1].opacity = 0.75 * fade;
@@ -231,10 +241,12 @@ export function createHoloMap(root, { holoPatch }) {
   const globe = new THREE.Group(); globe.name = 'holo-map-globe'; globeHolder.add(globe);
   globeHolder.visible = false;
 
-  // "You are here": a small low-poly mothership in 3/4 view with an inked outline, beside the occupied world.
+  // "You are here": a small low-poly mothership with an inked outline, slowly orbiting the occupied world.
   const shipMarker = createShipMarker();
   shipMarker.visible = false;
   group.add(shipMarker);
+  const shipPing = shipMarker.userData.ping;
+  group.add(shipPing);
 
   const globeMarker = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 3), new THREE.MeshBasicMaterial({
     color: LIME, toneMapped: false, transparent: true, opacity: 0.95,
@@ -366,7 +378,8 @@ export function createHoloMap(root, { holoPatch }) {
     return { yaw, pitch: best };
   }
 
-  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), camLocal = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), camLocal = new THREE.Vector3();
+  const sunBounds = new THREE.Box3(), cameraTurn = new THREE.Quaternion();
   function project(worldPoint, camera, rect) {
     tmp.copy(worldPoint).project(camera);
     return { x: (tmp.x + 1) / 2 * rect.width, y: (1 - tmp.y) / 2 * rect.height, z: tmp.z };
@@ -468,21 +481,41 @@ export function createHoloMap(root, { holoPatch }) {
       globeMarker.visible = m > 0.5;
       globeMarker.position.set(0, globeHolder.position.y + (GLOBE_RADIUS + 0.22) * globeHolder.scale.y, 0);
       globeMarker.rotation.y += motion ? dt * 1.5 : 0;
-      shipMarker.visible = !!at && m <= 0.5;
+      shipMarker.visible = shipPing.visible = !!at && m <= 0.5;
       if (shipMarker.visible) {
         at.mesh.getWorldPosition(tmp);
         group.worldToLocal(tmp);
         const scale = system.scale.x;
-        const towardCentre = at.holder.position.x > 0 ? -1 : 1;
-        const bob = motion ? 0.045 * Math.sin(t * 2.3) : 0;
-        shipMarker.position.set(tmp.x + towardCentre * (at.radius + 0.34) * scale, tmp.y + (0.13 + bob) * scale, tmp.z);
-        shipMarker.scale.setScalar(0.72 * scale);
-        shipMarker.quaternion.copy(camera.quaternion);
-        group.getWorldQuaternion(markerParentRotation);
-        shipMarker.quaternion.premultiply(markerParentRotation.invert());
-        // Nose towards the world as seen on screen (the table can be turned, so test against the camera's right).
-        const noseRight = tmp2.set(1, 0, 0).applyQuaternion(camera.quaternion).dot(at.mesh.getWorldPosition(camLocal).sub(shipMarker.getWorldPosition(tmp))) > 0;
-        animateShipMarker(shipMarker, noseRight, motion, t);
+        group.getWorldQuaternion(markerParentRotation).invert();
+        shipMarker.quaternion.copy(markerParentRotation).multiply(camera.quaternion);
+        // Orbit the occupied world clear of the planet and its halo (the pennant tip may peek past behind), but short
+        // of the sun and every other world as seen on the camera plane: the map is crowded on a portrait phone.
+        const keepOut = at.radius * at.holder.scale.x * (at.badge ? 1.4 : 1.1) * scale;
+        const toCamera = cameraTurn.copy(shipMarker.quaternion).invert();
+        const obstacles = [];
+        const addObstacle = (world, radius) => {
+          group.worldToLocal(tmp2.copy(world)).sub(tmp).applyQuaternion(toCamera);
+          obstacles.push({ dx: tmp2.x, dy: tmp2.y, radius });
+        };
+        for (const b of bodies) {
+          if (b === at) continue;
+          addObstacle(b.mesh.getWorldPosition(camLocal), b.radius * b.holder.scale.x * (b.badge ? 1.4 : 1) * scale);
+        }
+        if (sunMesh && sunBob?.visible !== false) {
+          sunBounds.setFromObject(sunMesh);
+          addObstacle(sunBounds.getCenter(camLocal), sunBounds.getSize(tmp3).x * 0.5 * 1.2); // the spikes reach past the gold body;
+        }
+        const shipHalf = SHIP_LENGTH * 0.5 * SHIP_SCALE * scale, gap = SHIP_ORBIT_GAP * scale;
+        const { across, upDown } = shipOrbitAxes({ keepOut, shipHalf, gap, obstacles, preferred: (keepOut + shipHalf + gap) * 1.3 });
+        const frame = shipOrbitFrame(shipOrbitAngle(t, motion), across, upDown);
+        const [ox, oy, oz] = frame.position;
+        const bob = motion ? 0.01 * Math.sin(t * 2.3) : 0;
+        tmp2.set(ox, oy + bob * scale, oz).applyQuaternion(shipMarker.quaternion);
+        shipMarker.position.copy(tmp).add(tmp2);
+        shipMarker.scale.setScalar(SHIP_SCALE * scale);
+        shipPing.position.copy(tmp);
+        shipPing.quaternion.copy(shipMarker.quaternion);
+        animateShipMarker(shipMarker, frame, motion, t, keepOut + 0.02 * scale, Math.max(keepOut + 0.04 * scale, Math.min(across, upDown) - shipHalf));
       }
     },
     /**
