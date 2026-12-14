@@ -1624,6 +1624,222 @@
         "rocks": 0.2,
         "hills": 0.75
       }
+    },
+    {
+      "id": "1327350517-3043884306-128947001-1495220772",
+      "name": "Mining Camp",
+      "terrain": "hills",
+      "biome": "canyon",
+      "seed": 74363,
+      "width": 40,
+      "length": 50,
+      "spawnMode": "free",
+      "spawn": {
+        "x": 50,
+        "z": 81
+      },
+      "zones": [],
+      "groups": [
+        {
+          "id": "438824839-3910604601-4166661215-264535988",
+          "name": "Camp guards",
+          "count": 6,
+          "position": {
+            "x": 47,
+            "z": 18
+          },
+          "equipment": {
+            "rifle": 100,
+            "sniper": 0,
+            "shotgun": 0,
+            "rocket": 0
+          },
+          "trucks": 0
+        }
+      ],
+      "testArmy": {
+        "count": 24,
+        "level": 1,
+        "credits": 120,
+        "equipment": {
+          "rifle": 100,
+          "sniper": 0,
+          "shotgun": 0,
+          "rocket": 0
+        },
+        "trucks": 0
+      },
+      "cover": {
+        "density": 0,
+        "rocks": 0.12,
+        "hills": 0.13,
+        "placements": [
+          {
+            "id": 1,
+            "kind": "mining-hall",
+            "style": "human",
+            "x": -3.6,
+            "z": -5,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 2,
+            "kind": "prefab-hut",
+            "style": "human",
+            "x": 7.2,
+            "z": -5.5,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 3,
+            "kind": "drill-rig",
+            "style": "human",
+            "x": -10.4,
+            "z": -4,
+            "angle": 1.5707963267948966,
+            "version": 1
+          },
+          {
+            "id": 4,
+            "kind": "ore-heap",
+            "style": "human",
+            "x": -10.8,
+            "z": -8.5,
+            "angle": 0,
+            "version": 1
+          },
+          {
+            "id": 5,
+            "kind": "ore-heap",
+            "style": "human",
+            "x": -15.2,
+            "z": -7.5,
+            "angle": 0.7853981633974483,
+            "version": 1
+          },
+          {
+            "id": 6,
+            "kind": "ore-hauler",
+            "style": "human",
+            "x": -13.2,
+            "z": 0.5,
+            "angle": -0.4363323129985824,
+            "version": 1
+          },
+          {
+            "id": 7,
+            "kind": "cargo",
+            "style": "human",
+            "angle": 1.5707963267948966,
+            "version": 1,
+            "x": 1.6,
+            "z": -6
+          },
+          {
+            "id": 8,
+            "kind": "cargo",
+            "style": "human",
+            "angle": 0.7853981633974483,
+            "version": 1,
+            "x": -7.6,
+            "z": 2.5
+          },
+          {
+            "id": 9,
+            "kind": "cargo",
+            "style": "human",
+            "angle": 0,
+            "version": 1,
+            "x": -10.8,
+            "z": 6.5
+          },
+          {
+            "id": 10,
+            "kind": "barricade",
+            "style": "human",
+            "angle": 1.5707963267948966,
+            "version": 1,
+            "x": 2.8,
+            "z": 3.5
+          },
+          {
+            "id": 11,
+            "kind": "barricade",
+            "style": "human",
+            "angle": 1.5707963267948966,
+            "version": 1,
+            "x": 8.4,
+            "z": 3.5
+          },
+          {
+            "id": 12,
+            "kind": "barricade",
+            "style": "human",
+            "angle": 1.5707963267948966,
+            "version": 1,
+            "x": 14,
+            "z": 3.5
+          },
+          {
+            "id": 13,
+            "kind": "barricade",
+            "style": "human",
+            "angle": 0,
+            "version": 1,
+            "x": -10.4,
+            "z": 13
+          },
+          {
+            "id": 14,
+            "kind": "cargo",
+            "style": "human",
+            "angle": 0,
+            "version": 1,
+            "x": 12,
+            "z": -6.5
+          },
+          {
+            "id": 15,
+            "kind": "boulder",
+            "style": "human",
+            "angle": 0.7853981633974483,
+            "version": 1,
+            "x": -15.2,
+            "z": 9
+          },
+          {
+            "id": 16,
+            "kind": "boulder",
+            "style": "human",
+            "angle": 0,
+            "version": 1,
+            "x": 15.6,
+            "z": 16
+          },
+          {
+            "id": 17,
+            "kind": "boulder",
+            "style": "human",
+            "angle": 0.7853981633974483,
+            "version": 1,
+            "x": 14.4,
+            "z": -11
+          },
+          {
+            "id": 18,
+            "kind": "wall",
+            "style": "human",
+            "angle": 0,
+            "version": 1,
+            "x": -5.6,
+            "z": -12
+          }
+        ]
+      },
+      "spawnMargin": 4,
+      "description": "Secure the ore-handling yard and crew quarters at the camp near the dig site."
     }
   ],
   "campaigns": [
