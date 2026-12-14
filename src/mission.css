@@ -32,7 +32,7 @@
   text-shadow: var(--holo-text-glow);
 }
 .mission-battle button:hover:enabled, .placeholder-app button:hover:enabled, .campaign-page button:hover:enabled { border-color: var(--accent); }
-.mission-battle button:active:enabled:not(.deploy-remove, .deploy-order, .squad-go, .scale-zone-confirm), .campaign-page button:active:enabled { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
+.mission-battle button:active:enabled:not(.deploy-remove, .deploy-order, .squad-go, .scale-zone-confirm, .hatch-arm, .hatch-buzzer), .campaign-page button:active:enabled { background: var(--holo-fill-active); box-shadow: var(--holo-glow-strong); }
 .mission-battle button.primary, .placeholder-app button.primary, .campaign-page button.primary {
   background: var(--holo-fill-active);
   border-color: var(--accent);
