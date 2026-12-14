@@ -532,6 +532,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
 
   element.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
+    // On the title screen a click or tap anywhere (not on another control) is the Start button.
+    if (phase === 'title' && !isBooting() && !dialog.open && (!button || button.dataset.start !== undefined)) { start(); return; }
     if (!button || button.disabled || !element.contains(button)) return;
     if (button.closest('dialog, .game-audio, .bridge-labels')) return;
     if (button.closest('.bridge-stations') && !button.dataset.station) return;
