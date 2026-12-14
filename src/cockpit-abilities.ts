@@ -24,7 +24,7 @@ export const COCKPIT_ABILITIES: readonly AbilityUpgrade[] = COCKPIT_ABILITY_IDS.
 export const isCockpitAbility = (id: string): id is CockpitAbilityId => (COCKPIT_ABILITY_IDS as readonly string[]).includes(id);
 export const cockpitAbility = (id: CockpitAbilityId) => COCKPIT_ABILITIES[COCKPIT_ABILITY_IDS.indexOf(id)];
 
-/** How a key is drawn: lit and pressable, dark (locked, cooling down, unaffordable), or selected (sunk, purple). */
+/** How a shown key is drawn: lit and pressable, dark (cooling down, unaffordable), or selected (sunk, purple). Locked keys are hidden. */
 export type KeyLook = 'available' | 'unavailable' | 'selected';
 
 /** What an ability key shows now. */

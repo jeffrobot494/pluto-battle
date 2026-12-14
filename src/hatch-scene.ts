@@ -148,6 +148,8 @@ export class HatchScene implements ForegroundLayer {
       this.abilityKeys.set(id, { node, material, rest: node.position.clone(), color: material.color.clone(), emissive: material.emissive.clone(),
         box: new THREE.Box3().setFromObject(node) });
       this.setAbilityKey(id, 'unavailable', false, 1);
+      // Hidden until the deploy controls know the player has bought it.
+      node.visible = false;
     }
 
     this.launch = model.getObjectByName('launch');
@@ -199,11 +201,20 @@ export class HatchScene implements ForegroundLayer {
     }
   }
 
-  /** Each ability key's box on the canvas (CSS pixels), from the pilot camera; keys off screen are left out. */
+  /** Shows or hides ability key `id`'s keycap (a key the player has not bought leaves its socket empty). */
+  showAbilityKey(id: CockpitAbilityId, shown: boolean) {
+    const key = this.abilityKeys.get(id);
+    if (!key || key.node.visible === shown) return;
+    key.node.visible = shown;
+    if (!shown && this.spillOwner === id) { this.spill.intensity = 0; this.spillOwner = undefined; }
+  }
+
+  /** Each shown ability key's box on the canvas (CSS pixels), from the pilot camera; keys off screen are left out. */
   keySpots(width: number, height: number): KeySpot[] {
     this.aim(width / height);
     const spots: KeySpot[] = [], corner = new THREE.Vector3();
-    for (const [id, { box }] of this.abilityKeys) {
+    for (const [id, { box, node }] of this.abilityKeys) {
+      if (!node.visible) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, behind = false;
       for (let i = 0; i < 8; i++) {
         corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera);
@@ -218,11 +229,12 @@ export class HatchScene implements ForegroundLayer {
     return spots;
   }
 
-  /** The ability key drawn under a canvas point (CSS pixels), or undefined. */
+  /** The shown ability key drawn under a canvas point (CSS pixels), or undefined. */
   pickKey(x: number, y: number, width: number, height: number): CockpitAbilityId | undefined {
-    if (!this.abilityKeys.size) return undefined;
+    const nodes = [...this.abilityKeys.values()].map(key => key.node).filter(node => node.visible);
+    if (!nodes.length) return undefined;
     this.ray(x, y, width, height);
-    const hit = this.raycaster.intersectObjects([...this.abilityKeys.values()].map(key => key.node), true)[0];
+    const hit = this.raycaster.intersectObjects(nodes, true)[0];
     for (let node: THREE.Object3D | null = hit?.object ?? null; node; node = node.parent) {
       if ((COCKPIT_ABILITY_IDS as readonly string[]).includes(node.name)) return node.name as CockpitAbilityId;
     }

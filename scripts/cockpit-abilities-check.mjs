@@ -1,8 +1,8 @@
 // Local check for the cockpit's command ability keys (src/cockpit-abilities.ts, src/hatch-scene.ts, src/hatch-deploy.ts)
 // on a live campaign mission. Needs the dev server: `npx vite --port 5287 --host 127.0.0.1` (or set HATCH_ORIGIN);
 // `--ramp` for builds with LOOP_PRESENTATION.hatchCampaign off. Writes screenshots to artifacts/pluto-loop/cockpit/abilities/.
-// Checks: the three keys are on screen (portrait and a wide desktop window) with tap areas over them; locked keys stay
-// dark and refuse; once unlocked and funded a key selects (sinks, purple) without moving the X or launching; a second
+// Checks: keys not bought in the Armory are hidden with no tap area; bought keys are on screen (portrait and a wide
+// desktop window) with tap areas over them; once unlocked and funded a key selects (sinks, purple) without moving the X or launching; a second
 // tap deselects; a ground tap casts through the battle's purchase path (credits charged, cooldown started, back to
 // soldier targeting) for each of plasma, smoke and beam; a key on cooldown refuses.
 import { mkdirSync } from 'node:fs';
@@ -32,20 +32,30 @@ try {
     document.querySelectorAll('.hint-overlay').forEach(layer => { layer.style.visibility = 'hidden'; });
     window.__cockpitEvents = [];
     document.addEventListener('cockpit', event => window.__cockpitEvents.push(event.detail));
-    // Nothing unlocked yet: the keys start dark.
+    // Nothing bought in the Armory yet: the keys are not on the console.
     const attempt = window.__mission.attempt;
     for (const id of ['plasma', 'smoke', 'teleport']) attempt.allowed.delete(id);
   });
   await page.waitForTimeout(800);
+  for (const id of ['plasma', 'smoke', 'teleport']) check(!(await keyBox(page, id)), `locked ${id} key is hidden, with no tap area`);
+  await shot(page, 'locked');
+  await page.evaluate(() => { for (const id of ['plasma', 'smoke', 'teleport']) window.__mission.hatch.pressKey(id); });
+  let s = await state(page);
+  check(s.ability === null && !s.events.some(e => e.ability), 'a locked key ignores its number-key press');
+
+  // Bought: the keys appear, each with a tap area.
+  await page.evaluate(() => { const a = window.__mission.attempt; for (const id of ['plasma', 'smoke', 'teleport']) a.allowed.add(id); });
+  await page.waitForTimeout(400);
   for (const id of ['plasma', 'smoke', 'teleport']) {
     const box = await keyBox(page, id);
-    check(!!box && box.x > 0 && box.x < 390 && box.y > 0 && box.y < 844 && box.w >= 36 && box.h >= 48, `${id} key has an on-screen tap area (${box && `${box.x.toFixed(0)},${box.y.toFixed(0)} ${box.w.toFixed(0)}x${box.h.toFixed(0)}`})`);
+    check(!!box && box.x > 0 && box.x < 390 && box.y > 0 && box.y < 844 && box.w >= 36 && box.h >= 48, `${id} key appears once bought, with an on-screen tap area (${box && `${box.x.toFixed(0)},${box.y.toFixed(0)} ${box.w.toFixed(0)}x${box.h.toFixed(0)}`})`);
   }
-  await shot(page, 'locked');
-  const locked = await keyBox(page, 'plasma');
-  await page.mouse.click(locked.x, locked.y); await page.waitForTimeout(200);
-  let s = await state(page);
-  check(s.ability === null && s.events.some(e => e.type === 'denied' && e.ability === 'plasma'), 'a locked key refuses and stays dark');
+  // Only one bought: the other two stay hidden.
+  await page.evaluate(() => { const a = window.__mission.attempt; a.allowed.delete('plasma'); a.allowed.delete('teleport'); });
+  await page.waitForTimeout(400);
+  check(!!(await keyBox(page, 'smoke')) && !(await keyBox(page, 'plasma')) && !(await keyBox(page, 'teleport')), 'only the bought key shows');
+  await shot(page, 'smoke-only');
+  await state(page);
 
   // Set the X and send one soldier, so the battle clock runs.
   const ground = await groundPoint(page);

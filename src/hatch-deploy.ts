@@ -271,7 +271,8 @@ export class HatchDeploy {
 
   /** A press on ability key `id`: selects it, deselects it if it was selected, or says why it cannot be used. */
   pressKey(id: CockpitAbilityId) {
-    if (this.ended || !this.ready) return;
+    // A key the player has not bought in the Armory is not on the console at all.
+    if (this.ended || !this.ready || this.keyState(id).locked) return;
     if (!this.host.canAct()) { this.deny('Resume the battle to use abilities.', this.keyAnchor(id), id); return; }
     this.stop();
     const action = this.abilities.press(this.keyState(id, true)), upgrade = cockpitAbility(id);
@@ -323,6 +324,9 @@ export class HatchDeploy {
   private drawKeys() {
     for (const [id, button] of this.keys) {
       const state = this.keyState(id), look = this.ended ? 'unavailable' : keyLook(state, this.abilities.selected), upgrade = cockpitAbility(id);
+      // Keys appear once bought in the Armory.
+      this.scene.showAbilityKey(id, !state.locked);
+      if (state.locked) { button.hidden = true; continue; }
       this.scene.setAbilityKey(id, look, this.keyDown?.id === id && !this.ended, this.ended ? 0 : state.charge);
       button.setAttribute('aria-pressed', String(look === 'selected'));
       button.setAttribute('aria-disabled', String(!state.ok && look !== 'selected'));
