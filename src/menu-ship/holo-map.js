@@ -36,12 +36,12 @@ const SLOT_BY_ID = {
   '1091126003-1581441682-141015587-1023341455': 4, // Ancient Terra
 };
 const FALLBACK_SLOTS = [6, 3, 1, 5, 7, 4, 2];
-// Where each slot's planet stands, when not its own authored spot: slot -> the slot whose spot it takes. Pluto (6) and
-// Epsilon IV (5) take the two spots on the commander's side of the table (rust 2, gas giant 7), so they are the nearest
-// worlds when the room camera comes to rest; rust and the gas giant go to their old spots at the back.
-const SPOT_OF = { 6: 2, 2: 6, 5: 7, 7: 5 };
-// Then pulled further toward the commander (map -z), so Epsilon IV is ahead of the earth beside it.
-const SPOT_NUDGE_Z = { 5: -0.35 };
+// Pluto (6) and Epsilon IV (5) are moved off their authored spots to the commander's edge of the table (map -z), so
+// they are the nearest worlds when the room camera comes to rest; every other planet keeps its authored spot.
+// Slot -> centre, in the room's map space (the authored spots' frame).
+// Pluto and Epsilon IV are also drawn a little larger than their authored planets (scale about their centre).
+const GROW = { 6: 1.3, 5: 1.3 };
+const MOVED_SPOT = { 6: [-0.42, 2.45, -1.25], 5: [0.22, 2.55, -1.4] };
 /** Slots repainted in code (the authored mesh is a plain ball): slot number -> look. */
 const SLOT_LOOK = { 4: 'radioactive', 5: 'ore', 6: 'pluto' };
 const MODE_SECONDS = 0.8;
@@ -457,11 +457,6 @@ export function createHoloMap(root, { holoPatch }) {
 
   // Reuse the original spheres, continents, bands, rings and halos from the room GLB.
   // Keep the authored orientation so the red planet sits on the commander’s side of the table.
-  const spots = new Map(FALLBACK_SLOTS.map(number => [number, authoredSpot(number)]));
-  function authoredSpot(number) {
-    const body = map.getObjectByName(`map-planet${number}-bob`)?.children.find(mesh => mesh.name.startsWith(`ccmp_p${number}_`));
-    return body ? new THREE.Box3().setFromObject(body).getCenter(new THREE.Vector3()) : null;
-  }
   const authoredPlanets = new Map(FALLBACK_SLOTS.map(number => [number, authoredPlanet(number)]));
   function authoredPlanet(number) {
     const bob = map.getObjectByName(`map-planet${number}-bob`);
@@ -489,16 +484,21 @@ export function createHoloMap(root, { holoPatch }) {
       const ore = oreParts(body.geometry, body.material, parts[at].matrix, radius * ORE_SCALE, holoPatch);
       parts.splice(at, 1, ...ore);
       // Sits lower than its authored spot, which left it floating alone above the others.
-      if (!SPOT_OF[number]) origin.y -= ORE_DROP;
-      return { origin: spotOrigin(number, origin), radius: radius * ORE_SCALE, parts };
+      if (!MOVED_SPOT[number]) origin.y -= ORE_DROP;
+      return grown(number, { origin: spotOrigin(number, origin), radius: radius * ORE_SCALE, parts });
     }
-    return { origin: spotOrigin(number, origin), radius, parts };
+    return grown(number, { origin: spotOrigin(number, origin), radius, parts });
+  }
+  function grown(number, planet) {
+    const k = GROW[number];
+    if (!k) return planet;
+    const scale = new THREE.Matrix4().makeScale(k, k, k);
+    for (const part of planet.parts) part.matrix.premultiply(scale);
+    planet.radius *= k;
+    return planet;
   }
   function spotOrigin(number, origin) {
-    const spot = spots.get(SPOT_OF[number]);
-    const at = spot ? spot.clone() : origin;
-    at.z += SPOT_NUDGE_Z[number] ?? 0;
-    return at;
+    return MOVED_SPOT[number] ? map.localToWorld(origin.fromArray(MOVED_SPOT[number])) : origin;
   }
   map.traverse(o => { if (o.isMesh && DECORATIVE.test(o.name)) o.visible = false; });
 
