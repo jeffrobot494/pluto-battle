@@ -141,7 +141,8 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   group.traverse(o => {
     if (!o.isMesh) return;
     let m = o.material;
-    m.flatShading = true;
+    // Keep the model's baked normals. Screen derivatives on its thin edges can
+    // feed non-finite colors into bloom as the entry camera sweeps past them.
     if (HOLO_BODY.test(o.name)) { m = o.material = holoPatch(m.clone(), /^ccmp_(sun|beard|eyes)/.test(o.name) ? 0.3 : 1); holoMeshes++; }
     if (m.name === 'holo') {
       o.material = new THREE.MeshBasicMaterial({ name: 'holo', color: 0xb8ff1a,
@@ -162,7 +163,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   });
   // The map's sun faces the camera and scowls; it and the planets bob (after the holo materials are in place).
   const mapLife = createMapLife(group);
-  // The table is the game's map: real campaign bodies replace the baked decorative planets (holo-map.js).
+  // The table is the game's map: the authored projections serve as campaign destinations (holo-map.js).
   const holoMap = createHoloMap(group, { holoPatch });
   // The ticker ring on the floor round the projector base.
   const projector = group.getObjectByName('projector');

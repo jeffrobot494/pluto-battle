@@ -51,9 +51,9 @@ const SHIP_GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3h
 
 /**
  * The ship menu: the 3D mothership and C&C room (src/menu-ship/ship-scene.js) with a thin 2D layer on top.
- * Title → Start flies in through the C&C window and round the table to the commander's forward view. The hologram table
+ * Title → Start flies through the C&C window into the commander's forward view. The hologram table
  * is the menu: Pluto and every campaign world (system map, route `home`), or one planet's globe and its mission sites
- * (routes `planet` and `mission-details`). Armory, Squad Management and Settings sit in a compact dock.
+ * (routes `planet` and `mission-details`).
  */
 export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
@@ -134,10 +134,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
     scene.on('left', () => { phase = 'title'; fadeNext = true; closeCard(); render(); });
     scene.on('select', selection => {
-      // Labels let touches through to the table; a tap on a label's box (not on a world) picks that label's world.
+      // A tap outside a site marker can still hit its projected label.
       let { kind, id } = selection;
       if (!id) {
-        const label = [...labels.querySelectorAll<HTMLElement>('.bridge-label:not([data-off])')].find(item => {
+        const label = [...labels.querySelectorAll<HTMLElement>('.bridge-label[data-map-kind="site"]:not([data-off])')].find(item => {
           const r = item.getBoundingClientRect();
           return selection.x >= r.left && selection.x <= r.right && selection.y >= r.top && selection.y <= r.bottom;
         });
@@ -167,6 +167,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (phase !== 'title') return;
     journey.checkpoint('start_clicked');
     if (!scene?.enterCommand()) return;
+    const state = controller.state;
+    if (state.screen === 'home') updateMap(state, bridgeBodies(controller, state, visited), undefined, undefined);
     phase = 'entering'; render();
   }
   function leave() {
@@ -304,6 +306,13 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       .sort((a, b) => (a.target?.depth ?? 9) - (b.target?.depth ?? 9));
     for (const { item, target } of order) {
       if (!target || !target.visible || targets.moving || targets.token !== mapToken) { item.dataset.off = ''; continue; }
+      if (target.kind === 'body') {
+        delete item.dataset.off;
+        const diameter = Math.round(Math.max(44, (target.radius - 11) * 2));
+        item.style.width = item.style.height = `${diameter}px`;
+        item.style.transform = `translate(${Math.round(target.x - diameter / 2)}px, ${Math.round(target.y - diameter / 2)}px)`;
+        continue;
+      }
       const w = item.offsetWidth, h = item.offsetHeight;
       const x = Math.max(4, Math.min(labels.clientWidth - w - 4, Math.round(target.labelX - w / 2)));
       let y = Math.round(target.labelY - h);
@@ -340,7 +349,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       ? sites.map(site => `<button type="button" class="bridge-label" data-map-kind="site" data-map-id="${safe(site.id)}" data-status="${site.status}" data-off
           aria-label="${safe(`${site.label}, ${site.statusLabel}`)}">${GLYPHS[site.status]}<span>${safe(site.label)}</span></button>`).join('')
       : bodies.map(body => `<button type="button" class="bridge-label" data-map-kind="body" data-map-id="${safe(body.id)}" data-status="${body.status}" data-off
-          aria-label="${safe(`${body.label}, ${body.statusLabel}${body.here ? ', ship is here' : ''}`)}">${GLYPHS[body.status]}<span>${safe(body.label)}<small>${body.here ? `${SHIP_GLYPH} Ship here` : safe(body.statusLabel)}</small></span></button>`).join('');
+          aria-label="${safe(`${body.label}, ${body.statusLabel}${body.here ? ', ship is here' : ''}`)}"></button>`).join('');
     if (html === labelKey) return;
     labelKey = html;
     labels.innerHTML = html;
@@ -453,11 +462,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     } else if (!planetId && bodies.length === 1) {
       panel = '<section class="bridge-card holo"><p>No worlds are charted yet. New campaigns will appear on this table.</p></section>';
     }
-    const dock = `<nav class="ship-main-menu bridge-dock" aria-label="Ship">
-      ${planetId && sites && sites.length > 1 ? '<button type="button" class="holo" data-next-site aria-label="Next site">Next site ›</button>' : ''}
-      <button type="button" class="holo" data-go="armory">Armory</button>
-      <button type="button" class="holo" data-go="squads">Squads</button>
-      <button type="button" class="holo" data-go="settings" aria-label="Settings">Settings</button></nav>`;
+    const dock = planetId && sites && sites.length > 1
+      ? '<nav class="ship-main-menu bridge-dock" aria-label="Mission sites"><button type="button" class="holo" data-next-site aria-label="Next site">Next site ›</button></nav>'
+      : '';
     return { html: `${bar(title, state, true, subtitle)}${panel || jumping ? '' : incomeNotice(state)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
   }
 

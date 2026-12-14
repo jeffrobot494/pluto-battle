@@ -1,6 +1,6 @@
 # Observed implementation style
 
-The December 13 campaign capture starts above faceted Pluto and moves into a forward bridge view. The lime hologram is the campaign navigation, with the occupied world marked separately. In live deployment the dark cockpit frames the battlefield and the landing X. Compact results keep most of the battlefield open, and the capture receipt lists immediate gold currency and hourly contributions over the globe.
+The title faces the mothership’s bow with faceted Pluto behind it. Start flies through the bridge windows to the commander’s forward view. The system map uses the seven authored planet models and the room’s authored arrangement, with the red planet on the commander’s side of the table. The pale ash model represents Pluto, and two planets serve as background scenery. A small purple mothership floats beside the occupied world. The bridge shows Next site when a planet has multiple missions. Planet names and status appear in the selection cards. In live deployment the dark cockpit frames the battlefield and the landing X. Compact results keep most of the battlefield open, and the capture receipt lists immediate gold currency and hourly contributions over the globe.
 
 This guide describes the captured working tree. Open the linked images; prose and color tokens alone do not establish the look. See [coverage](coverage.md) for scope and [verification](verification.json) for source hashes.
 
@@ -34,7 +34,7 @@ The default brown/red enemy is **not universal in current code**. Actual [biome 
 
 ## Ship and interface
 
-The current [title](screens/title.png) shows the angular mothership in space beneath stacked ivory vector lettering, a green orbital planet emblem and a thin green underline. The approved logo is [font-independent SVG geometry](../../src/assets/plutonian-tactics-logo.svg); its [planet symbol](../../src/assets/planet-symbol.svg) is also available separately. The [main menu](screens/main-menu.png) is inside Command & Control around a bright solar-system hologram, with dark plum structural masses, lime light and gold accents. The [hangar](screens/squads-selected.png) is sparse, with broad dark surfaces and luminous strips.
+The current [title](screens/pluto-loop-title.png) shows the angular mothership in space beneath stacked ivory vector lettering, a green orbital planet emblem and a thin green underline. The approved logo is [font-independent SVG geometry](../../src/assets/plutonian-tactics-logo.svg); its [planet symbol](../../src/assets/planet-symbol.svg) is also available separately. The [main menu](screens/pluto-loop-bridge.png) is inside Command & Control around a bright solar-system hologram, with dark plum structural masses, lime light and gold accents. The [hangar](screens/squads-selected.png) is sparse, with broad dark surfaces and luminous strips.
 
 The current shared UI is **lime holographic**, not the teal panel scheme in older bridge references. `src/holo-theme.css` defines lime `#b8ff1a`, pale ink `#efffd0`, dim ink `#c3d8a0`, green-black translucent fill `#071003e0`, active fill `#2a4a08`, gold money `#f1cf91` and threat `#ff9a7a`. Panels have fine scanlines, rim glow and restrained flicker/sweep animation; reduced-motion screenshots retain the static texture but do not document animation timing.
 

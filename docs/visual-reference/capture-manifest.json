@@ -1772,22 +1772,22 @@
     },
     {
       "file": "screens/pluto-loop-title.png",
-      "note": "Exterior over Pluto with the mothership, Sun, and Start",
-      "url": "/?frontend=ship",
+      "note": "The bow of the mothership framed against Pluto above Start",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
       "viewport": {
         "width": 390,
         "height": 844
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "targeted standalone Chromium browser-test capture"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {
       "file": "screens/pluto-loop-bridge.png",
-      "note": "Forward bridge pose over Pluto and interactive campaign map",
+      "note": "Forward bridge with the seven authored planets and the red planet on the commander’s side of the table",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
@@ -1795,14 +1795,14 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "targeted standalone Chromium browser-test capture"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {
       "file": "screens/pluto-loop-bridge-desktop.png",
-      "note": "Forward bridge at 1280 × 800",
+      "note": "The rotated planet arrangement as seen from the forward bridge at 1280 × 800",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 1280,
@@ -1810,14 +1810,14 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "targeted standalone Chromium browser-test capture"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {
       "file": "screens/pluto-loop-locked-preview.png",
-      "note": "Locked world preview explains the Epsilon IV requirement",
+      "note": "Locked Zenovia IV preview explains the Epsilon IV requirement",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
@@ -1825,14 +1825,14 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "targeted standalone Chromium browser-test capture"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {
       "file": "screens/pluto-loop-planet-preview.png",
-      "note": "Epsilon IV preview before travel",
+      "note": "Epsilon IV preview over the rotated system map while the ship remains at Pluto",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
@@ -1840,14 +1840,14 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "targeted standalone Chromium browser-test capture"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {
       "file": "screens/pluto-loop-globe.png",
-      "note": "Epsilon IV globe with the single authored site",
+      "note": "Epsilon IV globe with its single authored site",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
@@ -1855,9 +1855,9 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "targeted standalone Chromium browser-test capture"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {
@@ -1877,7 +1877,7 @@
     },
     {
       "file": "screens/pluto-loop-globe-two-sites.png",
-      "note": "Epsilon IV globe in the two-site test catalog",
+      "note": "Epsilon IV fixture globe with two sites and the Next site control",
       "url": "/?frontend=ship&catalog=epsilon-two-site",
       "viewport": {
         "width": 412,
@@ -1885,9 +1885,9 @@
       },
       "provenance": {
         "capturedOn": "2026-12-13",
-        "sourceHead": "0fbff219945bdb35690229f1601ceda390583f87",
+        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
         "dirtyIntegration": true,
-        "method": "scripts/pluto-loop-smoke.mjs (standalone Chromium browser-test)"
+        "method": "standalone Vite review and Chromium viewport capture"
       }
     },
     {

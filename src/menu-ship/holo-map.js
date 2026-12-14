@@ -1,18 +1,17 @@
-// The C&C hologram table as the game's map. It replaces the baked decorative planets (ccmp_p1..p7, their halos, the
-// earth's reticle and marker, and the stems that held them) with the real catalog: Pluto as the home marker, every
-// published campaign as a body around the table's sun, a ship marker over the occupied world, and status rings that
-// differ in shape as well as colour. The base, the disc, its rings and text and the animated sun stay.
+// The C&C hologram table uses the authored room planets for the system and binds campaign destinations to them.
+// The base, disc, rings, and animated sun also come from the room. Each campaign opens its own mission globe.
 // On a planet the system shrinks away and that planet grows into a globe over the same table, with one glowing site
 // glyph per mission at a stable latitude and longitude.
 // The table only draws and picks; the 2D frontend owns the cards, and every pick is reported as an id.
 import * as THREE from 'three';
 import { hashString, planetGeometry, plutoGeometry } from './world-bodies.js';
 
-const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE = new THREE.Color(0xf4fff0), GREY = new THREE.Color(0x7d8a80);
+const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE = new THREE.Color(0xf4fff0);
 const DECORATIVE = /^ccmp_(p\d|halo\d|reticle|marker|stems)/;
-const BODY_RADIUS = 0.15, HOME_RADIUS = 0.11, GLOBE_RADIUS = 0.78;
-const SYSTEM_RING = 0.98, HOME_RING = 0.7;
-const HEIGHTS = [0.75, 0.3, 1.1, 0.5, 1.3, 0.2]; // above the disc, by slot, so neighbours don't stack on screen
+const BODY_RADIUS = 0.21, GLOBE_RADIUS = 0.78;
+const SUN_SCALE = 0.5;
+// The pale ash world represents Pluto. The other slots are used in campaign order.
+const PLANET_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 const MODE_SECONDS = 0.8;
 const ease = (x) => x * x * (3 - 2 * x);
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
@@ -28,21 +27,9 @@ function ringMesh(radius, tube, color, { arc = Math.PI * 2, sides = 24, opacity 
   mesh.rotation.x = Math.PI / 2;
   return mesh;
 }
-function dashedRing(radius, color) {
-  const group = new THREE.Group();
-  for (let i = 0; i < 10; i++) {
-    const dash = ringMesh(radius, 0.008, color, { arc: Math.PI * 2 / 10 * 0.5, opacity: 0.7 });
-    dash.rotation.z = i * Math.PI * 2 / 10;
-    group.add(dash);
-  }
-  return group;
-}
-
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
   if (!map) return null;
-  // Hide the decorative destinations; keep disc, rings, ring text, base and sun.
-  map.traverse(o => { if (o.isMesh && DECORATIVE.test(o.name)) o.visible = false; });
   root.updateMatrixWorld(true); // map-life.js has just re-parented the sun under new groups
   const disc = map.getObjectByName('ccmp_disc_holo');
   const sunMesh = map.getObjectByName('ccmp_sun_sungold');
@@ -52,32 +39,64 @@ export function createHoloMap(root, { holoPatch }) {
   const sunBox = sunMesh ? new THREE.Box3().setFromObject(sunMesh) : null;
   const sunHeight = sunBox ? sunBox.getCenter(new THREE.Vector3()).y - discTop : 1.1;
   const sunBob = map.getObjectByName('map-sun-bob');
+  const sunHead = map.getObjectByName('map-sun-head');
+  sunHead?.scale.setScalar(SUN_SCALE);
 
   const group = new THREE.Group();
   group.name = 'holo-map';
   group.position.set(centre.x, discTop, centre.z);
   root.add(group);
   const system = new THREE.Group(); system.name = 'holo-map-system'; group.add(system);
+
+  // Reuse the original spheres, continents, bands, rings and halos from the room GLB.
+  // Keep the authored orientation so the red planet sits on the commander’s side of the table.
+  const authoredPlanets = PLANET_SLOTS.map(number => {
+    const bob = map.getObjectByName(`map-planet${number}-bob`);
+    const body = bob?.children.find(mesh => mesh.name.startsWith(`ccmp_p${number}_`));
+    if (!body) return null;
+    const bounds = new THREE.Box3().setFromObject(body);
+    const origin = bounds.getCenter(new THREE.Vector3());
+    const radius = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5).x;
+    const toOrigin = new THREE.Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z);
+    const parts = bob.children
+      .filter(mesh => mesh.name.startsWith(`ccmp_p${number}`) || mesh.name.startsWith(`ccmp_halo${number}_`))
+      .map(mesh => ({ geometry: mesh.geometry, material: mesh.material, matrix: toOrigin.clone().multiply(mesh.matrixWorld) }));
+    return { origin, radius, parts };
+  });
+  map.traverse(o => { if (o.isMesh && DECORATIVE.test(o.name)) o.visible = false; });
+
   const globeHolder = new THREE.Group(); globeHolder.name = 'holo-map-globe-holder'; globeHolder.position.y = sunHeight + 0.05; group.add(globeHolder);
   const globe = new THREE.Group(); globe.name = 'holo-map-globe'; globeHolder.add(globe);
   globeHolder.visible = false;
 
-  // Ship marker: a lime chevron over the occupied body, with a thin beam down to it.
-  const shipMarker = new THREE.Group(); shipMarker.name = 'holo-map-ship';
-  const chevronMaterial = new THREE.MeshBasicMaterial({ color: LIME, toneMapped: false, transparent: true, opacity: 0.95 });
-  const chevron = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 3), chevronMaterial);
-  chevron.rotation.x = Math.PI; // pointing down at the world
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 4), new THREE.MeshBasicMaterial({ color: LIME, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  shipMarker.add(chevron, beam);
+  // Front silhouette of the mothership: wide faceted hull, raised bridge and landing arms.
+  const shipMarker = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([
+    [-0.18, 0.015], [-0.128, 0.066], [-0.063, 0.080], [-0.035, 0.118], [0.030, 0.118],
+    [0.063, 0.080], [0.128, 0.066], [0.18, 0.015], [0.138, -0.026],
+    [0.105, -0.030], [0.091, -0.089], [0.066, -0.058], [0.052, -0.037],
+    [0.028, -0.043], [0.008, -0.111], [-0.011, -0.111], [-0.030, -0.043],
+    [-0.054, -0.037], [-0.067, -0.058], [-0.091, -0.089], [-0.105, -0.030], [-0.138, -0.026],
+  ].map(([x, y]) => new THREE.Vector2(x, y)))), new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0.85, 0.21, 1.65), toneMapped: false, depthWrite: false,
+  }));
+  shipMarker.name = 'holo-map-ship';
+  shipMarker.visible = false;
   group.add(shipMarker);
 
+  const globeMarker = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 3), new THREE.MeshBasicMaterial({
+    color: LIME, toneMapped: false, transparent: true, opacity: 0.95,
+  }));
+  globeMarker.rotation.x = Math.PI;
+  globeMarker.visible = false;
+  group.add(globeMarker);
+
+  const markerParentRotation = new THREE.Quaternion();
   const bodyMaterials = new Map();
   function holoMaterial(key, build) {
     if (!bodyMaterials.has(key)) bodyMaterials.set(key, build());
     return bodyMaterials.get(key);
   }
-  const baseMaterial = (dim) => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, flatShading: true,
-    emissive: new THREE.Color(0x101808), transparent: dim, opacity: dim ? 0.55 : 1, color: dim ? new THREE.Color(0x8c948c) : new THREE.Color(0xffffff) }), 1);
+  const baseMaterial = () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }), 0.85);
 
   let bodies = [], bodyKey = '', sites = [], siteKey = '', view = null;
   let modeBlend = 0, modeGoal = 0;
@@ -87,51 +106,45 @@ export function createHoloMap(root, { holoPatch }) {
   function disposeGroup(g) {
     for (const child of [...g.children]) { g.remove(child); child.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
   }
-  /** Placement by id: home at the front of the table, campaigns spread over the rest, away from the sun's back. */
-  function layoutBodies(list) {
-    const home = list.filter(b => b.kind === 'home'), others = list.filter(b => b.kind !== 'home')
-      .sort((a, b) => hashString(a.id) - hashString(b.id) || (a.id < b.id ? -1 : 1));
-    const placed = home.map(body => ({ body, angle: Math.PI, ring: HOME_RING, height: 0.18 }));
-    // Two arcs either side of the home slot: [0.95, pi - 0.55] and [pi + 0.55, 2pi - 0.95] (0 is the table's far side).
-    const arcA = Math.PI - 0.55 - 0.95, total = arcA * 2;
-    others.forEach((body, i) => {
-      const s = others.length === 1 ? total * 0.25 : total * (i + 0.5) / others.length;
-      const angle = s < arcA ? 0.95 + s : Math.PI + 0.55 + (s - arcA);
-      placed.push({ body, angle, ring: SYSTEM_RING, height: HEIGHTS[i % HEIGHTS.length] + 0.15 });
-    });
-    return placed;
-  }
   function buildBodies(list) {
     disposeGroup(system);
-    bodies = layoutBodies(list).map(({ body, angle, ring, height }) => {
-      const home = body.kind === 'home', locked = body.status === 'locked' || body.status === 'unavailable';
-      const radius = home ? HOME_RADIUS : BODY_RADIUS;
+    const destinations = [];
+    const count = Math.max(list.length, authoredPlanets.length);
+    for (let i = 0; i < count; i++) {
+      const body = list[i], authored = authoredPlanets[i];
+      if (!body && !authored) continue;
+      const radius = authored?.radius ?? BODY_RADIUS;
       const holder = new THREE.Group();
-      holder.position.set(Math.sin(angle) * ring, height, Math.cos(angle) * ring);
-      const geometry = home ? plutoGeometry(radius, 2) : planetGeometry(radius, body.appearance, hashString(body.id), 2);
-      const mesh = new THREE.Mesh(geometry, holoMaterial(locked ? 'dim' : 'lit', () => baseMaterial(locked)));
-      mesh.rotation.y = home ? Math.PI : 0; // Pluto's heart toward the commander
+      if (authored) {
+        const offset = authored.origin.clone().sub(group.position);
+        holder.position.copy(offset);
+      } else {
+        const extra = i - authoredPlanets.length;
+        holder.position.set(i % 2 ? 0.46 : -0.46, 2.4 + Math.max(0, extra) * 0.47, -0.2);
+      }
+
+      const mesh = new THREE.Group();
       holder.add(mesh);
-      // Status: shape and colour.
-      const marks = new THREE.Group();
-      if (home) marks.add(ringMesh(radius * 1.9, 0.01, WHITE, { sides: 6 }));
-      else if (body.status === 'captured') {
-        marks.add(ringMesh(radius * 1.75, 0.014, GOLD));
-        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.035), new THREE.MeshBasicMaterial({ color: GOLD, toneMapped: false }));
-        crown.position.y = radius + 0.07; marks.add(crown);
-      } else if (body.status === 'in-progress') { marks.add(ringMesh(radius * 1.75, 0.012, LIME, { arc: Math.PI })); marks.add(ringMesh(radius * 1.75, 0.005, LIME, { opacity: 0.35 })); }
-      else if (body.status === 'available') marks.add(ringMesh(radius * 1.75, 0.012, LIME));
-      else marks.add(dashedRing(radius * 1.75, GREY));
-      holder.add(marks);
-      const selection = ringMesh(radius * 2.25, 0.01, WHITE, { opacity: 0 });
-      holder.add(selection);
-      // A thin stem down to the disc, like the baked planets had.
+      if (authored) {
+        for (const part of authored.parts) {
+          const geometry = part.geometry.clone().applyMatrix4(part.matrix);
+          mesh.add(new THREE.Mesh(geometry, part.material));
+        }
+      } else {
+        const geometry = body.appearance ? planetGeometry(radius, body.appearance, hashString(body.id), 2) : plutoGeometry(radius, 2);
+        mesh.add(new THREE.Mesh(geometry, holoMaterial('extra', baseMaterial)));
+      }
+
+      const selection = body ? ringMesh(radius * 2.0, 0.01, WHITE, { opacity: 0 }) : null;
+      if (selection) holder.add(selection);
+      const height = holder.position.y;
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, height, 4), new THREE.MeshBasicMaterial({ color: LIME, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       stem.position.y = -height / 2;
       holder.add(stem);
       system.add(holder);
-      return { id: body.id, body, holder, mesh, marks, selection, radius, phase: hashString(body.id) % 100 / 16 };
-    });
+      destinations.push({ id: body?.id, holder, mesh, selection, radius, x: holder.position.x, phase: i * 2.17 });
+    }
+    bodies = destinations;
   }
 
   function siteGlyph(status) {
@@ -207,7 +220,7 @@ export function createHoloMap(root, { holoPatch }) {
     setView(next, camera) {
       const prevView = view;
       view = next;
-      const key = JSON.stringify(next.bodies.map(b => [b.id, b.kind, b.status, b.appearance]));
+      const key = JSON.stringify(next.bodies.map(b => [b.id, b.appearance]));
       if (key !== bodyKey) { bodyKey = key; buildBodies(next.bodies); }
       const nextGlobe = next.mode === 'globe' && next.globe ? next.globe : null;
       const gKey = nextGlobe ? JSON.stringify([nextGlobe.id, nextGlobe.appearance, nextGlobe.sites.map(s => [s.id, s.status, s.lat, s.lon])]) : '';
@@ -247,6 +260,7 @@ export function createHoloMap(root, { holoPatch }) {
     get globeActive() { return modeGoal === 1 && modeBlend > 0.5; },
     get pose() { return { yaw: wrap(pose.yaw), pitch: pose.pitch }; },
     get modeBlend() { return modeBlend; },
+    get shipLocation() { return shipMarker.visible ? view.location : null; },
     update(camera, dt, motion, t) {
       modeBlend = motion ? THREE.MathUtils.clamp(modeBlend + (modeGoal ? 1 : -1) * dt / MODE_SECONDS, 0, 1) : modeGoal;
       const m = ease(modeBlend);
@@ -267,35 +281,39 @@ export function createHoloMap(root, { holoPatch }) {
         pose.yaw += (pose.yawGoal - pose.yaw) * k; pose.pitch += (pose.pitchGoal - pose.pitch) * k;
       }
       globe.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ');
-      // Bodies: a gentle bob, a pulse on live status rings, a white ring on the selection.
+      // Keep the authored arrangement, tightening only on especially narrow portrait screens.
+      const horizontalSpread = Math.min(1, camera.aspect / 0.54);
       for (const b of bodies) {
-        b.mesh.position.y = motion ? 0.025 * Math.sin(t * 1.3 + b.phase) : 0;
-        b.marks.position.y = b.mesh.position.y;
-        b.mesh.rotation.y += motion ? dt * 0.15 : 0;
-        const pulse = motion ? 1 + 0.06 * Math.sin(t * 3 + b.phase) : 1;
-        b.marks.scale.setScalar(b.body.status === 'available' ? pulse : 1);
+        b.holder.position.x = b.x * horizontalSpread;
+        b.mesh.position.y = motion ? 0.03 * (1 + Math.sin(t * 1.3 + b.phase)) : 0;
+        if (!b.selection) continue;
+        b.selection.position.y = b.mesh.position.y;
         b.selection.material.opacity = b.selected ? 0.9 : 0;
         b.selection.scale.setScalar(b.selected && motion ? 1 + 0.05 * Math.sin(t * 5) : 1);
-        b.holder.scale.setScalar(b.selected ? 1.18 : 1);
+        b.holder.scale.setScalar(b.selected ? 1.08 : 1);
       }
       for (const s of sites) {
         s.tip.scale.setScalar(s.site.status === 'ready' && motion ? 1 + 0.25 * Math.sin(t * 4 + s.phase) : 1);
         s.selection.material.opacity = s.selected ? 0.95 : 0;
         s.g.scale.setScalar(s.selected ? 1.35 : 1);
       }
-      // Ship marker: over the occupied body on the system map, over the globe's north pole on a planet.
-      const at = bodies.find(b => b.id === view?.location);
-      if (m > 0.5) {
-        shipMarker.visible = true;
-        shipMarker.position.set(0, globeHolder.position.y + (GLOBE_RADIUS + 0.22) * globeHolder.scale.y, 0);
-        beam.visible = false;
-      } else if (at) {
-        shipMarker.visible = true;
-        at.holder.getWorldPosition(tmp); group.worldToLocal(tmp);
-        shipMarker.position.set(tmp.x, tmp.y + (at.radius + 0.2 + (motion ? 0.02 * Math.sin(t * 2) : 0)) * system.scale.x, tmp.z);
-        beam.visible = true; beam.scale.y = 0.12; beam.position.y = -0.11;
-      } else shipMarker.visible = false;
-      chevron.rotation.y += motion ? dt * 1.5 : 0;
+      const at = bodies.find(b => b.id && b.id === view?.location);
+      globeMarker.visible = m > 0.5;
+      globeMarker.position.set(0, globeHolder.position.y + (GLOBE_RADIUS + 0.22) * globeHolder.scale.y, 0);
+      globeMarker.rotation.y += motion ? dt * 1.5 : 0;
+      shipMarker.visible = !!at && m <= 0.5;
+      if (shipMarker.visible) {
+        at.mesh.getWorldPosition(tmp);
+        group.worldToLocal(tmp);
+        const scale = system.scale.x;
+        const towardCentre = at.holder.position.x > 0 ? -1 : 1;
+        const bob = motion ? 0.045 * Math.sin(t * 2.3) : 0;
+        shipMarker.position.set(tmp.x + towardCentre * (at.radius + 0.28) * scale, tmp.y + (0.13 + bob) * scale, tmp.z);
+        shipMarker.scale.setScalar(0.72 * scale);
+        shipMarker.quaternion.copy(camera.quaternion);
+        group.getWorldQuaternion(markerParentRotation);
+        shipMarker.quaternion.premultiply(markerParentRotation.invert());
+      }
     },
     /**
      * Pickable things on screen right now (CSS px within `rect`): bodies on the system map, front-facing sites on a globe.
@@ -305,6 +323,7 @@ export function createHoloMap(root, { holoPatch }) {
       const out = [];
       if (modeBlend < 0.5) {
         for (const b of bodies) {
+          if (!b.id) continue;
           b.mesh.getWorldPosition(tmp2);
           const p = project(tmp2, camera, rect);
           // The body's apparent radius in px, from a point on its silhouette.
@@ -331,7 +350,7 @@ export function createHoloMap(root, { holoPatch }) {
       return { x: c.x, y: c.y, radius: Math.hypot(edge.x - c.x, edge.y - c.y) };
     },
     get frame() { return { discTop, discRadius, sunHeight, centre: centre.toArray() }; },
-    get bodies() { return bodies.map(b => b.id); },
+    get bodies() { return bodies.flatMap(b => b.id ? [b.id] : []); },
     get sites() { return sites.map(s => s.id); },
     get focusedSite() { return focusSite?.id ?? null; },
   };

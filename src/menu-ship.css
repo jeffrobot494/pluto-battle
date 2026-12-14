@@ -131,7 +131,7 @@
 }
 
 /* The bridge map: the hologram table is the menu. A bar on top, the room clear in the middle (taps go to the table),
-   a short preview card when something is chosen, and a compact dock for the ship's other rooms. */
+   a short preview card when something is chosen, and a Next site button on globes with multiple missions. */
 .ship-bar h1 small { display: flex; align-items: center; gap: 5px; margin-top: 4px; font: 600 11px/1.1 system-ui, sans-serif; letter-spacing: .08em;
   text-transform: none; color: var(--holo-soft); text-shadow: 0 1px 3px #000; }
 .ship-bar h1 small svg, .bridge-label svg, .bridge-card h2 svg, .bridge-locked svg { width: 12px; height: 12px; flex: none; }
@@ -175,14 +175,14 @@
   font: 800 11px/1.05 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; text-align: left;
   text-shadow: 0 0 6px #b8ff1a88; cursor: var(--cursor-dart, pointer); transition: opacity .15s; will-change: transform; }
 .bridge-label > span { display: grid; gap: 2px; }
-.bridge-label small { display: flex; align-items: center; gap: 3px; font: 600 9.5px/1 system-ui, sans-serif; letter-spacing: .06em; color: var(--holo-soft); text-shadow: none; }
-.bridge-label small svg { width: 9px; height: 9px; }
 .bridge-label[data-off] { opacity: 0; }
 .bridge-label[data-off]:focus-visible { opacity: 1; } /* a far-side site still shows while the globe turns to it */
 .bridge-label:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
 .bridge-label[data-status="captured"], .bridge-label[data-status="won"] { border-color: #ffc23a88; color: #ffe2a0; text-shadow: 0 0 6px #ffc23a88; }
 .bridge-label[data-status="locked"], .bridge-label[data-status="unavailable"] { border-color: #8a948c66; color: #c6ccc7; text-shadow: none; background: #0a0d0bb0; }
-.bridge-label[data-status="home"] { border-color: #f4fff099; }
+/* Planet buttons mirror the 3D targets for keyboard and screen readers. */
+.bridge-label[data-map-kind="body"] { padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
+.bridge-label[data-map-kind="body"][data-off]:focus-visible { opacity: 0; }
 @media (max-height: 600px) {
   .bridge-card { max-height: 66%; }
   .ship-menu-ui[data-map] .ship-bar h1 { font-size: 13px; letter-spacing: .1em; }

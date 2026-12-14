@@ -90,7 +90,7 @@ scene.add(new THREE.Mesh(
   scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
 }
 
-// Outside: Pluto (or the planet the ship has jumped to), the Sun and the jump gate, ahead of the ship (exterior.js).
+// Outside: The occupied planet and the Sun (exterior.js).
 const exterior = createExterior(scene);
 exterior.setWorld({ id: 'pluto' });
 
@@ -280,8 +280,7 @@ const SHIPS = [
       // in metres: the band leans outward), which the room camera is fitted to. Rooms with one can be entered.
       { key: 'command-control', label: 'Command & Control', // the cockpit on the top deck
         interiorFile: 'command-control-interior',
-        interior: { floorY: 22.7, topY: 26.4, centre: [0, 24.4], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 },
-        dive: { point: [0, 24.6, 30.8] } }, // the front of its glowing window band: Start flies the camera in here
+        interior: { floorY: 22.7, topY: 26.4, centre: [0, 24.4], floor: [21.4, 12.4], top: [24, 14], roofLift: 5 } },
       { key: 'front-left', label: 'Deck', deck: true, dive: { point: [-43.63, 0.5, 33.49] } }, // rim block 210-242 degrees: the Deck (working title), whose interior is deck-interior.js
       { key: 'front', label: 'Front block' }, // rim block 258-282 degrees, with the front hangar
       { key: 'front-right', label: 'Front-right block' }, // rim block 300-336 degrees
@@ -576,9 +575,8 @@ resizer.observe(screen);
 resize();
 
 const params = new URLSearchParams(); // the prototype's review options are off in the game
-// The title looks forward over the ship's stern quarter, so Pluto, the gate and the Sun ahead of it are in the shot (and the
-// same ones fill the bridge windows). Idle motion is a slow sway around that angle rather than full laps, so they stay framed.
-const TITLE_ANGLE = -1.2, TITLE_SWAY = 0.32;
+// The title looks back toward the bow, with a small sway to hold the planet in frame.
+const TITLE_ANGLE = 1.40, TITLE_SWAY = 0.10;
 let angle = Number(params.get('angle') ?? TITLE_ANGLE);
 let titleClock = 0;
 
@@ -659,10 +657,10 @@ const target = new THREE.Vector3(), focusWorld = new THREE.Vector3();
 const roomView = { section: null, p: 0, goal: 0, hold: null, radius: MAP_CAMERA.radius, radiusTarget: MAP_CAMERA.radius, azimuth: Math.PI, lookHeight: MAP_CAMERA.lookHeight };
 const mapReady = () => roomView.section?.key === 'command-control' && roomView.p === 1 && roomView.goal === 1;
 // The bridge's forward pose: just ahead of the commander's chair, looking over the hologram table at the windows (+Z),
-// where Pluto, the gate and the Sun are. Arrival, travel and reduced motion all end here.
+// where the current planet is visible. Arrival and travel both end here.
 const FORWARD = { azimuth: Math.PI, radius: 4.6, lookHeight: 3.5 };
 const LOOK_HEIGHT = [1.4, 3.9];
-// A scripted room-camera move (arrival swing, facing the windows before a jump): eases azimuth, radius and look height.
+// Face the windows before a jump, easing azimuth, radius and look height together.
 let settle = null;
 function settleTo(pose, seconds) {
   settle?.resolve(false);
@@ -715,8 +713,8 @@ function leaveRoom() { roomView.goal = 0; }
 // DIVE_SWAP, under the flash, and the interior never has to match the pod's real size.
 const DIVE_SECONDS = 2.4, DIVE_SWAP = 0.6;
 const DIVE_FLASH = { up: [0.55, 0.595], down: [0.625, 0.725] };
-// C&C's interior is built on the boot screen, so its flash only has to hide the camera cut at DIVE_SWAP: a quick blink.
-const COMMAND_FLASH = { up: [0.575, DIVE_SWAP], down: [DIVE_SWAP, 0.6833] }; // ~60 ms in, peaking at the swap, ~200 ms out
+const COMMAND_WINDOW_CROSSING = 0.6;
+const COMMAND_FLASH = { up: [0.575, COMMAND_WINDOW_CROSSING], down: [COMMAND_WINDOW_CROSSING, 0.6833] };
 const dive = { section: null, p: 0, goal: 0, hold: null };
 const interiors = {}; // room key -> interior ({ group, step(dt, aspect), ... }), made on first use
 let interiorView = null;
@@ -815,20 +813,61 @@ function applyDiveExterior(c) {
   const u = 1 - c;
   camera.position.set(0, 0, 0).addScaledVector(diveStart, u * u).addScaledVector(diveCtl, 2 * u * c).addScaledVector(diveEnd, c * c);
 }
-// C&C, after the swap: the room camera starts a little behind its pose, on its own line of sight, and glides in to rest, so the
-// flight to the window and into the room read as one move. Cubic ease-out, so it starts at its fastest (3 * back / time,
-// about 24 m/s) as if carrying on from the flight at the window (about 40 m/s there, more than the room has space to absorb).
-const COMMAND_PUSH_SECONDS = 0.5, COMMAND_PUSH_BACK = 4; // m behind the room camera at the swap
-const pushBack = new THREE.Vector3();
-function applyCommandPush(u) {
-  const section = roomView.section;
-  let back = COMMAND_PUSH_BACK;
-  pushBack.set(0, 0, 1).applyQuaternion(camera.quaternion); // straight back from what it is looking at
-  // Not through the room's wall: the horizontal part of the push stays within the map orbit's clearance.
-  const room = section.roomModel.maxCameraRadius(roomView.azimuth, section.interior.floorY) - roomView.radius;
-  const flat = Math.hypot(pushBack.x, pushBack.z);
-  if (flat > 1e-3) back = Math.min(back, Math.max(0, room) / flat);
-  camera.position.addScaledVector(pushBack, back * Math.pow(1 - u, 3));
+// Meet in an outer front pane, already beside the projector.
+const COMMAND_WINDOW = new THREE.Vector3(7.5, 25.1, 30.6);
+const COMMAND_IN = new THREE.Vector3(-0.82, 0, -0.57).normalize();
+const commandTitlePosition = new THREE.Vector3(), commandTitleRotation = new THREE.Quaternion();
+const commandFacing = new THREE.Quaternion(), commandModel = new THREE.Matrix4();
+let commandPath = null;
+let commandExitPose = null;
+
+function buildCommandPath() {
+  if (!dive.goal) {
+    commandTitlePosition.copy(camera.position);
+    commandTitleRotation.copy(camera.quaternion);
+  }
+  const arrival = commandExitPose ?? mapRoomCamera(dive.section.interior, FORWARD.azimuth, FORWARD.lookHeight, FORWARD.radius);
+  // Use the resting ship transform. Its title-screen hover eases out during the approach.
+  commandModel.copy(shipRoot.matrixWorld).invert().multiply(current.sceneRoot.matrixWorld);
+  const side = commandTitlePosition.clone().applyMatrix4(commandModel.clone().invert()).x < 0 ? -1 : 1;
+  const pane = COMMAND_WINDOW.clone();
+  pane.x *= side;
+  pane.applyMatrix4(commandModel);
+  const inward = new THREE.Vector3(COMMAND_IN.x * side, COMMAND_IN.y, COMMAND_IN.z).transformDirection(commandModel);
+  const end = arrival.position.clone().applyMatrix4(commandModel);
+  const alongside = new THREE.Vector3(4.5 * side, arrival.position.y, 20).applyMatrix4(commandModel);
+  const approach = new THREE.CubicBezierCurve3(commandTitlePosition.clone(),
+    commandTitlePosition.clone().lerp(pane, 0.52), pane.clone().addScaledVector(inward, -4.8), pane);
+  const interior = new THREE.CubicBezierCurve3(pane, pane.clone().addScaledVector(inward, 1.44), alongside, end);
+  // The short approach handle needs finer distance samples than the long fly-in.
+  approach.arcLengthDivisions = 2048;
+  const lead = pane.clone().addScaledVector(inward, 2);
+  const entryFacing = new THREE.Quaternion().setFromRotationMatrix(lookM.lookAt(pane, lead, UP));
+  const finalFacing = new THREE.Quaternion().setFromRotationMatrix(lookM.lookAt(end, arrival.target.clone().applyMatrix4(commandModel), UP));
+  // The interior covers its length with constant deceleration. Convert that
+  // initial speed and acceleration to the approach's normalized distance and time.
+  const timeRatio = COMMAND_WINDOW_CROSSING / (1 - COMMAND_WINDOW_CROSSING);
+  const windowSpeed = 2 * interior.getLength() * timeRatio / approach.getLength();
+  return { approach, interior, lead, entryFacing, finalFacing, windowSpeed, windowAcceleration: -windowSpeed * timeRatio };
+}
+
+function applyCommandDive(progress) {
+  commandPath ??= buildCommandPath();
+  const { approach, interior, lead, entryFacing, finalFacing, windowSpeed, windowAcceleration } = commandPath;
+  if (progress < COMMAND_WINDOW_CROSSING) {
+    const t = progress / COMMAND_WINDOW_CROSSING;
+    const remaining = 1 - t;
+    // Start at rest, then meet the interior with matching speed and acceleration.
+    const distance = t ** 3 * (10 - 15 * t + 6 * t * t
+      - windowSpeed * remaining * (4 - 3 * t) + 0.5 * windowAcceleration * remaining * remaining);
+    approach.getPointAt(distance, camera.position);
+    commandFacing.setFromRotationMatrix(lookM.lookAt(camera.position, lead, UP));
+    camera.quaternion.slerpQuaternions(commandTitleRotation, commandFacing, ease(t));
+  } else {
+    const t = (progress - COMMAND_WINDOW_CROSSING) / (1 - COMMAND_WINDOW_CROSSING);
+    interior.getPointAt(t * (2 - t), camera.position);
+    camera.quaternion.slerpQuaternions(entryFacing, finalFacing, ease(t));
+  }
 }
 // The dive, inside part: from just outside the interior's entry window, through it, then curving up and turning down to the squad
 // camera `pose`. s = 0..1 (ease-out, so it settles).
@@ -1073,7 +1112,7 @@ window.__menu = {
   showInterior(key) { if (key) { dive.section = current.sectionByKey[key]; dive.p = dive.goal = 1; } else { dive.section = null; dive.p = dive.goal = 0; } }, // jump straight inside / back out
   get interior() { return interiorView ? { soldiers: interiorView.soldierCount, squad: interiorView.index, squads: interiorView.layout.formations.length } : null; },
   placeExterior: (spec) => exterior.place(spec),
-  get map() { return { ready: mapReady(), travelling: !!jump, settling: !!settle, world: exterior.worldKey, bodies: holo()?.bodies ?? [], sites: holo()?.sites ?? [], globe: holo()?.globeActive ?? false, pose: holo()?.pose ?? null, frame: holo()?.frame ?? null }; },
+  get map() { return { ready: mapReady(), travelling: !!jump, settling: !!settle, world: exterior.worldKey, shipLocation: holo()?.shipLocation ?? null, bodies: holo()?.bodies ?? [], sites: holo()?.sites ?? [], globe: holo()?.globeActive ?? false, pose: holo()?.pose ?? null, frame: holo()?.frame ?? null }; },
   globeScreen() { const map = holo(), r = screen.getBoundingClientRect(); if (!map) return null; const g = map.globeScreen(camera, { width: r.width, height: r.height }); return { x: g.x + r.left, y: g.y + r.top, radius: g.radius }; },
   mapTargets() { const map = holo(); return map ? map.targets(camera, { width: screen.clientWidth, height: screen.clientHeight }).map(t => ({ ...t, x: t.x + screen.getBoundingClientRect().left, y: t.y + screen.getBoundingClientRect().top })) : []; },
   setOrbit(a, e) { angle = a; if (e !== undefined) elevation = e; lastManual = now(); autoRamp = 0; }, // review aid: hold the title camera at an angle
@@ -1096,9 +1135,6 @@ function syncOccluders(ship) {
   for (const occluder of ship.occluders) occluder.matrix.multiplyMatrices(rootInverse, occluder.userData.source.matrixWorld);
 }
 
-// C&C through its window: the Deck's dive (fly at the window, green flash) whose swap, under full green, puts the camera
-// straight into the room at the end of its own transition (roomView.p = 1). The swap waits, holding the green, until the
-// interior has loaded and compiled, so its loading never shows. Back plays it in reverse.
 // ---------------------------------------------------------------------------------------------
 // The hologram map and travel. The frontend passes immutable view data down (setMap) and gets ids back ('select');
 // everything is tagged with the view's token so a pick made against an older map is recognisably stale.
@@ -1118,12 +1154,12 @@ function pickAt(clientX, clientY) {
   }
   emit('select', { kind: best?.kind ?? null, id: best?.id ?? null, token: mapView.token, x: clientX, y: clientY });
 }
-// Travel: face the windows, charge the gate, warp, swap the world at the warp's peak, settle on the destination.
-// One timeline in seconds per stage; reduced motion skips the gate and the camera move and only fades the warp.
+// Travel: face the windows, warp, and swap the world at the warp's peak.
+// One timeline in seconds per stage; reduced motion only fades the warp.
 const JUMP_STAGES = {
-  normal: { charge: 0.9, warpIn: 0.6, hold: 0.35, warpOut: 0.9 },
-  quick: { charge: 0.2, warpIn: 0.3, hold: 0.15, warpOut: 0.45 },
-  reduced: { charge: 0, warpIn: 0.25, hold: 0.15, warpOut: 0.3 },
+  normal: { warpIn: 0.85, hold: 0.35, warpOut: 0.9 },
+  quick: { warpIn: 0.3, hold: 0.15, warpOut: 0.45 },
+  reduced: { warpIn: 0.25, hold: 0.15, warpOut: 0.3 },
 };
 let jump = null, jumpFov = 0;
 function startJump(world, { quick = false, onPeak } = {}) {
@@ -1140,15 +1176,13 @@ function stepJump(dt) {
   const job = jump;
   if (!job?.running) return;
   job.t += dt;
-  const { charge, warpIn, hold, warpOut } = job.stages, t = job.t;
-  const peak = charge + warpIn, end = peak + hold + warpOut;
-  const chargeAmount = charge ? Math.min(1, t / charge) * (1 - windowOf(t, [peak + hold, end])) : 0;
-  const warp = windowOf(t, [charge, peak]) * (1 - windowOf(t, [peak + hold, end]));
-  exterior.setCharge(chargeAmount);
+  const { warpIn, hold, warpOut } = job.stages, t = job.t;
+  const peak = warpIn, end = peak + hold + warpOut;
+  const warp = windowOf(t, [0, peak]) * (1 - windowOf(t, [peak + hold, end]));
   exterior.setWarp(warp);
   jumpFov = job.reduced ? 0 : 9 * warp;
   if (!job.swapped && t >= peak) { job.swapped = true; exterior.setWorld(job.world); job.onPeak?.(); }
-  if (t >= end) { exterior.setCharge(0); exterior.setWarp(0); jumpFov = 0; jump = null; job.resolve(true); }
+  if (t >= end) { exterior.setWarp(0); jumpFov = 0; jump = null; job.resolve(true); }
 }
 function stepSettle(dt) {
   if (!settle) return;
@@ -1166,6 +1200,10 @@ function enterCommand() {
   const section = current.sectionByKey?.['command-control'];
   if (!section || dive.section || roomView.section) return false;
   void ensureRoom(section);
+  commandTitlePosition.copy(camera.position);
+  commandTitleRotation.copy(camera.quaternion);
+  commandPath = null;
+  commandExitPose = null;
   dive.section = section; dive.p = 0; dive.goal = 1;
   spin = 0; selected = null; setView('orbit');
   return true;
@@ -1174,21 +1212,27 @@ function leaveCommand() {
   const section = roomView.section;
   if (jump || settle) return false;
   if (!section || dive.section || !mapReady()) return false;
+  commandExitPose = mapRoomCamera(section.interior, roomView.azimuth, roomView.lookHeight, roomView.radius);
+  commandPath = null;
   dive.section = section; dive.p = 1; dive.goal = 0;
   return true;
 }
 function stepCommandDive() {
   const s = dive.section;
-  if (dive.goal === 1 && !s.roomModel) dive.p = Math.min(dive.p, DIVE_SWAP - 0.001); // full green until the room is ready
-  const inside = dive.p >= DIVE_SWAP;
-  if (inside && roomView.section !== s) { enterRoom(s); roomView.p = 1; }
+  if (dive.goal === 1 && !s.roomModel) dive.p = Math.min(dive.p, COMMAND_WINDOW_CROSSING - 0.001);
+  const inside = dive.p >= COMMAND_WINDOW_CROSSING;
+  if (inside && roomView.section !== s) {
+    enterRoom(s);
+    Object.assign(roomView, FORWARD);
+    roomView.radiusTarget = FORWARD.radius;
+    roomView.p = 1;
+  }
   else if (!inside && roomView.section === s) { roomView.section = null; roomView.p = roomView.goal = 0; selected = null; }
   if (dive.p === 1 && dive.goal === 1) {
     dive.section = null; dive.p = dive.goal = 0;
-    // In through the window (facing the back of the room), then round the table to the commander's forward view.
-    void settleTo(FORWARD, ARRIVAL_SWING_SECONDS).then((done) => { if (done && !disposed) emit('arrived'); });
+    emit('arrived');
   }
-  else if (dive.p === 0 && dive.goal === 0) { dive.section = null; emit('left'); }
+  else if (dive.p === 0 && dive.goal === 0) { dive.section = null; commandExitPose = null; emit('left'); }
 }
 
 const ROOM_ORBIT_SPEED = 2 * Math.PI / 150; // rad/s: one lap of the map in two and a half minutes
@@ -1196,7 +1240,6 @@ const ROOM_ORBIT_HOLD_SECONDS = 4; // after a manual drag of the room camera
 // The room is the game's menu now: the camera holds the forward view (the windows show where the ship is) and only moves
 // when the player drags or the ship travels. The slow lap is kept for review (set true).
 const ROOM_AUTO_ORBIT = false;
-const ARRIVAL_SWING_SECONDS = 1.7;
 const roomReduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const smoothRamp = (x) => x * x * (3 - 2 * x);
 let roomOrbitRamp = 0;
@@ -1214,7 +1257,8 @@ function frame() {
     if (roomView.p === 0 && roomView.goal === 0) { roomView.section = null; selected = null; } // fully back out: the ship view is free again
   }
   if (dive.section) {
-    dive.p = dive.hold ?? THREE.MathUtils.clamp(dive.p + (dive.goal ? 1 : -1) * dt / DIVE_SECONDS, 0, 1);
+    const skip = dive.section.interior && roomReduceMotion?.matches;
+    dive.p = dive.hold ?? (skip ? dive.goal : THREE.MathUtils.clamp(dive.p + (dive.goal ? 1 : -1) * dt / DIVE_SECONDS, 0, 1));
     if (dive.section.interior) stepCommandDive();
     else {
       const inside = dive.p >= DIVE_SWAP;
@@ -1224,6 +1268,7 @@ function frame() {
   }
   const dp = dive.section ? dive.p : 0;
   const rp = roomView.section ? roomView.p : 0;
+  const commandDive = !!dive.section?.interior;
   stepSettle(dt);
   stepJump(dt);
   const map = holo();
@@ -1246,7 +1291,7 @@ function frame() {
   const dragging = !!down?.dragging;
   if (!dragging && spin) { angle += spin * dt; spin *= Math.exp(-dt * 4); if (Math.abs(spin) < 0.002) spin = 0; }
   const manualHold = dragging || now() - lastManual < MANUAL_HOLD_SECONDS;
-  if (!params.has('still') && blend === 0 && !manualHold) {
+  if (!commandDive && !params.has('still') && blend === 0 && !manualHold) {
     autoRamp = Math.min(1, autoRamp + dt / 2);
     const r = ease(autoRamp);
     const orbiting = (1 - windowOf(dp, [0, 0.15])) * (1 - windowOf(rp, [0, 0.15])); // the dive stops the orbit
@@ -1307,7 +1352,7 @@ function frame() {
   topbar.style.opacity = String(1 - windowOf(Math.max(rp, dp), [0, 0.3]));
   topbar.style.pointerEvents = rp > 0 || dp > 0 ? 'none' : '';
   overlay.setProgress(dive.section ? (dp >= 0.85 ? 0.8 + 0.2 * windowOf(dp, [0.85, 1]) : 0) : rp);
-  const flashTiming = dive.section?.interior ? COMMAND_FLASH : DIVE_FLASH;
+  const flashTiming = commandDive ? COMMAND_FLASH : DIVE_FLASH;
   flash.style.opacity = String(windowOf(dp, flashTiming.up) * (1 - windowOf(dp, flashTiming.down)));
   idRoot.position.copy(shipRoot.position);
   idRoot.rotation.copy(shipRoot.rotation);
@@ -1347,7 +1392,7 @@ function frame() {
   const interiorPose = interiorView ? interiorView.step(dt, camera.aspect) : null;
   const entryS = dive.section ? 1 - Math.pow(1 - THREE.MathUtils.clamp((dive.p - DIVE_SWAP) / (1 - DIVE_SWAP), 0, 1), 3) : 1;
   const fov = roomView.section ? THREE.MathUtils.lerp(ORBIT_FOV, MAP_CAMERA.fov, windowOf(rp, WINDOWS.camera)) : interiorView ? (interiorOverride?.fov ?? THREE.MathUtils.lerp(ORBIT_FOV, interiorPose.fov, entryS)) : THREE.MathUtils.lerp(ORBIT_FOV, TOP_FOV, k);
-  const kicked = fov + (roomView.section ? jumpFov : 0);
+  const kicked = commandDive ? THREE.MathUtils.lerp(ORBIT_FOV, MAP_CAMERA.fov, windowOf(dp, [0.29, COMMAND_WINDOW_CROSSING])) : fov + (roomView.section ? jumpFov : 0);
   if (camera.fov !== kicked) { camera.fov = kicked; camera.updateProjectionMatrix(); }
   // Interpolate direction and distance separately, keeping the camera off the ship's line of travel.
   const dist = THREE.MathUtils.lerp(orbitPos.length(), topHeight, k);
@@ -1355,9 +1400,9 @@ function frame() {
   camera.up.lerpVectors(orbitUp, current.topUp, k).normalize();
   camera.lookAt(target);
   const swing = windowOf(rp, WINDOWS.camera);
-  if (swing > 0) applyRoomCamera(swing);
-  if (dive.section?.interior && roomView.section === dive.section) applyCommandPush(THREE.MathUtils.clamp((dp - DIVE_SWAP) * DIVE_SECONDS / COMMAND_PUSH_SECONDS, 0, 1)); // gliding in after the swap
-  if (dive.section && !interiorView && dp > 0 && roomView.section !== dive.section) applyDiveExterior(diveApproach(THREE.MathUtils.clamp(dp / DIVE_SWAP, 0, 1))); // flying at the window
+  if (commandDive) applyCommandDive(dp);
+  else if (swing > 0) applyRoomCamera(swing);
+  if (dive.section && !commandDive && !interiorView && dp > 0) applyDiveExterior(diveApproach(THREE.MathUtils.clamp(dp / DIVE_SWAP, 0, 1))); // flying at the window
   if (interiorView) { // the interior's own camera: through the entry window and up to the squad view
     if (interiorOverride) {
       camera.position.copy(interiorOverride.position);
@@ -1378,7 +1423,8 @@ function frame() {
   edgeMaterial.visible = k > 0.01;
   roofEdgeMaterial.opacity = 0.75 * k * (roomView.section?.roof ? THREE.MathUtils.clamp(1 - windowOf(rp, WINDOWS.roof), 0, 1) : 1);
   roofEdgeMaterial.visible = k > 0.01;
-  exterior.update(dt, t, !roomReduceMotion?.matches);
+  const titleWorld = commandDive ? 1 - windowOf(dp, [0.40, 0.82]) : roomView.section || interiorView ? 0 : 1;
+  exterior.update(t, !roomReduceMotion?.matches, titleWorld);
   updateAccentLights(t, params.get('lights') !== '0');
   // The room has neutral local lighting; ease away from the strong pink exterior key, then restore it on Back.
   const roomLight = windowOf(rp, WINDOWS.lights);

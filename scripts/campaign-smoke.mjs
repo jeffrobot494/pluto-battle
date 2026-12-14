@@ -40,18 +40,14 @@ const shipUrl = value => { const url = new URL(value); url.searchParams.set('fro
 /** Ship menu helpers for a page or an iframe's frame locator. */
 const shipMenu = game => {
   const button = (name, exact = true) => game.getByRole('button', { name, exact });
-  const heading = name => game.getByRole('heading', { name, exact: true });
   const planet = id => game.locator(`[data-map-id="${id}"]`);
   return {
-    button, heading, planet,
+    button, planet,
     balance: () => game.locator('.ship-money').textContent(),
     /** The title's Start flies into C&C, where the main menu shows. */
-    async enter() { await button('Start').click(); await game.locator('.bridge-dock').waitFor({ timeout: 30000 }); },
+    async enter() { await button('Start').click(); await game.locator('.bridge-label[data-map-kind="body"]').first().waitFor({ timeout: 30000 }); },
     /** The menu bar's Back (Settings, Armory, planets and missions all have one). */
     back: () => game.locator('.ship-menu-ui [data-back]').click(),
-    /** C&C → Settings → Combat simulator. */
-    async simulator() { await button('Settings').click(); await button('Combat simulator').click(); await button('Start simulation').waitFor(); },
-    async leaveSimulator() { await button('Back to menu').tap(); await heading('Settings').waitFor(); await this.back(); },
   };
 };
 
@@ -105,7 +101,6 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const menu = shipMenu(page);
-    const { button, heading } = menu;
     // Legacy placement remains covered by the button navigation tests. This run uses the live cockpit.
     const url = new URL(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
     url.searchParams.set('catalog', 'epsilon-three-site');
@@ -113,52 +108,18 @@ try {
     assert.equal(await page.locator('[data-map-kind="site"][data-status="won"]').count(), 3);
     await menu.back();
     await menu.planet(primary.id).and(page.locator('[data-status="captured"]')).waitFor();
-    await button('Armory').tap();
-    await heading('Armory').waitFor();
-    await button(/Unlock Smokescreen/, false).tap();
-    await page.locator('.armory-offer').filter({ hasText: 'Smokescreen' }).getByText('Unlocked', { exact: true }).waitFor();
-    await menu.back();
-    await menu.simulator();
-    assert.equal(await page.locator('[data-upgrade="sniper"]').isEnabled(), true);
-    assert.equal(await page.locator('[data-upgrade="rocket"]').isEnabled(), false);
-    assert.equal(await page.locator('[data-upgrade="smoke"]').isEnabled(), true);
-    assert.equal(await page.locator('[data-upgrade="truck"]').isDisabled(), true);
-    assert.deepEqual(await page.evaluate(() => {
-      const { equipment, setEquipment, restartMap } = window.__battle;
-      for (const army of equipment) { army.sniper = 60; army.shotgun = 100; }
-      setEquipment(equipment); restartMap();
-      return window.__battle.sim.equipment.map(army => [army.sniper, army.shotgun]);
-    }), [[60, 0], [60, 0]]);
-    await menu.leaveSimulator();
     assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
     await page.reload();
     await menu.enter();
     assert.equal(await menu.balance(), '100 cr');
     assert.equal(await page.locator('[data-status="captured"]').count(), 0);
-    await button('Armory').tap();
-    await heading('Armory').waitFor();
-    assert.equal(await button(/Unlock Smokescreen/, false).isEnabled(), true, 'The Armory is available before a capture.');
-    await menu.back();
-
-    await menu.simulator();
-    assert.equal(await page.evaluate(() => window.__battle.sim.tick), 0);
-    await button('Battle tuning').tap();
-    await page.locator('#tuning-panel').waitFor();
-    await button('Battle tuning').tap();
-    await page.keyboard.press('1');
-    assert.equal(await page.evaluate(() => window.__battle.upgrade), null, 'A hotkey cannot activate locked gear.');
-    assert.deepEqual(await page.evaluate(() => window.__battle.sim.equipment.map(side => side.sniper)), [0, 0]);
-    await button('Start simulation').tap();
-    await page.waitForFunction(() => window.__battle.sim.tick > 1);
-    await menu.leaveSimulator();
-    assert.equal(await menu.balance(), '100 cr', 'Training leaves the campaign balance unchanged.');
     assert.deepEqual(errors, []);
     await ctx.close();
 
     for (const viewport of [{ width: 320, height: 568 }, { width: 915, height: 412 }]) {
       const phone = await context({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       const screen = await phone.newPage();
-      const { button, heading, planet } = shipMenu(screen);
+      const { button, planet } = shipMenu(screen);
       const inside = async (locator, label) => {
         const box = await locator.boundingBox();
         assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width + .5 &&
@@ -169,20 +130,9 @@ try {
       await button('Start').waitFor({ timeout: 60000 });
       await inside(button('Start'), 'Start');
       await button('Start').press('Enter');
-      await screen.locator('.bridge-dock').waitFor({ timeout: 30000 });
-      const dockButtons = await screen.locator('.bridge-dock button').all();
-      assert.equal(dockButtons.length, 3);
-      let right = 0;
-      for (const item of dockButtons) {
-        const box = await inside(item, 'Ship button');
-        assert.ok(box.width >= 44 && box.height >= 40, 'Ship buttons have a usable touch target.');
-        assert.ok(box.x >= right, 'Ship buttons do not overlap.');
-        right = box.x + box.width;
-      }
-      await button('Armory').tap();
-      await heading('Armory').waitFor();
-      await inside(screen.locator('.ship-continue'), 'Armory Continue');
-      await button('Back').press('Enter');
+      await planet(primary.id).waitFor({ timeout: 30000 });
+      assert.equal(await screen.locator('.bridge-dock button').count(), 0, 'The system map has no dock shortcuts.');
+      await inside(button('Back'), 'Back');
 
       await planet(primary.id).press('Enter');
       const travel = screen.locator('[data-travel]');
@@ -283,7 +233,7 @@ try {
       await menu.button('Start').press('Enter');
       await heading.waitFor();
       await heading.press('Enter');
-      await game.locator('[data-travel]').click();
+      await game.locator('[data-travel]').press('Enter');
       await campaign.waitFor();
     };
     const ui = game.locator('.ship-menu-ui');
@@ -299,16 +249,8 @@ try {
 
     const paddingTop = selector => game.locator(selector).evaluate(node => getComputedStyle(node).paddingTop);
     await menu.back(); await heading.waitFor();
-    await menu.button('Settings').waitFor();
-    await menu.button('Settings').press('Enter');
-    await menu.button('Combat simulator').press('Enter');
-    await menu.button('Start simulation').waitFor();
-    assert.equal(await paddingTop('.simulator-shell'), '0px');
-    await menu.button('Back to menu').press('Enter');
-    await menu.heading('Settings').waitFor();
-    await menu.back();
     await heading.press('Enter');
-    await game.locator('[data-travel]').click();
+    await game.locator('[data-travel]').press('Enter');
     await campaign.press('Enter');
     await game.locator('[data-launch="live"]').press('Enter');
     const mission = game.locator('.mission-battle');
@@ -323,7 +265,7 @@ try {
     assert.deepEqual(hostErrors, []);
     await ctx.close();
   }
-  console.log(process.env.BATTLE_HOST_ONLY ? 'Hosted native/web campaign browser smoke passed.' : 'Three-site capture, simulator, reload, phone layouts and mock hosts passed.');
+  console.log(process.env.BATTLE_HOST_ONLY ? 'Hosted native/web campaign browser smoke passed.' : 'Three-site capture, reload, phone layouts and mock hosts passed.');
 } catch (error) {
   for (const context of browser.contexts()) for (const page of context.pages()) {
     console.log('Campaign failure URL:', page.url());

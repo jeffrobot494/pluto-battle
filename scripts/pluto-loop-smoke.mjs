@@ -13,7 +13,7 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
   try {
     await page.goto(url);
     await page.getByRole('button', {name:'Start', exact:true}).tap();
-    await button('.bridge-dock').waitFor();
+    await button('.bridge-label[data-map-kind=body]').waitFor();
     await shot('bridge');
     await button('[data-map-id="' + starter + '"]').tap({force:true});
     await button('[data-travel]').tap();

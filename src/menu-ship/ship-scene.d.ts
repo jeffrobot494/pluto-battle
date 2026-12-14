@@ -50,7 +50,7 @@ export interface ShipScene {
   focusSite(id: string): void;
   setWorld(world: ExteriorWorld): void;
   /**
-   * Travel: face the windows, charge the gate, warp, swap the world at the peak (then `onPeak`), settle. Resolves true
+   * Travel: face the windows, warp, swap the world at the peak (then `onPeak`), settle. Resolves true
    * once settled, false if another jump replaced it or the scene was disposed. Reduced motion: a short fade only.
    */
   jump(world: ExteriorWorld, options?: { quick?: boolean; onPeak?: () => void }): Promise<boolean>;

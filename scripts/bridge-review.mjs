@@ -28,7 +28,7 @@ const target = async (page, id) => (await targets(page)).find(t => t.id === id);
 const settled = page => page.waitForFunction(() => { const m = window.__menu.map; return m.ready && !m.travelling && !m.settling; }, null, { timeout: 30000 });
 async function enter(page) {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.locator('.bridge-dock').waitFor({ timeout: 30000 });
+  await page.locator('.bridge-label[data-map-kind=body]').first().waitFor({ timeout: 30000 });
   await settled(page);
 }
 /** Draw every pick area (circle) and label box over the page, for the tap-region review frame. */
@@ -61,13 +61,18 @@ try {
       const { context, page } = await open(viewport, 'epsilon-two-site');
       await page.waitForTimeout(1800); await shot(page, '01-exterior-above-pluto');
       await page.getByRole('button', { name: 'Start', exact: true }).click();
-      await page.locator('.bridge-dock').waitFor({ timeout: 30000 });
+      await page.locator('.bridge-label[data-map-kind=body]').first().waitFor({ timeout: 30000 });
       await shot(page, '02-first-settled-interior');
       await settled(page);
       assert.equal(await page.locator('text=Simulate').count(), 0, 'no Simulate on the bridge');
+      const hiddenShortcuts = page.locator('[data-go="armory"], [data-go="squads"], [data-go="settings"]');
+      assert.equal(await hiddenShortcuts.count(), 0, 'the bridge has no Armory, Squads, or Settings shortcut');
       assert.equal(await page.locator('[data-go="campaign"]').count(), 0, 'the old Attack list is gone from the ship');
       const bodies = await page.evaluate(() => window.__menu.map.bodies);
       assert.ok(bodies.includes('pluto') && bodies.includes(EPSILON), 'Pluto and Epsilon IV are on the table');
+      const labels = await page.locator('.bridge-label[data-map-kind="body"]').allTextContents();
+      assert.deepEqual(labels, bodies.map(() => ''), 'system map buttons have no visible labels');
+      assert.equal(await page.evaluate(() => window.__menu.map.shipLocation), 'pluto');
       await page.waitForTimeout(10000); await shot(page, '03-room-after-10s-idle');
       assert.ok(Math.abs(Math.abs((await page.evaluate(() => window.__menu.room.azimuth))) - Math.PI) < 0.1, 'the camera holds the forward view while idle');
       await shot(page, '04-system-map-locks');
@@ -93,6 +98,7 @@ try {
       const e2 = await target(page, EPSILON);
       await page.touchscreen.tap(e2.x, e2.y);
       await page.locator('.bridge-card [data-travel]').waitFor({ timeout: 5000 }).catch(async reason => { await shot(page, 'FAILED-tap'); console.log(JSON.stringify(e2), await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 200), e2)); throw reason; });
+      assert.equal(await page.evaluate(() => window.__menu.map.shipLocation), 'pluto', 'the ship stays over Pluto while previewing');
       await page.waitForTimeout(400); await shot(page, '05-planet-preview');
 
       // Rotate away, then confirm: the camera faces the windows before the jump.
@@ -110,11 +116,8 @@ try {
       const first = (await targets(page)).filter(t => t.visible);
       assert.ok(first.length >= 1, 'the first ready site faces the camera');
 
-      await page.locator('[data-go="settings"]').click();
-      await page.locator('[data-audio]').waitFor();
-      await page.getByRole('button', { name: 'Back' }).click();
-      await page.locator('[data-next-site]').waitFor();
-      assert.ok(await page.evaluate(() => window.__menu.map.globe), 'Settings returns to the same globe');
+      await page.getByRole('button', { name: 'Next site' }).waitFor();
+      assert.equal(await hiddenShortcuts.count(), 0, 'the globe only offers mission navigation in the dock');
 
       // Rear site: turn the globe until the hidden one comes round, then tap it.
       let rear = (await targets(page)).find(t => !t.visible) ?? (await targets(page))[1];
@@ -139,7 +142,7 @@ try {
       await page.locator('.bridge-label[data-map-kind="body"]').first().waitFor();
       await page.waitForTimeout(1200);
       assert.ok((await page.evaluate(() => window.__menu.map.world)).startsWith(EPSILON), 'Back to the system map keeps the ship above Epsilon IV');
-      assert.ok(await page.locator(`.bridge-label[data-map-id="${EPSILON}"] small`, { hasText: 'Ship here' }).count(), 'the ship marker follows the occupied world');
+      assert.equal(await page.evaluate(() => window.__menu.map.shipLocation), EPSILON, 'the ship marker follows the occupied world');
       await shot(page, '09-system-map-ship-at-epsilon');
 
       // Captured: win the starter through the dev console, then the table and its label mark it.
