@@ -116,15 +116,15 @@
       "spawnMargin": 9,
       "emptyVehicles": [
         {
-          "id": "zenobian-tank-near",
-          "kind": "zenobian-tank",
+          "id": "zenobian-truck-near",
+          "kind": "truck",
           "x": -7,
           "z": -16,
           "yaw": 0
         },
         {
-          "id": "zenobian-tank-far",
-          "kind": "zenobian-tank",
+          "id": "zenobian-truck-far",
+          "kind": "truck",
           "x": 17,
           "z": 8,
           "yaw": 0
@@ -300,15 +300,15 @@
       "description": "Three Zenobian platoons were backed into a corner and decided to fight.",
       "emptyVehicles": [
         {
-          "id": "zenobian-tank-near",
-          "kind": "zenobian-tank",
+          "id": "zenobian-truck-near",
+          "kind": "truck",
           "x": -1,
           "z": -10,
           "yaw": 0
         },
         {
-          "id": "zenobian-tank-far",
-          "kind": "zenobian-tank",
+          "id": "zenobian-truck-far",
+          "kind": "truck",
           "x": 23,
           "z": -1,
           "yaw": 3.141592653589793
