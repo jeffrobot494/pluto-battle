@@ -5,11 +5,17 @@
 // The table only draws and picks; the 2D frontend owns the cards, and every pick is reported as an id.
 import * as THREE from 'three';
 import { hashString, planetGeometry, plutoGeometry } from './world-bodies.js';
+import { TEAM_COLORS } from '../config.ts';
 
 const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE = new THREE.Color(0xf4fff0);
 const DECORATIVE = /^ccmp_(p\d|halo\d|reticle|marker|stems)/;
 const BODY_RADIUS = 0.21, GLOBE_RADIUS = 0.78;
 const SUN_SCALE = 0.5;
+// Captured worlds: a camera-facing halo in the player's colour (a perfect circle, unlike the authored tilted orbit rings)
+// with a gold pennant planted on top (the gold of won sites and captured labels). The planet's own colours are washed
+// out so open targets stand out.
+const PLAYER = new THREE.Color(TEAM_COLORS[0]);
+const CAPTURED_DESATURATE = 0.65, CAPTURED_DIM = 0.8;
 // The pale ash world represents Pluto. The other slots are used in campaign order.
 const PLANET_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 const MODE_SECONDS = 0.8;
@@ -26,6 +32,59 @@ function ringMesh(radius, tube, color, { arc = Math.PI * 2, sides = 24, opacity 
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   mesh.rotation.x = Math.PI / 2;
   return mesh;
+}
+/** Pull a colour toward its own grey (by `amount`) and dim it, in place. */
+function washOut(color, amount = CAPTURED_DESATURATE, dim = CAPTURED_DIM) {
+  const grey = color.r * 0.299 + color.g * 0.587 + color.b * 0.114;
+  return color.lerp(new THREE.Color(grey, grey, grey), amount).multiplyScalar(dim);
+}
+function washOutGeometry(geometry) {
+  const colors = geometry.getAttribute('color');
+  if (!colors) return geometry;
+  const c = new THREE.Color();
+  for (let i = 0; i < colors.count; i++) {
+    c.setRGB(colors.getX(i), colors.getY(i), colors.getZ(i));
+    const grey = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+    const k = 1 - CAPTURED_DESATURATE;
+    colors.setXYZ(i, (grey + (c.r - grey) * k) * CAPTURED_DIM, (grey + (c.g - grey) * k) * CAPTURED_DIM, (grey + (c.b - grey) * k) * CAPTURED_DIM);
+  }
+  colors.needsUpdate = true;
+  return geometry;
+}
+/** A washed-out copy of a planet material that keeps its hologram shader patch. */
+function washOutMaterial(material) {
+  const copy = material.clone();
+  copy.onBeforeCompile = material.onBeforeCompile;
+  if (material.customProgramCacheKey) copy.customProgramCacheKey = material.customProgramCacheKey;
+  if (copy.color) washOut(copy.color);
+  if (copy.emissive) washOut(copy.emissive);
+  return copy;
+}
+/** The "captured" marker: halo and pennant, drawn flat and turned to face the camera each frame. */
+function capturedBadge(radius) {
+  const g = new THREE.Group();
+  g.name = 'holo-map-captured-badge';
+  const flat = (color, opacity, blending = THREE.NormalBlending) => new THREE.MeshBasicMaterial({
+    color, toneMapped: false, transparent: true, opacity, blending, depthWrite: false, side: THREE.DoubleSide });
+  const inner = radius * 1.3, outer = radius * 1.4;
+  // A dark backing keeps the halo readable over the lime table.
+  const backing = new THREE.Mesh(new THREE.RingGeometry(inner - 0.012, outer + 0.012, 48), flat(0x050a08, 0.55));
+  backing.renderOrder = 1;
+  const halo = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48), flat(PLAYER, 0.95));
+  halo.renderOrder = 2;
+  g.add(backing, halo);
+  const gold = flat(GOLD, 0.95);
+  const h = Math.max(0.1, radius * 0.75);
+  const pole = new THREE.Mesh(new THREE.PlaneGeometry(0.014, h), gold);
+  pole.position.y = outer + h / 2;
+  const w = h * 0.6;
+  const flag = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([
+    [0, 0], [w, 0], [w * 0.75, -h * 0.2], [w, -h * 0.4], [0, -h * 0.4],
+  ].map(([x, y]) => new THREE.Vector2(x, y)))), gold);
+  flag.position.set(0.007, outer + h, 0);
+  pole.renderOrder = flag.renderOrder = 2;
+  g.add(pole, flag);
+  return g;
 }
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
@@ -98,6 +157,12 @@ export function createHoloMap(root, { holoPatch }) {
   }
   const baseMaterial = () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }), 0.85);
 
+  const washedMaterials = new Map();
+  const washed = (material) => {
+    if (!washedMaterials.has(material)) washedMaterials.set(material, washOutMaterial(material));
+    return washedMaterials.get(material);
+  };
+
   let bodies = [], bodyKey = '', sites = [], siteKey = '', view = null;
   let modeBlend = 0, modeGoal = 0;
   const pose = { yaw: 0, pitch: 0.25, yawGoal: 0, pitchGoal: 0.25, spinYaw: 0, spinPitch: 0 };
@@ -125,14 +190,20 @@ export function createHoloMap(root, { holoPatch }) {
 
       const mesh = new THREE.Group();
       holder.add(mesh);
+      const captured = body?.status === 'captured';
       if (authored) {
         for (const part of authored.parts) {
           const geometry = part.geometry.clone().applyMatrix4(part.matrix);
-          mesh.add(new THREE.Mesh(geometry, part.material));
+          mesh.add(captured ? new THREE.Mesh(washOutGeometry(geometry), washed(part.material)) : new THREE.Mesh(geometry, part.material));
         }
       } else {
         const geometry = body.appearance ? planetGeometry(radius, body.appearance, hashString(body.id), 2) : plutoGeometry(radius, 2);
-        mesh.add(new THREE.Mesh(geometry, holoMaterial('extra', baseMaterial)));
+        mesh.add(new THREE.Mesh(captured ? washOutGeometry(geometry) : geometry, holoMaterial('extra', baseMaterial)));
+      }
+      let badge = null;
+      if (captured) {
+        badge = capturedBadge(radius);
+        mesh.add(badge);
       }
 
       const selection = body ? ringMesh(radius * 2.0, 0.01, WHITE, { opacity: 0 }) : null;
@@ -142,7 +213,7 @@ export function createHoloMap(root, { holoPatch }) {
       stem.position.y = -height / 2;
       holder.add(stem);
       system.add(holder);
-      destinations.push({ id: body?.id, holder, mesh, selection, radius, x: holder.position.x, phase: i * 2.17 });
+      destinations.push({ id: body?.id, holder, mesh, selection, badge, radius, x: holder.position.x, phase: i * 2.17 });
     }
     bodies = destinations;
   }
@@ -220,7 +291,7 @@ export function createHoloMap(root, { holoPatch }) {
     setView(next, camera) {
       const prevView = view;
       view = next;
-      const key = JSON.stringify(next.bodies.map(b => [b.id, b.appearance]));
+      const key = JSON.stringify(next.bodies.map(b => [b.id, b.appearance, b.status === 'captured']));
       if (key !== bodyKey) { bodyKey = key; buildBodies(next.bodies); }
       const nextGlobe = next.mode === 'globe' && next.globe ? next.globe : null;
       const gKey = nextGlobe ? JSON.stringify([nextGlobe.id, nextGlobe.appearance, nextGlobe.sites.map(s => [s.id, s.status, s.lat, s.lon])]) : '';
@@ -283,8 +354,10 @@ export function createHoloMap(root, { holoPatch }) {
       globe.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ');
       // Keep the authored arrangement, tightening only on especially narrow portrait screens.
       const horizontalSpread = Math.min(1, camera.aspect / 0.54);
+      if (bodies.some(b => b.badge)) group.getWorldQuaternion(markerParentRotation).invert();
       for (const b of bodies) {
         b.holder.position.x = b.x * horizontalSpread;
+        if (b.badge) b.badge.quaternion.copy(markerParentRotation).multiply(camera.quaternion);
         b.mesh.position.y = motion ? 0.03 * (1 + Math.sin(t * 1.3 + b.phase)) : 0;
         if (!b.selection) continue;
         b.selection.position.y = b.mesh.position.y;
