@@ -10,7 +10,7 @@ export const MAX_ARMY = 500;
 export const MIN_LEVEL_WIDTH = 12, MAX_LEVEL_WIDTH = 200, MIN_LEVEL_LENGTH = 16, MAX_LEVEL_LENGTH = 260;
 // Walker rollout temporarily shares the existing chassis price; independent pricing remains a content decision.
 const CHASSIS_PRICE = 80;
-export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 30, shotgun: 20, rocket: 45, truck: CHASSIS_PRICE, walker: CHASSIS_PRICE, dozer: CHASSIS_PRICE, jumpjets: 25 };
+export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 10, shotgun: 20, rocket: 45, truck: CHASSIS_PRICE, walker: CHASSIS_PRICE, dozer: CHASSIS_PRICE, jumpjets: 25 };
 export const ENEMY_REWARD = 1;
 export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
 export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number; walkers?: number }

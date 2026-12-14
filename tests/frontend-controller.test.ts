@@ -187,7 +187,7 @@ test('squad commands commit to the campaign and closed or stale screens cannot e
   const snapshot = management!.read();
   assert.deepEqual(snapshot.unlocked, ['sniper']);
   const equipped = await management!.change({ type: 'give-equipment', id: 'managed', item: 'sniper', soldiers: [1] });
-  assert.equal(equipped.credits, snapshot.credits - 30);
+  assert.equal(equipped.credits, snapshot.credits - 10);
   assert.deepEqual(management!.equipmentPreview('managed', [], 'sniper').owners, [1]);
   await f.controller.navigate('campaign');
   await assert.rejects(first.change({ type: 'delete', id: 'managed' }), /closed/);

@@ -21,26 +21,26 @@ test('explicit recipients preserve same-soldier overlap and disjoint selections'
   save = assignSquadEquipment(save, { type: 'remove-equipment', id: 'a', item: 'jumpjets', soldiers: [1, 2] });
   save = assignSquadEquipment(save, { type: 'give-equipment', id: 'a', item: 'jumpjets', soldiers: [3, 4] });
   assert.deepEqual(save.army.soldiers.filter(s => s.inventory & JUMPJET_BIT).map(s => s.id), [3, 4]);
-  assert.equal(save.army.credits, 890);
+  assert.equal(save.army.credits, 930);
   assert.equal(JSON.stringify(fixture()), before, 'source fixture remains unchanged');
 });
 test('partial purchases use stable squad order, leave unfunded soldiers unchanged, and spend stock first', () => {
-  const save = fixture(); save.army.credits = 30; save.equipmentStock = { sniper: 1 };
+  const save = fixture(); save.army.credits = 10; save.equipmentStock = { sniper: 1 };
   const preview = squadEquipmentPreview(save, 'a', [4, 3, 2, 1], 'sniper');
   assert.deepEqual(preview.offered, [1, 2]); assert.deepEqual(preview.unfunded, [3, 4]);
-  assert.equal(preview.fromStock, 1); assert.equal(preview.bought, 1); assert.equal(preview.cost, 30);
+  assert.equal(preview.fromStock, 1); assert.equal(preview.bought, 1); assert.equal(preview.cost, 10);
   const next = assignSquadEquipment(save, { type: 'give-equipment', id: 'a', item: 'sniper', soldiers: [4, 3, 2, 1] });
   assert.equal(next.army.credits, 0); assert.equal(next.equipmentStock?.sniper, 0);
   assert.ok(next.army.soldiers[0].inventory & sniper); assert.equal(next.army.soldiers[2].inventory, rifle);
-  assert.equal(save.army.credits, 30); assert.equal(save.equipmentStock.sniper, 1);
+  assert.equal(save.army.credits, 10); assert.equal(save.equipmentStock.sniper, 1);
 });
 test('already-owned items are never charged twice; Select owners identifies exact recipients', () => {
   let save = fixture();
   save = assignSquadEquipment(save, { type: 'give-equipment', id: 'a', item: 'sniper', soldiers: [1, 3] });
   const preview = squadEquipmentPreview(save, 'a', [1, 2, 3], 'sniper');
-  assert.deepEqual(preview.owners, [1, 3]); assert.equal(preview.owned, 2); assert.equal(preview.cost, 30);
+  assert.deepEqual(preview.owners, [1, 3]); assert.equal(preview.owned, 2); assert.equal(preview.cost, 10);
   save = assignSquadEquipment(save, { type: 'give-equipment', id: 'a', item: 'sniper', soldiers: [1, 3] });
-  assert.equal(save.army.credits, 940);
+  assert.equal(save.army.credits, 980);
 });
 test('removing gear preserves credits and other equipment; stock can be reused in another squad', () => {
   let save = fixture();

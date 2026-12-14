@@ -19,13 +19,13 @@ function fixture() {
 test('duplicate preserves exact equipment overlap and leader position, and charges only the copy', () => {
   const save = fixture(), before = JSON.stringify(save);
   const preview = duplicateSquadPreview(save, 'a');
-  assert.equal(preview.cost, 100);
+  assert.equal(preview.cost, 80);
   const next = duplicateSquad(save, 'a', 'b'), copy = next.squads[1];
   assert.deepEqual(copy.members, [3, 4]);
   assert.equal(copy.leader, 3);
   assert.equal(next.army.soldiers[2].inventory, rifle | rocket);
   assert.equal(next.army.soldiers[3].inventory, rifle | sniper | JUMPJET_BIT);
-  assert.equal(next.army.credits, 900);
+  assert.equal(next.army.credits, 920);
   assert.equal(JSON.stringify(save), before);
   const another = duplicateSquad(next, 'b', 'c');
   assert.equal(another.squads[2].name, 'Alpha copy 2');
@@ -54,7 +54,7 @@ test('duplicate reuses returned and stocked gear before buying, including exact-
   assert.equal(next.equipmentStock?.sniper, 0);
   assert.equal(next.equipmentStock?.rocket, 0);
   assert.equal(next.equipmentStock?.jumpjets, 0);
-  const exact = fixture(); exact.army.credits = 100;
+  const exact = fixture(); exact.army.credits = 80;
   assert.equal(duplicateSquad(exact, 'a', 'b').army.credits, 0);
 });
 test('insufficient recruits and stale/invalid source IDs never create partial squads or spend credits', () => {
@@ -75,7 +75,7 @@ test('shared stock round-trips while invalid counts and item names are rejected'
 });
 test('paid duplicates cost credits; size-only copies are free', () => {
   const save = fixture(), credits = save.army.credits;
-  assert.equal(duplicateSquad(save, 'a', 'b').army.credits, credits - 100);
+  assert.equal(duplicateSquad(save, 'a', 'b').army.credits, credits - 80);
   save.army.credits = 0;
   assert.equal(duplicateSquad(save, 'a', 'b').army.credits, 0);
 });
