@@ -4,7 +4,7 @@
 // glyph per mission at a stable latitude and longitude.
 // The table only draws and picks; the 2D frontend owns the cards, and every pick is reported as an id.
 import * as THREE from 'three';
-import { hashString, planetGeometry, plutoGeometry } from './world-bodies.js';
+import { hashString, planetGeometry, plutoGeometry, plutoMoonGeometry } from './world-bodies.js';
 import { shipOrbitAngle, shipOrbitAxes, shipOrbitFrame } from './ship-orbit.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS } from '../config.ts';
@@ -36,7 +36,7 @@ const SLOT_BY_ID = {
 };
 const FALLBACK_SLOTS = [6, 3, 1, 5, 7, 4, 2];
 /** Slots repainted in code (the authored mesh is a plain ball): slot number -> look. */
-const SLOT_LOOK = { 4: 'radioactive', 5: 'ore' };
+const SLOT_LOOK = { 4: 'radioactive', 5: 'ore', 6: 'pluto' };
 /** The mission-select globe's look per destination id, matching its map slot (world-bodies.js planetGeometry styles). */
 const GLOBE_LOOK_BY_ID = {
   '4123333119-474400363-3153281688-1255250403': { style: 'continents', ocean: '#2472be', ground: '#369d3b', rock: '#277a2c', sky: '#2472be' },
@@ -254,6 +254,24 @@ function radioactivePart(geometry, material, holoPatch) {
   m.needsUpdate = true;
   return { geometry: g, material: m };
 }
+// Pluto as on the title screen: the shared storm-cloud body (world-bodies.js plutoGeometry, the exterior's model) and
+// its frosty moon, in body-origin space, turned so the storm eye faces the bridge camera.
+const PLUTO_YAW = Math.PI + 0.17;
+function plutoMaterial(material, holoPatch) {
+  const m = oreMaterial(material, holoPatch, 0.75, 0);
+  // Lift the dark cobalt bands toward the title shader's ambient so the night side doesn't go black.
+  if (m.emissive) { m.emissive.set(0x0a1430); }
+  return m;
+}
+function plutoParts(material, radius, holoPatch) {
+  const m = plutoMaterial(material, holoPatch);
+  const turn = new THREE.Matrix4().makeRotationY(PLUTO_YAW);
+  const moon = plutoMoonGeometry(radius * 0.16).translate(0.78 * radius * 1.25, 0.82 * radius * 1.25, -0.10 * radius);
+  return [
+    { geometry: plutoGeometry(radius, 5), material: m, matrix: turn },
+    { geometry: moon, material: m, matrix: turn },
+  ];
+}
 // Epsilon IV's ore-world look: a half-size body with a brown and charcoal crust, silver ridge plates and gold flecks,
 // plus a handful of low-poly surface bits (spires, shards, a crater rim, ore nodules). Cloned materials only.
 const ORE_DROP = 0.7;
@@ -423,6 +441,10 @@ export function createHoloMap(root, { holoPatch }) {
     if (SLOT_LOOK[number] === 'radioactive') {
       for (const part of parts) if (part.geometry === body.geometry) Object.assign(part, radioactivePart(part.geometry, part.material, holoPatch));
     }
+    if (SLOT_LOOK[number] === 'pluto') {
+      const at = parts.findIndex(part => part.geometry === body.geometry);
+      parts.splice(at, 1, ...plutoParts(body.material, radius, holoPatch));
+    }
     if (SLOT_LOOK[number] === 'ore') {
       // Half size: shrink every part (halo included) about the body's centre, and the recorded radius with it.
       const shrink = new THREE.Matrix4().makeScale(ORE_SCALE, ORE_SCALE, ORE_SCALE);
@@ -565,10 +587,11 @@ export function createHoloMap(root, { holoPatch }) {
     disposeGroup(globe);
     const look = GLOBE_LOOK_BY_ID[globeView.id], appearance = look ?? globeView.appearance;
     const siteDirs = globeView.sites.map(site => siteDirection(site.lat, site.lon));
-    const geometry = appearance ? planetGeometry(GLOBE_RADIUS, appearance, hashString(globeView.id), look ? 4 : 3, siteDirs) : plutoGeometry(GLOBE_RADIUS, 4);
+    const geometry = appearance ? planetGeometry(GLOBE_RADIUS, appearance, hashString(globeView.id), look ? 4 : 3, siteDirs) : plutoGeometry(GLOBE_RADIUS, 6);
     const material = look
       ? holoMaterial(`globe-${look.style}`, () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true,
         emissive: new THREE.Color(look.style === 'radioactive' ? 0x0a1a02 : 0x000000) }), 0.35))
+      : !appearance ? holoMaterial('globe-pluto', () => plutoMaterial(new THREE.MeshStandardMaterial(), holoPatch))
       : holoMaterial('globe', () => holoPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true, emissive: new THREE.Color(0x0c1206) }), 0.7));
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'holo-map-globe-body';
