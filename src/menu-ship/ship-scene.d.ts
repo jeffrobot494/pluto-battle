@@ -29,7 +29,11 @@ export interface MapTarget { kind: 'body' | 'site'; id: string; x: number; y: nu
 /** `x`/`y`: the tap in client px (so a presenter can map a tap on one of its own labels to that label). */
 export interface MapSelection { kind: 'body' | 'site' | null; id: string | null; token: number | undefined; x: number; y: number }
 /** A menu workstation's screen on screen (CSS px inside the scene element); hidden while a close-up is on. */
-export interface StationTarget { id: StationId; x: number; y: number; visible: boolean }
+export interface StationTarget {
+  id: StationId; x: number; y: number; visible: boolean;
+  /** 0 on screen; -1 / 1 off screen to the left / right (`angle`: radians from straight ahead, + right). */
+  side: -1 | 0 | 1; angle: number;
+}
 export interface MapTargets { list: MapTarget[]; stations: StationTarget[]; token: number | undefined; moving: boolean }
 
 /** The workstations that are menus. */
@@ -63,8 +67,9 @@ export interface ShipScene {
   /**
    * `inPlace`: start the jump wherever the camera is looking (a planet close-up) instead of turning to the windows first.
    * `onPeak` runs while the view is fully covered; if it returns a promise the jump holds there until it settles.
+   * `onBurst` runs as the cover blows open onto the new place.
    */
-  jump(world: ExteriorWorld, options?: { quick?: boolean; inPlace?: boolean; onPeak?: () => void | Promise<unknown> }): Promise<boolean>;
+  jump(world: ExteriorWorld, options?: { quick?: boolean; inPlace?: boolean; onPeak?: () => void | Promise<unknown>; onBurst?: () => void }): Promise<boolean>;
   /** Close-up on a system-map planet (top half in portrait, left half in landscape), or back to the room (null). */
   focusBody(id: string | null, options?: { seconds?: number }): Promise<boolean>;
   /** Close-up on the globe, framed like a planet close-up (`seconds: 0` snaps, e.g. under the jump vortex). */

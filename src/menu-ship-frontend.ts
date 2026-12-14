@@ -7,7 +7,7 @@ import { routeKey } from './frontend-navigation.ts';
 import { DEFAULT_PLANET } from './content.ts';
 import { PLUTO } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
-import { playDeniedSound, playGateSound, playRecruitSound } from './ui-sounds.ts';
+import { playDeniedSound, playJumpBurst, playJumpSound, playRecruitSound } from './ui-sounds.ts';
 import { FEW_TROOPS, hints, type HintScreen } from './hints.ts';
 import { journey } from './analytics.ts';
 import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
@@ -64,7 +64,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   element.innerHTML = `<div class="ship-menu-scene" aria-hidden="true"></div><div class="ship-menu-dim" aria-hidden="true"></div>
     <div class="bridge-labels" role="group" aria-label="Map" hidden></div>
     <div class="bridge-stations" role="group" aria-label="Workstations" hidden>${STATIONS.map(([id, label]) =>
-      `<button type="button" class="bridge-station" data-station="${id}" aria-label="${label}" data-off></button>`).join('')}</div>
+      `<button type="button" class="bridge-station" data-station="${id}" aria-label="${label}" data-off><span aria-hidden="true">${label}</span></button>`).join('')}</div>
     <div class="ship-menu-ui"></div><dialog aria-label="Confirm"></dialog>`;
   host.replaceChildren(element);
   const view = element.querySelector<HTMLElement>('.ship-menu-scene')!;
@@ -230,10 +230,13 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (controller.state.screen !== 'squads') { station = undefined; render(); }
       return;
     }
-    stationOpen = true; fadeNext = true;
-    if (id === 'settings') { settings = true; render(); checkPin(); return; }
+    fadeNext = true;
+    if (id === 'settings') { stationOpen = settings = true; render(); checkPin(); return; }
     await controller.navigate('armory');
-    if (controller.state.screen !== 'armory') { station = undefined; stationOpen = false; render(); }
+    if (disposed || station !== id) return;
+    // Open only once the Armory is showing: the render that leaves it is what closes the workstation.
+    if (controller.state.screen === 'armory') stationOpen = true; else station = undefined;
+    render();
   }
   async function squads() {
     closeCard();
@@ -345,7 +348,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     // The camera stays on the planet: the jump plays where the player is looking. Jumping is set first so closing the
     // card doesn't send the camera back to the table.
     jumping = true; closeCard(); render();
-    playGateSound();
+    playJumpSound();
     // At the vortex's peak (the view fully covered) the ship arrives: the table becomes the globe, the camera frames it
     // where the planet was, and the first mission's pane opens, so the vortex clears onto all of it at once.
     const arrived = await scene.jump(worldFor(target), { inPlace: true, onPeak: async () => {
@@ -355,7 +358,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (disposed || controller.state.bridge.location !== target) return;
       if (target !== PLUTO) { scene?.focusGlobe({ seconds: 0 }); await openFirstSite(target); }
       else void scene?.focusBody(null, { seconds: 0 });
-    } });
+    }, onBurst: playJumpBurst });
     if (disposed) return;
     jumping = false;
     if (disposed) return;
@@ -412,12 +415,24 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   /** Workstation buttons: the keyboard and screen-reader route to the menus (taps go through to the room, like labels). */
   function placeStations(targets: MapTargets) {
     if (stationButtons.hidden) return;
-    for (const button of stationButtons.children as HTMLCollectionOf<HTMLElement>) {
-      const target = targets.stations?.find(item => item.id === button.dataset.station);
-      if (!target?.visible || targets.moving) { button.dataset.off = ''; continue; }
+    // On screen: an invisible box over the console's screen. Off screen: a tab on that edge of the view (stacked in
+    // angle order) that flies the camera round to it, so a phone's narrow view never hides the menus.
+    const edges: Record<string, HTMLElement[]> = { '-1': [], '1': [] };
+    const list = [...targets.stations ?? []].sort((a, b) => Math.abs(a.angle) - Math.abs(b.angle));
+    for (const target of list) {
+      const button = stationButtons.querySelector<HTMLElement>(`[data-station="${target.id}"]`);
+      if (!button) continue;
+      if (!target.visible || targets.moving) { button.dataset.off = ''; continue; }
       delete button.dataset.off;
+      if (target.side) { button.dataset.edge = target.side < 0 ? 'left' : 'right'; edges[target.side].push(button); continue; }
+      delete button.dataset.edge;
       button.style.transform = `translate(${Math.round(target.x - 40)}px, ${Math.round(target.y - 24)}px)`;
     }
+    const top = stationButtons.clientHeight * 0.42;
+    for (const [side, buttons] of Object.entries(edges)) buttons.forEach((button, i) => {
+      const x = side === '-1' ? 0 : stationButtons.clientWidth - button.offsetWidth;
+      button.style.transform = `translate(${x}px, ${Math.round(top + i * 58)}px)`;
+    });
   }
   /** The camera's close-up follows the menu: a workstation, a planet's globe, a planet's preview, or the room. */
   function lensFor(state: FrontendState): 'station' | 'globe' | 'body' | undefined {
@@ -503,7 +518,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if ('planetId' in route) void nextSite(bridgeSites(controller, lastState, route.planetId));
     } else if (data.launch === 'live') void startMission('live');
     else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => {
-      hints.reset(); visited.clear(); globePoses.clear(); settings = false; fadeNext = true; render();
+      hints.reset(); visited.clear(); globePoses.clear(); closeStation();
     });
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
@@ -577,7 +592,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const dock = planetId && sites && sites.length > 1
       ? '<nav class="ship-main-menu bridge-dock" aria-label="Mission sites"><button type="button" class="holo" data-next-site aria-label="Next site">Next site ›</button></nav>'
       : '';
-    return { html: `${bar(title, state, true, subtitle)}${panel || jumping ? '' : incomeNotice(state)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
+    return { html: `${bar(title, state, true, subtitle)}${jumping ? '' : incomeNotice(state)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
   }
 
   function render(state = lastState) {
