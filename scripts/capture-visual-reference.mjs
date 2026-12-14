@@ -35,6 +35,13 @@ async function shot(file,note,extra={}) {
 const click=async name=>page.getByRole('button',{name,exact:true}).click();
 async function command(value){await page.keyboard.press('Backquote');await page.getByRole('textbox',{name:'Command',exact:true}).fill(value);await page.getByRole('textbox',{name:'Command',exact:true}).press('Enter');await wait(200);await page.locator('.pdc [data-close]').click();}
 async function enter(){await page.goto(origin+'/?frontend=ship');await page.locator('[data-start]').waitFor({timeout:60000});await page.waitForFunction(()=>!document.querySelector('#boot'));await click('Start');await page.locator('[data-go="campaign"]').waitFor({timeout:30000});await wait();}
+async function enterSquadFixture() {
+ await page.goto(origin+'/?frontend=buttons&squads');
+ await page.getByRole('button',{name:'Squads',exact:true}).waitFor();
+ await page.waitForFunction(()=>!document.querySelector('#boot'));
+ await command('all');await click('Squads');
+ await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');
+}
 async function attempt(name,fn){try{await fn();}catch(e){failures.push({name,error:e.message});console.log('GAP',name,e.message.slice(0,180));}}
 try{
  if(phases.includes('menus')){
@@ -59,8 +66,7 @@ try{
  await page.locator('[data-pause]').click();await shot('screens/battle-paused.png','Paused battlefield.');await page.locator('#battle-app [data-back]').click();await shot('screens/battle-menu.png','Paused mission menu and control-style selector.');await page.locator('[data-resume]').click();
  await command('win');await page.getByRole('heading',{name:'Victory',exact:true}).waitFor();await shot('screens/results-victory-simulated.png','Real results UI after dev win; simulated battle.');
  await attempt('results defeat',async()=>{await click('Retry');await page.waitForFunction(()=>window.__mission?.deploying);await place(first);await page.locator('[data-deploy]:enabled').click();await command('lose');await page.getByRole('heading',{name:'Defeat',exact:true}).waitFor();await shot('screens/results-defeat-simulated.png','Real defeat UI after dev loss.');});
- await ctx.close();await context();await enter();await command('all');
- await page.locator('[data-station="squads"]:not([data-off])').press('Enter');await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');await shot('screens/squads-unassigned.png','Max-rank dev army in the actual hangar.');
+ await ctx.close();await context();await enterSquadFixture();await shot('screens/squads-unassigned.png','Max-rank dev army in the actual hangar.');
  const choose=async()=>{const p=await page.evaluate(()=>{const s=window.__hangar;const soldier=s.layout.formations.find(f=>f.id==='unassigned').slots[0];const p=s.camera.position.clone().set(soldier.x,.75,soldier.z).project(s.camera),r=s.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});await page.mouse.click(p.x,p.y);await wait(250);};
  await click('New squad');await shot('screens/squads-choose-leader.png','New squad leader selection.');await choose();for(let i=0;i<8;i++)await choose();await shot('screens/squads-recruit.png','Assembling a squad by direct soldier selection.');await click('Done');await shot('screens/squads-selected.png','Selected squad, compact bottom menu.');
  await click('Equip');await shot('screens/squads-equipment.png','Unlocked equipment and vehicles.');
@@ -153,7 +159,7 @@ try{
  }
  if(phases.includes('supplement')){
  await context();await enter();await command('all');await click('Settings');await click('Combat simulator');await page.waitForFunction(()=>window.__battle?.ready);await shot('screens/simulator-ready.png','Player-facing simulator opened from Settings, before Start simulation.');await click('Start simulation');await shot('screens/simulator-running.png','Player-facing simulator running with unlocked equipment.');await click('Back to menu');await click('Back');
- await page.locator('[data-station="squads"]:not([data-off])').press('Enter');await page.waitForFunction(()=>window.__hangar&&document.querySelector('.squad-hangar')?.getAttribute('aria-busy')==='false');await click('New squad');
+ await enterSquadFixture();await click('New squad');
  const choose=async()=>{const p=await page.evaluate(()=>{const s=window.__hangar;const soldier=s.layout.formations.find(f=>f.id==='unassigned').slots[0];const p=s.camera.position.clone().set(soldier.x,.75,soldier.z).project(s.camera),r=s.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});await page.mouse.click(p.x,p.y);await wait(200);};await choose();for(let i=0;i<5;i++)await choose();await click('Done');
  await click('Equip');await page.locator('[data-action="item-sniper"]').click();const p=await page.evaluate(()=>{const s=window.__hangar,soldier=s.formation.slots[0],p=s.camera.position.clone().set(soldier.x,.75,soldier.z).project(s.camera),r=s.renderer.domElement.getBoundingClientRect();return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};});await page.mouse.click(p.x,p.y);await shot('screens/squads-equipped.png','Direct recipient equipped with a sniper rifle.');await page.keyboard.press('Escape');
  await click('Manage');for(const action of ['Add','Remove','Leader','Duplicate']){await click(action);await shot(`screens/squads-${action.toLowerCase()}.png`,'Actual squad '+action+' subpage; cancelled after capture.');await page.keyboard.press('Escape');if(action==='Add')await click('Manage');}

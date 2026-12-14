@@ -7,7 +7,7 @@ import { CampaignStore, memoryCampaignStorage, type CampaignStorage } from '../s
 import { DEFAULT_CREDITS_PER_HOUR, DEFAULT_RECRUITS_PER_HOUR, MAX_ARMY, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, makeCampaign, parseLibrary, type Library } from '../src/content.ts';
 import { FrontendController, type FrontendSessions, type MissionSession } from '../src/frontend-controller.ts';
 import { defaultGameSettings } from '../src/game-settings.ts';
-import { HOUR_MS, INCOME_CATCH_UP_HOURS, campaignRates, empireRates, ownedRates, settleIncome, startIncome, type IncomeClock } from '../src/income.ts';
+import { HOUR_MS, INCOME_CATCH_UP_HOURS, campaignRates, empireRates, incomeOverview, ownedRates, settleIncome, startIncome, type IncomeClock } from '../src/income.ts';
 import type { MissionResult } from '../src/mission.ts';
 
 const base = parseLibrary(readFileSync(new URL('./fixtures/campaign-library.json', import.meta.url), 'utf8'));
@@ -29,6 +29,26 @@ function captured(...starts: [string, number | undefined][]): CampaignSave {
 }
 const ids = (save: CampaignSave) => save.army.soldiers.map(soldier => soldier.id);
 const unique = (save: CampaignSave) => new Set(ids(save)).size === save.army.soldiers.length && ids(save).every(id => id < save.nextSoldier);
+
+test('Income forecasts the first boundary and combines only planets due together', () => {
+  const overview = (save: CampaignSave) => incomeOverview(save, content.library);
+  assert.equal(overview(initialCampaign(content.settings)).next, undefined);
+  const early = at(12, 10), late = at(12, 40);
+  const staggered = overview(captured([A, early], [B, late]));
+  assert.deepEqual(staggered.rates, { creditsPerHour: 30, recruitsPerHour: 3 });
+  assert.equal(staggered.next?.at, early + HOUR_MS);
+  assert.deepEqual(staggered.next?.planets, [staggered.sources[0].name]);
+  assert.equal(staggered.next?.credits, 10);
+  assert.equal(staggered.next?.recruits, 1);
+  const tied = overview(captured([A, early], [B, early]));
+  assert.equal(tied.next?.credits, 30);
+  assert.equal(tied.next?.recruits, 3);
+  assert.equal(tied.next?.planets.length, 2);
+  const pending = overview({ ...captured([A, undefined]), completed: [A, B] });
+  assert.equal(pending.next, undefined);
+  assert.deepEqual(pending.rates, staggered.rates, 'pending and legacy sources display rates before the first sync');
+  assert.ok(pending.sources.every(source => source.throughMs === null));
+});
 
 test('the worked example: whole hours per world, partial hours kept, nothing twice, a nearly full army', () => {
   const save = captured([A, at(12, 10)], [B, at(13, 40)]);

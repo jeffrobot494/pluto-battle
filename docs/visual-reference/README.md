@@ -9,6 +9,7 @@ These are actual game renders and screenshots, not generated concepts. This is a
 | Need | Start with | Source of truth |
 | --- | --- | --- |
 | Ship, title, current UI | [Above Pluto](screens/pluto-loop-title.png), [bridge](screens/pluto-loop-bridge.png), [desktop](screens/pluto-loop-bridge-desktop.png), [Settings](screens/settings.png) | `src/menu-ship-frontend.ts`, `src/menu-ship/`, `src/holo-theme.css` |
+| Income workstation | [Two captured planets](screens/income-390.png), [pending time at 320px](screens/income-pending-320.png) | `src/frontend-menu.ts`, `src/income.ts`, `src/menu-ship/station-screens.js` |
 | Campaign and missions | [Locked preview](screens/pluto-loop-locked-preview.png), [planet preview](screens/pluto-loop-planet-preview.png), [authored globe](screens/pluto-loop-globe.png), [two-site fixture](screens/pluto-loop-globe-two-sites.png), [320px mission briefing](screens/pluto-loop-briefing-narrow.png) | `src/frontend-menu.ts`, `content/library.json` |
 | Deployment and battle | [Live cockpit](screens/pluto-loop-cockpit.png), [alternate placement](screens/deployment-empty.png), [alternate placed state](screens/deployment-placed.png), [battle HUD](screens/battle-hud.png), [menu](screens/battle-menu.png), [live retreat](screens/battle-retreat-warning.png) | `src/mission-deploy.ts`, `src/mission-battle.ts` |
 | Squads | [Unassigned](screens/squads-unassigned.png), [assembly](screens/squads-recruit.png), [equipment](screens/squads-equipment.png), [manage](screens/squads-manage.png) | `src/squad-hangar.ts`, `src/squad-hangar-scene.ts` |

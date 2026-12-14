@@ -1,7 +1,7 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
-import type { FrontendPresenter, FrontendState, MissionMode } from './frontend-controller.ts';
-import { armoryMenu, incomeNotice, bodyPreview, bridgeBodies, bridgeSites, canTravel, confirmResetProfile, locationName, lockedReason,
+import { isMenuScreen, type FrontendPresenter, type FrontendState, type MissionMode } from './frontend-controller.ts';
+import { armoryMenu, incomeMenu, incomeNotice, bodyPreview, bridgeBodies, bridgeSites, canTravel, confirmResetProfile, locationName, lockedReason,
   type BridgeBody, type BridgeSite, type FrontendView } from './frontend-menu.ts';
 import { routeKey } from './frontend-navigation.ts';
 import { DEFAULT_PLANET } from './content.ts';
@@ -22,7 +22,6 @@ const titleLogoUrl = new URL('./assets/plutonian-tactics-logo.svg', import.meta.
 type Scene = ReturnType<typeof import('./menu-ship/ship-scene.js').createShipScene>;
 /** title: outside the ship; entering/leaving: the window dive; room: inside C&C, where the controller's screens show. */
 type Phase = 'title' | 'entering' | 'room' | 'leaving';
-const MENU_SCREENS = ['home', 'campaign', 'armory'];
 /** Inside C&C the clear room shows for this long before the map's controls fade in. */
 const ROOM_MENU_DELAY_MS = 150;
 /** The battle's first complete frame lifts the wipe; this bounds the wait so a failed load can never leave it stuck. */
@@ -48,8 +47,7 @@ const GLYPHS: Record<string, string> = {
   ready: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l5 5-5 5-5-5z" fill="currentColor"/></svg>',
   won: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 11V1.5h6l-1.5 2.2L9 6H3" fill="currentColor"/></svg>',
 };
-/** The room's menu workstations (their screens read ARMORY, HANGAR, SETTINGS: menu-ship/station-screens.js). */
-const STATIONS: [StationId, string][] = [['armory', 'Armory'], ['hangar', 'Hangar'], ['settings', 'Settings'], ['squads', 'Squads']];
+const STATIONS: [StationId, string][] = [['armory', 'Armory'], ['hangar', 'Hangar'], ['settings', 'Settings'], ['income', 'Income']];
 const isHangarSession = (screen: string) => screen === 'hangar' || screen === 'squads';
 const SHIP_GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3h9L6 10z" fill="currentColor"/></svg>';
 
@@ -82,7 +80,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   const session = () => host.nextElementSibling as HTMLElement | null;
   const events = new AbortController();
   let scene: Scene | undefined, phase: Phase = 'title', settings = false;
-  let lastScreen = '', lastRoute = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
+  let lastScreen: FrontendState['screen'] | '' = '';
+  let lastRoute = '', lastState: FrontendState | undefined, fadeNext = true, menuShownAt = 0, disposed = false, covering = 0;
   let disposeAudio: (() => void) | undefined;
   let observedMenu = '';
   /**
@@ -219,25 +218,25 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     await controller.navigate('home');
   }
   /** A tap on a workstation: fly the camera to it, then open its menu (the Hangar fades into its own screen). */
-  async function openStation(id: StationId) {
+  async function openStation(id: StationId, keyboard = false) {
     const state = controller.state;
     if (disposed || !scene || jumping || phase !== 'room' || settings || station || state.busy || state.screen !== 'home' || card || travelFailed) return;
     station = id; stationOpen = false; render();
     const arrived = await scene.focusStation(id);
     if (disposed || station !== id) return;
     if (!arrived) { station = undefined; render(); return; }
-    if (id === 'hangar' || id === 'squads') {
+    if (id === 'hangar') {
       await enterHangar(id);
       if (controller.state.screen !== id) { station = undefined; render(); }
       return;
     }
     fadeNext = true;
     if (id === 'settings') { stationOpen = settings = true; render(); checkPin(); return; }
-    await controller.navigate('armory');
+    await controller.navigate(id);
     if (disposed || station !== id) return;
-    // Open only once the Armory is showing: the render that leaves it is what closes the workstation.
-    if (controller.state.screen === 'armory') stationOpen = true; else station = undefined;
+    if (controller.state.screen === id) stationOpen = true; else station = undefined;
     render();
+    if (keyboard && id === 'income' && stationOpen) ui.querySelector<HTMLButtonElement>('[data-back]')?.focus({ preventScroll: true });
   }
   async function enterHangar(id: 'squads' | 'hangar') {
     closeCard();
@@ -442,16 +441,18 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   }
   /** The camera's close-up follows the menu: a workstation, a planet's globe, a planet's preview, or the room. */
   function lensFor(state: FrontendState): 'station' | 'globe' | 'body' | undefined {
-    if (phase !== 'room' || !MENU_SCREENS.includes(state.screen)) return undefined;
+    if (phase !== 'room' || !isMenuScreen(state.screen)) return undefined;
     if (station) return 'station';
     if ('planetId' in state.navigation.current.route) return 'globe';
     if (card?.kind === 'body') return 'body';
     return undefined;
   }
   function syncLens(state: FrontendState) {
-    if (!scene || jumping || phase !== 'room' || !MENU_SCREENS.includes(state.screen)) return;
+    if (!scene || jumping || phase !== 'room' || !isMenuScreen(state.screen)) return;
     const kind = lensFor(state);
-    if (kind === 'station') void scene.focusStation(station!);
+    if (kind === 'station') {
+      if (stationOpen) void scene.focusStation(station!);
+    }
     else if (kind === 'globe') void scene.focusGlobe();
     else if (kind === 'body') void scene.focusBody(card!.id);
     else void scene.focusBody(null);
@@ -513,7 +514,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.continue !== undefined) { fadeNext = true; void controller.continueCampaign(); }
     else if (data.go === 'squads' || data.go === 'hangar') void enterHangar(data.go);
     else if (data.go === 'settings') { closeCard(); settings = true; fadeNext = true; render(); checkPin(); }
-    else if (data.station) void openStation(data.station as StationId);
+    else if (data.station) void openStation(data.station as StationId, event.detail === 0);
     else if (data.pin !== undefined) void addToHomeScreen().then(checkPin);
     else if (data.go === 'simulator') void controller.navigate('simulator');
     else if (data.resetHints !== undefined) hints.reset();
@@ -548,7 +549,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   // Escape on a menu screen is the on-screen Back button; battles and the hangar keep the controller's Back.
   document.addEventListener('keydown', event => {
     if (event.code !== 'Escape' || event.repeat || element.closest('[hidden]') || dialog.open) return;
-    if (!lastState || !MENU_SCREENS.includes(lastState.screen)) return;
+    if (!lastState || !isMenuScreen(lastState.screen)) return;
     event.preventDefault(); event.stopImmediatePropagation();
     void back();
   }, { capture: true, signal: events.signal });
@@ -611,8 +612,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   function render(state = lastState) {
     if (!state || disposed) return;
     lastState = state;
-    const inMenu = MENU_SCREENS.includes(state.screen);
-    const fromMenu = MENU_SCREENS.includes(lastScreen);
+    const inMenu = isMenuScreen(state.screen);
+    const fromMenu = lastScreen !== '' && isMenuScreen(lastScreen);
     if (state.screen !== lastScreen) {
       // Leaving the menu for the hangar or a battle: keep the cover up until that screen has drawn.
       if (isHangarSession(state.screen)) void revealWhenDrawn('green');
@@ -620,7 +621,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       else if (inMenu && lastScreen && !fromMenu) { // back from the hangar (green) or a mission (dark)
         const kind = isHangarSession(lastScreen) ? 'green' : 'dark';
         // Back from the hangar lands on the table: the camera leaves the Hangar workstation under the cover.
-        if (isHangarSession(lastScreen) && (station === 'hangar' || station === 'squads')) { station = undefined; stationOpen = false; void scene?.focusStation(null, { seconds: 0 }); }
+        if (isHangarSession(lastScreen) && station === 'hangar') { station = undefined; stationOpen = false; void scene?.focusStation(null, { seconds: 0 }); }
         covering++; cover.style.setProperty('--cover-ms', '0ms'); cover.dataset.kind = kind; cover.toggleAttribute('data-on', true);
         void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
       }
@@ -632,8 +633,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (card) { const { unregister } = card; card = undefined; unregister(); } // a preview belongs to the route it opened on
       if (route.id !== 'mission-details') focusedRoute = '';
     }
-    // Armory closed (Back or Continue): the camera leaves its workstation.
-    if (station === 'armory' && stationOpen && state.screen !== 'armory') { station = undefined; stationOpen = false; }
+    if ((station === 'armory' || station === 'income') && stationOpen && state.screen !== station) { station = undefined; stationOpen = false; }
     // The windows always show where the ship is (outside a jump, which swaps them itself).
     if (!jumping) scene?.setWorld(worldFor(state.bridge.location));
     if ('planetId' in route) visited.add(state.bridge.location);
@@ -673,6 +673,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     }
     // The shop fills the space under its bar and scrolls inside its own panel; the bar's Back leaves it.
     else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel ship-panel-fill holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>`;
+    else if (phase === 'room' && state.screen === 'income') html = `${bar('Income', state)}<section class="ship-panel holo ship-income" aria-label="Planet income">${incomeMenu(controller, state)}</section>`;
     const lensKind = lensFor(state), split = !!lensKind && !jumping; // a jump plays full screen, through the windows
     renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping && lensKind !== 'station');
     // The room's own menus: hinted planets and workstation buttons only on the clear table.

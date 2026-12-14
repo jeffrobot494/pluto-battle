@@ -2,10 +2,10 @@ import type { CampaignContent } from './campaign.ts';
 import { CampaignStore, isHostedRundotGame, memoryCampaignStorage, rundotCampaignStorage } from './campaign-storage.ts';
 import { captureReceiptView, reportView, victoryView } from './campaign-views.ts';
 import { CONTENT, GAME_SETTINGS, TUNING_DEFAULTS } from './content-library.ts';
-import { FrontendController, type FrontendSessions } from './frontend-controller.ts';
+import { FrontendController, isMenuScreen, type FrontendSessions } from './frontend-controller.ts';
 import { rundotCreditShop } from './credit-shop.ts';
 import { devClock, rundotClock } from './income-clock.ts';
-import type { FrontendView } from './frontend-menu.ts';
+import { updateIncomeCountdown, type FrontendView } from './frontend-menu.ts';
 import { CONTROL_STYLE_KEYS, isTouchControlStyle } from './game-settings.ts';
 import { detectPlatform } from './platform.ts';
 import { readSetting, writeSetting } from './settings-store.ts';
@@ -22,7 +22,7 @@ import './report.css';
 import './simulator.css';
 
 /** Screens whose UI sits in the desktop phone column. Missions, the simulator and their result overlays do not. */
-const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'squads', 'hangar'];
+const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'income', 'squads', 'hangar'];
 
 /** Dev server only: the in-memory dev save, mirrored to localStorage when the dev console's `persist` is on. */
 async function openDevStore(content: CampaignContent) {
@@ -133,12 +133,32 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   let view: FrontendView;
   if (presentation === 'ship') { const { mountMenuShip } = await import('./menu-ship-frontend.ts'); view = mountMenuShip(menu, controller); }
   else { const { mountPlaceholder } = await import('./placeholder-frontend.ts'); view = mountPlaceholder(menu, controller); }
+  let incomeDisplayTimer: ReturnType<typeof setInterval> | undefined;
+  function tickIncomeDisplay() {
+    const enteredAt = performance.now();
+    let retryAt = enteredAt;
+    return () => {
+      if (document.hidden) return;
+      const state = controller.state, now = performance.now();
+      const due = updateIncomeCountdown(menu, state.incomeTime);
+      const needsSync = !state.incomeTime && now - enteredAt >= 5000;
+      if (!clock || !state.save.completed.length || state.busy || now < retryAt || !(due || needsSync)) return;
+      retryAt = now + 15_000;
+      void controller.checkIncome();
+    };
+  }
   const unsubscribe = controller.subscribe(state => {
-    const inMenu = ['home', 'campaign', 'armory'].includes(state.screen);
+    const inMenu = isMenuScreen(state.screen);
     menu.hidden = !inMenu; session.hidden = inMenu;
     music.setContext(state.screen === 'home' ? 'title' : ['mission', 'simulator'].includes(state.screen) ? 'mission' : 'ui');
     frameUi();
     view.render(state);
+    if (state.screen === 'income') {
+      updateIncomeCountdown(menu, state.incomeTime);
+      incomeDisplayTimer ??= setInterval(tickIncomeDisplay(), 1000);
+    } else if (incomeDisplayTimer !== undefined) {
+      clearInterval(incomeDisplayTimer); incomeDisplayTimer = undefined;
+    }
     if (presentation !== 'ship' && state.screen === 'home' && !journey.hasReached('start_screen_viewed')) {
       journey.view('start_screen'); journey.checkpoint('start_screen_viewed');
     }
@@ -218,7 +238,7 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   // Income checkpoints: returning to the app, and every few minutes while idle on the bridge (only whole hours pay).
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void controller.checkIncome(); }, { signal: incomeEvents.signal });
   const incomeTimer = setInterval(() => void controller.checkIncome(), 5 * 60_000);
-  incomeEvents.signal.addEventListener('abort', () => clearInterval(incomeTimer));
+  incomeEvents.signal.addEventListener('abort', () => { clearInterval(incomeTimer); clearInterval(incomeDisplayTimer); });
   // Dev server only: Vite replaces import.meta.env.DEV with false in release builds and drops this import entirely.
   let disposeDevConsole: (() => void) | undefined;
   if (import.meta.env.DEV) void import('./dev/dev-console.ts').then(({ mountDevConsole }) => {

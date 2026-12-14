@@ -1683,7 +1683,7 @@ return {
   focusBody: (id, { seconds = LENS_SECONDS } = {}) => setLens(id ? { kind: 'body', id } : null, seconds),
   /** Close-up on the globe, framed like a planet close-up (seconds 0: at once, e.g. under the jump vortex). */
   focusGlobe: ({ seconds = LENS_SECONDS } = {}) => setLens({ kind: 'globe', id: 'globe' }, seconds),
-  /** Close-up on a workstation's screen (`armory`, `hangar`, `settings`), or back to the room camera (null). */
+  /** Close-up on a workstation's screen, or back to the room camera (null). */
   focusStation: (id, { seconds = 0.9 } = {}) => setLens(id ? { kind: 'station', id } : null, seconds),
   /** What the lens is on: { kind, id } or null. */
   get focus() { return lens.goal ? { ...lens.goal } : null; },

@@ -18,3 +18,18 @@
 .armory-credits button .ui-icon { color: var(--money); }
 .armory-batches { display: flex; gap: 6px; }
 .campaign-error { color: var(--threat); margin: 0; }
+
+.income-menu { display: grid; gap: 6px; width: 100%; }
+.income-menu .armory-batches { flex-wrap: wrap; }
+.income-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.income-rates > div { display: flex; flex-direction: column-reverse; gap: 1px; }
+.income-rates dt, .income-sources span, .income-sources small { font-size: 12px; color: var(--holo-ink-dim, var(--dim)); }
+.income-rates dd { margin: 0; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.income-rates > div:first-child dd, .income-payout-amount { color: var(--money); }
+.income-payout-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
+.income-payout-heading [role=timer] { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.income-payout-amount { font-weight: 750; }
+.income-sources { list-style: none; padding: 0; margin: 0; }
+.income-sources li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; font-size: 13px; overflow-wrap: anywhere; }
+.income-sources li + li { border-top: 1px solid var(--holo-dim, var(--edge)); margin-top: 5px; padding-top: 5px; }
+.income-sources small { flex-basis: 100%; }

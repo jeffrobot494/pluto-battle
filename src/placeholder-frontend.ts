@@ -1,12 +1,15 @@
 import { ARMORY } from './campaign.ts';
 import { credits, safe } from './campaign-views.ts';
-import { FRONTEND_DESTINATIONS, type FrontendPresenter } from './frontend-controller.ts';
+import { FRONTEND_DESTINATIONS, isMenuScreen, type FrontendPresenter } from './frontend-controller.ts';
 import { LOOP_PRESENTATION } from './pluto-loop.ts';
-import { armoryMenu, incomeNotice, campaignMenu, type FrontendView } from './frontend-menu.ts';
+import { armoryMenu, incomeMenu, incomeNotice, campaignMenu, type FrontendView } from './frontend-menu.ts';
 import './placeholder-frontend.css';
 
 /** Deliberately plain: adding a destination does not require placing it in a 3D scene. */
 export function mountPlaceholder(host: HTMLElement, controller: FrontendPresenter): FrontendView {
+  // Keep the squad session reachable for its existing local browser fixtures during the submission.
+  const showSquads = (import.meta.env.DEV || import.meta.env.MODE === 'browser-test') && new URLSearchParams(location.search).has('squads');
+  const destinations = showSquads ? [...FRONTEND_DESTINATIONS, { id: 'squads', label: 'Squads' } as const] : FRONTEND_DESTINATIONS;
   const element = document.createElement('main');
   element.className = 'placeholder-app';
   host.replaceChildren(element);
@@ -21,9 +24,10 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
     controller.remember({ scrollTop: element.scrollTop,
       selectedId: button.dataset.campaign || button.dataset.mission || controller.state.navigation.current.view.selectedId });
     if (button.hasAttribute('data-dismiss-income')) { controller.dismissIncome(); return; }
-    const destination = FRONTEND_DESTINATIONS.find(item => item.id === button.dataset.destination);
+    const destination = destinations.find(item => item.id === button.dataset.destination);
     if (destination) void controller.navigate(destination.id);
     else if (button.hasAttribute('data-home')) void controller.navigate('home');
+    else if (button.hasAttribute('data-back')) void controller.back();
     else if (button.dataset.mission && button.dataset.planet) void controller.openMission(button.dataset.mode === 'live' ? 'live' : 'simulate',
       { campaignId: button.dataset.planet, levelId: button.dataset.mission });
     else if (button.dataset.campaign) void controller.open({ id: 'planet', planetId: button.dataset.campaign });
@@ -42,11 +46,11 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
   }, { signal: events.signal });
   return {
     render(state) {
-      if (!['home', 'campaign', 'armory'].includes(state.screen)) return;
+      if (!isMenuScreen(state.screen)) return;
       renderedGeneration = state.navigation.generation;
       // Keep the focused control when an asynchronous action only changes busy/error state.
       const active = element.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : undefined;
-      const focusKey = active ? Object.entries(active).find(([key]) => ['destination', 'home', 'campaign', 'mission', 'unlock', 'recruit'].includes(key)) : undefined;
+      const focusKey = active ? Object.entries(active).find(([key]) => ['destination', 'home', 'back', 'campaign', 'mission', 'unlock', 'recruit', 'buyCredits'].includes(key)) : undefined;
       let title = 'Plutonian Tactics', body = '<p>Choose a screen.</p>';
       if (state.screen === 'campaign') {
         const menu = campaignMenu(controller, state);
@@ -60,13 +64,14 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
             : `<button type="button" data-campaign="${safe(entry.id)}" aria-label="${safe(entry.label)}, ${entry.status}" ${entry.status === 'Locked' ? 'disabled' : ''}>${safe(entry.label)} · ${entry.status}</button>`}
           ${entry.details}</section>`).join('') || '<p>No published campaigns are available.</p>'}</div>`;
       } else if (state.screen === 'armory') { title = 'Armory'; body = armoryMenu(controller, state); }
+      else if (state.screen === 'income') { title = 'Income'; body = incomeMenu(controller, state); }
       element.innerHTML = `<header class="campaign-heading"><div><p>Main menu</p><h1>${safe(title)}</h1></div>
         ${state.screen === 'home' ? '' : `<span class="campaign-money">${credits(state.save.army.credits)}</span>`}</header>
         <nav class="placeholder-nav" aria-label="${state.screen === 'home' ? 'Start screen' : 'Screens'}">
-          ${state.screen === 'home' ? '' : '<button type="button" data-home>Main menu</button>'}
-          ${FRONTEND_DESTINATIONS.map(item => `<button type="button" data-destination="${item.id}" aria-pressed="${item.id === state.screen}">${item.label}</button>`).join('')}
+          ${state.screen === 'home' ? '' : state.screen === 'income' ? '<button type="button" data-back>Back</button>' : '<button type="button" data-home>Main menu</button>'}
+          ${destinations.map(item => `<button type="button" data-destination="${item.id}" aria-pressed="${item.id === state.screen}">${item.label}</button>`).join('')}
         </nav><p class="campaign-error" role="alert" ${state.error ? '' : 'hidden'}>${safe(state.error ?? '')}</p>
-        <div class="placeholder-content">${incomeNotice(state)}${body}</div>`;
+        <div class="placeholder-content">${state.screen === 'income' ? '' : incomeNotice(state)}${body}</div>`;
       element.setAttribute('aria-busy', String(state.busy));
       if (state.busy) for (const button of element.querySelectorAll('button')) button.disabled = true;
       if (focusKey) {

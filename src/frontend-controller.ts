@@ -26,13 +26,16 @@ import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, t
 export const FRONTEND_DESTINATIONS = [
   { id: 'campaign', label: 'Campaign' },
   { id: 'armory', label: 'Armory' },
-  { id: 'squads', label: 'Squads' },
+  { id: 'income', label: 'Income' },
   { id: 'hangar', label: 'Hangar' },
   { id: 'simulator', label: 'Simulator' },
 ] as const;
 export type FrontendDestination = typeof FRONTEND_DESTINATIONS[number]['id'];
-export type MenuScreen = 'home' | 'campaign' | 'armory';
+export const MENU_SCREENS = ['home', 'campaign', 'armory', 'income'] as const;
+export type MenuScreen = typeof MENU_SCREENS[number];
 export type FrontendScreen = MenuScreen | 'squads' | 'hangar' | 'simulator' | 'mission' | 'results' | 'victory';
+export const isMenuScreen = (screen: FrontendScreen): screen is MenuScreen => MENU_SCREENS.some(menu => menu === screen);
+const sellsCredits = (screen: FrontendScreen) => screen === 'armory' || screen === 'income';
 /** Simulate: nothing the battle does is kept. Live: the result is saved, win or lose, and leaving a started battle is a retreat. */
 export type MissionMode = 'simulate' | 'live';
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'squads' | 'settings' | 'tuning' | 'plan' | 'rules'
@@ -59,6 +62,8 @@ export interface FrontendState {
   victory?: NonNullable<ReturnType<typeof acceptMission>['victory']>;
   /** Where the ship is, and any capture receipt or income notice waiting on the bridge. */
   readonly bridge: Readonly<BridgeState>;
+  /** A trusted epoch and its monotonic sample point. Only the display extrapolates from it. */
+  readonly incomeTime?: Readonly<{ epochMs: number; sampledAt: number }>;
 }
 export interface FrontendOptions {
   /** Trusted time for captured-planet income; without it no income is settled (and none is started early). */
@@ -106,6 +111,7 @@ export class FrontendController {
   /** Session-only: every visit starts above Pluto; conquests and income are in the save. */
   private bridge: BridgeState = { location: PLUTO };
   private clock?: IncomeClock;
+  private incomeTime?: FrontendState['incomeTime'];
   private pendingIncome?: { operation: string; grant: IncomeGrant };
 
   constructor(content: CampaignContent, store: CampaignStore, sessions: FrontendSessions, journey: Journey, id = makeId, shop?: CreditShop, options: FrontendOptions = {}) {
@@ -113,7 +119,7 @@ export class FrontendController {
     // Hosted builds keep the save between visits; a saved revision means this player has played before.
     journey.describePlayer({ returning: store.save.revision > 0 });
   }
-  /** Whether the Armory can sell credit packs (only inside the RUN host). */
+  /** Whether the game can sell credit packs (only inside the RUN host). */
   get canBuyCredits() { return !!this.shop; }
 
   get state(): FrontendState {
@@ -122,7 +128,7 @@ export class FrontendController {
       this.presentedRevision = this.store.save.revision;
     }
     return { navigation: this.navigation.state, screen: this.screen, save: this.presentedSave!, busy: this.busy, error: this.error, report: this.report, victory: this.victory,
-      bridge: Object.freeze({ ...this.bridge }) };
+      bridge: Object.freeze({ ...this.bridge }), incomeTime: this.incomeTime };
   }
   assignWalker(ids: number[], chassis?: number) {
     return this.work(async () => {
@@ -180,13 +186,18 @@ export class FrontendController {
     mode: 'push' | 'replace' | 'reset' | 'restore' = 'replace') {
     this.closeSession();
     this.attempt = undefined; this.report = undefined; this.victory = undefined;
+    this.incomeTime = undefined;
     this.setRoute(route, mode);
     if (screen === 'home') {
       this.journey.view('home'); // Title/main-menu mounts are observed by their actual presenters.
-    } else if (screen === 'armory') {
-      this.journey.view('armory');
-      // After the navigation action that opened the Armory has finished.
-      if (this.shop) setTimeout(() => void this.collectCredits(), 0);
+    } else if (sellsCredits(screen)) {
+      this.journey.view(screen);
+      // Restore earlier purchases after navigation and any initial Income settlement finish.
+      if (this.shop || screen === 'income') setTimeout(async () => {
+        if (this.screen !== screen) return;
+        if (screen === 'income') await this.checkIncome();
+        await this.collectCredits();
+      }, 0);
     }
     else if ('planetId' in route) {
       // Opening a planet's globe or one of its sites means the ship is there (the ship view animates the jump first).
@@ -201,7 +212,7 @@ export class FrontendController {
     }
     if (route.id === 'mission-details' && mode === 'push') this.journey.checkpoint('site_selected', { campaign_id: route.planetId, mission_id: route.missionId });
   }
-  navigate(destination: FrontendDestination | 'home') {
+  navigate(destination: FrontendDestination | 'home' | 'squads') {
     return this.open({ id: destination });
   }
   /** Remember renderer-only context without changing game state or republishing the screen. */
@@ -587,9 +598,14 @@ export class FrontendController {
    * whole hours owed. Never during an attempt, results or another write; skipped when nothing is due.
    */
   async checkIncome() {
-    if (!this.store.save.completed.length || !this.clock || this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
+    if (!this.store.save.completed.length || !this.clock || this.disposed || this.busy || this.attempt || !isMenuScreen(this.screen)) return;
+    const generation = this.navigation.state.generation;
     const now = await this.trustedNow();
-    if (this.disposed || this.busy || this.attempt || !['home', 'campaign', 'armory'].includes(this.screen)) return;
+    if (this.disposed || this.busy || this.attempt || generation !== this.navigation.state.generation) return;
+    if (this.screen === 'income') {
+      this.incomeTime = now === undefined ? undefined : Object.freeze({ epochMs: now, sampledAt: performance.now() });
+      this.publish();
+    }
     try { if (!this.pendingIncome && (now === undefined || !settleIncome(this.store.save, this.content, now))) return; }
     catch (reason) { console.warn('Income settlement deferred', reason); return; }
     // A background checkpoint never shows the player an error: a conflict or lost response reloads the save, and the
@@ -738,7 +754,7 @@ export class FrontendController {
   /** Real-money checkout for a credit pack; the credits land in the save once the order completes. */
   buyCredits(itemId: string) {
     return this.work(async () => {
-      if (this.screen !== 'armory') throw new Error('Open the Armory to buy credits.');
+      if (!sellsCredits(this.screen)) throw new Error('Open Income or the Armory to buy credits.');
       const pack = CREDIT_PACKS.find(item => item.itemId === itemId);
       if (!pack) throw new Error('This credit pack is not for sale.');
       if (!this.shop) throw new Error('Credit packs can be bought in the RUN app.');
@@ -748,13 +764,13 @@ export class FrontendController {
       await this.claimCredits();
     });
   }
-  /** Opening the Armory picks up credits bought earlier but not yet added (a checkout that finished after a reload). */
+  /** Opening either shop picks up credits from checkouts that completed after a reload. */
   private async collectCredits() {
-    if (!this.shop || this.busy || this.disposed || this.screen !== 'armory') return;
+    if (!this.shop || this.busy || this.disposed || !sellsCredits(this.screen)) return;
     let owed: number;
     try { owed = this.store.save.creditClaim ? 1 : await this.shop.owed(); }
     catch (error) { console.warn('Purchased credits unavailable', error); return; }
-    if (owed > 0 && this.screen === 'armory') await this.work(() => this.claimCredits());
+    if (owed > 0 && sellsCredits(this.screen)) await this.work(() => this.claimCredits());
   }
   /**
    * Moves the server's purchased credits into the save. The credits and a claim are saved first, then the server
