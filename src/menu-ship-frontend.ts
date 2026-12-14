@@ -345,19 +345,17 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       return;
     }
     if (target !== PLUTO) journey.checkpoint('destination_confirmed', { campaign_id: target });
-    // The camera stays on the planet: the jump plays where the player is looking. Jumping is set first so closing the
-    // card doesn't send the camera back to the table.
+    // The scene leaves the close-up and faces the windows, and the jump plays outside the ship. Jumping is set first so
+    // closing the card doesn't move the camera itself, and the view is the whole screen (no pane) while it plays.
     jumping = true; closeCard(); render();
-    playJumpSound();
-    // At the vortex's peak (the view fully covered) the ship arrives: the table becomes the globe, the camera frames it
-    // where the planet was, and the first mission's pane opens, so the vortex clears onto all of it at once.
-    const arrived = await scene.jump(worldFor(target), { inPlace: true, onPeak: async () => {
+    playJumpSound(3);
+    // At the white-out's peak (the view fully covered) the ship arrives and the table becomes the new world's globe. Once
+    // the ship is out the other side and the new world is in the windows, render() below moves in on the globe and opens
+    // the first mission's pane.
+    const arrived = await scene.jump(worldFor(target), { onPeak: async () => {
       if (disposed) return;
       fadeNext = true;
       await controller.travel(target);
-      if (disposed || controller.state.bridge.location !== target) return;
-      if (target !== PLUTO) { scene?.focusGlobe({ seconds: 0 }); await openFirstSite(target); }
-      else void scene?.focusBody(null, { seconds: 0 });
     }, onBurst: playJumpBurst });
     if (disposed) return;
     jumping = false;
@@ -582,7 +580,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     } else if (!planetId && bodies.length === 1) {
       panel = '<section class="bridge-card holo"><p>No worlds are charted yet. New campaigns will appear on this table.</p></section>';
     }
-    const dock = planetId && sites && sites.length > 1
+    const dock = planetId && sites && sites.length > 1 && !jumping
       ? '<nav class="ship-main-menu bridge-dock" aria-label="Mission sites"><button type="button" class="holo" data-next-site aria-label="Next site">Next site ›</button></nav>'
       : '';
     return { html: `${bar(title, state, true, subtitle)}${jumping ? '' : incomeNotice(state)}<div class="bridge-space"></div>${panel}${dock}`, bodies, sites };
@@ -653,10 +651,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     // The shop scrolls inside its own panel, so Continue below it always stays on screen.
     else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>
       <button type="button" class="holo ship-continue" data-continue>Continue</button>`;
-    const lensKind = lensFor(state), split = !!lensKind || jumping;
+    const lensKind = lensFor(state), split = !!lensKind && !jumping; // a jump plays full screen, through the windows
     renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping && lensKind !== 'station');
     // The room's own menus: hinted planets and workstation buttons only on the clear table.
-    const table = !!map && !split && !card && !travelFailed && !('planetId' in route);
+    const table = !!map && !split && !card && !travelFailed && !jumping && !('planetId' in route);
     stationButtons.hidden = !table;
     reticle.setPaused(!table);
     scene?.idleOrbit(table); // the camera circles the table on its own, showing the player the room turns

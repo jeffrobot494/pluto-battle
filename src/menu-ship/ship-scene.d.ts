@@ -63,15 +63,13 @@ export interface ShipScene {
   focusSite(id: string): void;
   setWorld(world: ExteriorWorld): void;
   /**
-   * Travel: face the windows, warp, swap the world at the peak (then `onPeak`), settle. Resolves true
-   * once settled, false if another jump replaced it or the scene was disposed. Reduced motion: a short fade only.
+   * Travel: ease back to the forward view (out of any close-up), then the jump plays outside the ship, through the
+   * windows: a vortex opens ahead, the ship runs down the wormhole and comes out of a white-out at the new world.
+   * `onPeak` runs at the white-out's peak, while the view is fully covered (the world outside is swapped then too); if it
+   * returns a promise the jump holds there until it settles. `onBurst` runs as the ship comes out the other side.
+   * Resolves true once done, false if another jump replaced it or the scene was disposed. Reduced motion: a short fade.
    */
-  /**
-   * `inPlace`: start the jump wherever the camera is looking (a planet close-up) instead of turning to the windows first.
-   * `onPeak` runs while the view is fully covered; if it returns a promise the jump holds there until it settles.
-   * `onBurst` runs as the cover blows open onto the new place.
-   */
-  jump(world: ExteriorWorld, options?: { quick?: boolean; inPlace?: boolean; onPeak?: () => void | Promise<unknown>; onBurst?: () => void }): Promise<boolean>;
+  jump(world: ExteriorWorld, options?: { quick?: boolean; onPeak?: () => void | Promise<unknown>; onBurst?: () => void }): Promise<boolean>;
   /** Close-up on a system-map planet (top half in portrait, left half in landscape), or back to the room (null). */
   focusBody(id: string | null, options?: { seconds?: number }): Promise<boolean>;
   /** Close-up on the globe, framed like a planet close-up (`seconds: 0` snaps, e.g. under the jump vortex). */

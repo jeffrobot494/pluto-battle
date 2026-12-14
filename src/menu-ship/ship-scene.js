@@ -17,7 +17,7 @@ import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../mothership-arms.ts';
 import { MothershipRings } from '../mothership-rings.ts';
 import { createDeckInterior } from './deck-interior.js';
 import { createExterior } from './exterior.js';
-import { createJumpVortex } from './jump-vortex.js';
+import { createJumpVortex, JUMP_STAGES, jumpEnd, jumpLevels, jumpPeak } from './jump-vortex.js';
 import { createStationScreens, placeFrontStations } from './station-screens.js';
 import { ROOM_SECONDS, WINDOWS, windowOf, MAP_CAMERA, mapRoomCamera, roomEntryPosition, createModelInterior, createRoomLights } from './room-view.js';
 
@@ -520,9 +520,15 @@ function ensureRoom(section) {
 // Bloom so the lime lights and engines glow.
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-// The jump vortex goes before the bloom, so its green lightning glows.
+// The jump (jump-vortex.js): its vortex and shock ring are out in space ahead of the ship; its white-out pass goes before
+// the bloom, so the flash and the green lightning glow.
 const vortex = createJumpVortex();
+scene.add(vortex.group);
 composer.addPass(vortex.pass);
+// The vortex's light on the room: purple from ahead, with a green kick when its lightning strikes.
+const jumpLight = new THREE.DirectionalLight(0x8a4dff, 0);
+jumpLight.position.set(0, 40, 400);
+scene.add(jumpLight);
 // Tight glow: radius 0 with fast-falling mip weights, so the lights glow without a wide lime veil over the whole
 // frame (the veil lifted every dark to a green-grey and, through the tone mapper's toe, desaturated the hull).
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0, 0.95);
@@ -1294,36 +1300,35 @@ function stationTargetsOnScreen(w, h) {
       angle: Math.atan2(stationView.x, -stationView.z) };
   });
 }
-// Travel: face the windows, warp, and swap the world at the warp's peak.
-// One timeline in seconds per stage; reduced motion only fades the warp.
-const JUMP_STAGES = {
-  normal: { warpIn: 0.85, hold: 0.35, warpOut: 0.9 },
-  quick: { warpIn: 0.3, hold: 0.15, warpOut: 0.45 },
-  reduced: { warpIn: 0.25, hold: 0.15, warpOut: 0.3 },
-};
-let jump = null, jumpFov = 0;
-const vortexCentre = { x: 0.5, y: 0.5 };
-function startJump(world, { quick = false, onPeak, onBurst, inPlace = false } = {}) {
+// Travel: face the windows, then the jump plays outside the ship (jump-vortex.js): a vortex opens ahead, the ship runs
+// down the wormhole, and the light at its end whites out the view; at that peak the world outside and the table change
+// unseen, then the ship comes out the other side. Reduced motion: a short dark fade over the same peak.
+let jump = null, jumpFov = 0, jumpShake = 0, jumpView = null;
+function startJump(world, { quick = false, onPeak, onBurst } = {}) {
   jump?.resolve(false);
   const reduced = !!roomReduceMotion?.matches;
   return new Promise((resolve) => {
-    const job = { world, onPeak, onBurst, burst: false, inPlace, stages: JUMP_STAGES[reduced ? 'reduced' : quick ? 'quick' : 'normal'], reduced, t: 0, running: false, swapped: false, waiting: false, resolve };
+    const job = { world, onPeak, onBurst, burst: false, stages: JUMP_STAGES[reduced ? 'reduced' : quick ? 'quick' : 'normal'], reduced, t: 0, running: false, swapped: false, waiting: false, resolve };
     jump = job;
-    // In place: the jump starts wherever the player is looking (a planet close-up). Otherwise, turned away from the
-    // windows? Ease back first (reduced motion: a dissolve to the same pose).
-    if (inPlace) job.running = true;
-    else void settleTo(FORWARD, atForward() ? 0 : quick ? 0.4 : 0.8).then(() => { if (jump === job) job.running = true; });
+    // From a close-up or turned away from the windows: ease back to the forward view first (lens and orbit together).
+    const seconds = quick ? 0.4 : 0.8;
+    const unlens = lens.goal || lens.cur ? setLens(null, seconds) : Promise.resolve(true);
+    void Promise.all([unlens, settleTo(FORWARD, atForward() ? 0 : seconds)]).then(() => {
+      if (jump !== job) return;
+      job.running = true;
+      jumpView = null; // placed on the next frame, from the camera as it stands facing the windows
+    });
   });
 }
 /** True while the jump fully covers the view: the world, the table and the camera can change unseen. */
-const jumpCovered = () => !!jump?.swapped && jump.t <= jump.stages.warpIn + jump.stages.hold;
+const jumpCovered = () => !!jump?.swapped && jump.t <= jumpPeak(jump.stages);
+let jumpNow = jumpLevels(0, JUMP_STAGES.normal, false);
 function stepJump(dt) {
   const job = jump;
-  if (!job?.running) return;
+  if (!job?.running) { jumpNow = jumpLevels(0, JUMP_STAGES.normal, false); return; }
   // An onPeak that returns a promise holds the jump at its peak (fully covered) until it settles.
   if (!job.waiting) job.t += dt;
-  const { warpIn, hold, warpOut } = job.stages;
-  const peak = warpIn, end = peak + hold + warpOut;
+  const peak = jumpPeak(job.stages), end = jumpEnd(job.stages);
   if (!job.swapped && job.t >= peak) {
     job.swapped = true; job.t = peak;
     exterior.setWorld(job.world);
@@ -1335,10 +1340,9 @@ function stepJump(dt) {
     }
   }
   const t = job.t;
-  const warp = windowOf(t, [0, peak]) * (1 - windowOf(t, [peak + hold, end]));
-  jumpFov = job.reduced || job.inPlace ? 0 : 9 * warp;
-  if (!job.burst && t >= peak + hold) { job.burst = true; job.onBurst?.(); }
-  if (t >= end) { jumpFov = 0; jump = null; job.resolve(true); }
+  jumpNow = jumpLevels(t, job.stages, job.reduced);
+  if (!job.burst && t > peak) { job.burst = true; job.onBurst?.(); }
+  if (t >= end) { jump = null; job.resolve(true); jumpNow = jumpLevels(0, job.stages, false); }
 }
 function stepSettle(dt) {
   if (!settle) return;
@@ -1433,14 +1437,9 @@ function frame() {
   const commandDive = !!dive.section?.interior;
   stepSettle(dt);
   stepJump(dt);
-  {
-    // The vortex opens where the close-up puts its subject: the centre of the top half (portrait) or left half.
-    const shift = lens.cur?.shift ?? 0, landscape = camera.aspect > 1;
-    vortexCentre.x = 0.5 - (landscape ? 0.25 * shift : 0);
-    vortexCentre.y = 0.5 + (landscape ? 0 : 0.25 * shift);
-    vortex.update({ active: !!jump?.running, t: jump?.t ?? 0, stages: jump?.stages ?? JUMP_STAGES.normal, time: t,
-      center: vortexCentre, aspect: camera.aspect, reduced: !!jump?.reduced });
-  }
+  exterior.setWarp(jumpNow.tunnel, jumpNow.speed);
+  jumpFov = jumpNow.fov;
+  jumpShake = jumpNow.shake;
   const map = holo();
   if (map && mapView && mapView !== mapApplied) {
     map.setView(mapView, camera);
@@ -1590,6 +1589,15 @@ function frame() {
   }
   if (roomView.section && swing >= 1 && !commandDive) stepLens(dt);
   else if (lens.goal || lens.cur) { lens.goal = null; lens.p = 1; lens.cur = lens.from = null; lens.resolve?.(false); lens.resolve = null; if (camera.view?.enabled) camera.clearViewOffset(); }
+  if (jump?.running && !jumpView && !jump.reduced) { vortex.place(camera); jumpView = true; } // the vortex opens ahead of where the camera faces
+  vortex.update({ active: !!jump?.running, levels: jumpNow, time: t, aspect: camera.aspect, reduced: !!jump?.reduced });
+  jumpLight.intensity = jumpNow.glow * 2.2 + vortex.flicker * 5;
+  jumpLight.color.setRGB(0.54 + 0.3 * vortex.flicker, 0.3 + 0.7 * vortex.flicker, 1 - 0.7 * vortex.flicker);
+  if (jumpShake > 0.001) { // the ship bucks: a small, fast jolt of the camera (the room shakes with the view)
+    const a = 0.006 * jumpShake;
+    camera.rotateX(a * Math.sin(t * 53.1) * Math.sin(t * 7.3));
+    camera.rotateY(a * Math.sin(t * 61.7 + 1.3) * Math.cos(t * 5.1));
+  }
 
   // Outline strengths: every section faint; the selected one pulses slowly; a pressed one flashes bright.
   const strengths = outlinePass.uniforms.strengths.value;
