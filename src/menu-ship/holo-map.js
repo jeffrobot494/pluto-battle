@@ -8,6 +8,7 @@ import { WORLD_LOOK_BY_ID as GLOBE_LOOK_BY_ID, hashString, planetGeometry, pluto
 import { shipOrbitAngle, shipOrbitAxes, shipOrbitFrame } from './ship-orbit.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS } from '../config.ts';
+import { fontReady } from './room-ticker.js';
 
 const LIME = new THREE.Color(0xb8ff1a), GOLD = new THREE.Color(0xffc23a), WHITE = new THREE.Color(0xf4fff0);
 const DECORATIVE = /^ccmp_(p\d|halo\d|reticle|marker|stems)/;
@@ -35,6 +36,12 @@ const SLOT_BY_ID = {
   '1091126003-1581441682-141015587-1023341455': 4, // Ancient Terra
 };
 const FALLBACK_SLOTS = [6, 3, 1, 5, 7, 4, 2];
+// Where each slot's planet stands, when not its own authored spot: slot -> the slot whose spot it takes. Pluto (6) and
+// Epsilon IV (5) take the two spots on the commander's side of the table (rust 2, gas giant 7), so they are the nearest
+// worlds when the room camera comes to rest; rust and the gas giant go to their old spots at the back.
+const SPOT_OF = { 6: 2, 2: 6, 5: 7, 7: 5 };
+// Then pulled further toward the commander (map -z), so Epsilon IV is ahead of the earth beside it.
+const SPOT_NUDGE_Z = { 5: -0.35 };
 /** Slots repainted in code (the authored mesh is a plain ball): slot number -> look. */
 const SLOT_LOOK = { 4: 'radioactive', 5: 'ore', 6: 'pluto' };
 const MODE_SECONDS = 0.8;
@@ -396,6 +403,37 @@ function oreGlobeDetails(radius, siteDirs, seed, crust, metal) {
   }
   return meshes;
 }
+// The "Select target" prompt: lime lettering with a glow and scanlines, drawn once to a canvas (redrawn when the
+// embedded display face arrives). Height above the disc and width, in map units.
+const PROMPT_HEIGHT = 2.95, PROMPT_WIDTH = 1.45;
+function selectTargetSprite() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280; canvas.height = 160;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const draw = () => {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '400 84px "Zen Dots", "Orbitron", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '12px';
+    ctx.shadowColor = '#b8ff1a'; ctx.shadowBlur = 24;
+    ctx.fillStyle = '#d8ff7a';
+    ctx.fillText('SELECT TARGET', canvas.width / 2, canvas.height / 2);
+    ctx.shadowBlur = 0;
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    for (let y = 0; y < canvas.height; y += 6) ctx.fillRect(0, y, canvas.width, 2);
+    ctx.globalCompositeOperation = 'source-over';
+    texture.needsUpdate = true;
+  };
+  draw();
+  fontReady.then(draw);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  sprite.name = 'holo-map-prompt';
+  sprite.scale.set(PROMPT_WIDTH, PROMPT_WIDTH * canvas.height / canvas.width, 1);
+  return sprite;
+}
 export function createHoloMap(root, { holoPatch }) {
   const map = root.getObjectByName('map');
   if (!map) return null;
@@ -419,6 +457,11 @@ export function createHoloMap(root, { holoPatch }) {
 
   // Reuse the original spheres, continents, bands, rings and halos from the room GLB.
   // Keep the authored orientation so the red planet sits on the commander’s side of the table.
+  const spots = new Map(FALLBACK_SLOTS.map(number => [number, authoredSpot(number)]));
+  function authoredSpot(number) {
+    const body = map.getObjectByName(`map-planet${number}-bob`)?.children.find(mesh => mesh.name.startsWith(`ccmp_p${number}_`));
+    return body ? new THREE.Box3().setFromObject(body).getCenter(new THREE.Vector3()) : null;
+  }
   const authoredPlanets = new Map(FALLBACK_SLOTS.map(number => [number, authoredPlanet(number)]));
   function authoredPlanet(number) {
     const bob = map.getObjectByName(`map-planet${number}-bob`);
@@ -446,12 +489,23 @@ export function createHoloMap(root, { holoPatch }) {
       const ore = oreParts(body.geometry, body.material, parts[at].matrix, radius * ORE_SCALE, holoPatch);
       parts.splice(at, 1, ...ore);
       // Sits lower than its authored spot, which left it floating alone above the others.
-      origin.y -= ORE_DROP;
-      return { origin, radius: radius * ORE_SCALE, parts };
+      if (!SPOT_OF[number]) origin.y -= ORE_DROP;
+      return { origin: spotOrigin(number, origin), radius: radius * ORE_SCALE, parts };
     }
-    return { origin, radius, parts };
+    return { origin: spotOrigin(number, origin), radius, parts };
+  }
+  function spotOrigin(number, origin) {
+    const spot = spots.get(SPOT_OF[number]);
+    const at = spot ? spot.clone() : origin;
+    at.z += SPOT_NUDGE_Z[number] ?? 0;
+    return at;
   }
   map.traverse(o => { if (o.isMesh && DECORATIVE.test(o.name)) o.visible = false; });
+
+  // "Select target": hologram lettering floating over the system map, always facing the camera.
+  const prompt = selectTargetSprite();
+  prompt.position.y = PROMPT_HEIGHT;
+  group.add(prompt);
 
   const globeHolder = new THREE.Group(); globeHolder.name = 'holo-map-globe-holder'; globeHolder.position.y = sunHeight + 0.05; group.add(globeHolder);
   const globe = new THREE.Group(); globe.name = 'holo-map-globe'; globeHolder.add(globe);
@@ -755,6 +809,8 @@ export function createHoloMap(root, { holoPatch }) {
       }
       if (host) placeOnHost(); // follows the body's bob, after the bodies have moved this frame
       const at = bodies.find(b => b.id && b.id === view?.location);
+      prompt.visible = m < 0.999;
+      prompt.material.opacity = (1 - m) * (motion ? 0.85 + 0.15 * Math.sin(t * 9.1) * Math.sin(t * 2.3) : 0.95);
       globeMarker.visible = m > 0.5;
       globeMarker.scale.setScalar(globeHolder.scale.y);
       globeMarker.position.set(globeHolder.position.x, globeHolder.position.y + (GLOBE_RADIUS + 0.22) * globeHolder.scale.y, globeHolder.position.z);
