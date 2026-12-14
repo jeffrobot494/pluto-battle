@@ -1392,11 +1392,11 @@ function stepCommandDive() {
   else if (dive.p === 0 && dive.goal === 0) { dive.section = null; commandExitPose = null; emit('left'); }
 }
 
-const ROOM_ORBIT_SPEED = 2 * Math.PI / 150; // rad/s: one lap of the map in two and a half minutes
+const ROOM_ORBIT_SPEED = 2 * Math.PI / 90; // rad/s: one lap of the map in a minute and a half
 const ROOM_ORBIT_HOLD_SECONDS = 4; // after a manual drag of the room camera
-// The room is the game's menu now: the camera holds the forward view (the windows show where the ship is) and only moves
-// when the player drags or the ship travels. The slow lap is kept for review (set true).
-const ROOM_AUTO_ORBIT = false;
+// On the clear table (the presenter turns it on: idleOrbit) the camera slowly circles the map, so the player sees the
+// room turns and comes across the workstations. Off under a close-up, a settle, a jump or a drag (eases back after).
+let idleOrbitOn = false;
 const roomReduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const smoothRamp = (x) => x * x * (3 - 2 * x);
 let roomOrbitRamp = 0;
@@ -1451,7 +1451,7 @@ function frame() {
     roomView.radius = Math.min(limit, THREE.MathUtils.lerp(roomView.radius, distance, 1 - Math.exp(-dt * 14)));
   }
   // Inside C&C the camera slowly circles the map on its own. A drag takes over; it eases back in a few seconds after.
-  if (ROOM_AUTO_ORBIT && mapReady() && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
+  if (idleOrbitOn && mapReady() && !lens.goal && !settle && !jump && !down?.dragging && !params.has('still') && !roomReduceMotion?.matches) {
     roomOrbitRamp = now() - lastManual < ROOM_ORBIT_HOLD_SECONDS ? 0 : Math.min(1, roomOrbitRamp + dt / 2.5);
     roomView.azimuth += ROOM_ORBIT_SPEED * smoothRamp(roomOrbitRamp) * dt;
   } else roomOrbitRamp = 0;
@@ -1648,6 +1648,7 @@ return {
   on(name, fn) { listeners[name].add(fn); return () => listeners[name].delete(fn); },
   /** The hologram's view data (immutable; replaced, never mutated). */
   setMap(view) { mapView = view; },
+  idleOrbit(on) { idleOrbitOn = !!on; },
   /** Turn the globe to bring a site to the front. */
   focusSite(id) { const map = holo(); if (map?.sites.includes(id)) map.focus(id, camera); else pendingSite = id; },
   /** The world outside, without travel (session start, returning from a battle). Ignored while a jump runs. */

@@ -412,27 +412,20 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (item.style.transform !== transform) item.style.transform = transform;
     }
   }
-  /** Workstation buttons: the keyboard and screen-reader route to the menus (taps go through to the room, like labels). */
+  /** Workstation buttons: the keyboard and screen-reader route to the menus (taps go through to the room, like labels).
+   * On screen: an invisible box over the console's screen. Off screen (the camera orbits the table): parked out of
+   * sight but still focusable, so the keyboard route never depends on where the camera happens to be. */
   function placeStations(targets: MapTargets) {
     if (stationButtons.hidden) return;
-    // On screen: an invisible box over the console's screen. Off screen: a tab on that edge of the view (stacked in
-    // angle order) that flies the camera round to it, so a phone's narrow view never hides the menus.
-    const edges: Record<string, HTMLElement[]> = { '-1': [], '1': [] };
-    const list = [...targets.stations ?? []].sort((a, b) => Math.abs(a.angle) - Math.abs(b.angle));
-    for (const target of list) {
+    for (const target of targets.stations ?? []) {
       const button = stationButtons.querySelector<HTMLElement>(`[data-station="${target.id}"]`);
       if (!button) continue;
-      if (!target.visible || targets.moving) { button.dataset.off = ''; continue; }
+      if (targets.moving) { button.dataset.off = ''; continue; }
       delete button.dataset.off;
-      if (target.side) { button.dataset.edge = target.side < 0 ? 'left' : 'right'; edges[target.side].push(button); continue; }
-      delete button.dataset.edge;
-      button.style.transform = `translate(${Math.round(target.x - 40)}px, ${Math.round(target.y - 24)}px)`;
+      const onScreen = target.visible && !target.side;
+      const transform = onScreen ? `translate(${Math.round(target.x - 40)}px, ${Math.round(target.y - 24)}px)` : 'translate(-200px, -200px)';
+      if (button.style.transform !== transform) button.style.transform = transform;
     }
-    const top = stationButtons.clientHeight * 0.42;
-    for (const [side, buttons] of Object.entries(edges)) buttons.forEach((button, i) => {
-      const x = side === '-1' ? 0 : stationButtons.clientWidth - button.offsetWidth;
-      button.style.transform = `translate(${x}px, ${Math.round(top + i * 58)}px)`;
-    });
   }
   /** The camera's close-up follows the menu: a workstation, a planet's globe, a planet's preview, or the room. */
   function lensFor(state: FrontendState): 'station' | 'globe' | 'body' | undefined {
@@ -666,6 +659,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const table = !!map && !split && !card && !travelFailed && !('planetId' in route);
     stationButtons.hidden = !table;
     reticle.setPaused(!table);
+    scene?.idleOrbit(table); // the camera circles the table on its own, showing the player the room turns
     // The map keeps the room clear; full-screen panels soften it behind them (beside a close-up the pane needs no dim).
     dim.toggleAttribute('data-on', phase === 'room' && html !== '' && !map && !split);
     ui.toggleAttribute('data-map', !!map);

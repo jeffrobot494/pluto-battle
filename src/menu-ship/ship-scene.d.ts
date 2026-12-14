@@ -58,6 +58,8 @@ export interface ShipScene {
   /** A tap on a menu workstation (the room camera only, never during a close-up). */
   on(name: 'station', listener: (id: StationId) => void): () => void;
   setMap(view: MapView): void;
+  /** Slowly circle the map while on (the clear table); a drag, close-up, settle or jump pauses it. */
+  idleOrbit(on: boolean): void;
   focusSite(id: string): void;
   setWorld(world: ExteriorWorld): void;
   /**

@@ -226,13 +226,3 @@
 .bridge-station[data-off] { visibility: hidden; }
 .bridge-station:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
 .bridge-station > span { display: none; }
-/* A workstation off to one side: a holo tab on that edge, arrow pointing the way, which takes taps itself. */
-.bridge-station[data-edge] { width: auto; height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 6px; pointer-events: auto;
-  border: 1px solid var(--holo-soft); background: #0b1a03d9; color: var(--holo-ink); box-shadow: 0 0 10px #b8ff1a44;
-  font: 800 12px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 0 6px #b8ff1a88;
-  cursor: var(--cursor-dart, pointer); }
-.bridge-station[data-edge] > span { display: inline; }
-.bridge-station[data-edge="left"] { border-left: 0; border-radius: 0 6px 6px 0; }
-.bridge-station[data-edge="right"] { border-right: 0; border-radius: 6px 0 0 6px; }
-.bridge-station[data-edge="left"] > span::before { content: '‹ '; }
-.bridge-station[data-edge="right"] > span::after { content: ' ›'; }
