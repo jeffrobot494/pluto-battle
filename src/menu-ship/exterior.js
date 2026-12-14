@@ -1,6 +1,7 @@
 // The occupied world, the exterior Sun, and the warp shell that hides the world swap during travel.
 import * as THREE from 'three';
-import { hashString, hazeColor, planetGeometry, plutoGeometry } from './world-bodies.js';
+import { hashString, hazeColor, planetGeometry, plutoGeometry, plutoMoonGeometry } from './world-bodies.js';
+import { plutoLightning } from './pluto-storm.js';
 
 /** World layout, in the menu scene's world space (ship at the origin, +Z ahead, Y up). */
 export const EXTERIOR = {
@@ -51,17 +52,24 @@ export function createExterior(scene) {
   // to the ship in shadow: it is lit from between the Sun and the ship, so the side the player sees is the day side.
   const worldMaterial = new THREE.ShaderMaterial({
     vertexColors: true,
-    uniforms: { uLight: { value: new THREE.Vector3(0, 1, 0) } },
+    uniforms: { uLight: { value: new THREE.Vector3(0, 1, 0) }, uPluto: { value: 0 } },
     vertexShader: `varying vec3 vColor; varying vec3 vWorld; varying vec3 vNormalW;
       void main(){ vColor = color; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNormalW = normalize(mat3(modelMatrix) * position);
         gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 uLight; varying vec3 vColor; varying vec3 vWorld; varying vec3 vNormalW;
+    fragmentShader: `uniform vec3 uLight; uniform float uPluto; varying vec3 vColor; varying vec3 vWorld; varying vec3 vNormalW;
       void main(){
         vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
         float lit = max(dot(n, uLight), 0.0);
-        float rim = pow(1.0 - max(dot(normalize(vNormalW), normalize(cameraPosition - vWorld)), 0.0), 3.0);
-        vec3 col = vColor * (0.1 + 0.78 * lit) + vec3(0.35, 0.45, 0.8) * rim * 0.35;
-        gl_FragColor = vec4(col, 1.0);
+        vec3 radial = normalize(vNormalW);
+        float edge = 1.0 - max(dot(radial, normalize(cameraPosition - vWorld)), 0.0);
+        if (uPluto > 0.5) {
+          float sunward = 0.35 + max(dot(radial, uLight), 0.0) * 0.65;
+          vec3 storm = vColor * (0.33 + 0.60 * lit) + vec3(0.055, 0.19, 0.52) * pow(edge, 13.0) * sunward;
+          gl_FragColor = vec4(storm, 1.0);
+        } else {
+          vec3 campaign = vColor * (0.1 + 0.78 * lit) + vec3(0.35, 0.45, 0.8) * pow(edge, 3.0) * 0.35;
+          gl_FragColor = vec4(campaign, 1.0);
+        }
       }`,
   });
   function aimLight() {
@@ -69,8 +77,18 @@ export function createExterior(scene) {
     worldMaterial.uniforms.uLight.value.copy(toSun.multiplyScalar(0.5).addScaledVector(toShip, 0.8).add(new THREE.Vector3(0, 0.3, 0)).normalize());
   }
   const haze = new THREE.Mesh(new THREE.SphereGeometry(EXTERIOR.world.radius * 1.035, 48, 24),
-    new THREE.MeshBasicMaterial({ color: 0x8fb4ff, transparent: true, opacity: 0.13, side: THREE.BackSide, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: 0x8fb4ff, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }));
   worldGroup.add(haze);
+
+  // These accents share Pluto's pose during the title dive and disappear together at the warp's world swap.
+  const pluto = new THREE.Group();
+  pluto.name = 'pluto-features';
+  const radius = EXTERIOR.world.radius;
+  const moon = new THREE.Mesh(plutoMoonGeometry(radius * 0.077), worldMaterial);
+  moon.name = 'pluto-moon';
+  moon.position.set(0.78, 0.82, -0.10).multiplyScalar(radius);
+  pluto.add(moon, plutoLightning(radius));
+
   let worldMesh = null, worldKey = '';
   const geometries = new Map();
   /** `world`: `{ id: 'pluto' }` or `{ id, appearance: { ground, rock, sky } }`. */
@@ -81,14 +99,20 @@ export function createExterior(scene) {
     home = !world.appearance;
     lastTitle = -1;
     if (!geometries.has(key)) geometries.set(key, world.appearance
-      ? planetGeometry(EXTERIOR.world.radius, world.appearance, hashString(world.id), 4) : plutoGeometry(EXTERIOR.world.radius, 5));
-    if (!worldMesh) { worldMesh = new THREE.Mesh(geometries.get(key), worldMaterial); worldMesh.name = 'exterior-world-body'; worldGroup.add(worldMesh); }
-    else worldMesh.geometry = geometries.get(key);
-    // Turn the world so its most recognisable side (Pluto's heart) faces the ship from below and ahead.
+      ? planetGeometry(radius, world.appearance, hashString(world.id), 4) : plutoGeometry(radius, 10));
+    if (!worldMesh) {
+      worldMesh = new THREE.Mesh(geometries.get(key), worldMaterial);
+      worldMesh.name = 'exterior-world-body';
+      worldMesh.add(pluto);
+      worldGroup.add(worldMesh);
+    } else worldMesh.geometry = geometries.get(key);
+    // Face Pluto's storm eye toward the ship in both staged poses.
     worldMesh.rotation.set(0.02, world.appearance ? hashString(world.id) % 628 / 100 : Math.PI + 0.17, 0);
     worldMesh.userData.baseYaw = worldMesh.userData.yaw = worldMesh.rotation.y;
+    pluto.visible = home;
+    worldMaterial.uniforms.uPluto.value = home ? 1 : 0;
     haze.material.color.copy(hazeColor(world.appearance));
-    haze.material.opacity = world.appearance ? 0.16 : 0.11;
+    haze.scale.setScalar(home ? 1.010 / 1.035 : 1);
   }
 
   // The Sun: small and far, but bright enough to bloom.
@@ -104,22 +128,24 @@ export function createExterior(scene) {
   const warp = makeWarp();
   scene.add(warp.mesh);
   let warpAmount = 0, warpSpeed = 1, warpPhase = 0, warpSpin = 0, lastT = 0, home = true, customWorld = false;
-  const titlePluto = new THREE.Vector3(-76, -74, -680);
+  const titlePluto = new THREE.Vector3(-104, -87, -680);
   const titleCampaign = new THREE.Vector3(-101, 43, 135);
   const bridgeWorld = new THREE.Vector3().fromArray(EXTERIOR.world.position);
   const plutoPass = new THREE.Vector3(-1000, 40, 20);
-  let lastTitle = -1;
+  let lastTitle = -1, lastTitleDrop = 0;
 
-  function stageWorld(title) {
-    if (customWorld || title === lastTitle) return;
+  function stageWorld(title, titleDrop) {
+    if (customWorld || (title === lastTitle && titleDrop === lastTitleDrop)) return;
     lastTitle = title;
+    lastTitleDrop = titleDrop;
     if (home) {
       // Move around the ship's flank while the diving camera turns away from Pluto.
       const bridge = 1 - title;
       worldGroup.position.copy(titlePluto).multiplyScalar(title * title)
         .addScaledVector(plutoPass, 2 * title * bridge).addScaledVector(bridgeWorld, bridge * bridge);
+      worldGroup.position.y -= titleDrop * title * title;
     } else worldGroup.position.copy(bridgeWorld).lerp(titleCampaign, title);
-    worldGroup.scale.setScalar(THREE.MathUtils.lerp(1, home ? 1 : 0.37, title));
+    worldGroup.scale.setScalar(THREE.MathUtils.lerp(1, home ? 0.93 : 0.37, title));
     if (worldMesh) worldMesh.userData.yaw = home ? Math.PI + 0.17 - Math.PI * title : worldMesh.userData.baseYaw;
     aimLight();
   }
@@ -138,8 +164,8 @@ export function createExterior(scene) {
       if (s) sun.position.set(s[0], s[1], s[2]);
       aimLight();
     },
-    update(t, motion, title) {
-      stageWorld(title);
+    update(t, motion, title, titleDrop = 0) {
+      stageWorld(title, titleDrop);
       const dt = Math.min(0.1, Math.max(0, t - lastT));
       lastT = t;
       warp.mesh.visible = warpAmount > 0.001;
