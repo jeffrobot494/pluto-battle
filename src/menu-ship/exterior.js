@@ -154,6 +154,13 @@ export function createExterior(scene) {
     get worldKey() { return worldKey; },
     /** Warp 0..1: the wormhole shell hides everything outside the ship at 1. `speed` (1 and up) runs its streaks faster. */
     setWarp(value, speed = 1) { warpAmount = value; warpSpeed = speed; },
+    /** Turn the tunnel so its light at the end (the shell's +Z) sits where the ray `from` -> `through` meets the shell. */
+    aimWarp(from, through) {
+      const o = warp.mesh.position, d = through.clone().sub(from).normalize(), f = from.clone().sub(o);
+      const b = f.dot(d), c = f.lengthSq() - EXTERIOR.warpRadius ** 2;
+      const hit = from.clone().addScaledVector(d, -b + Math.sqrt(Math.max(0, b * b - c))).sub(o).normalize();
+      warp.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), hit);
+    },
     /** Review aid: override the exterior framing for a capture. */
     place({ world, sun: s } = {}) {
       if (world) {

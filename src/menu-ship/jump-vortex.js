@@ -252,7 +252,7 @@ export function createJumpVortex() {
 
   const DISTANCE = 90; // metres ahead of the camera: well beyond the windows
   const RAISE = 0.18; // NDC: the vortex opens a little above the middle of the view, over the window band
-  const ndc = new THREE.Vector3(), centre = new THREE.Vector3();
+  const ndc = new THREE.Vector3(), centre = new THREE.Vector3(), axisFrom = new THREE.Vector3(), screen = new THREE.Vector3();
   /** Fix the disc and the ring ahead of the camera, facing it, big enough that the open disc fills the view. */
   function place(camera) {
     camera.updateMatrixWorld();
@@ -266,13 +266,15 @@ export function createJumpVortex() {
       mesh.scale.setScalar(reach);
     }
     group.updateMatrixWorld(true);
+    // Where the tunnel's light at the end must sit: the camera's ray through the vortex centre, hit on the warp shell.
+    axisFrom.copy(camera.position);
   }
 
   // Lightning re-seeds at irregular 80-200 ms intervals of the free-running time.
   let seedAt = -Infinity, nextSeedAt = -Infinity, seed = 0, flashPeak = 0, flicker = 0;
   const hash = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-  /** state: { active, levels (jumpLevels), time (free-running seconds), aspect, reduced }. */
+  /** state: { active, levels (jumpLevels), time (free-running seconds), aspect, reduced, camera }. */
   function update(state) {
     const l = state.active ? state.levels : NONE;
     const time = state.time % 600; // keep shader time small for float precision
@@ -291,11 +293,17 @@ export function createJumpVortex() {
     ringMaterial.uniforms.uTime.value = time; ringMaterial.uniforms.uRing.value = l.ring;
     pass.enabled = !!state.active && (l.flash > 0.0005 || l.stretch > 0.0005);
     const u = pass.uniforms;
+    if (pass.enabled && state.camera) { // the stretch and the white-out radiate from the vortex centre, not the screen's
+      screen.copy(centre).project(state.camera);
+      u.uCenter.value.set(0.5 + 0.5 * screen.x, 0.5 + 0.5 * screen.y);
+    }
     u.uFlash.value = l.flash; u.uStretch.value = state.reduced ? 0 : l.stretch; u.uAspect.value = state.aspect; u.uReduced.value = state.reduced ? 1 : 0;
   }
 
   return {
     group, pass, place, update,
+    /** The vortex centre (world space) and the camera position it was placed from: aim the tunnel along this ray. */
+    centre, axisFrom,
     /** The lightning's flash right now (0..1), for lighting the room. */
     get flicker() { return flicker; },
     dispose() { pass.dispose(); plane.dispose(); mouthMaterial.dispose(); ringMaterial.dispose(); },

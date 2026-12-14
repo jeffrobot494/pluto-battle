@@ -1598,8 +1598,8 @@ function frame() {
   }
   if (roomView.section && swing >= 1 && !commandDive) stepLens(dt);
   else if (lens.goal || lens.cur) { lens.goal = null; lens.p = 1; lens.cur = lens.from = null; lens.resolve?.(false); lens.resolve = null; if (camera.view?.enabled) camera.clearViewOffset(); }
-  if (jump?.running && !jumpView && !jump.reduced) { vortex.place(camera); jumpView = true; } // the vortex opens ahead of where the camera faces
-  vortex.update({ active: !!jump?.running, levels: jumpNow, time: t, aspect: camera.aspect, reduced: !!jump?.reduced });
+  if (jump?.running && !jumpView && !jump.reduced) { vortex.place(camera); exterior.aimWarp(vortex.axisFrom, vortex.centre); jumpView = true; } // the vortex opens ahead of where the camera faces
+  vortex.update({ active: !!jump?.running, levels: jumpNow, time: t, aspect: camera.aspect, reduced: !!jump?.reduced, camera });
   jumpLight.intensity = jumpNow.glow * 2.2 + vortex.flicker * 5;
   jumpLight.color.setRGB(0.54 + 0.3 * vortex.flicker, 0.3 + 0.7 * vortex.flicker, 1 - 0.7 * vortex.flicker);
   if (jumpShake > 0.001) { // the ship bucks: a small, fast jolt of the camera (the room shakes with the view)
