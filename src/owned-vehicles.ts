@@ -34,17 +34,21 @@ function crewUp(vehicle: OwnedVehicle, soldiers: readonly MissionArmy['soldiers'
   return true;
 }
 /**
- * A vehicle is active only while it holds its minimum crew; one that loses crew (a death) drops to inactive. An
- * inactive vehicle outside a squad holds no soldiers. Crews are picked only when the player activates a vehicle
- * (setVehicleActivity), never here, so reading the roster never takes soldiers.
+ * Vehicles are active by default: any vehicle the player has not deactivated (`active: false`) is crewed from free
+ * soldiers (crewUp) and activated. One that cannot get its minimum crew is left inactive with `active` unset, so it
+ * activates once soldiers free up. An inactive vehicle outside a squad holds no soldiers.
  */
 function reconcileActivity(vehicles: OwnedVehicle[], soldiers: readonly MissionArmy['soldiers'][number][]) {
   const living = new Set(soldiers.map(s => s.id)), taken = new Set<number>();
   for (const vehicle of vehicles) {
     vehicle.crew = vehicle.crew.filter(id => living.has(id) && !taken.has(id));
-    if (vehicle.active !== false) vehicle.active = vehicle.crew.length >= requiredOperators(vehicle);
-    if (!vehicle.active && vehicle.squadId === undefined) vehicle.crew = [];
+    if (vehicle.active === false && vehicle.squadId === undefined) vehicle.crew = [];
     vehicle.crew.forEach(id => taken.add(id));
+  }
+  for (const vehicle of vehicles) {
+    if (vehicle.active === false) continue;
+    if (crewUp(vehicle, soldiers, taken)) vehicle.active = true;
+    else { delete vehicle.active; if (vehicle.squadId === undefined) { vehicle.crew.forEach(id => taken.delete(id)); vehicle.crew = []; } }
   }
   return vehicles;
 }
