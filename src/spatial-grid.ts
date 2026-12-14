@@ -39,7 +39,8 @@ export class SpatialGrid {
   remove(slot: number) {
     const cell = this.cell[slot];
     if (cell < 0) return;
-    this.teamCounts[this.teams[slot]][cell]--; this.blockCounts[this.teams[slot]][this.blockOf(cell)]--;
+    const team = this.teams[slot];
+    if (team < 2) { this.teamCounts[team][cell]--; this.blockCounts[team][this.blockOf(cell)]--; }
     const p = this.previous[slot], n = this.next[slot];
     if (p < 0) this.heads[cell] = n; else this.next[p] = n;
     if (n >= 0) this.previous[n] = p;
@@ -53,6 +54,7 @@ export class SpatialGrid {
     this.next[slot] = first; this.previous[slot] = -1;
     if (first >= 0) this.previous[first] = slot;
     this.heads[cell] = slot; this.cell[slot] = cell;
-    this.teamCounts[this.teams[slot]][cell]++; this.blockCounts[this.teams[slot]][this.blockOf(cell)]++;
+    const team = this.teams[slot];
+    if (team < 2) { this.teamCounts[team][cell]++; this.blockCounts[team][this.blockOf(cell)]++; }
   }
 }

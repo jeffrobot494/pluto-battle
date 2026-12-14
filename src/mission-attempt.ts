@@ -12,9 +12,66 @@ import { specialtyOf } from './progression.ts';
 import type { BattleSimulation } from './simulation.ts';
 import { UPGRADES, type AbilityUpgrade, type Upgrade, type UpgradeId } from './upgrades.ts';
 import { DEPLOY_CATEGORIES, deployCategoryOf } from './deploy-categories.ts';
-import { TRUCK_TYPE, VEHICLE_KEYS, VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf } from './vehicle-types.ts';
+import { purchasableVehicle, TRUCK_TYPE, VEHICLE_KEYS, VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf } from './vehicle-types.ts';
+import { chassisPrice } from './squad-vehicles.ts';
+import { isCapture, TRANSFERABLE_WEAPONS, type TransferableWeapon } from './battle-assets.ts';
+import type { VehicleKey } from './vehicle-types.ts';
 
 export interface AttemptRules { finale: boolean; payout: number; nextTruck: number; unlocks: UpgradeId[] }
+export type AcquiredAssets = Partial<Record<TransferableWeapon | VehicleKey, number>>;
+type StockRecovery = Partial<Record<TransferableWeapon, number>>;
+type Returnee = { battleId: number; soldier: MissionSoldier };
+
+/** Settlement only reads battle state. The accepted result can be retried as a single immutable transaction. */
+export function settleBattleAssets(sim: BattleSimulation, returnees: readonly Returnee[], reserves: readonly MissionSoldier[],
+  carried: readonly OwnedVehicle[], deployed: ReadonlyMap<number, number>, nextId: number, won: boolean, retreat: boolean) {
+  const stock: StockRecovery = {}, acquired: AcquiredAssets = {}, assets = sim.battleAssets;
+  const addAcquisition = (kind: keyof AcquiredAssets, count: number) => { acquired[kind] = (acquired[kind] ?? 0) + count; };
+  const soldiers = returnees.map(({ battleId, soldier }) => {
+    let inventory = soldier.inventory;
+    for (const kind of TRANSFERABLE_WEAPONS) {
+      const bit = 1 << WEAPON_ID[kind], token = assets?.carried(battleId, kind);
+      if (!(inventory & bit) || !token || !isCapture(token)) continue;
+      if (won) addAcquisition(kind, 1);
+      else inventory &= ~bit;
+    }
+    return { ...soldier, inventory };
+  }).concat(reserves.map(soldier => ({ ...soldier })));
+  if (won && assets) for (const item of assets.groundStock()) {
+    stock[item.kind] = (stock[item.kind] ?? 0) + item.count;
+    if (item.captured) addAcquisition(item.kind, item.count);
+  }
+
+  const fleet = sim.vehicles, originals = new Map(carried.map(vehicle => [vehicle.id, vehicle]));
+  const placed = new Set(deployed.values()), living = new Set(soldiers.map(soldier => soldier.id));
+  const vehicles: OwnedVehicle[] = [];
+  for (const vehicle of carried) if (!placed.has(vehicle.id)) vehicles.push(vehicle);
+  if (!retreat) for (const [battleId, id] of deployed) {
+    const slot = fleet.byId.get(battleId);
+    if (slot === undefined || fleet.team[slot] === 1) continue;
+    const original = originals.get(id);
+    vehicles.push(original ?? { id, type: vehicleKeyOf(fleet.type[slot]), team: 0, crew: [] });
+  }
+  let next = carried.reduce((next, vehicle) => Math.max(next, vehicle.id + 1), nextId);
+  for (const id of deployed.values()) next = Math.max(next, id + 1);
+  if (won) {
+    const available = [...fleet.byId.entries()].filter(([id, slot]) =>
+      !deployed.has(id) && fleet.team[slot] !== 1 && fleet.origin[slot] !== 'owned' && fleet.origin[slot] !== 'bought');
+    available.sort(([a], [b]) => a - b);
+    for (const [, slot] of available) {
+      const type = vehicleKeyOf(fleet.type[slot]);
+      vehicles.push({ id: next++, type, team: 0, crew: [] });
+      addAcquisition(type, 1);
+    }
+  }
+  return {
+    soldiers, stock, acquired, nextId: next,
+    vehicles: vehicles.sort((a, b) => a.id - b.id).map(vehicle => {
+      const crew = vehicle.crew.filter(id => living.has(id));
+      return { ...vehicle, crew: crewSizeOk(vehicleTypeOf(vehicle.type), crew.length) ? crew : [] };
+    }),
+  };
+}
 export interface SoldierReport { id: number; name: string; status: 'Survived' | 'Fallen' | 'Evacuated' | 'In reserve' | 'Left behind'; kills: number }
 /** `kills`: enemies this item killed (vehicles: their guns, ram and stomp); null for gear that cannot kill. */
 type Gear = { item: string; bought: number; retained: number; consumed: number; lost: number; kills: number | null };
@@ -78,7 +135,7 @@ export class MissionAttempt {
   private readonly justTapAbilities?: JustTapAbilitySettings;
   readonly allowed: ReadonlySet<UpgradeId>;
   get sim() { return this.battle.sim; }
-  get available() { return this.balance - this.sim.vehicles.pendingPurchases.reduce((sum, type) => sum + CAMPAIGN_PRICES[vehicleKeyOf(type)], 0) - this.reserved; }
+  get available() { return this.balance - this.sim.vehicles.pendingPurchases.reduce((sum, type) => sum + (chassisPrice(vehicleKeyOf(type)) ?? 0), 0) - this.reserved; }
   /** Credits held for the abilities queued while paused: not spendable, not charged. */
   get reserved() { return this.planned.reduce((sum, order) => sum + order.cost, 0); }
   /** Abilities queued while paused, in the order they will be cast. */
@@ -101,7 +158,8 @@ export class MissionAttempt {
     const mapTruck = sim.vehicles.onDeploy;
     sim.vehicles.onDeploy = (id, team, carriedId, type) => {
       mapTruck?.(id, team, carriedId, type);
-      if (team === 0 && carriedId === undefined) { const key = vehicleKeyOf(type ?? TRUCK_TYPE); this.charge(key, CAMPAIGN_PRICES[key]); }
+      const key = vehicleKeyOf(type ?? TRUCK_TYPE);
+      if (team === 0 && carriedId === undefined && purchasableVehicle(key)) this.charge(key, CAMPAIGN_PRICES[key]);
     };
     // A hatch jump commits its soldier and any weapon bought for it together, the moment the battle accepts it.
     sim.jumpAccepted = jump => {
@@ -365,7 +423,7 @@ export class MissionAttempt {
       else if (death.source > 0) selfInflicted++;
       else unattributed++;
     }
-    const soldiers: MissionSoldier[] = [], soldierReport: SoldierReport[] = [];
+    const returnees: Returnee[] = [], soldierReport: SoldierReport[] = [];
     let leftBehind = 0;
     const gear = ARMY_ITEMS.map(({ id, name, slot }): Gear & { bit: number } => ({ item: name,
       bought: this.receipts.filter(r => r.item === id).length, retained: 0, consumed: id === 'rocket' ? this.consumedRockets : 0, lost: 0, bit: 1 << slot,
@@ -378,12 +436,11 @@ export class MissionAttempt {
       const standing = !evacuated && slot !== undefined && sim.hp[slot] > 0, field = standing && !retreat, alive = field || evacuated;
       if (standing && retreat) leftBehind++;
       const inventory = standing ? sim.inventory[slot!] : evacuees.get(id) ?? friendlyDead.get(id) ?? record.inventory;
-      if (alive) soldiers.push({ ...record, inventory, lifetimeKills: (record.lifetimeKills ?? 0) + (kills.get(id) ?? 0) });
+      if (alive) returnees.push({ battleId: id, soldier: { ...record, inventory, lifetimeKills: (record.lifetimeKills ?? 0) + (kills.get(id) ?? 0) } });
       for (const item of gear) if (inventory & item.bit) item[alive ? 'retained' : 'lost']++;
       soldierReport.push({ id: record.id, name: record.name, status: field ? 'Survived' : evacuated ? 'Evacuated' : standing ? 'Left behind' : 'Fallen', kills: kills.get(id) ?? 0 });
     }
     for (const soldier of reserve.soldiers) {
-      soldiers.push({ ...soldier });
       for (const item of gear) if (soldier.inventory & item.bit) item.retained++;
       soldierReport.push({ id: soldier.id, name: soldier.name, status: 'In reserve', kills: 0 });
     }
@@ -393,35 +450,28 @@ export class MissionAttempt {
       for (const item of gear) if (soldier.inventory & item.bit) item.lost++;
       soldierReport.push({ id: soldier.id, name: soldier.name, status: 'Left behind', kills: 0 });
     }
-    const deployed = new Set(trucks.values()), surviving = new Set(soldiers.map(soldier => soldier.id));
-    const inventory: OwnedVehicle[] = [];
-    const riding = new Set<number>();
-    for (const [battleId, id] of trucks) {
-      const slot = sim.vehicles.byId.get(battleId);
-      if (slot === undefined || retreat) continue;
-      const crew: number[] = [];
-      for (let seat = 0; seat < sim.vehicles.seatCount(slot); seat++) {
-        const rider = sim.vehicles.seat(slot, seat), record = records.get(sim.id[rider]);
-        if (record) { crew.push(record.id); riding.add(record.id); }
-      }
-      const squadId = carried.find(v => v.id === id)?.squadId;
-      inventory.push({ id, crew, type: vehicleKeyOf(sim.vehicles.type[slot]), team: 0, ...(squadId === undefined ? {} : { squadId }) });
-    }
-    for (const truck of carried) if (!deployed.has(truck.id)) {
-      const crew = truck.crew.filter(id => surviving.has(id) && !riding.has(id));
-      inventory.push({ ...truck, crew: !crewSizeOk(vehicleTypeOf(truck.type), crew.length) ? [] : crew });
+    const recovered = settleBattleAssets(sim, returnees, reserve.soldiers, carried, trucks, truckIds.next, outcome === 'plutonians', retreat);
+    const { soldiers, vehicles: inventory } = recovered;
+    for (const kind of TRANSFERABLE_WEAPONS) {
+      const bit = 1 << WEAPON_ID[kind], item = gear.find(row => row.bit === bit)!;
+      item.retained = soldiers.filter(soldier => soldier.inventory & bit).length + (recovered.stock[kind] ?? 0);
+      const consumedOwned = kind === 'rocket' ? sim.battleAssets?.spent.filter(token => !isCapture(token)).length ?? item.consumed : 0;
+      if (kind === 'rocket') item.consumed = consumedOwned + (sim.battleAssets?.spentByPlayer.filter(isCapture).length ?? 0);
+      const starting = this.opening.soldiers.filter(soldier => soldier.inventory & bit).length;
+      item.lost = Math.max(0, starting + item.bought + (recovered.acquired[kind] ?? 0) - item.retained - consumedOwned);
     }
     // One report row per vehicle kind; a kind only appears once it has been carried, bought or retained.
     const vehicleRows = VEHICLE_KEYS.map(key => {
       const bought = this.receipts.filter(r => r.item === key).length, retained = inventory.filter(v => v.type === key).length;
-      const name = UPGRADES.find(u => u.id === key)?.name ?? key;
-      return { item: name, bought, retained, consumed: 0, lost: carried.filter(v => v.type === key).length + bought - retained, kills: vehicleKills.get(key) ?? 0 };
+      const name = UPGRADES.find(u => u.id === key)?.name ?? VEHICLE_TYPES[vehicleTypeOf(key)].name;
+      return { item: name, bought, retained, consumed: 0, lost: Math.max(0, carried.filter(v => v.type === key).length + bought + (recovered.acquired[key] ?? 0) - retained), kills: vehicleKills.get(key) ?? 0 };
     }).filter((row, n) => n < 2 || row.bought || row.retained || row.lost || row.kills);
     const army = withVehicles({ soldiers: soldiers.sort((a, b) => a.id - b.id), crews: [], credits: this.balance + payout }, inventory.sort((a, b) => a.id - b.id));
     const report: AttemptReport = { opening: this.opening.credits, enemyCredits: this.defeated * ENEMY_REWARD, payout,
       charges, refunds, closing: army.credits, field: retreat ? 0 : sim.alive[0], living: soldiers.length, evacuated: evacuees.size,
       reserve: reserve.soldiers.length, casualties: friendlyDead.size + leftBehind, deaths: friendlyDead.size, leftBehind, abilityKills, wreckKills, selfInflicted, unattributed,
       soldiers: soldierReport.sort((a, b) => a.id - b.id), gear: [...gear.map(({ bit, ...row }) => row), ...vehicleRows] };
-    return this.completed = { outcome, army, defeated: this.defeated, spent: charges - refunds, nextTruck: truckIds.next, report };
+    return this.completed = { outcome, army, defeated: this.defeated, spent: charges - refunds, nextTruck: recovered.nextId, report,
+      stockRecovery: recovered.stock, acquired: recovered.acquired };
   }
 }

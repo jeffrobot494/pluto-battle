@@ -9,6 +9,10 @@
       "seed": 2823943730,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 0.6437,
+        "z": 22.019
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -119,6 +123,10 @@
       "seed": 74319,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 17.3793,
+        "z": 4.5333
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -191,6 +199,10 @@
       "seed": 1970439572,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 3.2184,
+        "z": 17.4857
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -279,6 +291,10 @@
       "seed": 74319,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 18.023,
+        "z": 0
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -382,6 +398,10 @@
       "seed": 189423,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 1.931,
+        "z": 22.019
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -491,6 +511,10 @@
       "seed": 74538,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 0,
+        "z": 14.8952
+      },
       "spawnMode": "fixed",
       "spawn": {
         "x": 50,
@@ -561,6 +585,10 @@
       "seed": 75011,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 0.6437,
+        "z": 21.3714
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -622,6 +650,10 @@
       "seed": 75441,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": -7.0805,
+        "z": 16.1905
+      },
       "spawnMode": "choice",
       "spawn": {
         "x": 50,
@@ -692,6 +724,10 @@
       "seed": 3060153373,
       "width": 75,
       "length": 85,
+      "vehicleSpawn": {
+        "x": 1.6164,
+        "z": -27.2519
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -775,6 +811,10 @@
       "seed": 74319,
       "width": 75,
       "length": 85,
+      "vehicleSpawn": {
+        "x": 24.2457,
+        "z": 0
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -906,6 +946,10 @@
       "seed": 74319,
       "width": 100,
       "length": 120,
+      "vehicleSpawn": {
+        "x": 30.8442,
+        "z": -10.3784
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -1006,6 +1050,28 @@
       "seed": 74319,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": 0,
+        "z": 14.8952
+      },
+      "emptyVehicles": [
+        {
+          "id": "contested-zenobian",
+          "kind": "zenobian-tank",
+          "x": -0.6437,
+          "z": -1.9429,
+          "yaw": 3.141592653589793
+        }
+      ],
+      "weaponRacks": [
+        {
+          "id": "contested-snipers",
+          "kind": "sniper",
+          "count": 3,
+          "x": 2.5747,
+          "z": -1.9429
+        }
+      ],
       "spawnMode": "fixed",
       "spawn": {
         "x": 50,
@@ -1071,6 +1137,10 @@
       "seed": 74319,
       "width": 56,
       "length": 68,
+      "vehicleSpawn": {
+        "x": -1.931,
+        "z": 21.3714
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -1417,6 +1487,10 @@
       "seed": 74319,
       "width": 100,
       "length": 130,
+      "vehicleSpawn": {
+        "x": -0.3247,
+        "z": -41.925
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,
@@ -1498,6 +1572,10 @@
       "seed": 74319,
       "width": 200,
       "length": 260,
+      "vehicleSpawn": {
+        "x": -41.2338,
+        "z": 64.025
+      },
       "spawnMode": "free",
       "spawn": {
         "x": 50,

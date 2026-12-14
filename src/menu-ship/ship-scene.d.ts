@@ -37,7 +37,7 @@ export interface StationTarget {
 export interface MapTargets { list: MapTarget[]; stations: StationTarget[]; token: number | undefined; moving: boolean }
 
 /** The workstations that are menus. */
-export type StationId = 'armory' | 'hangar' | 'settings';
+export type StationId = 'armory' | 'hangar' | 'settings' | 'squads';
 
 export interface ShipScene {
   readonly ready: Promise<void>;

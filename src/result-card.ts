@@ -17,6 +17,9 @@ import type { GameSettings } from './game-settings.ts';
 import type { MissionResult } from './mission.ts';
 import type { ResultActions } from './pluto-loop.ts';
 import { resultsSummary, trackHonorBaseline, type ResultAction, type ResultsLayout, type ResultsSummary } from './result-summary.ts';
+import { iconSvg, TANK_ICON } from './ui-icons.ts';
+import { UPGRADES } from './upgrades.ts';
+import { VEHICLE_TYPES } from './vehicle-types.ts';
 
 const cardOf = (host: HTMLElement) => host.querySelector<HTMLElement>(':scope > .campaign-page');
 
@@ -101,7 +104,7 @@ const focusKey = (element: Element | null) => {
 export function mountLiveResults(host: HTMLElement, key: string, layoutOf: () => ResultsLayout, settings: GameSettings, actions: LiveResultsActions) {
   host.replaceChildren(); delete host.dataset.resultCard; host.removeAttribute('data-minimized');
   let layout = layoutOf(); host.dataset.results = layout;
-  host.innerHTML = `<div class="results-top"><div data-results-compact></div><p class="results-status" data-results-status role="status" aria-live="polite"></p></div>
+  host.innerHTML = `<div class="results-top"><div data-results-compact></div><div data-results-acquired></div><p class="results-status" data-results-status role="status" aria-live="polite"></p></div>
     <div class="results-report-slot" data-results-report></div>
     <div class="results-bottom" data-results-actions></div>`;
   const compact = host.querySelector<HTMLElement>('[data-results-compact]')!, status = host.querySelector<HTMLElement>('[data-results-status]')!;
@@ -142,6 +145,14 @@ export function mountLiveResults(host: HTMLElement, key: string, layoutOf: () =>
     host.toggleAttribute('data-minimized', !expanded);
     host.toggleAttribute('data-busy', state.busy);
     replace(compact, compactResultsView(summary, layout));
+    const entries = Object.entries(state.result.acquired ?? {}).filter(([, quantity]) => quantity > 0);
+    const acquisitions = entries.map(([key, count]) => {
+      const upgrade = UPGRADES.find(u => u.id === key), vehicle = VEHICLE_TYPES.find(v => v.key === key);
+      const name = upgrade?.name ?? vehicle?.name ?? 'Equipment';
+      return `<span title="${name}" aria-label="${name} ×${count}">${iconSvg(upgrade?.icon ?? TANK_ICON)} ×${count}</span>`;
+    }).join('');
+    replace(host.querySelector<HTMLElement>('[data-results-acquired]')!, acquisitions
+      ? `<div class="results-acquired" role="group" aria-label="New acquisitions">${acquisitions}</div>` : '');
     compact.querySelector('[data-expand]')?.setAttribute('aria-expanded', String(expanded));
     renderReport();
     const retry = !!state.error && !state.busy;

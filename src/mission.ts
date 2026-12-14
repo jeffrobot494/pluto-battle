@@ -1,6 +1,5 @@
-import { crewSizeOk } from './vehicle-crew.ts';
-import { ownedVehicles, withVehicles, vehicleTypeId, crewAssignmentIssue, type OwnedVehicle } from './owned-vehicles.ts';
-import { PULL_AWAY, TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE, vehicleKeyOf } from './vehicle-types.ts';
+import { ownedVehicles, withVehicles, vehicleTypeId, type OwnedVehicle } from './owned-vehicles.ts';
+import { PULL_AWAY, TRUCK_TYPE, VEHICLE_TYPES, WALKER_TYPE, vehicleKeyOf, vehicleTypeOf } from './vehicle-types.ts';
 import type { CrewStart } from './vehicles.ts';
 import { levelBiome, levelPalette } from './biomes.ts';
 import { installSoldierAi, type SoldierAi } from './ai/game-controllers.ts';
@@ -8,7 +7,8 @@ import type { Model } from './ai/model.ts';
 import type { GroundPoint } from './battle-input.ts';
 import { CONFIG, NO_WEAPON } from './config.ts';
 import { ARMY_ITEMS, equipmentPercent, recipientCount, type ArmyEquipment } from './equipment.ts';
-import { type ArmySetup, type Level, type Position, missionIssue, spawnMargin } from './content.ts';
+import { MAX_ARMY, type ArmySetup, type Level, type Position, missionIssue, spawnMargin } from './content.ts';
+import { friendlyVehiclePlacement, rackPlacementIssue, vehiclePlacementIssue } from './battlefield-placement.ts';
 import { clampRank, defaultGameSettings, profileById, rankCap, type GameSettings } from './game-settings.ts';
 import { promotedLevel, randomSpecialty, rankGrants, rankProfile, specialtyOf } from './progression.ts';
 import { JUST_TAP } from './just-tap.ts';
@@ -19,15 +19,18 @@ import { BattleSimulation, type Outcome, type Team } from './simulation.ts';
 import { randomName, type SoldierRecord } from './soldiers.ts';
 import { DEFAULT_TUNING, type TuningDefaults } from './tuning.ts';
 import { formationCircles, formationFacing, formationPoints, formationUnits, insideFormation } from './group-formation.ts';
+import { settleBattleAssets, type AcquiredAssets } from './mission-attempt.ts';
 
 export interface MissionSoldier extends SoldierRecord { inventory: number; squadId?: string }
 export interface MissionTruck { id: number; crew: number[] }
 export interface MissionArmy { vehicleVersion?: 2; vehicles?: OwnedVehicle[]; soldiers: MissionSoldier[]; crews: number[][]; trucks?: MissionTruck[]; credits: number }
 /** Soldiers kept out of a free-deployment battle, and the truck crews made only of them. */
-export interface Reserve { soldiers: MissionSoldier[]; crews: number[][]; vehicles?: OwnedVehicle[] }
+export interface Reserve { soldiers: MissionSoldier[]; crews: number[][]; vehicles?: OwnedVehicle[]; deployedVehicles?: OwnedVehicle[] }
 export interface MissionResult {
   outcome: Exclude<Outcome, 'running'>; army: MissionArmy; defeated: number; spent: number;
   nextTruck?: number; report?: import('./mission-attempt.ts').AttemptReport;
+  stockRecovery?: Partial<Record<import('./battle-assets.ts').TransferableWeapon, number>>;
+  acquired?: AcquiredAssets;
 }
 /**
  * Who controls each mission soldier: player soldiers follow their rank's AI profile, enemies the level's. `model` looks up
@@ -444,6 +447,92 @@ export interface PreparedMission {
   region: number;
   /** Navigation nodes the enemy stands on. */
   occupied: ReadonlySet<number>;
+  placedFleet?: { vehicles: Map<number, number>; warnings: string[] };
+  assetWarnings?: string[];
+}
+
+function fleetPlacement(level: Level, navigation: ReturnType<typeof levelTerrain>['navigation'], slope: number) {
+  const circles = enemyClearance(level).map(circle => ({ ...toWorld(level, circle), radius: circle.radius }));
+  const enemies = level.groups.map(group => toWorld(level, group.position));
+  const starts = startPositions(level).map(point => toWorld(level, point));
+  if (!starts.length && enemies.length) {
+    const x = enemies.reduce((total, point) => total + point.x, 0) / enemies.length;
+    const z = enemies.reduce((total, point) => total + point.z, 0) / enemies.length;
+    const heading = Math.atan2(-x, -z);
+    starts.push({ x: Math.sin(heading) * level.width * .32, z: Math.cos(heading) * level.length * .32 });
+  }
+  return friendlyVehiclePlacement({
+    navigation, slope, region: largestRegion(navigation), starts, enemies,
+    legal: (x, z, radius) => circles.every(circle => Math.hypot(x - circle.x, z - circle.z) >= circle.radius + radius),
+  }, level.vehicleSpawn);
+}
+
+export function defaultVehicleSpawn(level: Level, defaults: TuningDefaults = {}) {
+  const { navigation } = levelTerrain(level, defaults);
+  const pose = fleetPlacement({ ...level, vehicleSpawn: undefined }, navigation, missionTuning(level, defaults).truckSlope)(TRUCK_TYPE);
+  return pose && { x: pose.x, z: pose.z };
+}
+
+export function battlefieldAssetWarnings(level: Level, defaults: TuningDefaults = {}) {
+  const { navigation } = levelTerrain(level, defaults), slope = missionTuning(level, defaults).truckSlope;
+  const region = largestRegion(navigation);
+  const occupied: { x: number; z: number; radius: number }[] = [];
+  const warnings: string[] = [];
+  for (const asset of level.emptyVehicles ?? []) {
+    const type = vehicleTypeOf(asset.kind), issue = vehiclePlacementIssue(navigation, asset, type, slope, occupied, region);
+    if (issue) warnings.push(`${asset.id}: ${issue}`);
+    occupied.push({ ...asset, radius: VEHICLE_TYPES[type].reach });
+  }
+  for (const rack of level.weaponRacks ?? []) {
+    const issue = rackPlacementIssue(navigation, rack, occupied, region);
+    if (issue) warnings.push(`${rack.id}: ${issue}`);
+    occupied.push({ ...rack, radius: .55 });
+  }
+  if (level.vehicleSpawn) {
+    const spot = fleetPlacement(level, navigation, slope)(TRUCK_TYPE, occupied);
+    if (!spot) warnings.push('No reachable room near the fleet anchor.');
+    else if (Math.hypot(spot.x - level.vehicleSpawn.x, spot.z - level.vehicleSpawn.z) > .2)
+      warnings.push('The fleet anchor is obstructed or outside friendly ground. Vehicles will search the surrounding area.');
+  }
+  return warnings;
+}
+
+function reserveAssetGround(mission: PreparedMission, x: number, z: number, radius: number) {
+  const nav = mission.sim.navigation!, occupied = mission.occupied as Set<number>;
+  const terrain = nav.terrain, columns = terrain.columns;
+  const left = terrain.cell(x - radius, z - radius), right = terrain.cell(x + radius, z + radius);
+  for (let row = Math.floor(left / columns); row <= Math.floor(right / columns); row++) {
+    for (let col = left % columns; col <= right % columns; col++) {
+      const node = row * columns + col;
+      if (nav.walkable[node] && Math.hypot(nav.x(node) - x, nav.z(node) - z) < radius) occupied.add(node);
+    }
+  }
+}
+
+/** Called by both launch paths and by the planning preview. Repeated calls can't spawn duplicates. */
+export function stageActiveFleet(mission: PreparedMission, army: MissionArmy) {
+  if (mission.placedFleet) return mission.placedFleet;
+  const { sim, level } = mission, fleet = sim.vehicles;
+  const vehicles = new Map<number, number>(), warnings = [...mission.assetWarnings ?? []];
+  mission.placedFleet = { vehicles, warnings };
+  const active = ownedVehicles(army).filter(vehicle => vehicle.active).sort((a, b) =>
+    VEHICLE_TYPES[vehicleTypeId(b)].reach - VEHICLE_TYPES[vehicleTypeId(a)].reach || a.id - b.id);
+  if (!active.length) return mission.placedFleet;
+  const occupied = [...fleet.active.subarray(0, fleet.count)].map(v => ({ x: fleet.x[v], z: fleet.z[v], radius: VEHICLE_TYPES[fleet.type[v]].reach }));
+  occupied.push(...(level.weaponRacks ?? []).map(rack => ({ ...rack, radius: .55 })));
+  const place = fleetPlacement(level, sim.navigation!, sim.tuning.truckSlope);
+  for (const vehicle of active) {
+    const type = vehicleTypeId(vehicle), kind = VEHICLE_TYPES[type], pose = place(type, occupied);
+    const battleId = pose && fleet.spawnEmpty(pose.x, pose.z, pose.yaw, type, { ownedId: vehicle.id });
+    if (!pose || battleId === undefined) {
+      warnings.push(`${kind.name} #${vehicle.id} stayed aboard because there was no clear deployment position.`);
+      continue;
+    }
+    vehicles.set(battleId, vehicle.id);
+    occupied.push({ ...pose, radius: kind.reach });
+    reserveAssetGround(mission, pose.x, pose.z, kind.reach + sim.tuning.radius);
+  }
+  return mission.placedFleet;
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
@@ -453,8 +542,26 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}, sett
   const tuning = missionTuning(level, defaults), { terrain, navigation } = levelTerrain(level, defaults);
   // Navigation owns mutable search fields, so the battle builds its own.
   tuning.walkerMinCrewRank = Math.min(settings.ranks.length, tuning.walkerMinCrewRank);
-  const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain);
+  const sim = new BattleSimulation(0, level.seed, CONFIG.capacity, tuning, terrain, undefined, undefined, MAX_ARMY + (level.emptyVehicles?.length ?? 0));
   const region = largestRegion(navigation), occupied = new Set<number>(), crews: number[][] = [];
+  const mission: PreparedMission = { level, sim, defaults, region, occupied, assetWarnings: [] };
+  const assets: { x: number; z: number; radius: number }[] = [];
+  for (const asset of level.emptyVehicles ?? []) {
+    const type = vehicleTypeOf(asset.kind), kind = VEHICLE_TYPES[type];
+    const issue = vehiclePlacementIssue(navigation, asset, type, tuning.truckSlope, assets, region);
+    if (issue) { mission.assetWarnings!.push(`${kind.name} #${asset.id}: ${issue}`); continue; }
+    sim.vehicles.spawnEmpty(asset.x, asset.z, asset.yaw, type, { localId: asset.id });
+    assets.push({ ...asset, radius: kind.reach });
+    reserveAssetGround(mission, asset.x, asset.z, kind.reach + tuning.radius);
+  }
+  const racks = (level.weaponRacks ?? []).filter(rack => {
+    const issue = rackPlacementIssue(navigation, rack, assets, region);
+    if (issue) { mission.assetWarnings!.push(`Rack #${rack.id}: ${issue}`); return false; }
+    assets.push({ ...rack, radius: .55 });
+    reserveAssetGround(mission, rack.x, rack.z, .55);
+    return true;
+  });
+  sim.enableBattleAssets(racks);
   const truckStarts: (CrewStart | undefined)[] = [], walkerCrews: Placement['walkerCrews'][] = [];
   // The enemy deploys first, so what the player scouts before the battle is exactly what they fight.
   level.groups.forEach((group, index) => {
@@ -478,7 +585,7 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}, sett
     else sim.vehicles.assignWalkers(ids.filter(id => sim.vehicles.canAssignWalker(sim.byId.get(id)!)).slice(0, recipientCount(group.count, group.walkers ?? 0)));
   });
   settleTrucks(sim);
-  return { level, sim, defaults, region, occupied };
+  return mission;
 }
 
 function placeArmy(mission: PreparedMission, spawn: PlayerSpawn, inventories: ArrayLike<number>, total: number, free?: ReturnType<typeof freeSpawnNodes>) {
@@ -550,6 +657,7 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   if (!Number.isInteger(total) || total < 1) throw new Error('Deploy at least one soldier.');
   if (total > army.soldiers.length) throw new Error(`The plan deploys ${total} soldiers, but the army has only ${army.soldiers.length}.`);
   const assignedArmy = assignedSoldiers(level, army, spawn);
+  const staged = stageActiveFleet(mission, army);
   const inventories = assignedArmy.map(soldier => soldier.inventory);
   const playerIds = strict(placeArmy(mission, spawn, inventories, army.soldiers.length));
   const soldiers = new Map(playerIds.map((id, index) => [id, assignedArmy[index]]));
@@ -557,26 +665,13 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
   // Soldiers left out of free deployment sit the battle out; crews made only of them stay together for the next one.
   const held = army.soldiers.filter(soldier => !byRecord.has(soldier.id)), heldIds = new Set(held.map(soldier => soldier.id));
   const reserve: Reserve = { soldiers: held, crews: army.crews.filter(crew => crew.length && crew.every(id => heldIds.has(id))) };
-  const carried = ownedVehicles(army), assignmentIssues: string[] = [];
+  const carried = ownedVehicles(army), assignmentIssues = staged.warnings;
   applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
-  for (const vehicle of carried) if (VEHICLE_TYPES[vehicleTypeId(vehicle)].crew.full && vehicle.crew.length) {
-    const issue = crewAssignmentIssue(army, vehicle, vehicle.crew, { ...sim.tuning, walkerMinCrewRank: sim.vehicles.walkerMinCrewRank });
-    if (issue) { assignmentIssues.push(`Walker #${vehicle.id}: ${issue} Chassis retained unassigned.`); vehicle.crew = []; }
-  }
-  const trucks = new Map<number, number>();
+  const trucks = new Map(staged.vehicles);
   const truckIds = { next: Math.max(nextTruck, ...carried.map(truck => truck.id + 1)) };
   sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) {
     const persistent = carriedId ?? truckIds.next++; trucks.set(id, persistent); sim.vehicles.persistentId[sim.vehicles.byId.get(id)!] = persistent;
   } };
-  for (const vehicle of carried) {
-    // A chassis without a crew is idle stock and stays out of the battle; crews are formed in the squad hangar.
-    const crew = vehicle.crew;
-    if (!crew.length) continue;
-    // Partial deployments cannot recruit a different operator or field half a pair.
-    if (VEHICLE_TYPES[vehicleTypeId(vehicle)].crew.full && (!crewSizeOk(vehicleTypeId(vehicle), crew.length) || crew.some(id => !byRecord.has(id)))) continue;
-    sim.vehicles.deployCrews([crew.map(id => byRecord.get(id)).filter((id): id is number => id !== undefined)], [vehicle.id], vehicleTypeId(vehicle));
-  }
-  settleTrucks(sim);
   if (ai) installMissionAi(sim, level, soldiers, ai, !Array.isArray(spawn) && 'counts' in spawn);
   const squadOrders = new Map<string, number[]>();
   if (ai?.settings.squadGoOrders !== false) {
@@ -588,22 +683,24 @@ export function deployArmy(mission: PreparedMission, army: MissionArmy, spawn: P
       for (const id of ids) sim.waitingForGo[sim.byId.get(id)!] = 1;
     }
   }
-  reserve.vehicles = carried.filter(v => ![...trucks.values()].includes(v.id));
+  const deployed = new Set(trucks.values());
+  reserve.vehicles = carried.filter(v => !deployed.has(v.id));
+  reserve.deployedVehicles = carried.filter(v => deployed.has(v.id));
   return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues, squadOrders };
 }
 
 /**
  * A hatch deployment (hatchSpawn): the battle starts with the player's whole army in reserve and nobody on the field. Each
  * soldier joins through a hatch jump (simulation `jump` command), takes their rank's stats and AI as they land, and is
- * tracked by MissionAttempt from reserve to the air to the field. Vehicles stay out of this flow: owned vehicles and their
- * crew assignments are carried through untouched, and crew members are ordinary infantry in the reserve.
+ * tracked by MissionAttempt from reserve to the air to the field. Active chassis are already on the field when the
+ * cockpit opens, and saved crew preferences leave every soldier available in the reserve.
  */
 function deployHatch(mission: PreparedMission, army: MissionArmy, ai: MissionAi | undefined, nextTruck: number) {
   const { sim, level } = mission;
   const soldiers = new Map<number, MissionSoldier>();
   const reserve: Reserve = { soldiers: [...army.soldiers], crews: army.crews.filter(crew => crew.length) };
   const carried = ownedVehicles(army);
-  const trucks = new Map<number, number>();
+  const staged = stageActiveFleet(mission, army), trucks = new Map(staged.vehicles);
   const truckIds = { next: Math.max(nextTruck, ...carried.map(truck => truck.id + 1)) };
   sim.vehicles.onDeploy = (id, team, carriedId) => { if (team === 0) {
     const persistent = carriedId ?? truckIds.next++; trucks.set(id, persistent); sim.vehicles.persistentId[sim.vehicles.byId.get(id)!] = persistent;
@@ -612,8 +709,10 @@ function deployHatch(mission: PreparedMission, army: MissionArmy, ai: MissionAi 
   if (ai) installMissionAi(sim, level, soldiers, ai, true);
   applyRankGrants(sim, soldiers, ai?.settings ?? defaultGameSettings());
   sim.jumps.open = army.soldiers.length > 0;
-  reserve.vehicles = carried;
-  return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues: [] as string[], squadOrders: new Map<string, number[]>() };
+  const deployed = new Set(staged.vehicles.values());
+  reserve.vehicles = carried.filter(v => !deployed.has(v.id));
+  reserve.deployedVehicles = carried.filter(v => deployed.has(v.id));
+  return { sim, soldiers, reserve, carried, trucks, truckIds, assignmentIssues: staged.warnings, squadOrders: new Map<string, number[]>() };
 }
 
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); without them the battle uses DEFAULT_TUNING. */
@@ -763,6 +862,24 @@ function installMissionAi(sim: BattleSimulation, level: Level, records: Map<numb
  */
 export function missionResult(sim: BattleSimulation, records: Map<number, MissionSoldier>, credits: number, defeated: number, spent: number, settings = defaultGameSettings(), reserve: Reserve = { soldiers: [], crews: [] }): MissionResult {
   if (sim.result === 'running') throw new Error('This battle has not ended.');
+  if (sim.battleAssets) {
+    const returnees = [...records].flatMap(([battleId, record]) => {
+      const slot = sim.byId.get(battleId), evacuated = sim.abilities.evacuated.find(s => s.id === battleId);
+      if (evacuated) return [{ battleId, soldier: { ...record, inventory: evacuated.inventory } }];
+      if (slot === undefined || sim.hp[slot] <= 0) return [];
+      return [{ battleId, soldier: { ...record, level: promotedLevel(record.level, rankCap(settings)), inventory: sim.inventory[slot] } }];
+    });
+    const deployed = new Map<number, number>();
+    for (const [id, v] of sim.vehicles.byId) {
+      if (sim.vehicles.origin[v] === 'owned' || sim.vehicles.origin[v] === 'bought' && sim.vehicles.team[v] === 0) deployed.set(id, sim.vehicles.persistentId[v]);
+    }
+    const inventory = reserve.vehicles ?? [];
+    const carried = [...inventory, ...reserve.deployedVehicles ?? []];
+    const recovered = settleBattleAssets(sim, returnees, reserve.soldiers, carried, deployed,
+      Math.max(1, ...[...deployed.values(), ...carried.map(v => v.id)].map(id => id + 1)), sim.result === 'plutonians', false);
+    return { outcome: sim.result, army: withVehicles({ soldiers: recovered.soldiers, crews: [], credits }, recovered.vehicles), defeated, spent,
+      nextTruck: recovered.nextId, stockRecovery: recovered.stock, acquired: recovered.acquired };
+  }
   const outcome = sim.result, soldiers: MissionSoldier[] = [], trucks = new Map<number, number[]>();
   for (const [id, record] of records) {
     const slot = sim.byId.get(id);

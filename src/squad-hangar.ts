@@ -7,6 +7,7 @@ import { UPGRADES } from './upgrades.ts';
 import { playDeniedSound, playPurchaseSound } from './ui-sounds.ts';
 import { SquadScreenState, type HeldItem, type SquadPage as Page, type SquadSessionContext } from './squad-screen-state.ts';
 import { VEHICLE_NAMES, isVehicleKind, type VehicleKind, type VehiclePreview } from './squad-vehicles.ts';
+import { TANK_ICON } from './ui-icons.ts';
 import './holo-theme.css';
 import './squad-hangar.css';
 
@@ -52,12 +53,13 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
   }
   /** A vehicle on the Equip bar: held, tapped soldiers fill its seats and it is formed (and paid for) once they are full. */
   function vehicleTile(squadId: string, kind: VehicleKind) {
-    const preview = management.vehiclePreview(squadId, kind), look = UPGRADES.find(u => u.id === kind)!;
-    const cost = preview.stock ? `${preview.stock} in stock` : `${preview.price} cr`;
-    return `<button type="button" class="hangar-item" data-action="item-${kind}" aria-pressed="${state.itemId === kind}" style="--upgrade: ${look.color}"
-      aria-label="${esc(look.name)}, ${preview.seats} crew, ${preview.price} credits each, ${preview.vehicles.length} in this squad" ${state.pending ? 'disabled' : ''}>
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${look.icon}</svg>
-      <span>${esc(look.label)}</span><small>${cost}</small></button>`;
+    const preview = management.vehiclePreview(squadId, kind), look = UPGRADES.find(u => u.id === kind);
+    const name = look?.name ?? VEHICLE_NAMES[kind];
+    const cost = preview.stock ? `${preview.stock} in stock` : preview.price ? `${preview.price} cr` : 'No spare hull';
+    return `<button type="button" class="hangar-item" data-action="item-${kind}" aria-pressed="${state.itemId === kind}" style="--upgrade: ${look?.color ?? 'var(--holo)'}"
+      aria-label="${esc(name)}, ${preview.seats} crew, ${cost}, ${preview.vehicles.length} in this squad" ${state.pending ? 'disabled' : ''}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${look?.icon ?? TANK_ICON}</svg>
+      <span>${esc(look?.label ?? name)}</span><small>${cost}</small></button>`;
   }
   /** Purchase feedback on the credits readout: it pops (or shakes red when nothing was affordable) and the spend floats up from it. */
   function walletEffect(kind: 'spend' | 'denied', text: string) {
@@ -100,7 +102,7 @@ export function mountSquadHangar(host: HTMLElement, initial: HangarArmy, back: (
     if (full > formed) pool.splice(0, (full - formed) * preview.seats);
     state.crew.push(...pool.slice(0, preview.seats - 1));
     if (!board.length && !crews.length) {
-      if (full) { playDeniedSound(); walletEffect('denied', 'Not enough credits'); }
+      if (full) { playDeniedSound(); walletEffect('denied', preview.price ? 'Not enough credits' : 'No spare hull'); }
       scene?.setSelection(state.crew); render(); return;
     }
     const fromStock = Math.min(preview.stock, crews.length), cost = (crews.length - fromStock) * preview.price;

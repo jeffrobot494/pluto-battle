@@ -1,8 +1,9 @@
 import { CONFIG, WEAPON_ID } from './config.ts';
 import type { DamageType } from './damage-types.ts';
+import { turretByEffect } from './vehicle-types.ts';
 
 /** Changes combat and replay compatibility whenever combat rules change. 10: foot-aware walker navigation and slope escapes. */
-export const COMBAT_VERSION = 10;
+export const COMBAT_VERSION = 11;
 // Allow a full 10,000-soldier battle to sustain overlapping volleys.
 export const PROJECTILE_CAPACITY = 32768;
 export const PROJECTILE_RADIUS = 0.01;
@@ -20,7 +21,7 @@ const profiles: readonly Ballistics[] = [
   { damageType: 'impact', speed: 48, settled: 3, moving: 5, settleTime: 0.35, pellets: 1 }, // gear, never fired
   { damageType: 'cannon', speed: 42, settled: 2, moving: 4, settleTime: 0.35, pellets: 1 }, // mounted cannon
 ];
-export const ballisticsFor = (weapon: number) => profiles[weapon] ?? profiles[0];
+export const ballisticsFor = (weapon: number) => profiles[weapon] ?? (turretByEffect.get(weapon)?.splash ? profiles[7] : profiles[0]);
 /** Shot cone half-angle in radians; `aim` is the shooter's Aim stat (1 = base), which narrows the cone. */
 export function coneAngle(weapon: number, still: number, aim = 1) {
   const p = ballisticsFor(weapon);

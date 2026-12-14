@@ -346,14 +346,15 @@ export class TruckController {
       const nx = this.contactNX, nz = this.contactNZ;
       const ix = sim.moving[i] ? (sim.x[i] - sim.previousX[i]) / dt : sim.velocityX[i];
       const iz = sim.moving[i] ? (sim.z[i] - sim.previousZ[i]) / dt : sim.velocityZ[i];
-      const drive = VEHICLE_TYPES[f.type[v]].drive!;
+      const kind = VEHICLE_TYPES[f.type[v]], drive = kind.drive!;
       const excess = this.contactSpeed - ix * nx - iz * nz - t[drive.ramSpeed], key = v * sim.capacity + i;
       if (this.contactSpeed > 0.15 && excess > 0 && (drive.crushesAllies || sim.team[i] !== f.team[v])) {
         if (!this.contactLatch.has(key)) {
           this.contactLatch.set(key, { truck: f.id[v], soldier: sim.id[i] });
           f.metrics.rams++;
           const driver = f.seat(v, DRIVER);
-          sim.queueDamage(i, excess * t[drive.ramDamage], driver < 0 ? 0 : sim.id[driver], KILL_CAUSE[drive.ramCause]);
+          const cause = !kind.purchasable && kind.turret ? kind.turret.effect : KILL_CAUSE[drive.ramCause];
+          sim.queueDamage(i, excess * t[drive.ramDamage], driver < 0 ? 0 : sim.id[driver], cause);
           const impulse = excess * t[drive.ramImpulse];
           sim.velocityX[i] += nx * impulse; sim.velocityZ[i] += nz * impulse; sim.velocityY[i] += impulse * 0.34;
           f.vx[v] *= 1 - t[drive.impactLoss]; f.vz[v] *= 1 - t[drive.impactLoss];

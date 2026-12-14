@@ -7,7 +7,7 @@ import { angleDelta, VEHICLE_TYPES, WALKER } from './vehicle-types.ts';
 export interface CombatTarget { ref: WorldObjectRef; x: number; y: number; z: number; vx: number; vy: number; vz: number; team: number }
 export function resolveTarget(s: BattleSimulation, ref: WorldObjectRef): CombatTarget | null {
   if (ref.kind === VEHICLE) {
-    const f = s.vehicles, v = f.byId.get(ref.id); if (v === undefined || f.hp[v] <= 0) return null;
+    const f = s.vehicles, v = f.byId.get(ref.id); if (v === undefined || f.hp[v] <= 0 || f.team[v] > 1) return null;
     return { ref, x: f.x[v], y: f.y[v] + VEHICLE_TYPES[f.type[v]].aimHeight, z: f.z[v], vx: f.vx[v], vy: 0, vz: f.vz[v], team: f.team[v] };
   }
   const i = s.byId.get(ref.id);
@@ -25,7 +25,7 @@ export function nearestWorldTarget(s: BattleSimulation, i: number, x: number, y:
     best = target; distance = d;
   };
   const f = s.vehicles;
-  for (let n = 0; n < f.count; n++) { const v = f.active[n]; if (f.team[v] !== s.team[i]) accept(resolveTarget(s, { kind: VEHICLE, id: f.id[v] })); }
+  for (const v of f.controlled) if (f.team[v] !== s.team[i]) accept(resolveTarget(s, { kind: VEHICLE, id: f.id[v] }));
   if (!vehiclesOnly) {
     const g = s.grid;
     for (let row = g.row(z - range); row <= g.row(z + range); row++) for (let col = g.column(x - range); col <= g.column(x + range); col++) {
@@ -37,7 +37,7 @@ export function nearestWorldTarget(s: BattleSimulation, i: number, x: number, y:
 
 const lane = new WorldHit(), direction = { x: 0, y: 0, z: 0 };
 /** Shared aimed launch for tagged vehicle/soldier targets; normal flight resolves every actual impact. */
-export function fireWorldTarget(s: BattleSimulation, i: number, target: CombatTarget, weapon: number, x: number, y: number, z: number, range: number, damage: number, barrel: number, walker = -1) {
+export function fireWorldTarget(s: BattleSimulation, i: number, target: CombatTarget, weapon: number, x: number, y: number, z: number, range: number, damage: number, barrel: number, walker = -1, ready = true) {
   const f = s.vehicles, t = s.tuning, profile = ballisticsFor(weapon), speed = walker >= 0 ? t.walkerCannonSpeed : weapon === WEAPON_ID.rocket ? t.rocketSpeed : profile.speed;
   const ax = target.x - x, ay = target.y - y, az = target.z - z, distance = Math.hypot(ax, ay, az);
   if (distance < 1e-6 || distance > range || !s.collision.hasLineOfSight(x, y, z, target.x, target.y, target.z)) return false;
@@ -49,7 +49,8 @@ export function fireWorldTarget(s: BattleSimulation, i: number, target: CombatTa
   s.aimYaw[i] += Math.max(-turn, Math.min(turn, angleDelta(desiredYaw, s.aimYaw[i])));
   s.aimElevation[i] += Math.max(-turn, Math.min(turn, desiredPitch - s.aimElevation[i]));
   s.facing[i] = s.aimYaw[i]; s.aimPitch[i] = s.aimElevation[i];
-  if (Math.abs(angleDelta(desiredYaw, s.aimYaw[i])) > 0.12 || Math.abs(desiredPitch - s.aimElevation[i]) > 0.12) return false;
+  const tolerance = profile.damageType === 'cannon' && walker < 0 ? .035 : .12;
+  if (!ready || Math.abs(angleDelta(desiredYaw, s.aimYaw[i])) > tolerance || Math.abs(desiredPitch - s.aimElevation[i]) > tolerance) return false;
   const cp = Math.cos(s.aimElevation[i]), dx = Math.sin(s.aimYaw[i]) * cp, dy = Math.sin(s.aimElevation[i]), dz = Math.cos(s.aimYaw[i]) * cp;
   if (walker >= 0) return fireWalkerVolley(s, i, walker, weapon, x, y, z, dx, dy, dz, distance, range, damage, barrel);
   s.collision.checkFireLane(i, x, y, z, dx, dy, dz, distance, lane);
@@ -64,11 +65,12 @@ export function fireWorldTarget(s: BattleSimulation, i: number, target: CombatTa
     const edgeZ = dz ? ((dz > 0 ? s.grid.halfDepth : -s.grid.halfDepth) - mz) / dz : Infinity;
     if (Math.min(edgeX, edgeZ) < limit) { limit = Math.max(0, Math.min(edgeX, edgeZ)); detonate = false; }
     if (!s.rockets.add(mx, my, mz, dx, dy, dz, limit, detonate, s.id[i], s.team[i], vehicleId)) return false;
-    s.inventory[i] &= ~(1 << WEAPON_ID.rocket); s.rocketSpent?.(s.id[i]); s.totalRockets++;
+    s.spendRocket(i); s.totalRockets++;
   } else {
     if (!s.projectiles.reserve(profile.pellets)) return false;
     const moving = walker >= 0 && f.speed(walker) > 0.05;
-    const spread = walker >= 0 ? (moving ? t.walkerMovingSpread : t.walkerSettledSpread) * Math.PI / 180 : coneAngle(weapon, s.aimStill[i], s.aimScale[i]);
+    const spread = walker >= 0 ? (moving ? t.walkerMovingSpread : t.walkerSettledSpread) * Math.PI / 180
+      : profile.damageType === 'cannon' ? (ride >= 0 && f.speed(ride) > 1 ? .025 : .012) : coneAngle(weapon, s.aimStill[i], s.aimScale[i]);
     const ordinal = s.shotOrdinal[i]++;
     for (let pellet = 0; pellet < profile.pellets; pellet++) {
       spreadDirection(direction, dx, dy, dz, spread, t.seed, s.id[i], ordinal, weapon, pellet);

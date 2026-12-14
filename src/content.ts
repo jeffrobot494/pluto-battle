@@ -4,6 +4,7 @@ import { biomeById, SCENERY_KINDS, type SceneryKind } from './biomes.ts';
 import { type PricedUpgradeId } from './upgrades.ts';
 import { validCoverSettings, type CoverSettings } from './cover.ts';
 import { validFormation, type GroupFormation } from './group-formation.ts';
+import { VEHICLE_KEYS, type VehicleKey } from './vehicle-types.ts';
 
 export const MAX_ARMY = 500;
 /** Battlefield size limits (world units). */
@@ -13,6 +14,10 @@ const CHASSIS_PRICE = 80;
 export const CAMPAIGN_PRICES: Record<PricedUpgradeId, number> = { sniper: 10, shotgun: 20, rocket: 45, truck: CHASSIS_PRICE, walker: CHASSIS_PRICE, dozer: CHASSIS_PRICE, jumpjets: 25 };
 export const ENEMY_REWARD = 1;
 export interface Position { x: number; z: number } // Percentage of the battlefield, from left and top.
+export interface BattlefieldPoint { x: number; z: number } // World units, measured from the center.
+export interface EmptyVehiclePlacement extends BattlefieldPoint { id: string; kind: VehicleKey; yaw: number }
+export type RackWeapon = 'sniper' | 'rocket';
+export interface WeaponRackPlacement extends BattlefieldPoint { id: string; kind: RackWeapon; count: number }
 export interface ArmySetup { count: number; level: number; credits: number; equipment: ArmyEquipment; trucks: number; walkers?: number }
 export interface EnemyGroup {
   id: string; name: string; count: number; level?: number; position: Position; equipment: ArmyEquipment; trucks: number; walkers?: number;
@@ -26,6 +31,9 @@ export interface Level {
   /** Fixed uses spawn, choice uses zones, and free lets the player draw zones. */
   spawnMode: SpawnMode; spawn: Position; zones: Position[];
   groups: EnemyGroup[]; testArmy: ArmySetup;
+  vehicleSpawn?: BattlefieldPoint;
+  emptyVehicles?: EmptyVehiclePlacement[];
+  weaponRacks?: WeaponRackPlacement[];
   /** Game Settings AI profile for the enemies; absent (or deleted) = the built-in behaviour. */
   enemyProfile?: string;
   /** Free deployment: ground (world units) kept clear beyond each enemy formation; absent = DEFAULT_SPAWN_MARGIN. */
@@ -118,6 +126,18 @@ const preview = (value: unknown) => isRecord(value) && (value.image === undefine
   && (value.description === undefined || typeof value.description === 'string' && value.description.length <= MAX_PREVIEW_DESCRIPTION)
   && (value.difficulty === undefined || integer(value.difficulty, 1, MAX_DIFFICULTY));
 const appearance = (value: unknown) => isRecord(value) && color(value.ground) && color(value.rock) && color(value.sky);
+function validBattlefieldAssets(value: Record<string, unknown>, width: number, length: number) {
+  const worldPoint = (point: unknown): point is Record<string, unknown> => isRecord(point)
+    && typeof point.x === 'number' && Math.abs(point.x) <= width / 2
+    && typeof point.z === 'number' && Math.abs(point.z) <= length / 2;
+  const { vehicleSpawn, emptyVehicles = [], weaponRacks = [] } = value;
+  return (vehicleSpawn === undefined || worldPoint(vehicleSpawn))
+    && Array.isArray(emptyVehicles) && emptyVehicles.every(v => worldPoint(v) && id(v.id)
+      && VEHICLE_KEYS.includes(v.kind as VehicleKey) && Number.isFinite(v.yaw))
+    && Array.isArray(weaponRacks) && weaponRacks.every(r => worldPoint(r) && id(r.id)
+      && (r.kind === 'sniper' || r.kind === 'rocket') && integer(r.count, 1, Number.MAX_SAFE_INTEGER))
+    && unique([...emptyVehicles, ...weaponRacks].map(asset => asset.id));
+}
 function level(value: unknown): value is Level {
   return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
     && integer(value.seed, 0, 0xffffffff) && integer(value.width, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH) && integer(value.length, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH)
@@ -132,7 +152,8 @@ function level(value: unknown): value is Level {
     && (value.site === undefined || point(value.site)) && (value.appearance === undefined || appearance(value.appearance))
     && (value.cover === undefined || validCoverSettings(value.cover))
     && (value.biome === undefined || typeof value.biome === 'string' && !!biomeById(value.biome))
-    && (value.scenery === undefined || (SCENERY_KINDS as readonly unknown[]).includes(value.scenery));
+    && (value.scenery === undefined || (SCENERY_KINDS as readonly unknown[]).includes(value.scenery))
+    && validBattlefieldAssets(value, Number(value.width), Number(value.length));
 }
 function campaign(value: unknown): value is Campaign {
   return isRecord(value) && id(value.id) && name(value.name) && Array.isArray(value.levels)

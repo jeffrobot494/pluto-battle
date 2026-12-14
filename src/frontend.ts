@@ -22,7 +22,7 @@ import './report.css';
 import './simulator.css';
 
 /** Screens whose UI sits in the desktop phone column. Missions, the simulator and their result overlays do not. */
-const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'squads'];
+const FRAMED_SCREENS = ['home', 'campaign', 'armory', 'squads', 'hangar'];
 
 /** Dev server only: the in-memory dev save, mirrored to localStorage when the dev console's `persist` is on. */
 async function openDevStore(content: CampaignContent) {
@@ -113,6 +113,11 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
       if (disposed || current !== generation) return;
       const mounted = mountSquadHangar(session, army, back, management, context);
       disposeSession = mounted; sessionBack = mounted.back;
+    },
+    async hangar(vehicles, living, back, change) {
+      const current = generation;
+      const { mountFleetHangar } = await import('./fleet-hangar.ts');
+      if (!disposed && current === generation) disposeSession = mountFleetHangar(session, vehicles, living, back, change);
     },
   };
   const shop = persistent ? await rundotCreditShop().catch(reason => { console.warn('RUN shop unavailable', reason); return undefined; }) : undefined;

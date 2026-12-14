@@ -28,6 +28,20 @@
 .hangar-formation-label { display: flex; align-items: center; gap: 5px; }
 .hangar-formation-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hangar-label-pencil { flex: 0 0 auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; opacity: .85; }
+.fleet-hangar .fleet-controls { height: auto; max-height: min(49dvh, 410px); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); padding-top: 10px; }
+.fleet-hangar .hangar-formation-label { display: none; }
+.fleet-hangar .hangar-heading { display: flex; flex-direction: row; align-items: baseline; }
+.fleet-list { grid-row: 3; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 3px 5px; }
+.fleet-list section + section { margin-top: 14px; }
+.fleet-list h2, .fleet-list h3, .fleet-list p, .fleet-error { margin: 0 0 5px; }
+.fleet-list h2 { color: var(--holo); font-size: .9rem; }
+.fleet-list h3 { font-size: .8rem; margin-top: 8px; }
+.fleet-list p, .fleet-error { font-size: .75rem; }
+.fleet-error { grid-row: 2; color: var(--holo-threat); }
+.fleet-chassis { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 5px; }
+.fleet-chassis button { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.fleet-chassis small { font-size: .68rem; color: var(--holo-ink); }
+:root[data-ui-frame] .fleet-hangar .hangar-stage { bottom: var(--fleet-band, 0px); }
 .hangar-formation-label.overview .hangar-label-pencil { display: none; }
 .hangar-formation-label[aria-pressed="true"] { color: var(--holo); box-shadow: 0 0 0 1px var(--holo), 0 0 12px #b8ff1a66; }
 /* Landscape phones only: the desktop column (src/ui-frame.css) is always portrait. */

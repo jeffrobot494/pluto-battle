@@ -1,6 +1,8 @@
 import type { BattleSimulation } from './simulation.ts';
 import { TUNING, type TuningValues } from './tuning.ts';
 import type { DeploymentReport } from './vehicles.ts';
+import { MAX_REACH, vehicleTypeOf } from './vehicle-types.ts';
+import { vehiclePlacementIssue } from './battlefield-placement.ts';
 
 export const BENCHMARK_SCENARIOS = [
   { id: 'infantry', label: 'Infantry baseline' },
@@ -8,6 +10,7 @@ export const BENCHMARK_SCENARIOS = [
   { id: 'infantry-spread', label: 'Infantry baseline · spread' },
   { id: 'sparse', label: 'Solo trucks · both armies' },
   { id: 'mixed', label: 'Mixed · trucks versus infantry' },
+  { id: 'tanks', label: 'Contested racks and mixed tanks' },
 ] as const;
 export type BenchmarkScenario = typeof BENCHMARK_SCENARIOS[number]['id'];
 export function usesTrucks(mode: BenchmarkScenario) { return mode !== 'infantry' && mode !== 'infantry-spread'; }
@@ -32,6 +35,7 @@ export class VehicleBenchmark {
   private nextBlast = 12;
   private vulnerabilityEnds = 0;
   private readonly vulnerable = new Set<number>();
+  private assetsPlaced = false;
   openingDeployment: DeploymentReport | null = null;
 
   readonly mode: BenchmarkScenario;
@@ -39,6 +43,10 @@ export class VehicleBenchmark {
 
   beforeStep(sim: BattleSimulation) {
     if (!usesTrucks(this.mode)) return;
+    if (this.mode === 'tanks') {
+      if (!this.assetsPlaced) this.placeAssets(sim);
+      return;
+    }
     const f = sim.vehicles, t = sim.tuning;
     if (!this.openingDeployment && f.lastDeployment?.id === 1) this.openingDeployment = f.lastDeployment;
     if (this.vulnerable.size && sim.time >= this.vulnerabilityEnds) this.vulnerable.clear();
@@ -80,5 +88,25 @@ export class VehicleBenchmark {
     }
     this.vulnerabilityEnds = sim.time + 0.65;
     sim.queue({ type: 'explode', x, y: y + 0.46, z, radius: 0.5, damage: t.truckBlastDamage, impulse: 0 });
+  }
+
+  private placeAssets(sim: BattleSimulation) {
+    this.assetsPlaced = true;
+    const kinds = ['zenobian-tank', 'sectoid-tank', 'terran-tank'] as const;
+    const racks: { id: string; kind: 'rocket'; x: number; z: number; count: number }[] = [];
+    for (const [n, key] of kinds.entries()) for (const side of [0, 1]) {
+      const type = vehicleTypeOf(key), x = (n - 1) * 12, z = side ? -3.8 : 3.8;
+      for (const dx of [0, -2, 2, -4, 4]) {
+        const pose = { x: x + dx, z, yaw: side ? 0 : Math.PI };
+        if (!sim.collision.clearVehicleFootprint(pose.x, pose.z, MAX_REACH) ||
+          sim.navigation && vehiclePlacementIssue(sim.navigation, pose, type, sim.tuning.truckSlope)) continue;
+        sim.vehicles.spawnEmpty(pose.x, pose.z, pose.yaw, type, { localId: `bench-${key}-${side}` });
+        break;
+      }
+      const rx = x + 5;
+      if (sim.collision.static.canOccupy(rx, z, sim.tuning.radius))
+        racks.push({ id: `bench-rack-${n}-${side}`, kind: 'rocket', x: rx, z, count: 12 });
+    }
+    sim.enableBattleAssets(racks);
   }
 }

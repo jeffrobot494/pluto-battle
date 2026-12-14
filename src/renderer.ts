@@ -1,4 +1,5 @@
 import { VEHICLE_TYPES } from './vehicle-types.ts';
+import { BattleAssetRenderer } from './battle-asset-renderer.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BATTLE_CAMERA_FOV, CONFIG, NO_WEAPON, TEAM_COLORS, WEAPON_ID } from './config.ts';
@@ -613,10 +614,11 @@ export class BattleRenderer {
       if (this.selectedVehicleId === f.id[v]) {
         this.selectionRing.visible = true; this.selectionRing.position.set(x, y + .05, z);
         this.selectionRing.scale.setScalar(1.95 * kind.reach / TRUCK.reach);
-        (this.selectionRing.material as THREE.MeshBasicMaterial).color.copy(teamColors[f.team[v]]);
+        (this.selectionRing.material as THREE.MeshBasicMaterial).color.copy(teamColors[f.team[v]] ?? truckColors[0]);
       }
       if (!parts.body) continue;
-      const index = parts.count++, color = this.fxColor.copy(truckColors[f.team[v]]).multiplyScalar(.60 + .40 * Math.min(1, f.hp[v] / f.maxHealth(v)));
+      const index = parts.count++, color = this.fxColor.copy(kind.purchasable ? truckColors[f.team[v]] ?? truckColors[0] : truckColors[0])
+        .multiplyScalar(.60 + .40 * Math.min(1, f.hp[v] / f.maxHealth(v)));
       dummy.position.set(x, y, z); dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       parts.body.setMatrixAt(index, dummy.matrix); parts.body.setColorAt(index, color);
       if (parts.turret && kind.turret) {
@@ -709,7 +711,10 @@ export class BattleRenderer {
   }
   get resolutionScale() { return this.renderScale; }
 
+  private battleAssets?: BattleAssetRenderer;
   update(sim: BattleSimulation, alpha: number, visualTime: number) {
+    if (sim.battleAssets?.pickups.size) this.battleAssets ??= new BattleAssetRenderer(this.scene);
+    this.battleAssets?.update(sim);
     this.coverRenderer.update(sim.terrain, visualTime);
     if (this.pulseSim !== sim || this.bodyRadius !== sim.tuning.radius) {
       this.corpseRenderer?.dispose();
@@ -1025,6 +1030,7 @@ export class BattleRenderer {
   }
 
   dispose() {
+    this.battleAssets?.dispose();
     this.thrusters?.dispose(); this.thrusters = null;
     this.snipers.dispose();
     this.timers.dispose();

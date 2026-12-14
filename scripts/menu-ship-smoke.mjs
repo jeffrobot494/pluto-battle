@@ -42,7 +42,7 @@ try {
   await openStation('Armory'); await page.getByRole('heading', { name: 'Armory' }).waitFor(); await shot('05-armory');
   await tap('Back'); await atTable();
 
-  await openStation('Hangar');
+  await openStation('Squads');
   await page.waitForTimeout(300); await shot('06-squads-green');
   await page.waitForTimeout(3000); await shot('07-squads');
   await page.keyboard.press('Escape');

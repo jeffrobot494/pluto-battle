@@ -29,6 +29,7 @@ export function mountPlaceholder(host: HTMLElement, controller: FrontendPresente
     else if (button.dataset.campaign) void controller.open({ id: 'planet', planetId: button.dataset.campaign });
     else if (button.dataset.recruit) void controller.recruit(Number(button.dataset.recruit));
     else if (button.dataset.buyCredits) void controller.buyCredits(button.dataset.buyCredits);
+    else if (button.dataset.buyVehicle) void controller.buyVehicle(button.dataset.buyVehicle);
     else {
       if (button.hasAttribute('data-assign-walker')) {
         const scope = button.parentElement!, driver = Number(scope.querySelector<HTMLSelectElement>('[data-walker-driver]')!.value), gunner = Number(scope.querySelector<HTMLSelectElement>('[data-walker-gunner]')!.value), chassis = scope.querySelector<HTMLSelectElement>('[data-walker-chassis]')!.value;

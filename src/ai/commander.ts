@@ -260,7 +260,7 @@ export class Commander {
     }
     const fleet = sim.vehicles;
     for (let n = 0; n < fleet.count; n++) {
-      const v = fleet.active[n]; if (!isWalker(fleet.type[v]) || Math.hypot(fleet.x[v] - s.cx, fleet.z[v] - s.cz) > radius) continue;
+      const v = fleet.active[n]; if (!isWalker(fleet.type[v]) || fleet.team[v] > 1 || Math.hypot(fleet.x[v] - s.cx, fleet.z[v] - s.cz) > radius) continue;
       const side = fleet.team[v] === s.team ? 0 : 1;
       strength[side][0] += sim.tuning.walkerCannonDamage / sim.tuning.walkerCannonInterval; strength[side][1] += fleet.hp[v];
     }

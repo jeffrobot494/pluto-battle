@@ -16,6 +16,7 @@ function fixture(credits = 1000) {
   const initial = initialCampaign();
   initial.army.soldiers = Array.from({ length: 16 }, (_, i) => ({ id: i + 1, name: `Troop${i + 1}`, level: 1, inventory: rifle }));
   initial.nextSoldier = 17; initial.army.credits = credits;
+  initial.equipment = ['truck', 'walker', 'dozer'];
   const save = changeSquads(initial, { type: 'create', id: 'a', name: 'Alpha', leader: 1 });
   return changeSquads(save, { type: 'add', id: 'a', soldiers: [2, 3, 4, 5, 6, 7, 8] });
 }
@@ -24,12 +25,12 @@ const vehicles = (save: CampaignSave) => ownedVehicles(save.army);
 test('a full crew forms one vehicle and charges once; idle chassis are used before buying', () => {
   const save = fixture(), before = JSON.stringify(save);
   const truck = changeSquadVehicles(save, { type: 'form-vehicles', id: 'a', vehicle: 'truck', crews: [[1, 2, 3]] });
-  assert.deepEqual(vehicles(truck), [{ id: 1, type: 'truck', team: 0, crew: [1, 2, 3], squadId: 'a' }]);
+  assert.deepEqual(vehicles(truck), [{ id: 1, type: 'truck', team: 0, crew: [1, 2, 3], squadId: 'a', active: true }]);
   assert.equal(truck.army.credits, 1000 - TRUCK);
   assert.equal(truck.nextTruck, 2);
   assert.equal(JSON.stringify(save), before, 'the source save is untouched');
   const idle = changeSquadVehicles(truck, { type: 'disband-vehicle', id: 'a', vehicle: 1 });
-  assert.deepEqual(vehicles(idle), [{ id: 1, type: 'truck', team: 0, crew: [] }], 'disbanding returns the chassis to stock');
+  assert.deepEqual(vehicles(idle), [{ id: 1, type: 'truck', team: 0, crew: [], active: true }], 'disbanding removes the crew preference');
   assert.equal(idle.army.credits, 1000 - TRUCK, 'no refund');
   assert.equal(vehiclePreview(idle, 'a', 'truck').stock, 1);
   const reused = changeSquadVehicles(idle, { type: 'form-vehicles', id: 'a', vehicle: 'truck', crews: [[4, 5, 6], [1, 2, 3]] });
@@ -107,16 +108,16 @@ test('saves from before squad vehicles load with their crewed chassis in stock',
   assert.deepEqual(ownedVehicles(decodeCampaign(JSON.stringify(save)).army).map(v => v.crew), [[], [1, 2]]);
 });
 
-test('an idle truck stays out of battle; a crewed one deploys', () => {
+test('Hangar activity deploys an empty truck independently of squad preferences', () => {
   const level = sampleLibrary().levels[0], save = fixture();
-  const fielded = (crew: number[]) => {
-    const army = withVehicles(save.army, [{ id: 1, type: 'truck', team: 0, crew, ...(crew.length ? { squadId: 'a' } : {}) }]);
-    const { sim } = createMission(level, army, level.spawn);
-    // Trucks are queued at the start and placed over the first ticks.
-    return sim.vehicles.pendingCrews + Array.from(sim.vehicles.active.subarray(0, sim.vehicles.count)).filter(v => sim.vehicles.team[v] === 0).length;
+  const fielded = (crew: number[], active: boolean) => {
+    const army = withVehicles(save.army, [{ id: 1, type: 'truck', team: 0, crew, active, ...(crew.length ? { squadId: 'a' } : {}) }]);
+    const { sim, trucks } = createMission(level, army, level.spawn);
+    for (const id of trucks.keys()) assert.equal(sim.vehicles.seat(sim.vehicles.byId.get(id)!, 0), -1);
+    return trucks.size;
   };
-  assert.equal(fielded([]), 0);
-  assert.equal(fielded([1, 2, 3]), 1);
+  assert.equal(fielded([], true), 1);
+  assert.equal(fielded([1, 2, 3], false), 0);
 });
 
 test('hangar parks walkers in the back rows and trucks in place, hiding their crew', () => {

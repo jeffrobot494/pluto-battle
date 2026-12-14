@@ -30,7 +30,7 @@ export class WalkerController {
   private readonly knee = { x: 0, y: 0, z: 0 };
   constructor(fleet: VehicleFleet) {
     this.f = fleet;
-    const n = fleet.sim.capacity, make = () => new Float64Array(n * 2);
+    const n = fleet.active.length, make = () => new Float64Array(n * 2);
     this.phase = new Float64Array(n);
     this.footX = make(); this.footY = make(); this.footZ = make();
     this.previousFootX = make(); this.previousFootY = make(); this.previousFootZ = make();

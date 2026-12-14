@@ -1,4 +1,4 @@
-import { WALKER } from './vehicle-types.ts';
+import { purchasableVehicle, type PurchasableVehicleKey } from './vehicle-types.ts';
 import { battleHonors, promoteHonoree, promoteHonorees, type BattleHonor } from './battle-honors.ts';
 import { rankCap } from './game-settings.ts';
 import { acceptDefeat, acceptMission, battleUnlocks, changeSquads, missionToPlay, playerMission,
@@ -9,14 +9,14 @@ import { LOOP_PRESENTATION, NO_RATES, PLUTO, type BridgeState, type CaptureRecei
 import { CREDIT_PACKS, CreditsAlreadyConsumed, type CreditShop } from './credit-shop.ts';
 import type { CampaignStore } from './campaign-storage.ts';
 import { makeId, CAMPAIGN_PRICES } from './content.ts';
-import { ownedVehicles, withVehicles, assignOwnedWalker } from './owned-vehicles.ts';
+import { ownedVehicles, assignOwnedWalker, setVehicleActivity, type OwnedVehicle } from './owned-vehicles.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
 import type { BattleOptions } from './mission-battle.ts';
 import type { MissionResult } from './mission.ts';
 import type { JourneyContext, PlayerJourney } from './journey.ts';
 import type { UpgradeId } from './upgrades.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
-import { VEHICLE_KINDS, changeSquadVehicles, vehiclePreview } from './squad-vehicles.ts';
+import { VEHICLE_KINDS, changeSquadVehicles, purchaseChassis, vehiclePreview } from './squad-vehicles.ts';
 import { SQUAD_ITEMS, assignSquadEquipment, squadEquipmentPreview, duplicateSquad, duplicateSquadPreview, type SquadManagement } from './squad-management.ts';
 import { snapshotSquadView, type SquadSessionContext, type SquadViewContext } from './squad-screen-state.ts';
 import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, type MenuRoute, type OpenRoute,
@@ -26,17 +26,19 @@ import { FrontendNavigation, presentationScreen, routeKey, type FrontendRoute, t
 export const FRONTEND_DESTINATIONS = [
   { id: 'campaign', label: 'Campaign' },
   { id: 'armory', label: 'Armory' },
-  { id: 'squads', label: 'Hangar' },
+  { id: 'squads', label: 'Squads' },
+  { id: 'hangar', label: 'Hangar' },
   { id: 'simulator', label: 'Simulator' },
 ] as const;
 export type FrontendDestination = typeof FRONTEND_DESTINATIONS[number]['id'];
 export type MenuScreen = 'home' | 'campaign' | 'armory';
-export type FrontendScreen = MenuScreen | 'squads' | 'simulator' | 'mission' | 'results' | 'victory';
+export type FrontendScreen = MenuScreen | 'squads' | 'hangar' | 'simulator' | 'mission' | 'results' | 'victory';
 /** Simulate: nothing the battle does is kept. Live: the result is saved, win or lose, and leaving a started battle is a retreat. */
 export type MissionMode = 'simulate' | 'live';
 export type MissionSession = Pick<BattleOptions, 'level' | 'army' | 'squads' | 'settings' | 'tuning' | 'plan' | 'rules'
   | 'savePlan' | 'onStarted' | 'onStartFailed' | 'onSoldiersPlaced' | 'onDeployClicked' | 'leave' | 'mode' | 'retreat' | 'deployment' | 'onReady' | 'onTargetSet'> & { finish(result: MissionResult): void };
 export interface FrontendSessions {
+  hangar?(vehicles: OwnedVehicle[], living: number, back: () => void, change: (id: number, active: boolean) => Promise<OwnedVehicle[]>): Promise<void>;
   squads?(army: HangarArmy, back: () => void, management: SquadManagement, context: SquadSessionContext): Promise<void>;
   mission(options: MissionSession): Promise<void>;
   simulator(unlocks: ReadonlySet<UpgradeId>, back: () => void): Promise<void>;
@@ -126,15 +128,10 @@ export class FrontendController {
     return this.work(async () => {
       if (this.screen !== 'armory') throw new Error('Open the Armory to assign a walker.');
       await this.store.commit(save => {
-        const vehicles = ownedVehicles(save.army), minimum = Math.min(this.content.settings.ranks.length, this.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
+        const minimum = Math.min(this.content.settings.ranks.length, this.content.tuning?.walkerMinCrewRank ?? DEFAULT_TUNING.walkerMinCrewRank);
         if (chassis !== undefined) return { ...save, army: assignOwnedWalker(save.army, chassis, ids, minimum) };
-        if (!battleUnlocks(save).has(WALKER.key)) throw new Error('Walker equipment is locked.');
-        if (save.army.credits < CAMPAIGN_PRICES.walker) throw new Error('Not enough credits for a walker.');
-        const id = Math.max(save.nextTruck, ...vehicles.map(v => v.id + 1));
-        vehicles.push({ id, type: WALKER.key, team: 0, crew: [] });
-        const army = assignOwnedWalker(withVehicles(save.army, vehicles), id, ids, minimum);
-        army.credits -= CAMPAIGN_PRICES.walker;
-        return { ...save, nextTruck: id + 1, army };
+        const bought = purchaseChassis(save, 'walker');
+        return { ...bought, army: assignOwnedWalker(bought.army, bought.nextTruck - 1, ids, minimum) };
       });
     });
   }
@@ -240,7 +237,7 @@ export class FrontendController {
       const destination = route.id;
       if (this.screen === 'home' && destination !== 'home') {
         const section = destination === 'planet' ? 'campaign' : destination;
-        this.journey.event('start_action', { destination: section });
+        if (section !== 'hangar') this.journey.event('start_action', { destination: section });
         if (section === 'campaign') this.journey.checkpoint('campaign_clicked');
       }
       await this.activate(route, destination === 'home' || this.screen === 'victory' ? 'reset' : 'push');
@@ -248,6 +245,27 @@ export class FrontendController {
   }
   private async activate(route: OpenRoute, mode: 'push' | 'restore' | 'reset') {
       const destination = route.id;
+      if (destination === 'hangar') {
+        this.closeSession(); this.attempt = undefined;
+        this.setRoute(route, mode); this.publish();
+        const generation = this.navigation.state.generation;
+        let revision = this.store.save.revision;
+        const current = () => !this.disposed && this.screen === 'hangar' && generation === this.navigation.state.generation;
+        try {
+          if (!this.sessions.hangar) throw new Error('The Hangar is unavailable.');
+          const { army } = this.store.save;
+          await this.sessions.hangar(ownedVehicles(army), army.soldiers.length, () => { if (current()) void this.back(); }, async (id, active) => {
+            await this.trackWrite(this.store.commit(previous => {
+              if (!current()) throw new Error('The Hangar is closed.');
+              if (previous.revision !== revision) throw new Error('The fleet changed. Reopen the Hangar to continue.');
+              return { ...previous, army: setVehicleActivity(previous.army, id, active) };
+            }));
+            revision = this.store.save.revision; this.publish();
+            return ownedVehicles(this.store.save.army);
+          });
+        } catch (reason) { await this.recoverCaller(); throw reason; }
+        return;
+      }
       if (destination === 'squads') {
         this.closeSession(); this.attempt = undefined;
         this.setRoute(route, mode); this.publish();
@@ -262,7 +280,7 @@ export class FrontendController {
             const unlocks = battleUnlocks(save);
             return Object.freeze({ army: Object.freeze({ soldiers: save.army.soldiers, squads: save.squads, vehicles: ownedVehicles(save.army) }), credits: save.army.credits,
               unlocked: Object.freeze(SQUAD_ITEMS.filter(item => unlocks.has(item.id)).map(item => item.id)),
-              vehicles: Object.freeze(VEHICLE_KINDS.filter(kind => unlocks.has(kind))) });
+              vehicles: Object.freeze(VEHICLE_KINDS.filter(kind => (unlocks as ReadonlySet<string>).has(kind) || ownedVehicles(save.army).some(v => v.type === kind))) });
           };
           const initial = this.navigation.state.current.view.squad ?? (route.selectedId
             ? snapshotSquadView({ focusedId: route.selectedId, viewMode: 'squad', page: 'home',
@@ -276,7 +294,8 @@ export class FrontendController {
                 if (this.disposed || this.screen !== 'squads' || key !== this.squadSession) throw new Error('This squad screen is closed.');
                 if (previous.revision !== revision) throw new Error('The army changed. Reopen the Hangar to continue.');
                 if (command.type === 'give-equipment' && !new Set<string>(battleUnlocks(previous)).has(command.item)) throw new Error('This equipment is still locked.');
-                if (command.type === 'form-vehicles' && !new Set<string>(battleUnlocks(previous)).has(command.vehicle)) throw new Error('This vehicle is still locked.');
+                if (command.type === 'form-vehicles' && !new Set<string>(battleUnlocks(previous)).has(command.vehicle)
+                  && !ownedVehicles(previous.army).some(v => v.type === command.vehicle)) throw new Error('This vehicle is still locked.');
                 if ('item' in command) return assignSquadEquipment(previous, command);
                 if (command.type === 'form-vehicles' || command.type === 'disband-vehicle') return changeSquadVehicles(previous, command);
                 return command.type === 'duplicate' ? duplicateSquad(previous, command.id, command.newId) : changeSquads(previous, command);
@@ -674,6 +693,12 @@ export class FrontendController {
       await this.store.commit(previous => unlockAbility(previous, id, this.content.settings.armoryPrices));
     });
   }
+  buyVehicle(key: string) {
+    return this.work(async () => {
+      if (this.screen !== 'armory' || !purchasableVehicle(key)) throw new Error('This chassis is unavailable to buy.');
+      await this.store.commit(previous => purchaseChassis(previous, key));
+    });
+  }
   /**
    * Recruits one batch. Taps are not blocked while an earlier recruitment is saving: each is accepted at once if it is
    * affordable after the recruitments already queued, then saved in order against the latest save. An unaffordable tap
@@ -778,7 +803,7 @@ export class FrontendController {
 
 /** Both DOM and scene presenters depend on state/actions, not a renderer or storage implementation. */
 export type FrontendActions = Pick<FrontendController, 'open' | 'navigate' | 'back' | 'remember' | 'registerModal' | 'closeModal'
-  | 'openMission' | 'continueCampaign' | 'retryMission' | 'playLive' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'assignWalker' | 'resetProfile'
+  | 'openMission' | 'continueCampaign' | 'retryMission' | 'playLive' | 'returnToMissions' | 'acceptResult' | 'unlock' | 'recruit' | 'buyCredits' | 'buyVehicle' | 'assignWalker' | 'resetProfile'
   | 'returnToShip' | 'nextMission' | 'promoteSoldier' | 'promoteAll' | 'travel' | 'dismissReceipt' | 'viewMap' | 'dismissIncome' | 'checkIncome'>;
 export type FrontendPresenter = FrontendActions & Pick<FrontendController, 'state' | 'content' | 'campaigns' | 'canBuyCredits'>;
 

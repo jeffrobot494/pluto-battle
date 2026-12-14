@@ -49,7 +49,8 @@ const GLYPHS: Record<string, string> = {
   won: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 11V1.5h6l-1.5 2.2L9 6H3" fill="currentColor"/></svg>',
 };
 /** The room's menu workstations (their screens read ARMORY, HANGAR, SETTINGS: menu-ship/station-screens.js). */
-const STATIONS: [StationId, string][] = [['armory', 'Armory'], ['hangar', 'Hangar'], ['settings', 'Settings']];
+const STATIONS: [StationId, string][] = [['armory', 'Armory'], ['hangar', 'Hangar'], ['settings', 'Settings'], ['squads', 'Squads']];
+const isHangarSession = (screen: string) => screen === 'hangar' || screen === 'squads';
 const SHIP_GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3h9L6 10z" fill="currentColor"/></svg>';
 
 /**
@@ -225,9 +226,9 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const arrived = await scene.focusStation(id);
     if (disposed || station !== id) return;
     if (!arrived) { station = undefined; render(); return; }
-    if (id === 'hangar') {
-      await squads();
-      if (controller.state.screen !== 'squads') { station = undefined; render(); }
+    if (id === 'hangar' || id === 'squads') {
+      await enterHangar(id);
+      if (controller.state.screen !== id) { station = undefined; render(); }
       return;
     }
     fadeNext = true;
@@ -238,11 +239,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (controller.state.screen === 'armory') stationOpen = true; else station = undefined;
     render();
   }
-  async function squads() {
+  async function enterHangar(id: 'squads' | 'hangar') {
     closeCard();
     await setCover('green', true, 280);
-    await controller.navigate('squads');
-    if (controller.state.screen !== 'squads') void setCover('green', false, 400);
+    await controller.navigate(id);
+    if (controller.state.screen !== id) void setCover('green', false, 400);
   }
   /** Restart a one-shot CSS flash on an element (the render may have just replaced it). */
   function flash(target: Element | null | undefined) {
@@ -496,7 +497,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.back !== undefined) void back();
     else if (data.go === 'armory') { closeCard(); fadeNext = true; void controller.navigate('armory'); }
     else if (data.continue !== undefined) { fadeNext = true; void controller.continueCampaign(); }
-    else if (data.go === 'squads') void squads();
+    else if (data.go === 'squads' || data.go === 'hangar') void enterHangar(data.go);
     else if (data.go === 'settings') { closeCard(); settings = true; fadeNext = true; render(); checkPin(); }
     else if (data.station) void openStation(data.station as StationId);
     else if (data.pin !== undefined) void addToHomeScreen().then(checkPin);
@@ -515,6 +516,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     });
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) void controller.buyCredits(data.buyCredits);
+    else if (data.buyVehicle) void controller.buyVehicle(data.buyVehicle);
     else if (button.hasAttribute('data-assign-walker')) {
       const scope = button.parentElement!, value = (name: string) => scope.querySelector<HTMLSelectElement>(`[data-walker-${name}]`)!.value;
       const chassis = value('chassis');
@@ -595,12 +597,12 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     const fromMenu = MENU_SCREENS.includes(lastScreen);
     if (state.screen !== lastScreen) {
       // Leaving the menu for the hangar or a battle: keep the cover up until that screen has drawn.
-      if (state.screen === 'squads') void revealWhenDrawn('green');
+      if (isHangarSession(state.screen)) void revealWhenDrawn('green');
       else if (state.screen === 'mission' || state.screen === 'simulator') void revealWhenDrawn('dark');
       else if (inMenu && lastScreen && !fromMenu) { // back from the hangar (green) or a mission (dark)
-        const kind = lastScreen === 'squads' ? 'green' : 'dark';
+        const kind = isHangarSession(lastScreen) ? 'green' : 'dark';
         // Back from the hangar lands on the table: the camera leaves the Hangar workstation under the cover.
-        if (lastScreen === 'squads' && station === 'hangar') { station = undefined; stationOpen = false; void scene?.focusStation(null, { seconds: 0 }); }
+        if (isHangarSession(lastScreen) && (station === 'hangar' || station === 'squads')) { station = undefined; stationOpen = false; void scene?.focusStation(null, { seconds: 0 }); }
         covering++; cover.style.setProperty('--cover-ms', '0ms'); cover.dataset.kind = kind; cover.toggleAttribute('data-on', true);
         void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
       }

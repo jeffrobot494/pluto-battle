@@ -105,8 +105,7 @@ try {
     const url = new URL(shipUrl(process.env.BATTLE_URL ?? origin + prefix));
     url.searchParams.set('catalog', 'epsilon-three-site');
     await playLoop(page, url.href, 3, { onFirstResults: checkFirstReport });
-    assert.equal(await page.locator('[data-map-kind="site"][data-status="won"]').count(), 3);
-    await menu.back();
+    assert.equal(await page.locator('[data-map-kind="site"]').count(), 0);
     await menu.planet(primary.id).and(page.locator('[data-status="captured"]')).waitFor();
     assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), staleSave);
     await page.reload();

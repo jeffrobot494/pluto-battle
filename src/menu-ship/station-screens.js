@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { fontReady } from './room-ticker.js';
 
-export const STATION_LABELS = { armory: 'ARMORY', hangar: 'HANGAR', settings: 'SETTINGS' };
+export const STATION_LABELS = { armory: 'ARMORY', hangar: 'HANGAR', settings: 'SETTINGS', squads: 'SQUADS' };
 
 // The two corner workstations (on the window chamfers in the model) move to the front wall, facing the windows: the wall
 // has seven 2.5 m window bays centred on x = 0, +-2.5, +-5, +-7.5, so Armory (workstation2) stands at the mullion between
@@ -36,7 +36,7 @@ export function placeFrontStations(root) {
 }
 
 // Which workstation shows which menu. Values: a position key ('front-left' ...), a node name ('workstation2') or 1..4.
-export const DEFAULT_STATION_MAPPING = { armory: 'front-left', hangar: 'front-right', settings: 'side-left' };
+export const DEFAULT_STATION_MAPPING = { armory: 'front-left', hangar: 'front-right', settings: 'side-left', squads: 'side-right' };
 
 // The main screen field in a workstation node's own space (the node's origin is the console centre, y up).
 export const SCREEN_FIELD = {
@@ -136,7 +136,7 @@ float stHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }`)
 }
 
 // roomGroup: the group holding the room GLB (the nodes workstation1..4 are looked up by name beneath it).
-// mapping: { armory, hangar, settings }, each a position key, a node name or 1..4 (see DEFAULT_STATION_MAPPING).
+// mapping: { armory, hangar, settings, squads }, each a position key, a node name or 1..4 (see DEFAULT_STATION_MAPPING).
 export function createStationScreens(roomGroup, mapping = DEFAULT_STATION_MAPPING) {
   const group = new THREE.Group();
   group.name = 'station-screens';
@@ -155,7 +155,7 @@ export function createStationScreens(roomGroup, mapping = DEFAULT_STATION_MAPPIN
   const stations = [];
   const entries = [];
   let i = 0;
-  for (const id of ['armory', 'hangar', 'settings']) {
+  for (const id of ['armory', 'hangar', 'settings', 'squads']) {
     const name = resolveStation(mapping[id], classes);
     const node = name && nodes[name];
     if (!node) { i++; continue; }

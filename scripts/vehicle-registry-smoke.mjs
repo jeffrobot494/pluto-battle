@@ -31,7 +31,7 @@ try {
   });
   const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(origin + '/?vehicle-registry-fixture');
-  await page.getByRole('button', { name: 'Hangar', exact: true }).click();
+  await page.getByRole('button', { name: 'Squads', exact: true }).click();
   await page.waitForFunction(() => window.__hangar);
   await page.waitForFunction(() => !document.querySelector('.hangar-status')?.textContent.includes('Loading'));
   const hangar = await page.evaluate(() => {

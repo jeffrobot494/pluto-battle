@@ -57,8 +57,8 @@ export class SquadHangarScene {
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private pointer = new THREE.Vector2();
 
-  static async open(host: HTMLElement, army: HangarArmy, change: () => void, signal: AbortSignal) {
-    const made = new SquadHangarScene(host, army, change);
+  static async open(host: HTMLElement, army: HangarArmy, change: () => void, signal: AbortSignal, view: 'squad' | 'fleet' = 'squad') {
+    const made = new SquadHangarScene(host, army, change, view);
     try {
       const response = await fetch(modelURL, { signal });
       if (!response.ok) throw new Error(`Hangar asset returned ${response.status}.`);
@@ -69,7 +69,7 @@ export class SquadHangarScene {
       return made;
     } catch (error) { made.dispose(); throw error; }
   }
-  private constructor(private host: HTMLElement, army: HangarArmy, private change: () => void) {
+  private constructor(private host: HTMLElement, army: HangarArmy, private change: () => void, private view: 'squad' | 'fleet') {
     this.layout = layoutHangar(army);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -171,7 +171,8 @@ export class SquadHangarScene {
     this.renderer.setSize(width, height, false);
     const aspect = width / this.framedHeight();
     const squad = hangarFrame(this.layout, this.formation, aspect), army = hangarFrame(this.layout, undefined, aspect);
-    this.desired = { x: THREE.MathUtils.lerp(squad.x, army.x, this.overview), vertical: Math.max(12, THREE.MathUtils.lerp(squad.vertical, army.vertical, this.overview)) };
+    const minimum = this.view === 'fleet' ? 9 : 12;
+    this.desired = { x: THREE.MathUtils.lerp(squad.x, army.x, this.overview), vertical: Math.max(minimum, THREE.MathUtils.lerp(squad.vertical, army.vertical, this.overview)) };
     if (immediate || this.reduced) this.current = { ...this.desired };
     this.invalidate();
   }
@@ -190,7 +191,8 @@ export class SquadHangarScene {
     if (framed < height) this.camera.setViewOffset(width, framed, 0, 0, width, height); else this.camera.clearViewOffset();
     // Fit the frame by moving the camera, with room for the nearer formation rows.
     const distance = half / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) + this.layout.depth * .25 + 2.5;
-    this.camera.position.set(this.current.x, distance * Math.sin(PITCH) + .5, distance * Math.cos(PITCH) - 2);
+    const pitch = this.view === 'fleet' ? Math.PI / 4 : PITCH;
+    this.camera.position.set(this.current.x, distance * Math.sin(pitch) + .5, distance * Math.cos(pitch) - 2);
     this.camera.lookAt(this.current.x, .5, -2); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
     this.animateSoldiers(time);
     this.renderer.render(this.scene, this.camera);

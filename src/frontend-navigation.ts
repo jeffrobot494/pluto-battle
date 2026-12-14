@@ -5,7 +5,7 @@ export type MenuRoute =
   | { id: 'home' | 'campaign' | 'armory' }
   | { id: 'planet'; planetId: string }
   | ({ id: 'mission-details' } & MissionContext);
-export type OpenRoute = MenuRoute | { id: 'squads' | 'simulator'; selectedId?: string };
+export type OpenRoute = MenuRoute | { id: 'squads' | 'hangar' | 'simulator'; selectedId?: string };
 export type FrontendRoute = OpenRoute
   | ({ id: 'deploy' | 'battle' | 'results' } & MissionContext)
   | { id: 'victory'; planetId: string };

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type StationId = 'armory' | 'hangar' | 'settings';
+export type StationId = 'armory' | 'hangar' | 'settings' | 'squads';
 export type StationPosition = 'front-left' | 'front-right' | 'side-left' | 'side-right';
 /** A position key as seen from the default camera, a workstation node name ('workstation2') or a number 1..4. */
 export type StationSelector = StationPosition | string | number;

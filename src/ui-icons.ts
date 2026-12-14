@@ -7,6 +7,7 @@
 export const SOLDIER_ICON = '<path d="M6 8.5a4 4 0 0 1 8 0z"/><path d="M6.5 8.5v1a3.5 3.5 0 0 0 7 0v-1"/><path d="M8 10h4"/><path d="M3 18.5c0-3.5 3-5 7-5s7 1.5 7 5"/>';
 /** A galactic credit: a ringed planet stamped on a coin. */
 export const CREDITS_ICON = '<circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="3"/><path d="M3.5 12.5c3 .5 10-2 13-5"/>';
+export const TANK_ICON = '<rect x="2" y="12" width="16" height="5" rx="2"/><path d="M4 12V9h11l2 3M7 9V6h7v3m0-2h5M6 14.5h8"/>';
 
 /** An inline SVG for one of these icons (or an upgrade's `icon`), coloured by `currentColor`. */
 export const iconSvg = (paths: string, className = 'ui-icon') =>

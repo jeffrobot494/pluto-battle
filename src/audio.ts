@@ -1,7 +1,7 @@
 import type { BattleSimulation } from './simulation.ts';
 import type { PerspectiveCamera } from 'three';
 import { BATTLE_CAMERA_FOV, WEAPON_ID } from './config.ts';
-import { DRIVER, TURRET_EFFECT, VEHICLE_TYPES, WALKER } from './vehicle-types.ts';
+import { DRIVER, TURRET_EFFECT, turretByEffect, VEHICLE_TYPES } from './vehicle-types.ts';
 import { audioPreferences } from './audio-preferences.ts';
 import { music as backgroundMusic } from './music.ts';
 import { audioBus, resumeAudio } from './audio-bus.ts';
@@ -311,7 +311,7 @@ export class BattleAudio {
           range: sniper || rocket ? 59 : 46, level: sniper ? 0.69 : 0.49, interval: sniper ? 0.06 : rocket ? 0.11 : 0.055, rate, distinctive: sniper || rocket };
         priority = sniper ? 1.35 : rocket ? 1.1 : 0.86;
       } else if (kind === 'explosion') {
-        const major = weapon !== WALKER.turret.effect;
+        const major = !turretByEffect.get(weapon)?.splash;
         cue = { key: major ? 'explosion' : 'cannonImpact', buffer: this.battleBuffers.get('explosion')!,
           range: major ? 68 : 46, level: major ? 0.48 : 0.30, interval: major ? 0.095 : 0.14, rate: major ? 1 : 1.45, distinctive: major };
         priority = major ? 1.42 : 0.95;

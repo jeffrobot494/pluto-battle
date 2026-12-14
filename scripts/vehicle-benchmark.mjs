@@ -29,6 +29,16 @@ try {
     assert.ok(report, `Capture did not complete: ${await page.textContent('#benchmark-status')}`);
     assert.equal(report.live, 1000);
     assert.ok(report.averageDrawCalls > 0);
+    if (scenario === 'tanks') {
+      const assets = await page.evaluate(() => {
+        const { sim } = window.__battle;
+        const f = sim.vehicles, tanks = [...f.active.subarray(0, f.count)];
+        return { authored: f.authoredIds.size, operated: tanks.filter(v => f.team[v] < 2).length,
+          uncrewed: tanks.filter(v => f.team[v] === 2).length, cannonShots: f.metrics.shots, rockets: sim.totalRockets };
+      });
+      assert.ok(assets.authored > 0, 'The mixed scenario needs at least one tank on the current map.');
+      report.campaignAssets = assets;
+    }
     reports.push(report);
     console.log(`${scenario}: ${report.fps.toFixed(1)} FPS, ${report.simulationHz.toFixed(1)} Hz, p95/p99 ${report.p95.toFixed(1)}/${report.p99.toFixed(1)} ms, ${report.vehicles.work.peakTrucks} peak trucks`);
   }

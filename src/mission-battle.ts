@@ -14,7 +14,7 @@ import type { Level } from './content.ts';
 import { aiModel } from './ai-catalog.ts';
 import { clampRank, CONTROL_STYLE_OPTIONS, isTouchControlStyle, type GameSettings, type TouchControlStyle } from './game-settings.ts';
 import { justTapAbilityRadius } from './just-tap.ts';
-import { deployArmy, hatchSpawn, prepareMission, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
+import { deployArmy, hatchSpawn, prepareMission, stageActiveFleet, type MissionArmy, type MissionResult, type MissionSoldier, type PlayerSpawn } from './mission.ts';
 import type { CockpitEvent, HatchDeploy } from './hatch-deploy.ts';
 import { hatchCategories } from './deploy-categories.ts';
 import { hints } from './hints.ts';
@@ -149,6 +149,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
   }
   // The deploy phase shows a prepared mission; deploying builds the battle afresh, with the same enemy layout.
   const prepared = options.spawn || hatchMode ? undefined : prepareMission(level, tuning, settings);
+  if (prepared) stageActiveFleet(prepared, army);
   const hatchBattle = hatchMode ? launch(hatchSpawn()) : undefined;
   let { sim, soldiers, attempt, recorder, squadOrders } = hatchBattle ?? (options.spawn ? launch(options.spawn)
     : { sim: prepared!.sim, soldiers: new Map<number, MissionSoldier>(), attempt: undefined, recorder: null as ReplayRecorder<MissionReplayHeader> | null, squadOrders: new Map<string, number[]>() });
@@ -160,6 +161,7 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     </header>
     <div id="viewport" aria-label="Battlefield" tabindex="0"><p class="mission-aim" data-aim hidden></p>
       <button type="button" class="mission-cancel-zone" data-cancel-zone hidden>Cancel zone</button></div>
+    <p class="mission-fleet-warning" role="status" data-fleet-warning hidden></p>
     <button type="button" class="mission-pause" data-pause aria-label="Pause battle" title="Pause battle" aria-pressed="false">${PAUSE_ICON}</button>
     ${hatchMode ? '<button type="button" class="mission-supplies" data-hatch-supplies aria-expanded="false" hidden>Supplies</button>' : ''}
     <dialog class="mission-dialog" aria-label="Battle menu" data-menu></dialog>
@@ -179,6 +181,10 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
   // The cockpit's console holds LAUNCH at the bottom left: its pause button moves up, under the sound control.
   app.classList.toggle('hatch-mode', hatchMode);
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
+  const fleetWarnings = hatchBattle?.assignmentIssues ?? prepared?.placedFleet?.warnings ?? [];
+  const fleetNotice = find('[data-fleet-warning]');
+  fleetNotice.textContent = fleetWarnings.length ? fleetWarnings[0] + (fleetWarnings.length > 1 ? ` (+${fleetWarnings.length - 1})` : '') : '';
+  fleetNotice.title = fleetWarnings.join('\n'); fleetNotice.hidden = !fleetWarnings.length;
   const renderer = new BattleRenderer(find('#viewport'), sim.tuning);
   const audio = new BattleAudio(renderer.camera);
   music.setContext('mission');
@@ -584,11 +590,11 @@ function mountBattle(host: HTMLElement, options: BattleOptions, forcePlan: boole
     const leave = dialog.querySelector('[data-leave]');
     if (leave) leave.textContent = options.leaveLabel ?? 'Return to ship';
     if (hatchMode && hatchReady && !hatch?.committed && !result && !player) {
-      // Squads, crewed vehicles and pre-battle purchases are placed on the planning screen (the cockpit launches infantry).
+      // The planning screen adds squad orders and prebattle purchases.
       const plan = document.createElement('button');
       plan.type = 'button'; plan.dataset.planDeploy = ''; plan.textContent = 'Plan deployment instead';
       const note = document.createElement('p'); note.className = 'mission-plan-note';
-      note.textContent = 'Place squads and crewed vehicles before the battle starts. Nothing has been spent.';
+      note.textContent = 'Place squads and plan purchases before the battle starts.';
       leave?.before(note, plan);
     }
     if (leave && retreating()) {

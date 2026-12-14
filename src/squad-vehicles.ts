@@ -1,7 +1,7 @@
 import { crewSizeOk } from './vehicle-crew.ts';
 import { CAMPAIGN_PRICES } from './content.ts';
 import { ownedVehicles, withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
-import { VEHICLE_KEYS, VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
+import { purchasableVehicle, VEHICLE_KEYS, VEHICLE_TYPES, vehicleTypeOf, type PurchasableVehicleKey } from './vehicle-types.ts';
 import type { MissionArmy } from './mission.ts';
 import type { SquadRecord } from './squads.ts';
 import type { CampaignSave } from './campaign.ts';
@@ -17,6 +17,22 @@ export const VEHICLE_KINDS: readonly VehicleKind[] = VEHICLE_KEYS;
 export const VEHICLE_SEATS = Object.fromEntries(VEHICLE_KINDS.map(k => [k, VEHICLE_TYPES[vehicleTypeOf(k)].seats.length])) as Readonly<Record<VehicleKind, number>>;
 export const VEHICLE_NAMES = Object.fromEntries(VEHICLE_KINDS.map(k => [k, VEHICLE_TYPES[vehicleTypeOf(k)].name])) as Readonly<Record<VehicleKind, string>>;
 export const isVehicleKind = (value: unknown): value is VehicleKind => VEHICLE_KINDS.includes(value as VehicleKind);
+export const chassisPrice = (kind: VehicleKind) => purchasableVehicle(kind) ? CAMPAIGN_PRICES[kind] : undefined;
+export const unlockedChassisPrice = (save: CampaignSave, kind: VehicleKind) =>
+  purchasableVehicle(kind) && save.equipment.includes(kind) ? CAMPAIGN_PRICES[kind] : undefined;
+
+function purchaseChassisGroup(save: CampaignSave, vehicles: OwnedVehicle[], kind: VehicleKind, crews: number[][], squadId?: string): CampaignSave {
+  const price = unlockedChassisPrice(save, kind);
+  if (crews.length && price === undefined) throw new Error('This vehicle is unavailable to buy.');
+  const cost = crews.length * (price ?? 0);
+  if (save.army.credits < cost) throw new Error('Not enough credits.');
+  let nextTruck = vehicles.reduce((next, vehicle) => Math.max(next, vehicle.id + 1), save.nextTruck);
+  const purchased: OwnedVehicle[] = crews.map(crew => ({ id: nextTruck++, type: kind, team: 0, crew, squadId }));
+  return { ...save, nextTruck, army: withVehicles({ ...save.army, credits: save.army.credits - cost }, [...vehicles, ...purchased]) };
+}
+export function purchaseChassis(save: CampaignSave, kind: PurchasableVehicleKey): CampaignSave {
+  return purchaseChassisGroup(save, ownedVehicles(save.army), kind, [[]]);
+}
 
 export type VehicleCommand =
   /**
@@ -62,7 +78,7 @@ export function reconcileSquadVehicles(army: MissionArmy, squads: readonly Squad
   });
   // Nothing to change: keep the army as it is, so squad edits that touch no vehicle leave it untouched.
   const before = army.vehicleVersion === 2 ? army.vehicles : undefined;
-  if (before && before.length === vehicles.length && before.every((v, i) => v.squadId === vehicles[i].squadId
+  if (before && before.length === vehicles.length && before.every((v, i) => v.squadId === vehicles[i].squadId && v.active === vehicles[i].active
     && v.crew.length === vehicles[i].crew.length && v.crew.every((id, n) => id === vehicles[i].crew[n]))) return army;
   return withVehicles(army, vehicles);
 }
@@ -71,9 +87,9 @@ export function vehiclePreview(save: CampaignSave, id: string, kind: VehicleKind
   const squad = save.squads.find(q => q.id === id);
   if (!squad) throw new Error('This squad no longer exists.');
   if (!isVehicleKind(kind)) throw new Error('This vehicle is unavailable.');
-  const all = ownedVehicles(save.army), price = CAMPAIGN_PRICES[kind], stock = idleVehicles(all, kind).length;
+  const all = ownedVehicles(save.army), price = unlockedChassisPrice(save, kind), stock = idleVehicles(all, kind).length;
   const mine = all.filter(v => v.squadId === id), seats = VEHICLE_SEATS[kind];
-  return { kind, seats, price, stock, affordable: stock + Math.floor(Math.max(0, save.army.credits) / price),
+  return { kind, seats, price: price ?? 0, stock, affordable: stock + (price ? Math.floor(Math.max(0, save.army.credits) / price) : 0),
     vehicles: mine.filter(v => v.type === kind),
     open: mine.filter(v => v.type === kind && v.crew.length < seats).map(v => ({ vehicle: v.id, seats: seats - v.crew.length })),
     riders: mine.flatMap(v => v.crew) };
@@ -103,16 +119,10 @@ export function changeSquadVehicles(save: CampaignSave, command: VehicleCommand)
       if (damaged.crew.length + soldiers.length > VEHICLE_SEATS[kind]) throw new Error('This vehicle has no room for them.');
       damaged.crew.push(...soldiers);
     }
-    const idle = idleVehicles(vehicles, kind), price = CAMPAIGN_PRICES[kind];
-    const bought = Math.max(0, crews.length - idle.length), cost = bought * price;
-    if (cost > save.army.credits) throw new Error('Not enough credits.');
-    let nextTruck = Math.max(save.nextTruck, ...vehicles.map(v => v.id + 1));
-    for (const [index, crew] of crews.entries()) {
-      const chassis = idle[index];
-      if (chassis) Object.assign(chassis, { crew: [...crew], squadId: command.id });
-      else vehicles.push({ id: nextTruck++, type: kind, team: 0, crew: [...crew], squadId: command.id });
-    }
-    return { ...save, nextTruck, army: { ...withVehicles(save.army, vehicles), credits: save.army.credits - cost } };
+    const idle = idleVehicles(vehicles, kind);
+    const fromStock = Math.min(crews.length, idle.length);
+    for (let n = 0; n < fromStock; n++) Object.assign(idle[n], { crew: [...crews[n]], squadId: command.id });
+    return purchaseChassisGroup(save, vehicles, kind, crews.slice(fromStock), command.id);
   }
   const vehicle = vehicles.find(v => v.id === command.vehicle);
   if (!save.squads.some(q => q.id === command.id)) throw new Error('This squad no longer exists.');

@@ -13,3 +13,6 @@ export const WALKER_ARMOR: ArmorProfile = {
 export const DOZER_ARMOR: ArmorProfile = {
   laser: .25, ballistic: .2, cannon: .6, explosive: .7, impact: .5,
 };
+export const TANK_ARMOR: ArmorProfile = {
+  laser: .20, ballistic: .15, cannon: .75, explosive: 1, impact: .5,
+};

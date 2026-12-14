@@ -1,7 +1,7 @@
 import { Navigation, NavigationBuild, type NavigationProfile } from './navigation.ts';
 import type { Terrain } from './terrain.ts';
 import { staticWorld } from './world-collision.ts';
-import { DRIVER as DRIVER_SEAT, TRUCK } from './vehicle-types.ts';
+import { DRIVER as DRIVER_SEAT, TRUCK, VEHICLE_TYPES } from './vehicle-types.ts';
 import type { VehicleFleet } from './vehicles.ts';
 
 /** Disk radius the truck graph is built at: the controller's footprint disk plus a little turning slack. */
@@ -16,15 +16,15 @@ export const TRUCK_FIELD_PERIOD = 60;
 export const TRUCK_FIELD_MARGIN = 4;
 
 /** Trucks: the controller's own clearance test (`driveClear`), with room to swing the reach while turning. */
-export function truckProfile(slope: number): NavigationProfile & { slope: number } {
-  const radius = TRUCK_GRAPH_RADIUS;
+export function truckProfile(slope: number, kind = VEHICLE_TYPES[0]): NavigationProfile & { slope: number } {
+  const radius = kind.radius + .05;
   return {
     slope,
     stand: (terrain, x, z) => staticWorld(terrain).checkDrive(x, z, x, z, radius, slope),
     traverse: (terrain, x, z, tx, tz) => staticWorld(terrain).checkDrive(x, z, tx, tz, radius, slope),
-    snap: (terrain, x, z, tx, tz) => staticWorld(terrain).checkDrive(x, z, tx, tz, TRUCK.radius, slope),
-    radius, openClearance: TRUCK.reach + 0.6, narrowPenalty: 8, elevationCost: 0.25,
-    fireEye: TRUCK.turret.y, fireRaysPerTick: 160, fireCellsPerTick: 600,
+    snap: (terrain, x, z, tx, tz) => staticWorld(terrain).checkDrive(x, z, tx, tz, kind.radius, slope),
+    radius, openClearance: kind.reach + 0.6, narrowPenalty: 8, elevationCost: 0.25,
+    fireEye: kind.turret?.y ?? TRUCK.turret.y, fireRaysPerTick: 160, fireCellsPerTick: 600,
   };
 }
 
@@ -45,14 +45,15 @@ export class TruckGraph {
   builds = 0;
   private coverRevision = -1;
   private buildingRevision = -1;
-  constructor(terrain: Terrain) { this.terrain = terrain; }
+  private readonly type: number;
+  constructor(terrain: Terrain, type = 0) { this.terrain = terrain; this.type = type; }
   /** True while a build for `slope` is still running, or the published graph is for another slope. */
   stale(slope: number) { return this.slope !== slope || this.coverRevision !== this.terrain.cover.collisionRevision; }
   /** Advances (or starts) the build for `slope` by `budget` cells, publishing it when it completes. */
   update(slope: number, budget = TRUCK_BUILD_CELLS_PER_TICK) {
     if (!this.stale(slope)) { this.build = null; return; }
     if (!this.build || (this.build.profile as ReturnType<typeof truckProfile>).slope !== slope || this.buildingRevision !== this.terrain.cover.collisionRevision) {
-      this.build = new NavigationBuild(this.terrain, truckProfile(slope)); this.buildingRevision = this.terrain.cover.collisionRevision;
+      this.build = new NavigationBuild(this.terrain, truckProfile(slope, VEHICLE_TYPES[this.type])); this.buildingRevision = this.terrain.cover.collisionRevision;
     }
     if (!this.build.step(budget)) return;
     this.navigation = new Navigation(this.terrain, this.build.profile, this.build);
@@ -83,8 +84,8 @@ export class TruckFields {
   constructor(fleet: VehicleFleet, vehicleType = 0) {
     this.vehicleType = vehicleType;
     this.fleet = fleet;
-    const n = fleet.sim.capacity;
-    this.goals = [new Int32Array(2 * n), new Int32Array(2 * n)]; this.watch = [new Int32Array(n), new Int32Array(n)];
+    const n = fleet.active.length, goals = n + fleet.sim.capacity;
+    this.goals = [new Int32Array(goals), new Int32Array(goals)]; this.watch = [new Int32Array(n), new Int32Array(n)];
   }
   /** The published field for `team`, or null while it has none yet (or the graph is still building). */
   ready(team: number) { return this.navigation?.fields[team].ready ? this.navigation : null; }
@@ -117,9 +118,10 @@ export class TruckFields {
       }
       for (let k = 0; k < fleet.count; k++) {
         const v = fleet.active[k], team = 1 - fleet.team[v];
-        if (due[team] && fleet.hp[v] > 0) this.goals[team][this.goalCount[team]++] = navigation.goalAt(fleet.x[v], fleet.z[v]);
+        if (team >= 0 && due[team] && fleet.hp[v] > 0) this.goals[team][this.goalCount[team]++] = navigation.goalAt(fleet.x[v], fleet.z[v]);
       }
-      const range = this.vehicleType === 1 ? sim.tuning.walkerCannonRange : fleet.range, margin = sim.tuning.truckRouteLookahead + TRUCK_FIELD_MARGIN;
+      const gun = VEHICLE_TYPES[this.vehicleType].turret;
+      const range = gun ? sim.tuning[gun.range] : 0, margin = sim.tuning.truckRouteLookahead + TRUCK_FIELD_MARGIN;
       for (let team = 0; team < 2; team++) if (due[team] && navigation.beginField(team, this.goals[team], this.goalCount[team], undefined, 0, 0, range)) {
         navigation.stopWhenSettled(team, this.watch[team], this.watchCount[team], margin);
         this.builds[team]++;

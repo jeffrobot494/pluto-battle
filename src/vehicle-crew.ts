@@ -4,9 +4,10 @@ import type { TuningValues } from './tuning.ts';
 
 /** Preserve the current game rule: rank gating is disabled for vehicle operators. */
 export const VEHICLE_RANK_REQUIRED = false;
+export const operatingCrew = (type: number) => VEHICLE_TYPES[type].crew.minimum;
 export function crewSizeOk(type: number, n: number) {
   const kind = VEHICLE_TYPES[type];
-  return !!kind && Number.isInteger(n) && n > 0 && n <= kind.seats.length && (!kind.crew.full || n === kind.seats.length);
+  return !!kind && Number.isInteger(n) && n >= kind.crew.minimum && n <= kind.seats.length;
 }
 export function crewRankOk(type: number, rank: number, tuning: Readonly<Partial<TuningValues>>) {
   const rule = VEHICLE_TYPES[type]?.crew;

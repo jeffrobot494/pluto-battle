@@ -431,6 +431,7 @@ export class BattleCollision {
     }
     return out ? out.set(OK) : true;
   }
+  clearVehicleFootprint(x: number, z: number, radius: number) { return this.sim.vehicles.clearFootprint(x, z, radius); }
 
   /**
    * One walking step of grounded soldier i to (x, z): field edge, hulls, foot soldiers, then the static world

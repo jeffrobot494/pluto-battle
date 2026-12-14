@@ -51,6 +51,8 @@ export function stateHash(sim: BattleSimulation) {
   for (let i = 0; i < sim.used; i++) if (sim.waitingForGo[i]) { mix(sim.id[i]); mix(71); }
   fleet.checksumInto(mix);
   mix(fleet.count); mix(fleet.walkerMinCrewRank); mix(fleet.pendingCrews); mix(fleet.pendingDestructions);
+  sim.battleAssets?.checksumInto(mix);
+  sim.assetSeeking?.checksumInto(mix);
   for (let n = 0; n < fleet.count; n++) {
     const v = fleet.active[n];
     for (const a of [fleet.id, fleet.persistentId, fleet.type, fleet.team, fleet.hp, fleet.x, fleet.y, fleet.z, fleet.yaw, fleet.turretYaw, fleet.turretPitch, fleet.nextTurretShot, fleet.walkerBurstVolley, fleet.nextTurretSearch, fleet.due]) mix(a[v]);

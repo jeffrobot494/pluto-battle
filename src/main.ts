@@ -40,7 +40,7 @@ import { detectPlatform } from './platform.ts';
 import { parseModel, type Model } from './ai/model.ts';
 import { ABILITY, castRadius, reinforcementCount, type DropSoldier } from './abilities.ts';
 import { NEUTRAL_ZONE_COLOR, TARGET_KEY, UPGRADE_TARGETS, UPGRADES, upgradeForKey, zoneRadius, type AbilityUpgrade, type InfantryUpgrade, type UpgradeId, type UpgradeTarget, type UpgradeTargetId } from './upgrades.ts';
-import { VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
+import { purchasableVehicle, VEHICLE_TYPES, vehicleKeyOf, vehicleTypeOf, type VehicleKey } from './vehicle-types.ts';
 
 const icons = {
   pause: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg>',
@@ -79,7 +79,10 @@ export async function mountSandbox(host: HTMLElement, simulator?: SimulatorOptio
     if (command.type === 'ability') return allowed(command.ability) && (command.drop ?? []).every(drop => ARMY_ITEMS.every(item =>
       !((drop.inventory ?? 1) & (1 << item.slot)) || itemAllowed(item.slot)));
     const vehicle = deploymentVehicle(command);
-    if (vehicle !== undefined) return Number.isInteger(vehicle) && !!VEHICLE_TYPES[vehicle] && allowed(vehicleKeyOf(vehicle));
+    if (vehicle !== undefined) {
+      const key = vehicleKeyOf(vehicle);
+      return Number.isInteger(vehicle) && purchasableVehicle(key) && allowed(key);
+    }
     if (command.type === 'explode') return false;
     return command.type === 'spawn' ? itemAllowed(command.weapon ?? 0) : 'weapon' in command && itemAllowed(command.weapon);
   }

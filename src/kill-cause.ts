@@ -1,5 +1,5 @@
 import { NO_WEAPON, WEAPON_ID } from './config.ts';
-import { TURRET_EFFECT, TRUCK, WALKER, DOZER, type VehicleKey } from './vehicle-types.ts';
+import { TURRET_EFFECT, TRUCK, WALKER, DOZER, VEHICLE_TYPES, vehicleKeyOf, type VehicleKey } from './vehicle-types.ts';
 
 /**
  * What dealt a soldier's killing damage, recorded with the damage (never read back from the shooter's loadout).
@@ -32,5 +32,7 @@ export function killCategory(cause: number): 'weapon' | VehicleKey | 'wreck' | '
   if (cause === KILL_CAUSE.crush) return DOZER.key;
   if (cause === KILL_CAUSE.wreck) return 'wreck';
   if (cause === KILL_CAUSE.ability) return 'ability';
+  const type = VEHICLE_TYPES.findIndex(kind => kind.turret?.effect === cause);
+  if (type >= 0) return vehicleKeyOf(type);
   return cause >= 0 && cause <= WEAPON_ID.rocket ? 'weapon' : 'unknown';
 }

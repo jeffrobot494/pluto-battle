@@ -1,4 +1,4 @@
-import { DOZER_ARMOR, UNARMORED, WALKER_ARMOR, type ArmorProfile } from './damage-types.ts';
+import { DOZER_ARMOR, TANK_ARMOR, UNARMORED, WALKER_ARMOR, type ArmorProfile } from './damage-types.ts';
 import type { TuningKey } from './tuning.ts';
 
 /** Effect ID only; the mounted laser never enters an infantry inventory. */
@@ -6,8 +6,10 @@ export const TURRET_EFFECT = 5;
 
 export interface VehicleSeat { readonly name: string; readonly x: number; readonly y: number; readonly z: number }
 export interface VehicleTurret {
-  readonly range: 'turret' | 'walker'; readonly effect: number; readonly damage: TuningKey; readonly interval: TuningKey;
+  readonly range: TuningKey; readonly effect: number; readonly damage: TuningKey; readonly interval: TuningKey;
   readonly x: number; readonly y: number; readonly z: number; readonly barrel: number; readonly radius: number;
+  readonly splash?: { readonly damage: TuningKey; readonly radius: TuningKey };
+  readonly barrelOffset?: number;
 }
 /** Tuning keys for a wheeled or tracked chassis driven by the ground controller (src/truck-controller.ts). */
 export interface GroundDrive {
@@ -34,7 +36,8 @@ export interface VehicleType {
   readonly armor: ArmorProfile;
   readonly controller: 'ground' | 'walker';
   readonly ridersHidden: boolean;
-  readonly crew: { readonly full: boolean; readonly minRank?: TuningKey };
+  readonly crew: { readonly minimum: number; readonly full: boolean; readonly minRank?: TuningKey };
+  readonly purchasable: boolean;
   /** Ground footprint: disk centers along local +Z (forward), each `radius` wide; `reach` bounds them. */
   readonly disks: readonly number[];
   readonly radius: number;
@@ -57,7 +60,8 @@ export const TRUCK = {
   armor: UNARMORED,
   controller: 'ground',
   ridersHidden: false,
-  crew: { full: false },
+  crew: { minimum: 1, full: false },
+  purchasable: true,
   disks: [-0.39, 0, 0.39],
   radius: 0.52,
   reach: 0.91,
@@ -67,7 +71,7 @@ export const TRUCK = {
     { name: 'Gunner', x: 0, y: 0.48, z: -0.43 },
     { name: 'Passenger', x: 0.25, y: 0.36, z: 0.26 },
   ],
-  turret: { range: 'turret', effect: TURRET_EFFECT, damage: 'turretDamage', interval: 'turretInterval', x: 0, y: 0.97, z: -0.30, barrel: 0.58, radius: 0.24 },
+  turret: { range: 'turretRange', effect: TURRET_EFFECT, damage: 'turretDamage', interval: 'turretInterval', x: 0, y: 0.97, z: -0.30, barrel: 0.58, radius: 0.24 },
   health: 'truckHealth',
   aimHeight: 0.65,
   drive: {
@@ -79,10 +83,11 @@ export const TRUCK = {
 export const WALKER = {
  key: 'walker',
  armor: WALKER_ARMOR,
- name: 'Walker', controller: 'walker', ridersHidden: true, crew: { full: true, minRank: 'walkerMinCrewRank' }, disks: [0], radius: 1.6, reach: 1.95,
+ name: 'Walker', controller: 'walker', ridersHidden: true, crew: { minimum: 2, full: true, minRank: 'walkerMinCrewRank' }, purchasable: true, disks: [0], radius: 1.6, reach: 1.95,
  hull: { halfWidth: 1.47, halfLength: 1.56, bottom: 1.53, top: 3.2 },
  seats: [{ name: 'Driver', x: -0.36, y: 2.05, z: 0.12 }, { name: 'Gunner', x: 0.36, y: 2.05, z: 0.12 }],
- turret: { range: 'walker', effect: 7, damage: 'walkerCannonDamage', interval: 'walkerCannonInterval', x: 0, y: 1.78, z: 1.3, barrel: 1.10, radius: 0.28 },
+ turret: { range: 'walkerCannonRange', effect: 7, damage: 'walkerCannonDamage', interval: 'walkerCannonInterval', x: 0, y: 1.78, z: 1.3, barrel: 1.10, radius: 0.28,
+   splash: { damage: 'walkerSplashDamage', radius: 'walkerSplashRadius' } },
  health: 'walkerHealth', aimHeight: 2.3, drive: null,
  footOffset: 1.07, footRadius: 0.43, footDepth: 0.64, legRadius: 0.26,
  hipHeight: 1.70, hipBack: -0.38, ankleHeight: 0.33,
@@ -97,7 +102,8 @@ export const DOZER = {
   armor: DOZER_ARMOR,
   controller: 'ground',
   ridersHidden: false,
-  crew: { full: false },
+  crew: { minimum: 1, full: false },
+  purchasable: true,
   disks: [-0.55, 0, 0.55],
   radius: 0.78,
   reach: 1.33,
@@ -115,13 +121,45 @@ export const DOZER = {
 export const TRUCK_TYPE = 0;
 export const WALKER_TYPE = 1;
 export const DOZER_TYPE = 2;
+
+type TankTuning = 'zenobianTank' | 'sectoidTank' | 'terranTank';
+const tankSeats = ['Driver', 'Gunner', 'Commander', 'Loader', 'Operator'].map(name => ({ name, x: 0, y: .65, z: 0 }));
+function tank<Key extends string>(key: Key, name: string, tuning: TankTuning, dimensions: {
+  halfWidth: number; halfLength: number; top: number; pivotY: number; pivotZ: number; muzzle: number; offset?: number;
+}, effect: number) {
+  const { halfWidth, halfLength, top, pivotY, pivotZ, muzzle, offset } = dimensions;
+  // The broad tracks need clearance at the corners as well as through the middle of the hull.
+  const radius = halfWidth * 1.12, axle = halfLength - halfWidth * .34;
+  return {
+    key, name, armor: TANK_ARMOR, controller: 'ground', ridersHidden: true, purchasable: false,
+    crew: { minimum: tankSeats.length, full: true }, seats: tankSeats,
+    disks: [-axle, 0, axle], radius, reach: axle + radius,
+    hull: { halfWidth, halfLength, bottom: 0, top }, aimHeight: top * .66,
+    health: `${tuning}Health`,
+    drive: { ...DOZER.drive, speed: `${tuning}Speed`, reverseSpeed: `${tuning}ReverseSpeed`, turnRate: `${tuning}TurnRate` },
+    turret: {
+      effect, range: `${tuning}Range`, damage: `${tuning}Damage`, interval: `${tuning}Interval`,
+      x: 0, y: pivotY, z: pivotZ, barrel: muzzle, radius: halfWidth * .52, barrelOffset: offset,
+      splash: { damage: `${tuning}SplashDamage`, radius: `${tuning}SplashRadius` },
+    },
+  } as const satisfies VehicleType;
+}
+export const ZENOBIAN_TANK = tank('zenobian-tank', 'Zenobian light tank', 'zenobianTank',
+  { halfWidth: 1.33, halfLength: 1.55, top: 1.28, pivotY: 1.06, pivotZ: -.25, muzzle: 1.41 }, 8);
+export const SECTOID_TANK = tank('sectoid-tank', 'Sectoid assault tank', 'sectoidTank',
+  { halfWidth: 1.43, halfLength: 1.88, top: 1.36, pivotY: 1.192, pivotZ: -.36, muzzle: 1.956, offset: .376 }, 9);
+export const TERRAN_TANK = tank('terran-tank', 'Ancient Terran siege tank', 'terranTank',
+  { halfWidth: 1.68, halfLength: 2.29, top: 2.10, pivotY: 1.664, pivotZ: -.442, muzzle: 3.463 }, 10);
 /** Indexed by battle type id (VehicleFleet.type). */
-const REGISTERED_VEHICLES = [TRUCK, WALKER, DOZER] as const satisfies readonly VehicleType[];
+const REGISTERED_VEHICLES = [TRUCK, WALKER, DOZER, ZENOBIAN_TANK, SECTOID_TANK, TERRAN_TANK] as const satisfies readonly VehicleType[];
 export const VEHICLE_TYPES: readonly VehicleType[] = REGISTERED_VEHICLES;
 export type VehicleKey = (typeof REGISTERED_VEHICLES)[number]['key'];
 export const VEHICLE_KEYS = VEHICLE_TYPES.map(t => t.key) as readonly VehicleKey[];
+export type PurchasableVehicleKey = Extract<(typeof REGISTERED_VEHICLES)[number], { purchasable: true }>['key'];
+export const purchasableVehicle = (key: string): key is PurchasableVehicleKey => VEHICLE_TYPES.some(t => t.key === key && t.purchasable);
 export const vehicleTypeOf = (key: VehicleKey) => VEHICLE_KEYS.indexOf(key);
 export const vehicleKeyOf = (type: number) => VEHICLE_KEYS[type];
+export const turretByEffect = new Map(VEHICLE_TYPES.flatMap(type => type.turret ? [[type.turret.effect, type.turret] as const] : []));
 export const isWalker = (type: number | undefined) => type !== undefined && VEHICLE_TYPES[type]?.controller === 'walker';
 export const isGround = (type: number) => VEHICLE_TYPES[type].controller === 'ground';
 /** A command's ground vehicle type id, checked: anything but a known ground kind means a truck. */
@@ -130,7 +168,8 @@ export const groundType = (type?: number) => type !== undefined && VEHICLE_TYPES
 export const MAX_REACH = Math.max(...VEHICLE_TYPES.map(t => t.reach));
 export const MAX_DISKS = Math.max(...VEHICLE_TYPES.map(t => t.disks.length));
 
-export const DRIVER = 0, GUNNER = 1, PASSENGER = 2, SEAT_COUNT = 3;
+export const DRIVER = 0, GUNNER = 1, PASSENGER = 2;
+export const SEAT_COUNT = Math.max(...VEHICLE_TYPES.map(type => type.seats.length));
 export const PULL_AWAY = 1.15;
 
 export const Maneuver = { Exit: 0, Approach: 1, Pass: 2, Ram: 3, Escape: 4, Pickup: 5, Reverse: 6, Hold: 7, Detour: 8 } as const;

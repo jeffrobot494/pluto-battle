@@ -66,13 +66,15 @@ The browser smoke test uses Playwright Chromium. Set `BATTLE_CHROMIUM` to a brow
 
 Start above Pluto and enter Command & Control. Select a planet on the hologram to inspect it, then confirm **Attack** to travel there. Epsilon IV opens first. Rotate the planet to find a mission site or use **Next site** to cycle the markers. Select an available site, read the permanent-loss warning and tap **Deploy**.
 
-In the cockpit, tap the ground to set the landing X. Tap **Launch** to send one soldier or hold it to send a stream. Combat starts on the first successful launch. Unlocked sniper and rocket arms can be selected directly. The battle menu offers **Plan deployment instead** before your first launch for squad orders, owned crewed vehicles and advance purchase placement. After launch, **Supplies** gives access to unlocked in-battle purchases and abilities.
+In the cockpit, tap the ground to set the landing X. Tap **Launch** to send one soldier or hold it to send a stream. Combat starts on the first successful launch. Unlocked sniper and rocket arms can be selected directly. The battle menu offers **Plan deployment instead** before your first launch for squad orders and advance purchase placement. Active vehicles deploy empty in either mode. After launch, **Supplies** gives access to unlocked in-battle purchases and abilities.
 
 Live results save automatically. The compact result shows casualties, balance and honors while you look around the field. Expand it to review kills, spending and the roster, and promote tied eligible survivors individually or with **Promote All**. After a non-final win, **Next Mission** opens the next available briefing. **Return to Ship** restores the globe and becomes the main action after the final win. A capture shows the bonus, equipment and recurring contribution on the bridge. Closing the page before claiming an honor leaves that honor unclaimed.
 
 The trial economy grants 10 credits and one recruit per captured planet per completed hour, using trusted Run time in the host. Each settlement pays up to 24 hours per planet. Full rosters still receive credits. The first trusted check initializes missing start times. Hosted campaigns use Run app storage. A standalone browser normally keeps progress for its current page session.
 
 The plain button frontend is available at [the local button menu](http://localhost:5181/?frontend=buttons). Open training from **Settings → Combat simulator** on the bridge. For unrestricted development use [the sandbox](http://localhost:5181/?sandbox=1). Dev and browser-test builds also accept `?catalog=epsilon-two-site` or `?catalog=epsilon-three-site` for isolated progression tests with borrowed missions. The authored catalog currently has one Epsilon IV mission.
+
+The [campaign asset test](http://localhost:5181/?frontend=buttons&catalog=campaign-expansion) puts the contested Zenobian tank and sniper rack from **Editor-Test-11-23** ahead of the normal Epsilon IV mission. Either army can take equipment. A tank needs five soldiers, and victory recovers surviving hulls and unused gear. **Hangar** controls which hulls deploy empty in the next battle, while **Squads** keeps the soldier and crew preferences. Run `persist on` in the dev console to exercise reloads with a local test profile.
 
 ### Build-time rollback
 

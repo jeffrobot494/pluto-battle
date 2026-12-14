@@ -65,7 +65,7 @@ export class UpgradeMenu {
   }
   setTruckRange(range: number) {
     for (const kind of VEHICLE_TYPES) {
-      if (kind.turret?.range !== 'turret' || !this.allowed(kind.key as UpgradeId)) continue;
+      if (kind.turret?.range !== 'turretRange' || !this.allowed(kind.key as UpgradeId)) continue;
       const button = this.element.querySelector<HTMLButtonElement>(`[data-upgrade="${kind.key}"]`);
       if (!button) continue;
       button.title = `${kind.name} · turret range ${range.toFixed(2)} u`;

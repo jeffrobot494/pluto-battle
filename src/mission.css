@@ -293,3 +293,4 @@ body:has(.mission-battle.deploying.deploy-buying) .hint-overlay { visibility: hi
 .mission-battle:not(.deploying) .mission-mode { display: none; }
 .mission-retreat-warning { margin: 0; color: #ffb08a; font: 600 14px system-ui, sans-serif; }
 .mission-dialog button.danger { color: #ffb08a; border-color: #ff8a5a99; box-shadow: 0 0 10px #ff8a5a44; }
+.mission-fleet-warning { position: absolute; z-index: 4; top: calc(74px + var(--app-safe-top, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(80vw, 25rem); padding: .45rem .65rem; border: 1px solid var(--holo-soft); border-radius: 5px; color: var(--holo-ink); background: var(--holo-tint-strong); font-size: .75rem; pointer-events: none; }

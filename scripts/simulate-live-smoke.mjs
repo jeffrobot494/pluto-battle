@@ -1,133 +1,89 @@
-// Ship menu Simulate vs Live: the two mission-select hints, a simulated win that keeps nothing and returns to the same mission,
-// a second simulation whose results open the live battle directly (Fight live), deployed as simulated and keeping the
-// deployment camera, then that live battle left by retreating, which loses every soldier on the field and goes to the Armory.
-// Screenshots go to the folder given as the first argument (default: test-results/simulate-live).
-// Run from the repo root: node scripts/simulate-live-smoke.mjs [outDir]
+// Browser-only fixture for the dormant Simulate action. Production keeps its current mission menu.
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
-import { createServer } from 'vite';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
+import { build } from 'vite';
 import { launchBattleBrowser } from './battle-browser.mjs';
-import library from '../content/library.json' with { type: 'json' };
 
-const out = process.argv[2] ?? 'test-results/simulate-live';
-mkdirSync(out, { recursive: true });
-const server = await createServer({ server: { host: '127.0.0.1', port: 5393, strictPort: false }, logLevel: 'error' });
-await server.listen();
-const browser = await launchBattleBrowser();
-const errors = [];
+const out = resolve(process.argv[2] ?? 'artifacts/simulate-live');
+await mkdir(out, { recursive: true });
+const source = JSON.parse(await readFile('content/library.json', 'utf8'));
+const level = source.levels.find(level => level.name === 'Editor-Test-11-23');
+const campaign = source.campaigns.find(campaign => campaign.id === '3771915158-661579380-3118479143-1294242304');
+const fixture = resolve(out, 'library.json'), bundle = resolve(out, 'bundle');
+await writeFile(fixture, JSON.stringify({ version: 1, levels: [level],
+  campaigns: [{ ...campaign, levels: [level.id] }] }));
+await build({
+  configFile: false, mode: 'browser-test', base: './', logLevel: 'warn',
+  resolve: { alias: { '../content/library.json': fixture } },
+  define: { 'import.meta.env.DEV': 'true', 'import.meta.env.VITE_PLAN_DEPLOYMENT': '"1"', __BUILD_ID__: '"simulate-live-test"' },
+  plugins: [{ name: 'simulate-live-fixture', enforce: 'pre', transform(code, id) {
+    return id.endsWith('/src/pluto-loop.ts') ? code.replace('simulate: false, hatchCampaign:', 'simulate: true, hatchCampaign:') : null;
+  } }],
+  build: { outDir: bundle, target: 'es2022' },
+});
+const browser = await launchBattleBrowser(), origin = 'http://simulate-live.test';
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await page.addInitScript(() => localStorage.setItem('pluto-battle-controls-mobile-v1', 'tap-to-scale'));
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  const shot = name => page.screenshot({ path: `${out}/${name}.png` });
-  const tap = name => page.getByRole('button', { name, exact: true }).click();
-  const hint = () => page.locator('.hint-overlay:not([hidden]) .hint-bubble').textContent();
-  const soldiers = () => page.evaluate(() => window.__mission?.records.size);
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?frontend=ship`);
-  await page.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 60000 });
-  await page.waitForTimeout(1500);
-  await tap('Start');
-  await page.getByRole('button', { name: 'Attack' }).waitFor({ timeout: 30000 });
-  await page.waitForTimeout(700);
-  await tap('Attack'); await page.waitForTimeout(600);
-  const chosen = page.locator('[data-campaign]:not([disabled])').first();
-  const id = await chosen.getAttribute('data-campaign');
-  const level = library.levels.find(item => item.id === library.campaigns.find(item => item.id === id).levels[0]);
-  await chosen.click();
-  // The planet opens with its first playable mission already chosen, so Simulate and Live show without a tap.
-  await page.locator('[data-mission][aria-pressed="true"]').waitFor();
-  // Hint 1 points at Simulate; tapping through shows hint 2 at Live.
-  await page.waitForFunction(() => document.querySelector('.hint-overlay:not([hidden]) .hint-bubble')?.textContent?.includes('Simulate'), null, { timeout: 10000 });
-  assert.equal(await hint(), 'Simulate this battle with no consequences.\nRetry it as often as you like.');
-  await shot('01-hint-simulate');
-  await page.mouse.click(195, 60); // an empty spot on the title bar
-  await page.waitForTimeout(400);
-  assert.equal(await hint(), 'Fight this battle for real.\nTroops lost in a live battle stay dead.');
-  await shot('02-hint-live');
-  await page.mouse.click(195, 60);
-  await page.waitForTimeout(300);
-
-  const deploy = async () => {
-    await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
-    await page.waitForTimeout(2000);
-    for (const dz of [0, -4, 4]) for (const dx of [0, -4, 4]) {
-      if (await page.evaluate(() => window.__mission.records.size) >= 20) break;
-      const point = await page.evaluate(({ level, dx, dz }) => {
-        const { renderer, sim } = window.__mission, spawn = level.zones?.[0] ?? level.spawn;
-        const x = ((spawn.x + dx) / 50 - 1) * level.width / 2, z = ((spawn.z + dz) / 50 - 1) * level.length / 2;
-        const screen = renderer.worldScreen(x, sim.terrain.heightAt(x, z), z);
-        const bounds = renderer.webgl.domElement.getBoundingClientRect();
-        return { x: bounds.left + screen.x, y: bounds.top + screen.y };
-      }, { level, dx, dz });
-      for (let i = 0; i < 3; i++) await page.touchscreen.tap(point.x, point.y);
-    }
-    await page.waitForTimeout(400);
-  };
-
-  // Simulate: win, Retry is offered, Back to missions keeps the same mission chosen.
-  await page.locator('[data-launch="simulate"]').click();
-  await deploy();
-  assert.equal(await page.locator('[data-mission-mode]').textContent(), 'Simulated');
-  await shot('03-deploy-simulated');
-  await page.locator('[data-deploy]:enabled').tap({ timeout: 30000 });
-  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
-  await page.evaluate(() => { const { sim } = window.__mission; for (let i = 0; i < 4000 && sim.result === 'running'; i++) sim.step(); });
-  await page.locator('[data-report-action="missions"]').waitFor({ timeout: 15000 });
-  assert.equal(await page.locator('[data-report-action="retry"]').count(), 1);
-  assert.equal(await page.locator('[data-report-action="live"]').count(), 1);
-  assert.equal(await page.locator('[data-report-action="continue"]').count(), 0);
-  await shot('04-simulated-results');
-  await page.locator('[data-report-action="missions"]').click();
-  await page.locator('[data-launch="live"]').waitFor({ timeout: 15000 });
-  await page.waitForTimeout(800);
-  assert.equal(await page.locator('[data-mission][aria-pressed="true"]').getAttribute('data-mission'), level.id, 'the simulated mission is still chosen');
-  assert.equal(await page.locator('[data-mission]:not([disabled])').count() > 0, true);
-  await shot('05-back-to-missions');
-
-  // Simulate again (the deployment was saved), then Fight live from its results.
-  await page.locator('[data-launch="simulate"]').click();
-  await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
-  await page.waitForTimeout(1000);
-  const simulated = await soldiers();
-  assert.ok(simulated > 0, 'the simulated deployment is kept');
-  await page.locator('[data-deploy]:enabled').tap({ timeout: 30000 });
-  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
-  await page.evaluate(() => { const { sim } = window.__mission; for (let i = 0; i < 4000 && sim.result === 'running'; i++) sim.step(); });
-  await page.locator('[data-report-action="live"]').click({ timeout: 15000 });
-
-  // Live: deployed as simulated; the camera moved during deployment stays put when the battle starts. Then retreat.
-  await page.waitForFunction(() => window.__mission?.deploying, null, { timeout: 60000 });
-  await page.waitForTimeout(1500);
-  assert.equal(await page.locator('[data-mission-mode]').textContent(), 'Live');
-  const deployed = await soldiers();
-  assert.equal(deployed, simulated, 'Fight live keeps the simulated deployment');
-  const view = () => page.evaluate(() => { const { camera, controls } = window.__mission.renderer; return [...camera.position.toArray(), ...controls.target.toArray()].map(v => Math.round(v * 10) / 10); });
-  await page.evaluate(() => {
-    const { camera, controls } = window.__mission.renderer;
-    camera.position.x += 6; camera.position.z -= 4; controls.target.x += 6; controls.target.z -= 4; controls.update();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem('pluto-dev-persist', '1'));
+  await page.route(origin + '/**', route => {
+    const { pathname } = new URL(route.request().url());
+    const file = resolve(bundle, '.' + (pathname === '/' ? '/index.html' : pathname));
+    return file.startsWith(bundle + sep) && existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
   });
-  await page.waitForTimeout(600);
-  const before = await view();
-  await page.locator('[data-deploy]:enabled').tap({ timeout: 30000 });
-  await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
-  await page.waitForTimeout(800);
-  assert.deepEqual(await view(), before, 'the camera keeps its deployment view when the battle starts');
-  await shot('06-live-battle-started');
+  const selected = mode => page.locator('[data-mission][data-mode="' + mode + '"]');
+  const waitDeployment = () => page.waitForFunction(() => window.__mission?.deploying);
+  const deploy = async () => {
+    await page.locator('[data-deploy]:enabled').tap();
+    await page.waitForFunction(() => window.__mission && !window.__mission.deploying);
+  };
+  const win = () => page.evaluate(() => {
+    const { sim } = window.__mission;
+    for (let i = 0; i < sim.used; i++) if (sim.team[i] === 1 && sim.hp[i] > 0) sim.damage(sim.id[i], 1e9);
+    sim.step();
+  });
+  const placements = () => page.evaluate(() => window.__mission.sim.alive[0]);
+  const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('pluto-dev-campaign')));
+  await page.goto(origin + '/?frontend=buttons');
+  await page.locator('[data-destination="campaign"]').first().click();
+  await page.locator('[data-campaign="' + campaign.id + '"]').click();
+  await selected('simulate').tap();
+  await waitDeployment();
+  const point = await page.evaluate(({ x, z }) => {
+    const { sim, renderer } = window.__mission, wx = sim.grid.halfWidth * (x / 50 - 1), wz = sim.grid.halfDepth * (z / 50 - 1);
+    const point = renderer.worldScreen(wx, sim.terrain.heightAt(wx, wz), wz);
+    const rect = renderer.webgl.domElement.getBoundingClientRect();
+    return { x: point.x + rect.left, y: point.y + rect.top };
+  }, level.spawn);
+  await page.touchscreen.tap(point.x, point.y);
+  const simulated = await placements();
+  assert.ok(simulated > 0);
+  await deploy(); await win();
+  await page.locator('[data-report-action="live"]').waitFor();
+  assert.equal(await page.locator('[data-report-action="retry"]').count(), 1);
+  assert.equal(await page.getByRole('group', { name: 'New acquisitions' }).count(), 0);
+  assert.equal((await profile())?.army.vehicles?.length ?? 0, 0);
+  assert.equal((await profile())?.equipmentStock?.sniper ?? 0, 0);
+  await page.locator('[data-report-action="missions"]').click();
+  await selected('simulate').tap();
+  await waitDeployment();
+  assert.equal(await placements(), simulated, 'Simulate reuses the saved placement.');
+  await deploy(); await win();
+  await page.locator('[data-report-action="live"]').click();
+  await waitDeployment();
+  assert.equal(await placements(), simulated, 'Fight live reuses the simulated placement.');
+  await deploy();
   await page.keyboard.press('Escape');
   await page.locator('.mission-retreat-warning').waitFor();
-  const warning = await page.locator('.mission-retreat-warning').textContent();
-  assert.match(warning, /Retreating loses all \d+ soldiers? on the field/);
-  await shot('07-retreat-menu');
   await page.getByRole('dialog').getByRole('button', { name: 'Retreat', exact: true }).click();
-  await page.getByRole('heading', { name: 'Armory' }).waitFor({ timeout: 15000 });
-  await page.waitForTimeout(800);
-  await shot('08-armory-after-retreat');
-  const count = Number(await page.locator('[data-soldier-count]').textContent());
-  console.log(`Deployed ${deployed}; the Armory now lists ${count} soldiers.`);
-  assert.ok(count <= 100 - deployed, 'every soldier on the field was lost');
-} finally {
-  await browser.close();
-  await server.close();
-  console.log(errors.length ? `Errors:\n${errors.join('\n')}` : 'No page errors.');
-}
+  await page.waitForFunction(() => !window.__mission && Boolean(JSON.parse(localStorage.getItem('pluto-dev-campaign'))));
+  const retreated = await profile();
+  assert.ok(retreated.army.soldiers.length <= 100 - simulated);
+  assert.equal(retreated.army.vehicles.length, 0);
+  assert.equal(retreated.equipmentStock?.sniper ?? 0, 0);
+  assert.deepEqual(errors, []);
+  console.log('Simulate/Live browser passed: placement, no simulated recovery, Fight live, permanent retreat losses.');
+} finally { await browser.close(); }

@@ -20,7 +20,7 @@ export interface DecisionRecord { sim: BattleSimulation; observation: Observatio
 export interface DecisionRecorder { record(r: DecisionRecord): void }
 
 /** Scores every candidate and applies the decision rule. Pure: used by the controller and the rescore tool. */
-export function choose(model: Model, candidates: { raw: ArrayLike<number> }[]) {
+export function choose(model: Model, candidates: { raw: ArrayLike<number>; opportunity?: Candidate['opportunity'] }[]) {
   const evaluations: Evaluation[] = [];
   const out = new Float64Array(2);
   let chosen = -1, bestBand = Infinity, bestKill = -Infinity, bestScore = -Infinity;
@@ -28,9 +28,10 @@ export function choose(model: Model, candidates: { raw: ArrayLike<number> }[]) {
   candidates.forEach((c, n) => {
     const inputs = scaleInputs(model, c.raw, new Float64Array(model.inputs)), hidden = new Float64Array(model.hiddenCount);
     evaluateModel(model, inputs, hidden, out);
-    const danger = out[model.dangerOutput], kill = out[model.killOutput], band = riskBand(model, danger), score = decisionScore(model, danger, kill);
+    const danger = out[model.dangerOutput], kill = out[model.killOutput], utility = kill + (c.opportunity?.value ?? 0);
+    const band = riskBand(model, danger), score = decisionScore(model, danger, utility);
     evaluations.push({ danger, kill, band, score, hidden, inputs });
-    if (net ? score > bestScore : band < bestBand || (band === bestBand && kill > bestKill)) { chosen = n; bestBand = band; bestKill = kill; bestScore = score; }
+    if (net ? score > bestScore : band < bestBand || (band === bestBand && utility > bestKill)) { chosen = n; bestBand = band; bestKill = utility; bestScore = score; }
   });
   return { evaluations, chosen };
 }
@@ -84,6 +85,8 @@ export class ModelController implements InfantryController {
       if (held >= 0 && held !== chosen && !isHeld(observation.candidates[chosen]) && evaluations[chosen].score < evaluations[held].score + PLAN_GAIN) chosen = held;
     }
     const c: Candidate = observation.candidates[chosen];
+    if (c.opportunity) sim.assetSeeking?.commit(i, c.opportunity);
+    else sim.assetSeeking?.release(id);
     m.lastKind[i] = KIND_CODE[c.kind];
     this.recorder?.record({ sim, observation, evaluations, chosen, model: this.model });
     const intent: Intent = { moveTo: c.move ? { x: c.x, z: c.z } : null, aimAt: c.aimAt ?? observation.targetId, fire: c.fire };

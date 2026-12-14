@@ -39,7 +39,7 @@ try {
     // Recruiting is tapping (or boxing) unassigned soldiers; there is no Add 5 button.
     const recruit = async count => { for (let i = 0; i < count; i++) await chooseLeader(); };
     await page.goto(origin);
-    await button('Hangar').click(); await settled();
+    await button('Squads').click(); await settled();
     await button('New squad').click();
     await page.keyboard.press('Escape'); await settled();
     assert.deepEqual(await squads(), [], 'Back removes an uncommitted formation preview.');
@@ -68,7 +68,7 @@ try {
     await page.evaluate(id => window.__hangar.focusId(id), first); await settled();
     // Pinching out replaces the Whole army button.
     await pinchHangar(page); await button('Back').click();
-    await button('Hangar').click(); await settled();
+    await button('Squads').click(); await settled();
     assert.equal(await page.evaluate(() => window.__hangar.formation.id), first, 'Reopen restores squad identity instead of sorted index.');
     assert.equal(await page.evaluate(() => window.__hangar.viewMode), 'army');
     await pinchHangar(page, false); await button('Manage').click(); await button('Delete').click();

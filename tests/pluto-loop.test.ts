@@ -51,7 +51,12 @@ test('test catalog fixtures add sites to the starter without touching the source
   for (const name of CATALOG_FIXTURES) {
     const starter = fixtureLibrary(library, name).campaigns.find(c => c.id === STARTER_CAMPAIGN_ID)!;
     assert.equal(new Set(starter.levels).size, starter.levels.length);
-    assert.ok(starter.levels.length >= (name === 'epsilon-two-site' ? 2 : 3));
+    assert.ok(starter.levels.length >= (name === 'epsilon-three-site' ? 3 : 2));
+    if (name === 'campaign-expansion') {
+      const first = library.levels.find(level => level.id === starter.levels[0]);
+      assert.equal(first?.emptyVehicles?.[0]?.kind, 'zenobian-tank');
+      assert.equal(first?.weaponRacks?.[0]?.kind, 'sniper');
+    }
   }
   assert.equal(JSON.stringify(library), before);
 });

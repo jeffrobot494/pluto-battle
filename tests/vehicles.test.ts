@@ -6,7 +6,7 @@ import { BattleSimulation } from '../src/simulation.ts';
 import { Terrain } from '../src/terrain.ts';
 import { DEFAULT_TUNING, loadTuning, type TuningValues } from '../src/tuning.ts';
 import { writeSetting } from '../src/settings-store.ts';
-import { DRIVER, GUNNER, Maneuver, PASSENGER, SEAT_COUNT, TRUCK, angleDelta } from '../src/vehicle-types.ts';
+import { DRIVER, GUNNER, Maneuver, PASSENGER, TRUCK, angleDelta } from '../src/vehicle-types.ts';
 import { ROUTE_STATES } from '../src/truck-tactics.ts';
 
 function battle(changes: Partial<TuningValues> = {}, terrain?: Terrain) {
@@ -200,7 +200,7 @@ test('the footprint sweeps thin rocks and other trucks at top speed, and a parke
 
 test('destruction damages each former rider exactly once and survivors land on foot', () => {
   const sim = battle(), f = sim.vehicles, v = crew(sim), id = f.id[v];
-  const riders = Array.from({ length: SEAT_COUNT }, (_, r) => f.seat(v, r));
+  const riders = Array.from({ length: f.seatCount(v) }, (_, r) => f.seat(v, r));
   spawn(sim, 1, 0, 24);
   f.damage(id, 1000); assert.equal(f.count, 0); assert.ok(!f.byId.has(id));
   tick(sim);

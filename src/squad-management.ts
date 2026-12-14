@@ -5,7 +5,7 @@ import { changeSquadRoster, type SquadChange } from './squads.ts';
 import type { CampaignSave } from './campaign.ts';
 import type { HangarArmy } from './squad-hangar-layout.ts';
 import { ownedVehicles, withVehicles, type OwnedVehicle } from './owned-vehicles.ts';
-import { VEHICLE_KINDS, idleVehicles, type VehicleCommand, type VehicleKind, type VehiclePreview } from './squad-vehicles.ts';
+import { VEHICLE_KINDS, unlockedChassisPrice, idleVehicles, type VehicleCommand, type VehicleKind, type VehiclePreview } from './squad-vehicles.ts';
 
 const items = ARMY_ITEMS.filter(item => item.id !== 'rifle');
 export const SQUAD_ITEMS = items.map(item => ({ ...item, price: CAMPAIGN_PRICES[item.id as keyof typeof CAMPAIGN_PRICES] }));
@@ -72,10 +72,15 @@ export function duplicateSquadPreview(save: CampaignSave, id: string): Duplicate
   }
   // The copy gets the same vehicles, on idle chassis first.
   const vehicles = ownedVehicles(save.army), copied = vehicles.filter(v => v.squadId === id && v.crew.length);
+  let stockAvailable = true;
   for (const kind of VEHICLE_KINDS) {
-    equipmentCost += Math.max(0, copied.filter(v => v.type === kind).length - idleVehicles(vehicles, kind).length) * CAMPAIGN_PRICES[kind];
+    const missing = Math.max(0, copied.filter(v => v.type === kind).length - idleVehicles(vehicles, kind).length);
+    if (!missing) continue;
+    const price = unlockedChassisPrice(save, kind);
+    if (price === undefined) stockAvailable = false;
+    else equipmentCost += missing * price;
   }
-  const affordable = equipmentCost <= save.army.credits;
+  const affordable = stockAvailable && equipmentCost <= save.army.credits;
   return { members, missing: source.members.length - members.length, equipmentCost, affordable, cost: affordable ? equipmentCost : 0 };
 }
 export function duplicateSquad(save: CampaignSave, id: string, newId: string): CampaignSave {
@@ -117,7 +122,7 @@ export function duplicateSquad(save: CampaignSave, id: string, newId: string): C
     for (const copy of copies) {
       const chassis = idleVehicles(vehicles, copy.type)[0];
       if (chassis) Object.assign(chassis, { crew: copy.crew, squadId: newId });
-      else vehicles.push({ ...copy, id: nextTruck++ });
+      else if (unlockedChassisPrice(save, copy.type) !== undefined) vehicles.push({ ...copy, id: nextTruck++, active: undefined });
     }
     army = { ...withVehicles(army, vehicles), soldiers, credits: army.credits };
   }

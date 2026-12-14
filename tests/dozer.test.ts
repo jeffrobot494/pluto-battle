@@ -113,5 +113,5 @@ test('mission results retain a dozer as a typed chassis with its driver', () => 
   const record = { id: 9, name: 'Driver', level: 1, inventory: 1 };
   const result = missionResult(sim, new Map([[sim.id[driver], record]]), 100, 0, 0);
   assert.equal(result.army.vehicleVersion, 2);
-  assert.deepEqual(ownedVehicles(result.army), [{ id: 41, type: 'dozer', team: 0, crew: [9] }]);
+  assert.deepEqual(ownedVehicles(result.army), [{ id: 41, type: 'dozer', team: 0, crew: [9], active: true }]);
 });

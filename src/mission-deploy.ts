@@ -1,6 +1,3 @@
-import { VEHICLE_TYPES, vehicleTypeOf } from './vehicle-types.ts';
-import { crewSizeOk } from './vehicle-crew.ts';
-import { ownedVehicles, crewAssignmentIssue } from './owned-vehicles.ts';
 import { playDeniedSound } from './ui-sounds.ts';
 import type { GroundPoint } from './battle-input.ts';
 import type { Position } from './content.ts';
@@ -74,10 +71,7 @@ export class DeployPhase {
     this.panel = document.createElement('section');
     this.panel.className = 'deploy-panel';
     this.panel.setAttribute('aria-label', 'Deploy army');
-    // Idle walkers are stock (crews are formed in the squad hangar) and stay out of battle, so only crewed ones are listed.
-    const walkers = ownedVehicles(army).filter(v => VEHICLE_TYPES[vehicleTypeOf(v.type)].crew.full && v.crew.length);
-    const issues = walkers.map(v => crewAssignmentIssue(army, v, v.crew, { ...mission.sim.tuning, walkerMinCrewRank: mission.sim.vehicles.walkerMinCrewRank })).filter(Boolean);
-    this.panel.innerHTML = `<p data-walker-status role="status">${walkers.length ? `${walkers.length} walkers · ${walkers.filter(v => crewSizeOk(vehicleTypeOf(v.type), v.crew.length)).length * 2} assigned operators` : ''}${issues.length ? ' · ' + issues.join(' ') : ''}</p><p class="deploy-error" role="alert" data-error hidden></p>
+    this.panel.innerHTML = `<p class="deploy-error" role="alert" data-error hidden></p>
       <div class="deploy-actions"><button type="button" data-clear-all>Clear All</button><button type="button" class="primary" data-deploy>Deploy</button></div>`;
     host.append(this.panel);
     // Top bar: Back on the left (the battle handles it, since it owns leaving), the reserve count in the middle; the audio

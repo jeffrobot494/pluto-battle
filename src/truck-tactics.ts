@@ -96,7 +96,7 @@ export class TruckTactics {
     this.routeNav = this.routeField = null; this.routeYaw = this.escapeYaw = NaN; this.routeStart = Infinity; this.routeUsed = false;
     if (!t.truckPathing) return DISABLED;
     if (!f.truckGraph) return NO_GRAPH;
-    const nav = f.truckFields.ready(f.team[v]);
+    const nav = f.driveFields(f.type[v]).ready(f.team[v]);
     if (!nav) return NOT_READY;
     const field = nav.fields[f.team[v]].distance, node = nav.nodeAt(f.x[v], f.z[v]);
     if (node < 0 || !Number.isFinite(field[node])) return UNKNOWN_CELL;
@@ -140,7 +140,7 @@ export class TruckTactics {
     if (!nav || !Number.isFinite(this.routeYaw)) return toward;
     // Always-route: follow the field wherever it has a route, even in the open and in close fights.
     if (this.f.sim.tuning.truckRouteAlways) { this.routeUsed = true; return this.routeYaw; }
-    if (distance <= this.f.range + LOCAL_FIGHT) return toward;
+    if (distance <= this.f.rangeOf(v) + LOCAL_FIGHT) return toward;
     const f = this.f, t = f.sim.tuning, x = f.x[v], z = f.z[v], goal = nav.nodeAt(tx, tz);
     const gx = goal >= 0 ? nav.x(goal) : tx, gz = goal >= 0 ? nav.z(goal) : tz, length = Math.hypot(gx - x, gz - z);
     const k = Math.min(1, 1.5 * t.truckRouteLookahead / Math.max(length, 1e-6));
@@ -218,7 +218,7 @@ export class TruckTactics {
     let size = 0;
     for (let n = 0; n < f.count; n++) {
       const v = f.active[n];
-      if (!isGround(f.type[v])) continue;
+      if (!isGround(f.type[v]) || f.team[v] > 1 || VEHICLE_TYPES[f.type[v]].crew.full && !f.operational(v)) continue;
       if (f.due[v] > now || !f.urgent[v] && (f.exitLeft[v] > 0 || f.committedUntil[v] > now)) continue;
       // A priority boost gets a blocked truck moving ahead of routine re-plans (those trucks are still driving),
       // even when 1,000 trucks keep the queue full. Age eventually outranks urgency.
@@ -279,7 +279,7 @@ export class TruckTactics {
   }
 
   private plan(v: number, waiting: number) {
-    const f = this.f, sim = f.sim, t = sim.tuning, gunner = f.seat(v, GUNNER), range = f.range;
+    const f = this.f, sim = f.sim, t = sim.tuning, gunner = f.seat(v, GUNNER), range = f.rangeOf(v);
     const trace = f.trace;
     const x = f.x[v], z = f.z[v], yaw = f.yaw[v], enemy = 1 - f.team[v];
     // A truck with no clear cruise route can work its way out on a shorter sweep.
@@ -547,7 +547,7 @@ export class TruckTactics {
     route.turnRate = NaN; route.clearSteps = SAMPLES;
     route.mode = mode; route.yaw = heading; route.speed = targetSpeed; route.target = target; route.routed = routed;
     let x = f.x[v], z = f.z[v], yaw = f.yaw[v], speed = f.vx[v] * f.sin[v] + f.vz[v] * f.cos[v];
-    const team = f.team[v], range = f.range, rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
+    const team = f.team[v], range = f.rangeOf(v), rifle = sim.rifle.range, armed = f.seat(v, GUNNER) >= 0 && sim.weaponsEnabled;
     const tx = target < 0 ? sim.centerX[1 - team] : sim.x[target], tz = target < 0 ? sim.centerZ[1 - team] : sim.z[target];
     const initial = Math.hypot(tx - x, tz - z), stand = armed ? this.standoff(range) : 0;
     let risk = 0, congestion = 0, lane = 0, wall = 0, nearest = initial, traffic = 0, crowded = 0;

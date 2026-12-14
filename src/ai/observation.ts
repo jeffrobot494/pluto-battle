@@ -1,4 +1,4 @@
-import { isWalker, VEHICLE_TYPES } from '../vehicle-types.ts';
+import { VEHICLE_TYPES } from '../vehicle-types.ts';
 import { ballisticsFor, estimatedHitFraction } from '../projectiles.ts';
 /**
  * The battlefield snapshot and per-soldier observation. The shared part (threat map, team counts) is rebuilt from
@@ -10,6 +10,7 @@ import type { CoverAnchor, CoverObject } from '../cover.ts';
 import { shadowMapOf } from './shadow-map.ts';
 import { CONFIG, NO_WEAPON, WEAPONS, WEAPON_ID } from '../config.ts';
 import { FEATURE_COUNT, FEATURE_INDEX, HORIZON, kindFeature, type CandidateKind } from './features.ts';
+import type { AssetOpportunity } from '../asset-seeking.ts';
 import { JUMPJET_BIT } from '../equipment.ts';
 import { JUMPJET_FLIGHT_TIME, jumpPoint } from '../jumpjets.ts';
 import { COVER_APPROACH, MOVE, SPOT_ANCHOR, type CoverIntent } from './intent.ts';
@@ -73,6 +74,7 @@ export interface Candidate {
   cover?: CoverIntent;
   /** Soldier ID to aim at instead of the observation's target (a slot whose peek sees another enemy). */
   aimAt?: number;
+  opportunity?: AssetOpportunity;
 }
 export interface RuledOut { kind: CandidateKind; reason: string; x?: number; z?: number }
 export interface Observation {
@@ -181,14 +183,15 @@ export class Battlefield {
         }
       }
     }
-    // Combat observation v2: walker hull + cannon once, never both mounted handheld loadouts.
+    // Enclosed riders contribute the mounted hull and cannon once.
     const fleet = sim.vehicles;
-    for (let n = 0; n < fleet.count; n++) {
-      const v = fleet.active[n]; if (!isWalker(fleet.type[v])) continue;
-      const team = fleet.team[v], ex = fleet.x[v], ez = fleet.z[v], reach = sim.tuning.walkerCannonRange;
-      const dps = fleet.seat(v, 0) >= 0 && fleet.seat(v, 1) >= 0 ? sim.tuning.walkerCannonDamage / sim.tuning.walkerCannonInterval : 0;
-      alive[team] += 2;
-      const far = reach + sim.tuning.walkerSpeed * ENGAGE_LEAD;
+    for (const v of fleet.controlled) {
+      const kind = VEHICLE_TYPES[fleet.type[v]], gun = kind.turret;
+      if (!kind.ridersHidden || !gun) continue;
+      const team = fleet.team[v], ex = fleet.x[v], ez = fleet.z[v], reach = sim.tuning[gun.range];
+      const dps = fleet.operational(v) ? sim.tuning[gun.damage] / sim.tuning[gun.interval] : 0;
+      for (let role = 0; role < fleet.seatCount(v); role++) if (fleet.seat(v, role) >= 0) alive[team]++;
+      const far = reach + sim.tuning[kind.drive?.speed ?? 'walkerSpeed'] * ENGAGE_LEAD;
       for (let r = Math.max(0, Math.floor((ez - far + hd) / THREAT_CELL)); r <= Math.min(this.rows - 1, Math.floor((ez + far + hd) / THREAT_CELL)); r++) {
         for (let c = Math.max(0, Math.floor((ex - far + hw) / THREAT_CELL)); c <= Math.min(this.columns - 1, Math.floor((ex + far + hw) / THREAT_CELL)); c++) {
           const d = Math.hypot((c + 0.5) * THREAT_CELL - hw - ex, (r + 0.5) * THREAT_CELL - hd - ez), k = r * this.columns + c;
@@ -716,6 +719,12 @@ export class Battlefield {
     }
 
     // ---- Cover slots (v7): hide at an anchor's protected point, peek and fire when ready ----
+    const opportunity = sim.assetSeeking?.suggest(i);
+    if (opportunity) {
+      const move = build('advance', true, opportunity.x, opportunity.z, false, 'approach battlefield equipment');
+      move.opportunity = opportunity;
+      candidates.push(move);
+    }
     if (this.options.coverSlots) this.coverSlots(i, enemies, target, build, candidates, ruledOut, reachable, hp, (px, pz, h) => dpsAtPoint(px, pz, mid, false, h), target >= 0 && canShoot);
 
     // Jump destinations need a clear flight arc and landing, not a walkable straight line.

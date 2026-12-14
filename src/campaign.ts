@@ -184,11 +184,19 @@ export function playerMission(level: Level, campaign: Campaign): Level {
 }
 
 /** The army, squads and vehicles a finished live battle brings back. */
-function returningArmy(save: CampaignSave, result: MissionResult, next: CampaignSave, keepVehicles: boolean) {
+function returningArmy(save: CampaignSave, result: MissionResult, next: CampaignSave, won: boolean) {
   next.army = structuredClone(result.army);
   next.squads = reconcileSquads(save.squads, next.army.soldiers);
   // Survivors keep their vehicle; vehicles bought in battle, or left without crew, come back as idle stock.
-  if (keepVehicles) next.army = reconcileSquadVehicles(next.army, next.squads, true);
+  next.army = reconcileSquadVehicles(next.army, next.squads, true);
+  if (won && result.stockRecovery) {
+    const stock = { ...save.equipmentStock };
+    for (const [kind, count] of Object.entries(result.stockRecovery)) {
+      const key = kind as keyof typeof stock;
+      stock[key] = (stock[key] ?? 0) + count;
+    }
+    next.equipmentStock = stock;
+  }
   // Simulations initialize carried soldiers and hulls at full health. Only identity and remaining equipment carry over.
   next.nextTruck = Math.max(next.nextTruck, result.nextTruck ?? 1, ...(ownedVehicles(next.army).map(truck => truck.id + 1)));
 }
@@ -257,14 +265,14 @@ export function decodeCampaign(raw: string | null, settings?: GameSettings): Cam
   if (!value || value.version !== SAVE_VERSION) throw new Error('This campaign save uses an unsupported version.');
   const { deployment } = value;
   if (!Number.isInteger(value.revision) || value.revision < 1 || typeof value.operation !== 'string'
-    || !Array.isArray(value.army?.soldiers) || !Array.isArray(value.army?.trucks) || !Number.isSafeInteger(value.army?.credits)
-    || !Array.isArray(value.army.crews) || value.army.credits < 0
+    || !Array.isArray(value.army?.soldiers) || value.army.trucks !== undefined && !Array.isArray(value.army.trucks) || !Number.isSafeInteger(value.army?.credits)
+    || value.army.crews !== undefined && (!Array.isArray(value.army.crews) || value.army.crews.some(crew => !Array.isArray(crew))) || value.army.credits < 0
     || !Number.isSafeInteger(value.nextSoldier) || !Number.isSafeInteger(value.nextTruck)
     || value.nextSoldier < 1 || value.nextTruck < 1
     || value.army.soldiers.some(soldier => !soldier || !Number.isSafeInteger(soldier.id) || soldier.id < 1 || soldier.id >= value.nextSoldier
       || typeof soldier.name !== 'string' || !Number.isInteger(soldier.level) || !Number.isInteger(soldier.inventory)
       || soldier.lifetimeKills !== undefined && (!Number.isSafeInteger(soldier.lifetimeKills) || soldier.lifetimeKills < 0))
-    || value.army.trucks.some(truck => !truck || !Number.isSafeInteger(truck.id) || truck.id < 1 || truck.id >= value.nextTruck || !Array.isArray(truck.crew))
+    || value.army.trucks?.some(truck => !truck || !Number.isSafeInteger(truck.id) || truck.id < 1 || truck.id >= value.nextTruck || !Array.isArray(truck.crew))
     || !validateOwnedVehicles(value.army, value.nextTruck)
     || !Array.isArray(value.equipment) || value.equipment.some(id => !Object.hasOwn(CAMPAIGN_PRICES, id))
     || !Array.isArray(value.abilities) || value.abilities.some(id => !ARMORY.some(offer => offer.id === id))

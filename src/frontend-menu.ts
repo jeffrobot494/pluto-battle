@@ -1,4 +1,4 @@
-import { VEHICLE_TYPES, WALKER_TYPE } from './vehicle-types.ts';
+import { VEHICLE_TYPES, WALKER_TYPE, purchasableVehicle } from './vehicle-types.ts';
 import { ARMORY, armoryPrice, campaignLevels, recruitPrice } from './campaign.ts';
 import { STARTER_CAMPAIGN_ID, campaignStatus, missionStatus, openCampaigns, type CampaignStatus, type MissionStatus } from './campaign-progress.ts';
 import { campaignRates, ownedRates, INCOME_CATCH_UP_HOURS } from './income.ts';
@@ -183,7 +183,14 @@ export function armoryMenu(controller: FrontendPresenter, { save }: FrontendStat
     <label>Chassis<select data-walker-chassis><option value="">New · ${credits(CAMPAIGN_PRICES.walker)}</option>${free.map(v => `<option value="${v.id}">Walker #${v.id} · available</option>`).join('')}</select></label>
     <button data-assign-walker ${eligible.length < VEHICLE_TYPES[WALKER_TYPE].seats.length ? 'disabled' : ''}>Assign pair</button>
     ${vehicles.filter(v => v.type === VEHICLE_TYPES[WALKER_TYPE].key && v.crew.length).map(v => `<p>Walker #${v.id}: ${v.crew.map(id => safe(save.army.soldiers.find(s => s.id === id)?.name ?? id)).join(' + ')} <button data-release-walker="${v.id}">Unassign</button></p>`).join('')}</section>`;
-  return (SHOW_WALKER_ARMORY ? walker : '') + `<div class="armory-list">${creditShop}${recruitment}${ARMORY.map(offer => {
+  const chassis = VEHICLE_TYPES.map(kind => {
+    if (!purchasableVehicle(kind.key) || !save.equipment.includes(kind.key)) return '';
+    const price = CAMPAIGN_PRICES[kind.key], icon = UPGRADES.find(upgrade => upgrade.id === kind.key);
+    return `<article class="campaign-block armory-offer"><div><h2>${safe(kind.name)}</h2>
+      <p class="campaign-muted">${kind.crew.minimum} ${kind.crew.minimum === 1 ? 'operator' : 'operators'}</p></div>
+      <button type="button" data-buy-vehicle="${kind.key}" aria-label="Buy ${safe(kind.name)} for ${credits(price)}" ${save.army.credits < price ? 'disabled' : ''}>${icon ? iconSvg(icon.icon) : ''}${credits(price)}</button></article>`;
+  }).join('');
+  return (SHOW_WALKER_ARMORY ? walker : '') + `<div class="armory-list">${creditShop}${recruitment}${chassis}${ARMORY.map(offer => {
     const price = armoryCost(controller.content.settings.armoryPrices, offer.id);
     // The purchase button carries the ability's battle-rail icon (upgrades.ts) in its colour.
     const look = UPGRADES.find(upgrade => upgrade.id === offer.id), icon = look ? iconSvg(look.icon) : '';
