@@ -339,7 +339,7 @@ export class FrontendController {
       throw new Error('The mission checkpoint changed. Return to the menu and reopen the mission.');
     }
   }
-  private async launchMission(mode: MissionMode, ref: MissionRef, planOverride?: Attempt['plan']) {
+  private async launchMission(mode: MissionMode, ref: MissionRef, planOverride?: Attempt['plan'], history?: 'push' | 'replace') {
     const data = this.store.save, { campaign, level, index, finale, mission, plan: saved } = missionToPlay(data, this.content, ref);
     const attemptKey = `${campaign.id}:${level.id}:${mode}`;
     const attemptNumber = (this.missionOpens.get(attemptKey) ?? 0) + 1;
@@ -349,7 +349,7 @@ export class FrontendController {
       attempt_number_in_open: attemptNumber, first_attempt_in_open: attemptNumber === 1, attempt_id: attemptId };
     const heading = `${campaign.planet ?? campaign.name} · Level ${index + 1} of ${campaign.levels.length}`;
     const plan = structuredClone(planOverride ?? saved);
-    const retry = this.screen === 'results';
+    const retry = history ? history === 'replace' : this.screen === 'results';
     this.closeSession(); this.report = undefined;
     const attempt: Attempt = { revision: data.revision, plan, mission, acceptanceId: attemptId, mode, context };
     this.lastPlanet = campaign.id;
@@ -475,8 +475,10 @@ export class FrontendController {
     });
   }
   /**
-   * Next Mission after a non-final live win: saves, then opens the next ready site's preview on the same planet
-   * (authored order from the won site, wrapping once). With no ready site left it returns to the globe and says why.
+   * Next Mission after a non-final live win: saves, then goes straight into the live deployment of the next ready site
+   * on the same planet (authored order from the won site, wrapping once), the same launch as mission select's Deploy.
+   * History reads globe > site preview > deploy, so leaving the deployment lands on that site's preview.
+   * With no ready site left it returns to the globe and says why.
    */
   nextMission() {
     return this.work(async () => {
@@ -486,8 +488,12 @@ export class FrontendController {
       if (attempt.saved?.receipt) throw new Error('This planet is captured. Return to the ship.');
       const next = nextReadyMission(this.store.save, this.content.library, attempt.mission);
       if (!next) { this.toShip(attempt); this.error = 'No other mission is ready on this planet.'; return; }
-      this.navigation.reset({ id: 'home' }); this.navigation.open({ id: 'planet', planetId: next.campaignId });
-      this.menu('campaign', { id: 'mission-details', planetId: next.campaignId, missionId: next.levelId }, 'push');
+      await this.settleWrites();
+      this.bridge = { ...this.bridge, location: next.campaignId };
+      this.resetToMissions(next.campaignId);
+      this.navigation.open({ id: 'mission-details', planetId: next.campaignId, missionId: next.levelId });
+      if (this.clock) await this.settleDue().catch(reason => console.warn('Income settlement deferred', reason));
+      await this.launchMission('live', next, undefined, 'push');
     });
   }
   retryResultSave() {

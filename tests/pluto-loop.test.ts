@@ -84,8 +84,16 @@ test('first win of a two-site planet leads with Next Mission and captures nothin
   assert.equal(f.store.save.completed.length, 0, 'no capture after the first site');
   assert.deepEqual(f.store.save.equipment, [], 'no unlock after the first site');
   assert.equal(f.store.save.army.credits, credits);
+  const opened = f.missions.length;
   await f.controller.nextMission();
-  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'mission-details', planetId: planet.id, missionId: first }, 'opens the remaining preview directly');
+  assert.equal(f.controller.state.error, undefined);
+  assert.equal(f.missions.length, opened + 1, 'Next Mission launches the next deployment straight away');
+  assert.equal(f.missions.at(-1)!.mode, 'live');
+  assert.equal(f.controller.state.screen, 'mission');
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'deploy', planetId: planet.id, missionId: first }, 'skips mission select');
+  assert.equal(f.controller.state.bridge.location, planet.id);
+  f.missions.at(-1)!.leave(); await settled();
+  assert.deepEqual(f.controller.state.navigation.current.route, { id: 'mission-details', planetId: planet.id, missionId: first }, 'leaving that deployment lands on its site preview');
   assert.equal(await f.controller.back(), 'back');
   assert.deepEqual(f.controller.state.navigation.current.route, { id: 'planet', planetId: planet.id }, 'Back closes the preview to the globe');
   await f.controller.open({ id: 'mission-details', planetId: planet.id, missionId: first });
