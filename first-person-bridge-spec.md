@@ -107,7 +107,7 @@ mesh; use `operator4`'s rank armour. Define no new soldier geometry, materials o
   ending doesn't drag the path through the consoles or crew.
 - **Input.** While the player is in control: one finger looks, two fingers walk, a short still touch taps (keep today's tap limits: under
   10 px, under 0.8 s). When a pinch ends with one finger still down, that finger does nothing until every finger has
-  lifted; a pinch never taps. A `pointercancel` ends the gesture cleanly. Mouse: drag looks, wheel walks (wheel up = forward).
+  lifted; a pinch never taps. A `pointercancel` ends the gesture cleanly. Desktop: WASD (or the arrow keys) walks and strafes relative to the facing at 3 m/s while the player has control; the mouse drags to look and clicks to pick; the wheel does nothing in the room. Keys go by position (`KeyboardEvent.code`), are ignored while typing in a field or with Ctrl/Alt/Meta, and are dropped when control is lost or the window loses focus.
 - **`setControl(on)`** replaces `idleOrbit(on)`. When off, the canvas ignores look, walk, and taps on planets and stations, and any gesture or easing
   in progress stops. Taking control back must not apply movement from a finger that was already down.
 - **`walkToStation(id)`** replaces `focusStation`. Walks to the spot in 0.4 to 0.9 s depending on distance, turning the short way

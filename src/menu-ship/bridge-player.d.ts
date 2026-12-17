@@ -2,7 +2,8 @@
 import type { Circle, Point, StationId } from './bridge-collision.js';
 export interface PlayerPose { x: number; z: number; yaw: number; pitch: number }
 export const LOOK: { yawPerWidth: number; pitchPerHeight: number; maxPitch: number; FOLLOW: 1 | -1 };
-export const WALK: { metresPerDoubling: number; easeSeconds: number; substep: number; wheelMetresPerPx: number };
+export const WALK: { metresPerDoubling: number; easeSeconds: number; substep: number };
+export const KEYS: { metresPerSecond: number; easeSeconds: number };
 export const TAP: { maxMove: number; maxSeconds: number };
 export const WALK_SECONDS: { min: number; max: number; perMetre: number };
 export function lookAt(x: number, eyeY: number, z: number, target: [number, number, number]): { yaw: number; pitch: number };
@@ -14,6 +15,8 @@ export interface BridgePlayer {
   readonly walking: boolean; readonly easing: boolean; readonly route: Point[] | null;
   look(dYaw: number, dPitch: number): void;
   walk(metres: number): void;
+  /** Keys held: forward (W +1, S -1) and right (D +1, A -1), each -1..1. */
+  drive(forward: number, right: number): void;
   halt(): void;
   stop(): void;
   set(pose: Partial<PlayerPose>): void;
@@ -36,6 +39,5 @@ export interface BridgeGestures {
   move(e: GesturePointer): GestureAction[];
   up(e: GesturePointer): GestureAction[];
   cancel(e: Pick<GesturePointer, 'id'> & Partial<GesturePointer>): GestureAction[];
-  wheel(deltaY: number): GestureAction[];
 }
 export function createBridgeGestures(size?: () => { width: number; height: number }): BridgeGestures;

@@ -1,7 +1,8 @@
 // First-person bridge review (first-person-bridge-spec.md): plays the C&C room as the Plutonian soldier with real touch
 // gestures (one-finger swipes look, pinches walk, taps pick) on phone viewports, asserts the rules along the way and
 // saves the review frames: the dive's last frames, the arrival, looking up and down, standing against the table, a wall
-// and a patrol, all four workstations, the preview card, mid-jump, mission select and control coming back.
+// and a patrol, all four workstations, the preview card, mid-jump, mission select and control coming back. On a
+// desktop viewport (mouse, no touch) it plays the room with WASD and the mouse.
 // Starts its own dev server. Run from the repo root: node scripts/bridge-walk-review.mjs [outDir]
 // (default artifacts/pluto-loop/bridge-walk). BRIDGE_WALK_SIZES=390x844,320x568,844x390 picks the viewports.
 import assert from 'node:assert/strict';
@@ -19,10 +20,10 @@ const browser = await launchBattleBrowser();
 const errors = [];
 const sizes = (process.env.BRIDGE_WALK_SIZES ?? '390x844,320x568,844x390').split(',').map(s => { const [width, height] = s.split('x').map(Number); return { width, height }; });
 
-async function open(viewport, { reducedMotion = 'no-preference', catalog = 'epsilon-two-site' } = {}) {
-  const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, reducedMotion });
+async function open(viewport, { reducedMotion = 'no-preference', catalog = 'epsilon-two-site', desktop = false } = {}) {
+  const context = await browser.newContext({ viewport, hasTouch: !desktop, isMobile: !desktop, reducedMotion });
   const page = await context.newPage();
-  const tag = `${viewport.width}x${viewport.height}${reducedMotion === 'reduce' ? '-reduced' : ''}`;
+  const tag = `${viewport.width}x${viewport.height}${reducedMotion === 'reduce' ? '-reduced' : ''}${desktop ? '-desktop' : ''}`;
   page.on('pageerror', e => errors.push(`${tag}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errors.push(`${tag}: ${m.text()}`); });
   await page.goto(`${origin}/?frontend=ship${catalog ? `&catalog=${catalog}` : ''}`);
@@ -139,6 +140,8 @@ try {
     await touch.pinch(mid, 40, 320); await still(page);
     await place(page, { pitch: -0.15 }); await shot('06-against-wall');
     // A patrol: stand on the starboard-side route and face down it; the patrol stops short instead of walking through.
+    // (Placing him is a teleport that ignores the patrols, so wait until none is near the spot.)
+    await page.waitForFunction(() => window.__menu.patrols.every(p => Math.hypot(p.x - 6.0, p.z - 25.2) > 1.5), null, { timeout: 30000 });
     await place(page, { x: 6.0, z: 25.2, yaw: Math.PI, pitch: -0.1 });
     await page.waitForTimeout(6000);
     const patrols = await page.evaluate(() => window.__menu.patrols);
@@ -270,6 +273,77 @@ try {
     await still(page);
     samePose(await pose(page), before, 'reduced motion: the jump leaves the camera where it was');
     await page.screenshot({ path: `${out}/${tag}-04-mission-select.png` });
+    await context.close();
+  }
+  // --- Desktop: W/S walk, A/D strafe (arrows too), the mouse drags to look and clicks to pick; the wheel does nothing ---
+  {
+    const viewport = { width: 1280, height: 800 };
+    const { context, page, tag } = await open(viewport, { desktop: true });
+    const shot = name => page.screenshot({ path: `${out}/${tag}-${name}.png` });
+    const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); await still(page); };
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.waitForFunction(() => window.__menu.map.ready && window.__menu.player.control, null, { timeout: 30000 });
+    await shot('01-arrival');
+    await place(page, { x: -6, z: 21, yaw: 0, pitch: 0 });
+    let me = await player(page);
+    await hold('w', 400);
+    let now = await player(page);
+    assert.ok(now.z > me.z + 0.6 && Math.abs(now.x - me.x) < 0.4 * (now.z - me.z), `W walks forward (${me.x}, ${me.z} -> ${now.x}, ${now.z})`);
+    await hold('s', 200);
+    me = now; now = await player(page);
+    assert.ok(now.z < me.z - 0.3, 'S walks back');
+    await hold('d', 300);
+    me = now; now = await player(page);
+    assert.ok(now.x < me.x - 0.4 && Math.abs(now.z - me.z) < 0.4 * (me.x - now.x) && now.yaw === me.yaw, 'D strafes right (-X at yaw 0) without turning');
+    await hold('ArrowLeft', 300);
+    me = now; now = await player(page);
+    assert.ok(now.x > me.x + 0.4, 'the left arrow strafes left');
+    await page.mouse.wheel(0, -600); await frames(page, 10);
+    assert.deepEqual(await player(page), now, 'the wheel does nothing in the room');
+    // The mouse: a drag looks; the view turns as with a finger.
+    await page.mouse.move(800, 400); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(800 - i * 30, 400);
+    await page.mouse.up(); await frames(page);
+    me = now; now = await player(page);
+    assert.ok(now.yaw < me.yaw - 0.3 && now.x === me.x && now.z === me.z, 'a mouse drag left turns right, without moving');
+    // Holding W after turning walks the new way.
+    await hold('KeyW', 300);
+    me = now; now = await player(page);
+    assert.ok(Math.hypot(now.x - me.x, now.z - me.z) > 0.4 && Math.sign(now.x - me.x) === Math.sign(Math.sin(me.yaw)), 'W follows where he looks');
+    await shot('02-walked');
+    // A key held when a menu takes control stops him at once, and keys do nothing while he is locked.
+    await place(page, { x: 0, z: 19.81, yaw: 0, pitch: 0.095 });
+    await page.keyboard.down('w');
+    await page.waitForTimeout(150);
+    const e = (await page.evaluate(() => window.__menu.mapTargets())).find(t => t.id === EPSILON); // where it is now he's moving
+    await page.mouse.click(e.x, e.y);
+    await page.locator('.bridge-card [data-travel]').waitFor({ timeout: 5000 });
+    await page.keyboard.up('w');
+    await still(page);
+    const locked = await pose(page);
+    assert.equal((await player(page)).control, false, 'locked while the card is up');
+    await hold('w', 300); await hold('d', 300);
+    samePose(await pose(page), locked, 'locked: keys do nothing');
+    await shot('03-preview-card');
+    await page.locator('.bridge-card [data-close-card]').last().click();
+    await frames(page, 4);
+    samePose(await pose(page), locked, 'Cancel: the camera is exactly where it was');
+    me = await player(page);
+    await hold('w', 200);
+    assert.ok((await player(page)).z > me.z + 0.2, 'after Cancel, W walks again');
+    // A workstation (its keyboard button): he walks there; keys are locked inside it.
+    await page.locator('[data-station="settings"]').press('Enter');
+    await page.getByRole('heading', { name: 'Settings' }).waitFor();
+    await still(page);
+    const inStation = await pose(page);
+    await hold('a', 300);
+    samePose(await pose(page), inStation, 'keys do nothing at a workstation');
+    await page.keyboard.press('Escape');
+    await page.locator('.bridge-stations:not([hidden])').waitFor();
+    await frames(page, 4);
+    me = await player(page);
+    await hold('s', 200);
+    assert.ok(Math.hypot((await player(page)).x - me.x, (await player(page)).z - me.z) > 0.2, 'after Back, keys walk again');
     await context.close();
   }
 } finally {

@@ -14,8 +14,10 @@ const DEG = Math.PI / 180;
  * finger (drag left to turn right, drag up to look down); -1 flips both.
  */
 export const LOOK = { yawPerWidth: Math.PI, pitchPerHeight: 100 * DEG, maxPitch: 80 * DEG, FOLLOW: 1 };
-/** Walk: doubling the fingers' spread walks 3 m (halving it walks 3 m back), eased over about 0.1 s. Wheel: m per px. */
-export const WALK = { metresPerDoubling: 3, easeSeconds: 0.1, substep: 0.1, wheelMetresPerPx: 0.004 };
+/** Walk: doubling the fingers' spread walks 3 m (halving it walks 3 m back), eased over about 0.1 s. */
+export const WALK = { metresPerDoubling: 3, easeSeconds: 0.1, substep: 0.1 };
+/** Keys (desktop, WASD): held keys walk and strafe at this speed, reaching it (and stopping) over about easeSeconds. */
+export const KEYS = { metresPerSecond: 3, easeSeconds: 0.08 };
 /** Taps: a still, short touch. */
 export const TAP = { maxMove: 10, maxSeconds: 0.8 };
 /** Scripted walks take this long, from short to long routes. */
@@ -45,6 +47,9 @@ export function stationPose(id, from) {
 export function createBridgePlayer(start = spawnPose()) {
   const state = { x: start.x, z: start.z, yaw: start.yaw, pitch: start.pitch };
   let pending = 0; // metres still to walk (eased out)
+  const held = { forward: 0, right: 0 }; // keys held (-1..1 each)
+  const speed = { forward: 0, right: 0 }; // m/s, easing towards the keys held
+  const still = () => { pending = 0; held.forward = held.right = speed.forward = speed.right = 0; };
   let script = null; // { path, length, from, to, seconds, t, resolve }
   const finish = (result) => { const s = script; script = null; s?.resolve(result); };
   const player = {
@@ -56,7 +61,7 @@ export function createBridgePlayer(start = spawnPose()) {
     /** True while a scripted walk is playing; `route` is what remains of it. */
     get walking() { return !!script; },
     /** True while a pinch's walk is still easing out. */
-    get easing() { return pending !== 0; },
+    get easing() { return pending !== 0 || speed.forward !== 0 || speed.right !== 0 || held.forward !== 0 || held.right !== 0; },
     get route() {
       if (!script) return null;
       return [{ x: state.x, z: state.z }, ...script.path.slice(script.next ?? 1)];
@@ -69,13 +74,22 @@ export function createBridgePlayer(start = spawnPose()) {
     },
     /** Walk `metres` forward (negative: back), along the floor in the facing direction, eased over WALK.easeSeconds. */
     walk(metres) { if (!script && Number.isFinite(metres)) pending += metres; },
-    /** Stop any walking still easing out (a scripted walk carries on). */
-    halt() { pending = 0; },
+    /**
+     * Keys held: forward (+1 W, -1 S) and right (+1 D, -1 A). He walks that way, relative to where he faces, at
+     * KEYS.metresPerSecond (diagonals no faster) until they change; drive(0, 0) lets him stop.
+     */
+    drive(forward, right) {
+      held.forward = clamp(Number(forward) || 0, -1, 1); held.right = clamp(Number(right) || 0, -1, 1);
+      const len = Math.hypot(held.forward, held.right);
+      if (len > 1) { held.forward /= len; held.right /= len; }
+    },
+    /** Stop any walking still easing out and forget held keys (a scripted walk carries on). */
+    halt() { still(); },
     /** Stop any walking still easing out, and any scripted walk (it resolves false). */
-    stop() { pending = 0; finish(false); },
+    stop() { still(); finish(false); },
     /** Place him (a review aid and the scene's resets); pushed to the nearest free point. */
     set(pose) {
-      finish(false); pending = 0;
+      finish(false); still();
       const p = nearestFree(pose.x ?? state.x, pose.z ?? state.z);
       state.x = p.x; state.z = p.z;
       if (pose.yaw !== undefined) state.yaw = wrap(pose.yaw);
@@ -87,7 +101,7 @@ export function createBridgePlayer(start = spawnPose()) {
      * interrupted (stop, set, another walk) or if there is no way there.
      */
     walkTo(goal, circles = []) {
-      finish(false); pending = 0;
+      finish(false); still();
       return new Promise((resolve) => {
         const path = findPath({ x: state.x, z: state.z }, { x: goal.x, z: goal.z }, circles);
         if (!path) { resolve(false); return; }
@@ -120,11 +134,23 @@ export function createBridgePlayer(start = spawnPose()) {
         if (s.t >= s.seconds) { const end = s.path.at(-1); state.x = end.x; state.z = end.z; state.yaw = wrap(s.to.yaw); state.pitch = s.to.pitch; finish(true); }
         return;
       }
-      if (!pending) return;
-      let step = pending * (1 - Math.exp(-dt / WALK.easeSeconds));
-      if (Math.abs(pending - step) < 1e-3) step = pending;
-      pending -= step;
-      const p = move(state.x, state.z, Math.sin(state.yaw) * step, Math.cos(state.yaw) * step, circles, WALK.substep);
+      const k = 1 - Math.exp(-dt / KEYS.easeSeconds);
+      for (const axis of ['forward', 'right']) {
+        const target = held[axis] * KEYS.metresPerSecond;
+        speed[axis] += (target - speed[axis]) * k;
+        if (Math.abs(target - speed[axis]) < 1e-3) speed[axis] = target;
+      }
+      let step = 0;
+      if (pending) {
+        step = pending * (1 - Math.exp(-dt / WALK.easeSeconds));
+        if (Math.abs(pending - step) < 1e-3) step = pending;
+        pending -= step;
+      }
+      const ahead = step + speed.forward * dt, side = speed.right * dt;
+      if (!ahead && !side) return;
+      // Forward is (sin yaw, cos yaw); right of it is (-cos yaw, sin yaw) (yaw 0 faces +Z, +X is on his left).
+      const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+      const p = move(state.x, state.z, sin * ahead - cos * side, cos * ahead + sin * side, circles, WALK.substep);
       state.x = p.x; state.z = p.z;
     },
   };
@@ -132,7 +158,7 @@ export function createBridgePlayer(start = spawnPose()) {
 }
 
 /**
- * Touch and mouse gestures for the bridge. Feed it pointer events ({ id, x, y, t }: client px and seconds) and the view's
+ * Touch and mouse gestures for the bridge (on desktop the keys walk: KEYS, player.drive). Feed it pointer events ({ id, x, y, t }: client px and seconds) and the view's
  * size; each call returns the actions it caused:
  * - { kind: 'look', yaw, pitch }: radians to turn the head (in control only);
  * - { kind: 'walk', metres } (in control only);
@@ -192,8 +218,6 @@ export function createBridgeGestures(size = () => ({ width: 1, height: 1 })) {
     up(e) { return end(e, false); },
     /** A pointercancel: the gesture ends without a tap. */
     cancel(e) { return end(e, true); },
-    /** A mouse wheel (px, as WheelEvent.deltaY in pixels): up walks forward. */
-    wheel(deltaY) { return control && deltaY ? [{ kind: 'walk', metres: -deltaY * WALK.wheelMetresPerPx }] : []; },
   };
   function end(e, cancelled) {
     const p = pointers.get(e.id);

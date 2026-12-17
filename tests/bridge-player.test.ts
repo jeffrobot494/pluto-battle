@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAIS_HEIGHT, EYE_HEIGHT, FOOTPRINTS, SPAWN, STATIONS, isFree } from '../src/menu-ship/bridge-collision.js';
-import { LOOK, createBridgeGestures, createBridgePlayer, spawnPose, stationPose } from '../src/menu-ship/bridge-player.js';
+import { KEYS, LOOK, createBridgeGestures, createBridgePlayer, spawnPose, stationPose } from '../src/menu-ship/bridge-player.js';
 
 const DEG = Math.PI / 180;
 const W = 390, H = 844;
@@ -67,10 +67,36 @@ test('a pinch walks: doubling the spread walks 3 m forward, halving it 3 m back'
   for (let s = 1; s <= 20; s++) apply(g.move({ id: 2, x: 150 + 200 / (1 + s / 20), y: 400, t: 0.3 + s / 100 }));
   run(p, 1);
   assert.ok(Math.abs(p.z - 21) < 0.01, `and back (${p.z})`);
-  // The mouse wheel: up is forward.
-  for (const a of g.wheel(-250)) if (a.kind === 'walk') p.walk(a.metres);
-  run(p, 1);
-  assert.ok(p.z > 21.5);
+});
+
+test('keys walk and strafe relative to the facing, at KEYS.metresPerSecond, diagonals no faster, and stop when let go', () => {
+  const p = player({ x: -6, z: 21, yaw: 0, pitch: 0 });
+  p.drive(1, 0); run(p, 0.5); p.drive(0, 0); run(p, 1);
+  const ahead = p.z - 21;
+  assert.ok(Math.abs(ahead - KEYS.metresPerSecond * 0.5) < 0.05 && Math.abs(p.x + 6) < 1e-9, `W walks forward (+Z) about 1.5 m (${ahead})`);
+  assert.equal(p.easing, false, 'and stops');
+  // Yaw 0 faces +Z; his right is -X.
+  const x0 = p.x; p.drive(0, 1); run(p, 0.3); p.drive(0, 0); run(p, 1);
+  assert.ok(p.x < x0 - 0.7 && Math.abs(p.z - 21 - ahead) < 1e-9, `D strafes right (${p.x})`);
+  // Turned a quarter to +X, W walks +X.
+  p.set({ x: -6, z: 21, yaw: Math.PI / 2 });
+  p.drive(1, 0); run(p, 0.3); p.drive(0, 0); run(p, 1);
+  assert.ok(p.x > -6 + 0.7 && Math.abs(p.z - 21) < 1e-9, `W follows the facing (${p.x}, ${p.z})`);
+  // A diagonal is no faster than one key.
+  p.set({ x: -6, z: 21, yaw: 0 });
+  p.drive(1, 1); run(p, 0.3); p.drive(0, 0); run(p, 1);
+  const diag = Math.hypot(p.x + 6, p.z - 21);
+  assert.ok(Math.abs(diag - ahead * 0.6) < 0.05, `diagonal ${diag}`);
+  // Keys held while halted, set or sent walking are forgotten.
+  p.drive(1, 0); p.halt(); run(p, 1);
+  assert.equal(p.easing, false);
+});
+
+test('keys walk into nothing solid', () => {
+  const p = player({ pitch: 0, yaw: Math.PI }); // on the dais, backing towards the rear wall
+  p.drive(1, 0); run(p, 20);
+  const at = p.pose; run(p, 2);
+  assert.ok(Math.hypot(p.x - at.x, p.z - at.z) < 1e-6, 'stuck against the wall, not through it');
 });
 
 test('from the spawn, walking forward goes down the steps to the floor, and back up again', () => {
@@ -184,7 +210,6 @@ test('locked input does nothing, and unlocking with a finger down causes no jump
   assert.ok(drag.every(a => a.kind === 'drag'), 'a locked drag is only offered to the globe');
   g.down({ id: 2, x: 50, y: 400, t: 0.2 });
   assert.deepEqual(apply(g.move({ id: 2, x: 0, y: 400, t: 0.3 })), []);
-  assert.deepEqual(g.wheel(-300), []);
   run(p);
   assert.deepEqual(p.pose, before);
   // Unlock with both fingers still down, then move them: nothing.

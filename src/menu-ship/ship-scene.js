@@ -904,7 +904,8 @@ const now = () => performance.now() / 1000;
 const canRotateManually = () => !selected && view === 'orbit' && blend === 0 && !dive.section;
 
 // Zoom: outside, the mouse wheel and a two-finger pinch scale the camera's distance in every mode (orbit, top view,
-// zoomed into a section). It counts as a manual adjustment, so auto-rotation holds as after a drag. Inside C&C they walk.
+// zoomed into a section). It counts as a manual adjustment, so auto-rotation holds as after a drag. Inside C&C a pinch
+// walks and the wheel does nothing: on desktop the keys walk (below).
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.0; // distance multiplier: 0.35 is ~3x closer, 2 is twice as far
 let zoom = Number(params.get('zoom') ?? 1), zoomTarget = zoom; // zoom eases towards zoomTarget (wheel); a pinch sets both directly. ?zoom= sets the start (review shots)
 function setZoom(value, immediate = false) {
@@ -917,8 +918,7 @@ function setZoom(value, immediate = false) {
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
   const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-  if (roomView.section) { for (const a of gestures.wheel(px)) if (a.kind === 'walk') player.walk(a.metres); }
-  else setZoom(zoomTarget * Math.exp(px * 0.0008)); // wheel down: zoom out (a trackpad pinch arrives as ctrl+wheel, same rule)
+  if (!roomView.section) setZoom(zoomTarget * Math.exp(px * 0.0008)); // wheel down: zoom out (a trackpad pinch arrives as ctrl+wheel, same rule)
 }, { passive: false });
 
 const pointers = new Map(); // active pointers, for pinch
@@ -960,6 +960,34 @@ function roomPointer(kind, e) {
   }
   if (kind === 'up' || kind === 'cancel') globeDrags.delete(e.pointerId);
 }
+
+// Desktop: W/S (or the up and down arrows) walk forward and back, A/D (or left and right) strafe, while the player has
+// control; the mouse looks (drag) and clicks. Keys are read by position (KeyboardEvent.code), so AZERTY's ZQSD work too.
+// Nothing happens while typing in a field or with Ctrl, Alt or Meta held, and letting go of the window drops every key.
+const DRIVE_KEYS = {
+  KeyW: ['forward', 1], ArrowUp: ['forward', 1], KeyS: ['forward', -1], ArrowDown: ['forward', -1],
+  KeyD: ['right', 1], ArrowRight: ['right', 1], KeyA: ['right', -1], ArrowLeft: ['right', -1],
+};
+const keysDown = new Set();
+function drive() {
+  let forward = 0, right = 0;
+  if (control && inRoom()) for (const code of keysDown) { const [axis, sign] = DRIVE_KEYS[code]; if (axis === 'forward') forward += sign; else right += sign; }
+  player.drive(Math.sign(forward), Math.sign(right));
+}
+const typing = (e) => e.target instanceof Element && !!e.target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+function onKey(e) {
+  if (!DRIVE_KEYS[e.code]) return;
+  if (e.type === 'keyup') { if (keysDown.delete(e.code)) drive(); return; }
+  if (e.ctrlKey || e.altKey || e.metaKey || typing(e) || !control || !inRoom()) return;
+  e.preventDefault(); // the arrows would scroll the page
+  keysDown.add(e.code);
+  drive();
+}
+const dropKeys = () => { keysDown.clear(); drive(); };
+window.addEventListener('keydown', onKey);
+window.addEventListener('keyup', onKey);
+window.addEventListener('blur', dropKeys);
+document.addEventListener('visibilitychange', dropKeys);
 
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -1528,7 +1556,7 @@ return {
   setControl(on) {
     on = !!on;
     for (const a of gestures.setControl(on)) if (a.kind === 'dragEnd' && globeDrags.has(a.id)) emit('pose', holo()?.pose);
-    if (control && !on) { player.halt(); screens()?.setPressed(null); screens()?.setHover(null); renderer.domElement.style.cursor = ''; }
+    if (control && !on) { keysDown.clear(); player.halt(); screens()?.setPressed(null); screens()?.setHover(null); renderer.domElement.style.cursor = ''; }
     control = on;
   },
   walkToStation,
@@ -1548,6 +1576,8 @@ return {
   dispose() {
     disposed = true;
     jump?.resolve(false); jump = null; player.stop();
+    window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey);
+    window.removeEventListener('blur', dropKeys); document.removeEventListener('visibilitychange', dropKeys);
     for (const set of Object.values(listeners)) set.clear();
     if (raf) cancelAnimationFrame(raf);
     resizer.disconnect();
