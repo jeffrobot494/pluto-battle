@@ -1792,80 +1792,83 @@
     },
     {
       "file": "screens/pluto-loop-bridge.png",
-      "note": "Forward bridge above Pluto, with cobalt cloud bands visible beyond the hologram table.",
-      "url": "/?frontend=ship",
+      "note": "First-person bridge above Pluto: the player's eyes on the command dais, looking over the hologram table to the windows. Epsilon IV two-site fixture catalog (the system map is the same).",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
       "viewport": {
         "width": 390,
         "height": 844
       },
       "provenance": {
-        "capturedOn": "2026-12-14",
-        "sourceHead": "3acf83c3b6d7491cde82594e9ca760a8cf5ed979",
-        "dirtyIntegration": true,
-        "method": "Standalone browser-test build routed from disk in Chromium with SwiftShader, reduced motion and the authored catalog"
+        "capturedOn": "2026-12-16",
+        "sourceHead": "973eb83770574e68ca68f35c8f7564b879bc006b",
+        "dirtyIntegration": false,
+        "method": "scripts/bridge-review.mjs (Vite dev server, Chromium, touch phone context)"
       },
       "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-bridge-desktop.png",
-      "note": "Wide view of the forward bridge, with Pluto behind the upper windows and the workstation consoles in view.",
+      "note": "Wide first-person view from the command dais: the table, the Armory and Hangar workstations and Pluto through the windows.",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 1280,
         "height": 800
       },
       "provenance": {
-        "capturedOn": "2026-12-14",
-        "sourceHead": "3acf83c3b6d7491cde82594e9ca760a8cf5ed979",
-        "dirtyIntegration": true,
-        "method": "Standalone browser-test build routed from disk in Chromium with SwiftShader, reduced motion and the authored catalog"
+        "capturedOn": "2026-12-16",
+        "sourceHead": "973eb83770574e68ca68f35c8f7564b879bc006b",
+        "dirtyIntegration": false,
+        "method": "scripts/bridge-review.mjs (Vite dev server, Chromium, touch phone context)"
       },
       "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-locked-preview.png",
-      "note": "Locked Zenovia IV preview explains the Epsilon IV requirement",
-      "url": "/?frontend=ship",
+      "note": "Locked Zenovia IV preview explains the Epsilon IV requirement; the player is locked in place while it is up.",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
       "viewport": {
         "width": 390,
         "height": 844
       },
       "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
-        "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
-      }
+        "capturedOn": "2026-12-16",
+        "sourceHead": "973eb83770574e68ca68f35c8f7564b879bc006b",
+        "dirtyIntegration": false,
+        "method": "scripts/bridge-review.mjs (Vite dev server, Chromium, touch phone context)"
+      },
+      "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-planet-preview.png",
-      "note": "Epsilon IV preview over the rotated system map while the ship remains at Pluto",
-      "url": "/?frontend=ship",
+      "note": "Epsilon IV preview over the system map, from where the player stands (the camera does not move); the ship remains at Pluto.",
+      "url": "/?frontend=ship&catalog=epsilon-two-site",
       "viewport": {
         "width": 390,
         "height": 844
       },
       "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
-        "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
-      }
+        "capturedOn": "2026-12-16",
+        "sourceHead": "973eb83770574e68ca68f35c8f7564b879bc006b",
+        "dirtyIntegration": false,
+        "method": "scripts/bridge-review.mjs (Vite dev server, Chromium, touch phone context)"
+      },
+      "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-globe.png",
-      "note": "Epsilon IV globe with its single authored site",
+      "note": "Epsilon IV turned into its planet-sized globe on the table, with its single authored site and the mission pane; the camera stays at the player's eyes.",
       "url": "/?frontend=ship",
       "viewport": {
         "width": 390,
         "height": 844
       },
       "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
-        "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
-      }
+        "capturedOn": "2026-12-16",
+        "sourceHead": "973eb83770574e68ca68f35c8f7564b879bc006b",
+        "dirtyIntegration": false,
+        "method": "scripts/bridge-review.mjs (Vite dev server, Chromium, touch phone context), reduced motion, authored catalog"
+      },
+      "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-briefing-narrow.png",
@@ -1884,18 +1887,19 @@
     },
     {
       "file": "screens/pluto-loop-globe-two-sites.png",
-      "note": "Epsilon IV fixture globe with two sites and the Next site control",
+      "note": "Epsilon IV fixture globe with two sites and the Next site control, seen from the dais.",
       "url": "/?frontend=ship&catalog=epsilon-two-site",
       "viewport": {
-        "width": 412,
-        "height": 915
+        "width": 390,
+        "height": 844
       },
       "provenance": {
-        "capturedOn": "2026-12-13",
-        "sourceHead": "5793e4d4447727dd2db8c9e730b967056baa77e4",
-        "dirtyIntegration": true,
-        "method": "standalone Vite review and Chromium viewport capture"
-      }
+        "capturedOn": "2026-12-16",
+        "sourceHead": "973eb83770574e68ca68f35c8f7564b879bc006b",
+        "dirtyIntegration": false,
+        "method": "scripts/bridge-review.mjs (Vite dev server, Chromium, touch phone context)"
+      },
+      "captureKind": "viewport screenshot"
     },
     {
       "file": "screens/pluto-loop-cockpit.png",
