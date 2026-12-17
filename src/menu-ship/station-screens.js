@@ -21,8 +21,8 @@ export const STATION_LABELS = { armory: 'ARMORY', hangar: 'HANGAR', settings: 'S
 // its seated operator at the one between windows 5 and 6, x = -3.75. The console's front (+0.70 m) stops 0.3 m short of
 // the floor's front edge (z 29.4). Call before the room's colliders, crew and screens are built.
 export const FRONT_STATIONS = { workstation2: 3.75, workstation1: -3.75 };
-const FRONT_STATION_Z = 28.4;
-const OPERATOR_BEHIND = 0.95; // a seated operator sits this far behind its console's origin
+export const FRONT_STATION_Z = 28.4;
+export const OPERATOR_BEHIND = 0.95; // a seated operator sits this far behind its console's origin
 export function placeFrontStations(root) {
   for (const [name, x] of Object.entries(FRONT_STATIONS)) {
     const node = root.getObjectByName(name);
