@@ -73,7 +73,7 @@ const playing = (page, track) => page.waitForFunction(track => {
   return state.track === track && state.state === 'playing' && state.activeTracks.length === 1;
 }, track);
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-/** Title → Start flies into C&C; title music keeps playing on the main menu (both are the 'home' screen). */
+/** Title → Start flies into C&C; the menu track keeps playing (title, C&C and Hangar share it). */
 async function enterShip(page) {
   await button(page, 'Start').click();
   await page.locator('[data-map-kind=body]:not([data-off])').first().waitFor({ timeout: 30000 });
@@ -154,11 +154,11 @@ try {
   try {
     const hosted = await makePage({ viewport: { width: 390, height: 844 } }, false, autoplayBrowser, true);
     assert.equal(await hosted.page.evaluate(() => self.origin), 'null', 'RUN sandbox gives the document an opaque origin');
-    await playing(hosted.page, 'title');
+    await playing(hosted.page, 'ui');
     report.hostedSandboxRms = await signal(hosted.page);
     assert.ok(report.hostedSandboxRms > 0.0001, 'the hosted sandbox must output audible title music, not CORS-muted zeroes');
-    report.hostedTracks = { title: report.hostedSandboxRms };
-    for (const track of ['ui', 'mission']) {
+    report.hostedTracks = { ui: report.hostedSandboxRms };
+    for (const track of ['mission']) {
       await hosted.page.evaluate(track => window.__music.setContext(track), track);
       await playing(hosted.page, track);
       report.hostedTracks[track] = await signal(hosted.page);
@@ -167,7 +167,7 @@ try {
     assert.ok(mediaRequests.some(request => request.origin === 'null'), 'hosted music uses a CORS request from the opaque document origin');
     await hosted.context.close();
     const allowed = await makePage({ viewport: { width: 1280, height: 900 } }, false, autoplayBrowser);
-    await playing(allowed.page, 'title');
+    await playing(allowed.page, 'ui');
     report.autoplayRms = await signal(allowed.page);
     assert.ok(report.autoplayRms > 0.0001, 'title music starts audibly without any interaction when autoplay is permitted');
     await allowed.context.close();
@@ -175,9 +175,9 @@ try {
   const { context, page } = await makePage({ viewport: { width: 1280, height: 900 } }, false, browser, false, true);
   await page.waitForFunction(() => window.__music.failure === 'blocked');
   assert.equal((await snapshot(page)).state, 'locked');
-  await controls(page).locator('summary').click(); await playing(page, 'title');
+  await controls(page).locator('summary').click(); await playing(page, 'ui');
   report.titleRms = await signal(page);
-  assert.ok(report.titleRms > 0.0001, 'the supplied title track reaches the output');
+  assert.ok(report.titleRms > 0.0001, 'the supplied menu track reaches the output on the title screen');
   await setVolume(controls(page).getByRole('slider', { name: 'Music volume' }), 37);
   await setVolume(controls(page).getByRole('slider', { name: 'Sound effects volume' }), 64);
   assert.equal(await page.evaluate(() => window.__audioPreferences.effectsVolume), 64, 'the sound effects slider sets the effects level');
@@ -187,19 +187,21 @@ try {
   const paused = await snapshot(page);
   await page.waitForTimeout(180);
   assert.equal((await snapshot(page)).position, paused.position);
-  await controls(page).getByRole('button', { name: 'Unmute audio', exact: true }).click(); await playing(page, 'title');
+  await controls(page).getByRole('button', { name: 'Unmute audio', exact: true }).click(); await playing(page, 'ui');
   await page.screenshot({ path: 'artifacts/music-title-desktop.png' });
   await controls(page).locator('summary').click();
+  await rememberVoice(page);
   await enterShip(page);
-  assert.equal((await snapshot(page)).track, 'title', 'the C&C main menu keeps the title music');
+  assert.equal(await sameVoice(page), true, 'title → C&C keeps the same menu source');
   await button(page, 'Armory').click(); await playing(page, 'ui');
+  assert.equal(await sameVoice(page), true, 'C&C → Armory keeps the same menu source');
   report.menuRms = await signal(page);
   assert.ok(report.menuRms > 0.0001, 'the supplied menu track reaches the output');
   await rememberVoice(page);
   await button(page, 'Continue').click(); await page.locator('[data-map-kind=body]:not([data-off])').first().waitFor();
   assert.equal(await sameVoice(page), true, 'menu screen changes (Armory → map) keep the same source');
   const uiPosition = (await snapshot(page)).position;
-  await page.keyboard.press('Escape'); await mainMenu(page); await playing(page, 'title');
+  await page.keyboard.press('Escape'); await mainMenu(page); await playing(page, 'ui');
   await openSimulator(page);
   await playing(page, 'mission');
   report.missionRms = await signal(page);
@@ -209,7 +211,7 @@ try {
   await page.evaluate(() => window.__battle.setPaused(true));
   assert.equal(await sameVoice(page), true, 'simulation pause keeps mission music');
   const missionPosition = (await snapshot(page)).position;
-  await button(page, 'Back to menu').click(); await playing(page, 'title');
+  await button(page, 'Back to menu').click(); await playing(page, 'ui');
   await mainMenu(page);
   const [campaign] = fixture.campaigns;
   await openPlanet(page, campaign);
@@ -270,7 +272,7 @@ try {
   await context.close();
 
   const phone = await makePage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await controls(phone.page).locator('summary').tap(); await playing(phone.page, 'title');
+  await controls(phone.page).locator('summary').tap(); await playing(phone.page, 'ui');
   await setVolume(controls(phone.page).getByRole('slider', { name: 'Music volume' }), 25);
   await phone.page.screenshot({ path: 'artifacts/music-controls-mobile.png' });
   assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

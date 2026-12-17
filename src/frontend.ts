@@ -150,7 +150,8 @@ export async function mountFrontend(root: HTMLElement, presentation: 'ship' | 'b
   const unsubscribe = controller.subscribe(state => {
     const inMenu = isMenuScreen(state.screen);
     menu.hidden = !inMenu; session.hidden = inMenu;
-    music.setContext(state.screen === 'home' ? 'title' : ['mission', 'simulator'].includes(state.screen) ? 'mission' : 'ui');
+    // Title, C&C and Hangar share one menu track; setContext keeps the same voice playing as those screens change.
+    music.setContext(['mission', 'simulator'].includes(state.screen) ? 'mission' : 'ui');
     frameUi();
     view.render(state);
     if (state.screen === 'income') {

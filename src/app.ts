@@ -21,8 +21,8 @@ const sandbox = (import.meta.env.DEV || import.meta.env.MODE === 'browser-test')
 // unless they ask for ?frontend=ship (scripts/menu-ship-smoke.mjs).
 const presentation = (query.get('frontend') ?? (navigator.webdriver || import.meta.env.VITE_BUTTON_MENU === '1' ? 'buttons' : 'ship')) === 'buttons' ? 'buttons' : 'ship';
 if (!sandbox) {
-  // Title music as soon as the browser allows; if autoplay is blocked, the first tap or key starts it (audio-runtime.ts).
-  music.setContext('title');
+  // Menu music (the same track the C&C room and Hangar play) as soon as the browser allows; if autoplay is blocked, the first tap or key starts it (audio-runtime.ts).
+  music.setContext('ui');
   void music.unlock();
 }
 if (!sandbox && presentation === 'ship') {
