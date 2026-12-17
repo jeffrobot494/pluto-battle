@@ -1,0 +1,7 @@
+Wide 2:1 landscape full bleed map asset only. New Pluto Battle level. Match first screenshot low poly game renderer, OMIT all UI, text, labels, borders. Nearly vertical top down orthographic view, no sky. Lavender dusty purple rocky plateau with a deep jagged violet ravine running north-south through center, one short chunky gunmetal bridge with striped ends in the center, narrow natural flank at north. Left side two tidy formations of tiny black lime visor capsule riflemen facing right, right side two formations of tiny orange red visor capsule riflemen facing left behind angular pale barricades. About 25 each. Match references 2 and 3 units exactly, very small. One charcoal low poly armored truck per side. Beautiful crisp faceted boulders around edges, clear directional shadows, simple matte polygon surfaces, tactical clarity at thumbnail size. No effects or combat.
+docs/visual-reference/screens/income-390.png
+docs/visual-reference/screens/pluto-loop-planet-preview.png
+docs/visual-reference/battlefields/terrain/fortress.png
+docs/visual-reference/units/plutonian-rank-01.png
+docs/visual-reference/units/enemy-default.png
+First two references for CSS only. Remaining three for map generation.
