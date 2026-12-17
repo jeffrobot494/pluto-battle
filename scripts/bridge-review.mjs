@@ -25,7 +25,7 @@ async function open(viewport, catalog, { reducedMotion = 'no-preference' } = {})
 }
 const targets = page => page.evaluate(() => window.__menu.mapTargets());
 const target = async (page, id) => (await targets(page)).find(t => t.id === id);
-const settled = page => page.waitForFunction(() => { const m = window.__menu.map; return m.ready && !m.travelling && !m.settling; }, null, { timeout: 30000 });
+const settled = page => page.waitForFunction(() => { const m = window.__menu.map; return m.ready && !m.travelling && !m.walking; }, null, { timeout: 30000 });
 async function enter(page) {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.locator('.bridge-label[data-map-kind=body]').first().waitFor({ timeout: 30000 });
@@ -73,23 +73,27 @@ try {
       const labels = await page.locator('.bridge-label[data-map-kind="body"]').allTextContents();
       assert.deepEqual(labels, bodies.map(() => ''), 'system map buttons have no visible labels');
       assert.equal(await page.evaluate(() => window.__menu.map.shipLocation), 'pluto');
+      const idle = await page.evaluate(() => window.__menu.cameraPose);
       await page.waitForTimeout(10000); await shot(page, '03-room-after-10s-idle');
-      assert.ok(Math.abs(Math.abs((await page.evaluate(() => window.__menu.room.azimuth))) - Math.PI) < 0.1, 'the camera holds the forward view while idle');
+      assert.deepEqual(await page.evaluate(() => window.__menu.cameraPose), idle, 'the camera holds still while idle (no drift round the table)');
       await shot(page, '04-system-map-locks');
       await overlayTapRegions(page); await shot(page, '04b-system-map-tap-regions');
       await page.evaluate(() => document.getElementById('tap-review')?.remove());
 
-      // A drag across Epsilon IV never opens a card.
+      // A drag across Epsilon IV never opens a card (it turns the player's head; turn him back after).
+      const facing = await page.evaluate(() => window.__menu.player);
       const epsilon = await target(page, EPSILON);
       await page.mouse.move(epsilon.x, epsilon.y); await page.mouse.down();
       await page.mouse.move(epsilon.x + 60, epsilon.y + 10, { steps: 6 }); await page.mouse.up();
       await page.waitForTimeout(300);
       assert.equal(await page.locator('.bridge-card').count(), 0, 'a drag does not open a preview');
+      await page.evaluate(({ x, z, yaw, pitch }) => window.__menu.setPlayer({ x, z, yaw, pitch }), facing);
 
       // A locked world explains the starter requirement; Back closes the preview.
       const locked = bodies.find(id => id !== 'pluto' && id !== EPSILON);
       await page.locator(`.bridge-label[data-map-id="${locked}"]`).focus(); await page.keyboard.press("Enter");
       await page.locator('.bridge-locked').waitFor();
+      await page.waitForTimeout(400); await shot(page, '04c-locked-preview');
       await page.keyboard.press('Escape');
       await page.waitForTimeout(300);
       assert.equal(await page.locator('.bridge-card').count(), 0, 'Back closes the preview first');
@@ -101,7 +105,7 @@ try {
       assert.equal(await page.evaluate(() => window.__menu.map.shipLocation), 'pluto', 'the ship stays over Pluto while previewing');
       await page.waitForTimeout(400); await shot(page, '05-planet-preview');
 
-      // Rotate away, then confirm: the camera faces the windows before the jump.
+      // A drag while the preview is up does nothing (locked), then confirm: the jump plays from where the player looks.
       await page.mouse.move(viewport.width * 0.2, viewport.height * 0.45); await page.mouse.down();
       await page.mouse.move(viewport.width * 0.8, viewport.height * 0.45, { steps: 8 }); await page.mouse.up();
       await page.waitForTimeout(300);
@@ -119,27 +123,42 @@ try {
       await page.getByRole('button', { name: 'Next site' }).waitFor();
       assert.equal(await hiddenShortcuts.count(), 0, 'the globe only offers mission navigation in the dock');
 
-      // Rear site: turn the globe until the hidden one comes round, then tap it.
+      // Rear site: turn the globe until the hidden one comes round, then tap it. The globe is planet-sized (the camera
+      // never approaches it), so on a short screen the mission card can cover it: then Next site is the way round.
       let rear = (await targets(page)).find(t => !t.visible) ?? (await targets(page))[1];
-      for (let i = 0; i < 10 && !(await target(page, rear.id)).visible; i++) {
-        const g = await page.evaluate(() => window.__menu.globeScreen());
-        await page.mouse.move(g.x - g.radius * 0.4, g.y); await page.mouse.down();
-        await page.mouse.move(g.x + g.radius * 0.4, g.y, { steps: 5 }); await page.mouse.up();
+      const grip = () => page.evaluate(() => {
+        const g = window.__menu.globeScreen(), canvas = document.querySelector('.ship-menu canvas, canvas');
+        for (const [dx, dy] of [[0, 0], [0, -0.8], [-0.8, 0], [0.8, 0], [0, -1.3], [-1.3, 0], [1.3, 0]]) {
+          const x = g.x + dx * g.radius, y = g.y + dy * g.radius;
+          if (document.elementFromPoint(x, y) === canvas) return { x, y };
+        }
+        return null;
+      });
+      const start = await grip();
+      for (let i = 0; start && i < 10 && !(await target(page, rear.id)).visible; i++) {
+        const at = await grip() ?? start;
+        await page.mouse.move(at.x, at.y); await page.mouse.down();
+        await page.mouse.move(at.x + viewport.width * 0.3, at.y, { steps: 6 }); await page.mouse.up();
         await page.waitForTimeout(600);
       }
-      rear = await target(page, rear.id);
-      assert.ok(rear.visible, 'a far-side site can be turned into view');
-      await page.touchscreen.tap(rear.x, rear.y);
+      if (start) {
+        rear = await target(page, rear.id);
+        assert.ok(rear.visible, 'a far-side site can be turned into view');
+        await page.touchscreen.tap(rear.x, rear.y);
+      } else {
+        console.log(`${size}: the mission card covers the globe; reaching the far-side site with Next site`);
+        await page.locator('[data-next-site]').click();
+      }
       await page.locator('.bridge-card [data-launch="live"]').waitFor();
       await page.waitForTimeout(700); await shot(page, '08-rear-site-selected');
       assert.equal(await page.locator('.bridge-card button', { hasText: 'Simulate' }).count(), 0, 'Deploy is the only launch action');
       await overlayTapRegions(page); await shot(page, '08b-globe-tap-regions');
       await page.evaluate(() => document.getElementById('tap-review')?.remove());
-      // Back: preview → globe → system map, without flying home.
-      await page.getByRole('button', { name: 'Back' }).click(); await page.waitForTimeout(400);
-      assert.equal(await page.locator('[data-launch]').count(), 0, 'Back closes the site preview first');
+      // Back: the globe's pane is always up, so one Back leaves the planet for the system map, without flying home.
       await page.getByRole('button', { name: 'Back' }).click();
       await page.locator('.bridge-label[data-map-kind="body"]').first().waitFor();
+      assert.equal(await page.locator('[data-launch]').count(), 0, 'Back closes the site preview');
+      assert.ok(await page.evaluate(() => window.__menu.player.control), 'back on the system map, the player has control again');
       await page.waitForTimeout(1200);
       assert.ok((await page.evaluate(() => window.__menu.map.world)).startsWith(EPSILON), 'Back to the system map keeps the ship above Epsilon IV');
       assert.equal(await page.evaluate(() => window.__menu.map.shipLocation), EPSILON, 'the ship marker follows the occupied world');
@@ -153,8 +172,8 @@ try {
       await page.keyboard.press('Escape');
       await page.locator(`.bridge-label[data-map-id="${EPSILON}"][data-status="captured"]`).waitFor({ timeout: 10000 });
       await page.waitForTimeout(800); await shot(page, '10-captured-marker');
+      // The ship is at Epsilon IV: its planet goes straight to mission select (no Travel).
       await page.locator(`.bridge-label[data-map-id="${EPSILON}"]`).focus(); await page.keyboard.press('Enter');
-      await page.locator('.bridge-card [data-travel]').click();
       await page.locator('[data-next-site]').click();
       await page.locator('.bridge-status[data-status="won"]').waitFor();
       const completed = await page.locator('.bridge-card h2').innerText();
@@ -178,6 +197,13 @@ try {
       await page.waitForTimeout(900); await shot(page, '12-next-site');
       await context.close();
     }
+  }
+  // --- Desktop: the arrival view on a wide screen ---
+  {
+    const { context, page } = await open({ width: 1280, height: 800 }, '');
+    await enter(page); await page.waitForTimeout(800);
+    await page.screenshot({ path: `${out}/1280x800-02-first-settled-interior.png` });
+    await context.close();
   }
   // --- Real catalog (one Epsilon IV site) and reduced motion: the jump is a short fade ---
   {

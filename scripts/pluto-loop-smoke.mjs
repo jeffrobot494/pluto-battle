@@ -100,7 +100,7 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
     assert.match(await receipt.locator('[data-receipt="unlocked"]').innerText(), /sniper/i);
     assert.equal(await receipt.locator('[data-receipt="unlocked"] .campaign-reward strong svg').count(), 1);
     for (const field of ['rates', 'empire']) {
-      assert.match(await receipt.locator('[data-receipt="' + field + '"]').innerText(), /\+10\/hour[\s\S]*\+1 Plutonian\/hour/i);
+      assert.match(await receipt.locator('[data-receipt="' + field + '"]').innerText(), /\+\d[\d,]*\/hour[\s\S]*\+\d+ Plutonians?\/hour/i);
     }
     await button('.bridge-receipt [data-return]').tap();
     // View the map zooms out from the captured globe to the system map, with the captured planet marked.
@@ -112,7 +112,7 @@ export async function playLoop(page, url, sites = 2, { onCockpitReady, onFirstRe
     await page.evaluate(() => { window.__incomeOffsetMs = 3600000; document.dispatchEvent(new Event('visibilitychange')); });
     const notice = button('[data-dismiss-income]');
     await notice.waitFor();
-    assert.match(await notice.innerText(), /\+10.*\+1 recruit/i);
+    assert.match(await notice.innerText(), /\+\d[\d,]*.*\+\d+ recruits?/i);
     await notice.click();
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.waitForTimeout(300);

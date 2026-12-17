@@ -62,7 +62,7 @@ async function checkFirstReport(page) {
   for (const label of ['Kills', 'Plutonian deaths', 'Credit change']) {
     assert.equal(await report.locator('.report-stats dt').getByText(label, { exact: true }).isVisible(), true);
   }
-  assert.match(await report.locator('[data-stat="credits"] dd').textContent(), /^([+−]\d[\d,]*|0) cr$/);
+  assert.match(await report.locator('[data-stat="credits"] dd').textContent(), /^([+−]\d[\d,]*|0)$/);
   const soldiers = report.locator('summary').filter({ hasText: /^Soldiers/ });
   const table = report.locator('.report-gear');
   assert.equal(await table.isVisible(), false);

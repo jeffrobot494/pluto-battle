@@ -78,13 +78,13 @@ try {
   await back().tap();
   await workstation('income').waitFor();
 
-  // Aim the existing review camera around the table until the real console has a projected hit point.
+  // Turn the player on the dais until the real console has a projected hit point.
   let target;
-  for (const azimuth of [2.4, 2, 1.6, 3.8, 4.2, 4.6, 5, 0.6]) {
-    await page.evaluate(azimuth => new Promise(resolve => {
-      window.__menu.setRoomView({ azimuth });
+  for (const yaw of [-1.25, -1.0, -1.5, -0.8, -1.8]) {
+    await page.evaluate(yaw => new Promise(resolve => {
+      window.__menu.setPlayer({ x: 0, z: 21, yaw, pitch: -0.12 });
       requestAnimationFrame(() => requestAnimationFrame(resolve));
-    }), azimuth);
+    }), yaw);
     const box = await workstation('income').boundingBox();
     if (box && box.x >= 0 && box.x + box.width <= 390 && box.y > 80) { target = box; break; }
   }
