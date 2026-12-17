@@ -83,6 +83,7 @@
 .ship-list button.holo { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 10px; animation: none; }
 .ship-list button.holo span { font-size: 11px; letter-spacing: .08em; color: var(--holo-soft); }
 .ship-list button.holo[aria-pressed="true"] { background: var(--holo-fill-active); border-color: var(--holo); }
+.ship-panel button.ship-toggle[aria-pressed="true"] { background: var(--holo-fill-active); border-color: var(--holo); }
 .ship-details { display: grid; gap: 10px; }
 .ship-campaign { display: grid; gap: 8px; }
 .ship-campaign > header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }

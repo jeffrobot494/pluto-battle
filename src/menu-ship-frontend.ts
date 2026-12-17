@@ -9,6 +9,7 @@ import { PLUTO } from './pluto-loop.ts';
 import { mountAudioControls } from './audio-controls.ts';
 import { playDeniedSound, playJumpBurst, playJumpSound, playPurchaseSound, playRecruitSound } from './ui-sounds.ts';
 import { hints, type HintScreen } from './hints.ts';
+import { invertLook, setInvertLook } from './look-preferences.ts';
 import { journey } from './analytics.ts';
 import { addToHomeScreen, canAddToHomeScreen } from './home-screen.ts';
 import { BOOT_STAGES, bootFailed, bootProgress, isBooting, revealBoot } from './boot-screen.ts';
@@ -50,6 +51,7 @@ const GLYPHS: Record<string, string> = {
 };
 const STATIONS: [StationId, string][] = [['armory', 'Armory'], ['hangar', 'Hangar'], ['settings', 'Settings'], ['income', 'Income']];
 const isHangarSession = (screen: string) => screen === 'hangar' || screen === 'squads';
+const invertLookLabel = (on: boolean) => `Invert look: ${on ? 'On' : 'Off'}`;
 const SHIP_GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3h9L6 10z" fill="currentColor"/></svg>';
 
 /**
@@ -533,6 +535,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     else if (data.pin !== undefined) void addToHomeScreen().then(checkPin);
     else if (data.go === 'simulator') void controller.navigate('simulator');
     else if (data.resetHints !== undefined) hints.reset();
+    else if (data.invertLook !== undefined) {
+      const on = !invertLook(); setInvertLook(on);
+      button.setAttribute('aria-pressed', String(on)); button.textContent = invertLookLabel(on);
+    }
     else if (data.closeCard !== undefined) { if (card?.kind === 'site') void back(); else closeCard(); }
     else if (data.closeSite !== undefined) void leavePlanet();
     else if (controller.state.busy || jumping) return;
@@ -684,6 +690,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         </button>` : '';
     } else if (phase === 'room' && (state.screen === 'home' || state.screen === 'campaign') && settings) {
       html = `${bar('Settings', state, false)}<section class="ship-panel ship-panel-fill holo"><h2>Audio</h2><div data-audio></div>
+        <h2>Controls</h2><button type="button" class="holo ship-toggle" data-invert-look aria-pressed="${invertLook()}">${invertLookLabel(invertLook())}</button>
         ${canPin ? '<h2>Home screen</h2><button type="button" class="holo" data-pin>Add to Home Screen</button>' : ''}
         <h2>Training</h2><button type="button" class="holo" data-go="simulator">Combat simulator</button>
         <h2>Debug</h2><button type="button" class="holo" data-reset-hints>Reset hints</button>

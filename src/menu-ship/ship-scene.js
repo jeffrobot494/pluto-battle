@@ -15,6 +15,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MothershipArms, MOTHERSHIP_V6_ARMS } from '../mothership-arms.ts';
 import { MothershipRings } from '../mothership-rings.ts';
+import { invertLook } from '../look-preferences.ts';
 import { createDeckInterior } from './deck-interior.js';
 import { createExterior } from './exterior.js';
 import { createJumpVortex, JUMP_STAGES, jumpEnd, jumpLevels, jumpPeak } from './jump-vortex.js';
@@ -942,7 +943,7 @@ function roomPointer(kind, e) {
     screens()?.setPressed(gestures.active ? null : stationAt(e.clientX, e.clientY));
   } else if (kind !== 'move') screens()?.setPressed(null);
   for (const a of gestures[kind]({ id: e.pointerId, x: e.clientX, y: e.clientY, t })) {
-    if (a.kind === 'look') { player.look(a.yaw, a.pitch); screens()?.setPressed(null); }
+    if (a.kind === 'look') { player.look(a.yaw, invertLook() ? -a.pitch : a.pitch); screens()?.setPressed(null); }
     else if (a.kind === 'walk') { player.walk(a.metres); screens()?.setPressed(null); }
     else if (a.kind === 'tap') { if (!jump) pickAt(a.x, a.y); }
     else if (a.kind === 'drag') {

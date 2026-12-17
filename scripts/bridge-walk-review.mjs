@@ -338,12 +338,34 @@ try {
     const inStation = await pose(page);
     await hold('a', 300);
     samePose(await pose(page), inStation, 'keys do nothing at a workstation');
+    // Invert look: a toggle in Settings; once on, dragging up looks up.
+    const invert = page.getByRole('button', { name: /Invert look/ });
+    assert.equal(await invert.getAttribute('aria-pressed'), 'false', 'invert look starts off');
+    await invert.click();
+    assert.equal(await invert.getAttribute('aria-pressed'), 'true', 'invert look turns on');
+    assert.equal(await invert.textContent(), 'Invert look: On');
+    await shot('04-settings-invert-look');
     await page.keyboard.press('Escape');
     await page.locator('.bridge-stations:not([hidden])').waitFor();
     await frames(page, 4);
     me = await player(page);
     await hold('s', 200);
     assert.ok(Math.hypot((await player(page)).x - me.x, (await player(page)).z - me.z) > 0.2, 'after Back, keys walk again');
+    const dragUp = async () => {
+      await place(page, { x: -6, z: 21, yaw: 0, pitch: 0 });
+      await page.mouse.move(640, 500); await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(640, 500 - i * 15);
+      await page.mouse.up(); await frames(page);
+      return (await player(page)).pitch;
+    };
+    assert.ok(await dragUp() > 0.2, 'inverted: a mouse drag up looks up');
+    await page.locator('[data-station="settings"]').press('Enter');
+    await invert.click();
+    assert.equal(await invert.getAttribute('aria-pressed'), 'false', 'invert look turns off');
+    await page.keyboard.press('Escape');
+    await page.locator('.bridge-stations:not([hidden])').waitFor();
+    await frames(page, 4);
+    assert.ok(await dragUp() < -0.2, 'not inverted: a mouse drag up looks down');
     await context.close();
   }
 } finally {
