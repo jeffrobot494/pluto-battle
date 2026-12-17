@@ -1,0 +1,122 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Daily Simulation • Workstation concept</title>
+<link rel=stylesheet href="../../src/holo-theme.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#492758,transparent 65%),#140d21;color:var(--holo-ink);font:14px "Segoe UI",sans-serif}
+main{max-width:414px;margin:auto;padding:0 14px 14px}
+header,section,footer{display:flex;align-items:center;justify-content:space-between}
+header{height:68px}button,header,section,h1,strong{font:900 13px "Arial Black",sans-serif;letter-spacing:1px;text-transform:uppercase}
+button{cursor:pointer;color:inherit}header button{padding:11px 8px;font-size:12px}header b{font-size:clamp(12px,3.6vw,15px);letter-spacing:.3px;text-align:center}
+aside{text-align:right;font:700 10px Arial;color:var(--holo-ink-dim)}time{display:block;font: bold 16px Consolas;color:var(--holo)}
+article.holo{padding:13px;background:#081205;animation:none;text-shadow:none}
+article.holo:before{opacity:.32}
+
+h1{font-size:clamp(20px,6.1vw,26px);letter-spacing:0;margin:2px 0 11px;text-shadow:0 0 12px #b8ff1a55}
+img{display:block;width:100%;border-radius:4px}
+p{line-height:1.4;margin:10px 0 15px}
+section{border-top:1px solid var(--holo-dim);padding:12px 0 9px}section span{font:600 12px Segoe UI;color:var(--holo-money);letter-spacing:0;text-transform:none}
+nav{display:flex;gap:8px;margin-bottom:15px}
+nav button{flex:1;background:#101907;border:1px solid #586740;border-radius:5px;padding:10px 0;font-size:12px;letter-spacing:.4px}
+nav button[aria-pressed=true]{border-color:var(--holo);box-shadow:var(--holo-glow);background:#253e09}
+nav button+button[aria-pressed=true]{border-color:coral;background:#422016;box-shadow:inset 0 0 14px #ff732533}
+i{display:inline-block;width:9px;height:9px;border:1px solid;border-radius:50%;margin-right:5px}
+[aria-pressed=true] i{background:currentColor;box-shadow:0 0 7px currentColor}
+nav strong{color:var(--holo);font-size:inherit;letter-spacing:inherit}nav button+button strong{color:#ff9a7a}
+em{display:block;font:40px/44px Arial;color:var(--holo-money);letter-spacing:4px;margin-top:3px}
+table{width:100%;border-collapse:collapse;font-weight:600;font-variant-numeric:tabular-nums}
+td,th{height:31px;text-align:right;padding:0 6px;border-bottom:1px solid #b8ff1a20}
+th{height:22px;font:700 10px Arial;color:#b5ca91;text-transform:uppercase;letter-spacing:1px}
+:is(td,th):first-child{width:31px;text-align:center}
+:is(td,th):nth-child(2){text-align:left}
+tbody tr:first-child{color:var(--holo-money)}
+tbody tr:last-child{color:var(--holo);background:#b8ff1a12}
+footer{margin:13px 0;font-size:13px}footer b{color:var(--holo-money)}
+#play{background:linear-gradient(#ceff57,#a3ec08);color:#101b03;border:0;border-radius:5px;box-shadow:0 0 16px #b8ff1a44;width:100%;height:54px;font-size:15px}
+dialog{background:#102004;color:inherit;border:1px solid var(--holo);border-radius:6px}dialog::backdrop{background:#000b}
+[hidden]{display:none!important}
+main:has(#results:not([hidden])){max-width:390px;min-height:100dvh;padding:8px;background:#231729 url(../../docs/visual-reference/screens/results-victory-live.png) center top/100% auto no-repeat}
+main:has(#results:not([hidden])) header{display:none}
+#results{padding:0;overflow:hidden;background:linear-gradient(#081205 0 375px,#081205eb);min-height:370px}
+#results:before{opacity:.2}
+.hero{text-align:center;padding:15px 0 8px;background:radial-gradient(ellipse at top,#344808,transparent 75%)}
+.hero h1{font-size:32px;color:var(--holo);letter-spacing:2px;margin:5px 0}
+.hero em{font:54px/1.1 Arial;letter-spacing:5px;text-shadow:0 0 16px #ffb53a66}
+.report{padding:0 14px 15px}
+.stats{display:flex;gap:7px;text-align:center}
+.stats div{flex:1;background:#233309;padding:8px 0;border-radius:5px;font-weight:600}
+.stats b{display:block;font:bold 29px Arial;color:var(--holo-money);margin-bottom:4px}
+.stats div+div b{color:var(--holo-threat)}
+.report p{text-align:center;color:var(--holo-ink-dim);margin:8px 0 12px}
+.place{display:flex;align-items:center;gap:13px;margin:4px 0 11px}
+.place b{font:900 30px Arial;color:var(--holo)}
+#results tr:last-child{background:none;color:inherit}
+#results td{height:30px}
+#results tr.mine{background:#b8ff1a24;color:var(--holo);font-weight:bold}
+.actions{display:flex;gap:10px;margin-top:14px}
+.actions button{height:54px;flex:1;font-size:15px}
+#retry{flex:1.65;background:linear-gradient(#ceff57,#a3ec08);color:#101b03;border:0;border-radius:5px}
+@media(max-width:365px){section{font-size:11px}section span{font-size:11px}nav button{font-size:10px}em{font-size:33px}}
+</style>
+<main><header><button class=holo onclick="show('Return to Command & Control')">‹ Back</button><b>Daily Simulation</b><aside>Next battle<time>08:42:16</time></aside></header>
+<article class=holo><h1>Kestrel Crossing</h1>
+<img src=map.png alt="Plutonians west of the bridge facing entrenched Sectoids to the east">
+<p>Captain Vale had one bridge left to evacuate the mines. Across the rift, Commander Vek ordered the Sectoids to hold it until sundown.</p>
+<section>Choose your side<span>Earn 100 credits per star</span></section>
+<nav><button onclick="pick(0)"><strong><i></i>Plutonians</strong><em>☆☆☆</em></button><button onclick="pick(1)"><strong><i></i>Sectoids</strong><em>★★☆</em></button></nav>
+<section>Leaderboard<span id=side></span></section>
+<table><thead><tr><th>#<th>Player<th>Casualties<th>Time</thead><tbody></tbody></table>
+<footer>Take 1st place today <b>+100 cr bonus</b></footer>
+<button id=play onclick="simulate()"> </button></article>
+<article class=holo id=results hidden>
+<div class=hero><strong>Kestrel Crossing · <span id=faction></span></strong><h1>Victory</h1><em>★★★</em></div>
+<div class=report>
+<div class=stats><div><b id=credits></b>Credits earned</div><div><b id=deaths></b>Soldiers lost</div></div>
+<p id=payout></p>
+<section>Leaderboard<span id=team></span></section>
+<div class=place><b id=rank></b>This attempt</div>
+<table><thead><tr><th>#<th>Player<th>Casualties<th>Time</thead><tbody id=standings></tbody></table>
+<div class=actions><button class=holo onclick="brief()">‹ Back</button><button id=retry onclick="simulate()">↻ Retry</button></div>
+</div></article></main>
+<dialog onclick="this.close()"><strong></strong><p>Preview only · Tap to close</p></dialog>
+<script>
+let selected=0
+const boards=[],earned=[0,2],runs=[0,0]
+const briefing=document.querySelector('article'),back=document.querySelector('header button')
+function brief(){
+ results.hidden=true
+ briefing.hidden=false
+ back.hidden=false
+ pick(selected)
+ window.scrollTo(0,0)
+}
+function simulate(){
+ const n=selected,second=++runs[n]>1,loss=3+n
+ const time=second?(n?'02:12':'01:52'):(n?'02:25':'02:02')
+ const pos=second?2:3
+ const extra=3-earned[n]
+ earned[n]=3
+ document.querySelectorAll('nav em')[n].textContent='★★★'
+ const rivals=boards[n].filter(row=>!row.includes('You'))
+ rivals.splice(pos-1,0,'0 You '+loss+' '+time)
+ boards[n]=rivals.map((row,i)=>row.replace(/^\d+/,i+1))
+ standings.innerHTML=boards[n].map(row=>'<tr class="'+(row.includes('You')?'mine':'')+'"><td>'+row.split(' ').join('<td>')).join('')
+ faction.textContent=team.textContent=side.textContent
+ rank.textContent='#'+pos
+ deaths.textContent=loss
+ credits.textContent='+'+extra*100
+ payout.textContent=extra?extra+' new star'+(extra===1?'':'s')+' × 100 credits':'All three stars already paid out today.'
+ briefing.hidden=true
+ results.hidden=false
+ back.hidden=true
+ window.scrollTo(0,0)
+}
+function show(label){document.querySelector('dialog strong').textContent=label;document.querySelector('dialog').showModal()}
+function pick(n){
+selected=n
+let name=['Plutonians','Sectoids'][n]
+document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
+side.textContent=name
+play.textContent='▶  Fight as '+name
+let rows=n?['1 Nova 3 02:41','2 Orbit 4 02:17','3 Rook 4 02:33','12 You 9 03:07']:['1 Vesper 2 02:14','2 Kilo 3 01:58','3 Astra 3 02:06','– You – –']
+boards[n]??=rows; document.querySelector('tbody').innerHTML=boards[n].map(r=>'<tr><td>'+r.split(' ').join('<td>')).join('')
+}pick(0)
+</script>
