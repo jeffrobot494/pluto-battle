@@ -1,3 +1,4 @@
+import { COVER_KINDS } from './cover.ts';
 import { defaultEquipment, validArmyEquipment, validPercentage, type ArmyEquipment } from './equipment.ts';
 import { archetypeById } from './terrain-archetypes.ts';
 import { biomeById, SCENERY_KINDS, type SceneryKind } from './biomes.ts';
@@ -26,7 +27,15 @@ export interface EnemyGroup {
 }
 export const SPAWN_MODES = ['fixed', 'choice', 'free'] as const;
 export type SpawnMode = typeof SPAWN_MODES[number];
+export interface DailySetup {
+  thumbnail?: string;
+  friendly: EnemyGroup[];
+  limits: { A: number[]; B: number[] };
+  vehicles: number; strength: number; weapons: number;
+  style: import('./cover.ts').CoverStyle; piece: import('./cover.ts').CoverKind;
+}
 export interface Level {
+  daily?: DailySetup;
   id: string; name: string; terrain: string; seed: number; width: number; length: number;
   /** Fixed uses spawn, choice uses zones, and free lets the player draw zones. */
   spawnMode: SpawnMode; spawn: Position; zones: Position[];
@@ -81,7 +90,7 @@ export const MAX_DIFFICULTY = 5, MAX_PREVIEW_DESCRIPTION = 160;
 export const PREVIEW_IMAGE_DIR = 'campaign-previews';
 export const DIFFICULTY_NAMES = ['Easy', 'Moderate', 'Challenging', 'Hard', 'Brutal'] as const;
 export const validPreviewImage = (value: unknown): value is string => typeof value === 'string' && /^campaign-previews\/[\w-]{1,100}\.(jpg|png|webp)$/.test(value);
-export interface Library { version: 1; levels: Level[]; campaigns: Campaign[] }
+export interface Library { schedule?: Record<string, Level>; version: 1; levels: Level[]; campaigns: Campaign[] }
 
 export const makeId = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 export function makeArmy(): ArmySetup {
@@ -115,7 +124,7 @@ const integer = (value: unknown, min: number, max: number) => typeof value === '
 const name = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 60;
 const id = (value: unknown) => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
 const point = (value: unknown) => isRecord(value) && integer(value.x, 3, 97) && integer(value.z, 3, 97);
-const army = (value: unknown) => isRecord(value) && integer(value.count, 1, MAX_ARMY) && integer(value.level, 1, 10)
+const army = (value: unknown, limit = MAX_ARMY) => isRecord(value) && integer(value.count, 1, limit) && integer(value.level, 1, 10)
   && integer(value.credits, 0, 99999) && validArmyEquipment(value.equipment) && validPercentage(value.trucks) && (value.walkers === undefined || validPercentage(value.walkers));
 const group = (value: unknown) => isRecord(value) && id(value.id) && name(value.name) && integer(value.count, 1, MAX_ARMY)
   && point(value.position) && validArmyEquipment(value.equipment) && validPercentage(value.trucks) && (value.walkers === undefined || validPercentage(value.walkers)) && (value.level === undefined || integer(value.level, 1, 10))
@@ -138,6 +147,14 @@ function validBattlefieldAssets(value: Record<string, unknown>, width: number, l
       && (r.kind === 'sniper' || r.kind === 'rocket') && integer(r.count, 1, Number.MAX_SAFE_INTEGER))
     && unique([...emptyVehicles, ...weaponRacks].map(asset => asset.id));
 }
+function validDaily(d: unknown) {
+  if (!isRecord(d) || !isRecord(d.limits)) return false;
+  return (d.thumbnail === undefined || typeof d.thumbnail === 'string' && d.thumbnail.length < 12000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.thumbnail))
+    && Array.isArray(d.friendly) && d.friendly.length > 0 && d.friendly.length <= 8 && d.friendly.every(group)
+    && [d.limits.A, d.limits.B].every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(validPercentage) && pair[0] >= pair[1])
+    && [d.vehicles, d.strength, d.weapons].every(validPercentage)
+    && (d.style === 'human' || d.style === 'sectoid') && COVER_KINDS.some(k => k === d.piece);
+}
 function level(value: unknown): value is Level {
   return isRecord(value) && id(value.id) && name(value.name) && typeof value.terrain === 'string' && !!archetypeById(value.terrain)
     && integer(value.seed, 0, 0xffffffff) && integer(value.width, MIN_LEVEL_WIDTH, MAX_LEVEL_WIDTH) && integer(value.length, MIN_LEVEL_LENGTH, MAX_LEVEL_LENGTH)
@@ -145,7 +162,8 @@ function level(value: unknown): value is Level {
     && Array.isArray(value.zones) && value.zones.length <= 8 && value.zones.every(point)
     && (value.spawnMode !== 'choice' || value.zones.length > 0)
     && Array.isArray(value.groups) && value.groups.every(group) && unique(value.groups.map(group => group.id))
-    && army(value.testArmy) && (value.enemyProfile === undefined || id(value.enemyProfile))
+    && army(value.testArmy, value.daily ? 1000 : MAX_ARMY)
+    && (value.daily === undefined || validDaily(value.daily)) && (value.enemyProfile === undefined || id(value.enemyProfile))
     && (value.spawnMargin === undefined || integer(value.spawnMargin, 0, MAX_SPAWN_MARGIN))
     && (value.victoryPayout === undefined || integer(value.victoryPayout, 0, MAX_VICTORY_PAYOUT))
     && (value.description === undefined || typeof value.description === 'string' && value.description.length <= MAX_LEVEL_DESCRIPTION)
@@ -174,12 +192,16 @@ export function parseLibrary(raw: string): Library {
     || !unique(data.campaigns.map(campaign => campaign.id))) throw new Error('The editor library could not be read.');
   const ids = new Set(data.levels.map(level => level.id));
   if (data.campaigns.some(campaign => campaign.levels.some((id: string) => !ids.has(id)))) throw new Error('A saved campaign references a missing level.');
-  return { version: 1, levels: data.levels, campaigns: data.campaigns };
+  const schedule = data.schedule;
+  if (schedule !== undefined && (!isRecord(schedule) || Object.entries(schedule).some(([date, battle]) =>
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) || !level(battle) || !battle.daily))) throw new Error('Invalid Daily Battle schedule.');
+  return { version: 1, levels: data.levels, campaigns: data.campaigns, ...(schedule ? { schedule: schedule as Record<string, Level> } : {}) };
 }
 export const enemyCount = (level: Level) => level.groups.reduce((count, group) => count + group.count, 0);
 export function missionIssue(level: Level) {
   const count = enemyCount(level);
   if (!count) return 'Add an enemy group before testing.';
-  if (count > MAX_ARMY) return `Use at most ${MAX_ARMY} enemies across all groups.`;
+  const limit = level.daily ? 1000 : MAX_ARMY;
+  if (count > limit) return `Use at most ${limit} enemies across all groups.`;
   return '';
 }

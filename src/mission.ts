@@ -56,6 +56,17 @@ function loadouts(count: number, equipment: ArmyEquipment, seed: number) {
   return inventories;
 }
 
+// Daily specialties are mutually exclusive. Everyone keeps a fallback laser.
+export function dailyLoadout(group: Level['groups'][number], seed: number) {
+  const slots = shuffled(group.count, random(seed));
+  const result = new Uint32Array(group.count).fill(1 << ARMY_ITEMS[0].slot);
+  for (const item of ARMY_ITEMS) {
+    if (item.id !== 'rocket' && item.id !== 'sniper') continue;
+    for(let n=recipientCount(group.count, group.equipment[item.id]); n && slots.length; n--) result[slots.pop()!] |= 1 << item.slot;
+  }
+  return result;
+}
+
 function crewsFor<T>(soldiers: T[], percent: number) {
   const crews: T[][] = [];
   for (let i = 0, count = recipientCount(soldiers.length, percent); i < count; i += 3) crews.push(soldiers.slice(i, Math.min(i + 3, count)));
@@ -81,7 +92,7 @@ export function openingArmy(setup: ArmySetup, seed: number, settings = defaultGa
 
 let terrainCache: { key: string; value: ReturnType<typeof prepareTerrain> } | undefined;
 /** `defaults` are the saved tuning defaults (content/tuning-defaults.json); the level sets size, seed and deployment. */
-function missionTuning(level: Level, defaults: TuningDefaults) {
+export function missionTuning(level: Level, defaults: TuningDefaults) {
   const base = { ...DEFAULT_TUNING, ...defaults }, halfWidth = level.width / 2, halfDepth = level.length / 2;
   // Levels are authored on their seeded ground (cover, groups, zones), so the Terrain relief dial never reshapes them.
   return { ...base, count: 12, columns: 4, frontline: Math.min(base.frontline, halfDepth * .46),
@@ -90,9 +101,9 @@ function missionTuning(level: Level, defaults: TuningDefaults) {
 export function levelTerrain(level: Level, defaults: TuningDefaults = {}) {
   // Soldier radius shapes navigation, so the saved defaults are part of the key.
   // Enemy groups do not shape the ground: cover is generated as if they were not there, and they deploy around it.
-  const key = [level.terrain, level.biome, level.scenery, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify([level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
+  const key = [level.terrain, level.biome, level.scenery, level.seed, level.width, level.length, JSON.stringify(level.appearance), JSON.stringify(level.cover), JSON.stringify([!!level.daily, level.spawnMode, level.spawn, level.zones, level.testArmy.count]), JSON.stringify(defaults)].join(':');
   if (key !== terrainCache?.key) {
-    const clear = startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) }));
+    const clear = level.daily ? [] : startPositions(level).map(p => ({ x: (p.x / 100 - 0.5) * level.width, z: (p.z / 100 - 0.5) * level.length, radius: presetDeployReach(level.testArmy.count) }));
     const biome = levelBiome(level);
     const value = prepareTerrain(missionTuning(level, defaults), level.seed, level.terrain, level.cover, clear, biome.cover, biome.maxPerKind, biome.sharedCover);
     const { terrain } = value, appearance = level.appearance;
@@ -142,7 +153,7 @@ export const formationReach = (count: number) => 3 + Math.sqrt(count) * .8;
 /** The footprint of a full army at a preset starting position. */
 export const presetDeployReach = (count: number) => formationReach(count) + .5;
 const toWorld = (level: Level, point: Position) => ({ x: (point.x / 50 - 1) * level.width / 2, z: (point.z / 50 - 1) * level.length / 2 });
-function largestRegion(navigation: { regions: Int32Array; regionCount: number }) {
+export function largestRegion(navigation: { regions: Int32Array; regionCount: number }) {
   const size = new Uint32Array(navigation.regionCount);
   for (const region of navigation.regions) if (region >= 0) size[region]++;
   let region = 0;
@@ -605,7 +616,7 @@ export function prepareMission(level: Level, defaults: TuningDefaults = {}, sett
   const truckStarts: (CrewStart | undefined)[] = [], walkerCrews: Placement['walkerCrews'][] = [];
   // The enemy deploys first, so what the player scouts before the battle is exactly what they fight.
   level.groups.forEach((group, index) => {
-    const inventories = loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9));
+    const inventories = level.daily ? dailyLoadout(group, level.seed + index) : loadouts(group.count, group.equipment, level.seed ^ Math.imul(index + 1, 0x9e3779b9));
     let placement: Placement | undefined;
     const ids = strict(group.formation ? deployFormation(sim, level, group, inventories, occupied, region, level.seed ^ Math.imul(index + 1, 0x7f4a7c15))
       : deploy(sim, 1, group.position, inventories, group.name, occupied, region), placed => placement = placed);
@@ -685,6 +696,7 @@ function assignedSoldiers(level: Level, army: MissionArmy, spawn: PlayerSpawn, c
     return [...preset, ...zones.flatMap(zone => zone.soldierIds ? zone.soldierIds.map(id => byId.get(id)!) : take(zone.count))];
   }
   if (Array.isArray(spawn) || !('counts' in spawn)) return army.soldiers.slice(0, count);
+  if (level.daily) return army.soldiers.slice(0,count);
   const order = shuffled(army.soldiers.length, random(level.seed ^ 0x65de631));
   return order.slice(0, count).map(index => army.soldiers[index]);
 }

@@ -1,3 +1,5 @@
+import { generator } from './generator.ts';
+import { dailyLoadout } from '../src/mission.ts';
 import { CAMPAIGN_PRICES, ENEMY_REWARD, MAX_CREDIT_REWARD, MAX_CREDITS_PER_HOUR, MAX_RECRUITS_PER_HOUR, MAX_DIFFICULTY, MAX_LEVEL_DESCRIPTION, MAX_PREVIEW_DESCRIPTION, makeCampaign, makeGroup, makeId, makeLevel, missionIssue, parseLibrary, SPAWN_MODES,
   DEFAULT_SPAWN_MARGIN, type ArmySetup, type SpawnMode, type Campaign, type EnemyGroup, type Level, type Library } from '../src/content.ts';
 import { NEW_PLAYER_CREDITS, newDeployPlan } from '../src/campaign.ts';
@@ -28,11 +30,11 @@ import { SceneManager } from './scenes.ts';
 import { type PricedUpgradeId } from '../src/upgrades.ts';
 import './editor.css';
 
-type Editor = 'level-editor' | 'campaign-editor' | 'game-settings';
+type Editor = 'generator' | 'level-editor' | 'campaign-editor' | 'game-settings';
 interface Playtest {
   title: string; campaign: boolean; levels: Level[]; index: number; army: MissionArmy;
   /** Deployment choices for the current level, kept across retries. */
-  plan: DeployPlan;
+  daily?: boolean; plan: DeployPlan;
 }
 /** Campaign preview images are cropped to 16:9 and scaled to at most this width before upload, to keep the game download small. */
 const PREVIEW_WIDTH = 960;
@@ -109,7 +111,7 @@ export async function mountEditors(root: HTMLElement) {
   let dirty = false, saving = false, revision = 0, status = '', error = false;
   let run: Playtest | undefined;
   let mapHost: HTMLElement;
-  const scroll = { 'level-editor': 0, 'campaign-editor': 0, 'game-settings': 0 };
+  const scroll = { generator:0, 'level-editor': 0, 'campaign-editor': 0, 'game-settings': 0 };
   const details = new Set<string>();
   const level = () => library.levels.find(item => item.id === levelId);
   const campaign = () => library.campaigns.find(item => item.id === campaignId);
@@ -138,8 +140,10 @@ export async function mountEditors(root: HTMLElement) {
     if (save) { save.disabled = saving || Boolean(loadError); save.textContent = saving ? 'Saving…' : 'Save'; }
     if (state) state.textContent = loadError ? 'Session only' : dirty ? 'Unsaved changes' : 'Library & game settings';
   }
+  let saveQueued = false;
   async function save() {
-    if (saving || loadError) return;
+    if (loadError) return;
+    if (saving) { saveQueued = true; return; }
     saving = true; updateSave();
     const savedRevision = revision;
     try {
@@ -148,7 +152,7 @@ export async function mountEditors(root: HTMLElement) {
       if (revision === savedRevision) dirty = false;
       setStatus(settingsError ? 'Library saved. Game settings were not saved because content/game-settings.json could not be opened.' : 'Saved.', Boolean(settingsError));
     } catch { setStatus('The library or game settings could not be saved. Your edits are still open. Try saving again.', true); }
-    finally { saving = false; updateSave(); }
+    finally { saving = false; updateSave(); if (saveQueued) { saveQueued = false; void save(); } }
   }
   function drawEditorMap() {
     if (editor === 'game-settings') return;
@@ -192,6 +196,9 @@ export async function mountEditors(root: HTMLElement) {
       });
     } catch (reason) { mapHost.textContent = reason instanceof Error ? reason.message : 'The terrain preview could not be generated.'; }
   }
+  const renderGenerator = generator(library,assetTuning,()=>{changed();updateSave();},save,
+    l=>{chooseLevel(l.id);editor='level-editor';showEditor();},
+    l=>begin([l],l.testArmy,l.name,false,true));
   function showEditor(focus?: string) {
     const editorAtMount = editor;
     scenes.open(editorAtMount, host => {
@@ -226,6 +233,7 @@ export async function mountEditors(root: HTMLElement) {
       <nav class="editor-row" aria-label="Editors">
         ${button('show-levels', 'Level editor', `aria-pressed="${editor === 'level-editor'}"`)}
         ${button('show-campaigns', 'Campaign editor', `aria-pressed="${editor === 'campaign-editor'}"`)}
+        ${button('show-generator', 'Level Generator', `aria-pressed="${editor === 'generator'}"`)}
         ${button('show-settings', 'Game settings', `aria-pressed="${editor === 'game-settings'}"`)}
       </nav>
       <div class="editor-row editor-save"><small data-save-state></small>${button('save', 'Save library')}</div>
@@ -239,13 +247,15 @@ export async function mountEditors(root: HTMLElement) {
         ${editor === 'game-settings' ? profileDeleteNote() : ''}
         <div class="editor-row">${button('confirm-delete', 'Delete', 'class="danger"')}${button('cancel-delete', 'Cancel')}</div>
       </section>` : ''}
-      ${editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details, coverTool, assetTool)
+      ${editor === 'generator' ? '<div class="generator"></div>' : editor === 'level-editor' ? levelEditor(library, settings, selectedLevel, groupId, zone, placing, details, coverTool, assetTool)
         : editor === 'campaign-editor' ? campaignEditor(library, settings, selectedCampaign, preview(), details.has('opening-army'), uploading)
         : gameSettingsEditor(settings, library, models, settingsTab, profileId)}
       <p class="editor-status" data-editor-status aria-live="polite"></p>
     </main>`;
     mapHost = host.querySelector<HTMLElement>('[data-map]')!;
-    drawEditorMap(); updateSave(); setStatus(status, error);
+    if(editor==='generator') renderGenerator(host.querySelector<HTMLElement>('.generator')!);
+    else drawEditorMap();
+    updateSave(); setStatus(status, error);
     host.scrollTop = currentScroll;
     if (focus) host.querySelector<HTMLElement>(focus)?.focus();
   }
@@ -584,8 +594,8 @@ export async function mountEditors(root: HTMLElement) {
       case 'delete-cover':
         if (current) editCover(current, (current.cover?.placements ?? []).filter(p => p.id !== coverTool.id));
         coverTool.id = 0; placing = ''; break;
-      case 'show-levels': case 'show-campaigns': case 'show-settings':
-        editor = action === 'show-levels' ? 'level-editor' : action === 'show-campaigns' ? 'campaign-editor' : 'game-settings';
+      case 'show-generator': case 'show-levels': case 'show-campaigns': case 'show-settings':
+        editor = action === 'show-generator' ? 'generator' : action === 'show-levels' ? 'level-editor' : action === 'show-campaigns' ? 'campaign-editor' : 'game-settings';
         pendingDelete = false; placing = ''; showEditor(`[data-action=${action}]`); return;
       case 'save': void save(); return;
       case 'new-level': {
@@ -663,9 +673,13 @@ export async function mountEditors(root: HTMLElement) {
     renderEditor(focus);
   }
 
-  function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean) {
+  function begin(levels: Level[], setup: ArmySetup, title: string, campaign: boolean, daily=false) {
     if (!levels.length || levels.some(missionIssue)) return;
-    run = { title, campaign, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), plan: newDeployPlan() };
+    run = { title, campaign, daily, levels: structuredClone(levels), index: 0, army: openingArmy(setup, levels[0].seed, settings), plan: newDeployPlan() };
+    if(daily){
+      const weapons=levels[0].daily!.friendly.flatMap((g,i)=>Array.from(dailyLoadout(g,levels[0].seed+i)));
+      run.army.soldiers.forEach((soldier,i)=>soldier.inventory=weapons[i]);
+    }
     placing = ''; pendingDelete = false; void showBrief();
   }
   function back() { run = undefined; showEditor(); }
@@ -697,7 +711,7 @@ export async function mountEditors(root: HTMLElement) {
       if (run !== test) return;
       const controlStyle = settings.touchControlStyles[platform];
       // Watching a replay (D panel, dev builds) ends this battle; leaving the replay returns to the deploy phase.
-      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, settings, controlStyle, tuning, plan: test.plan,
+      scenes.open('battle', host => mountMissionBattle(host, { level, army: test.army, spawn: test.daily ? {counts:level.daily!.friendly.map(g=>g.count),zones:[]} : undefined, settings, controlStyle, tuning, plan: test.plan,
         leaveLabel: '← Back to editor', leave: back, finish: showResult, watch: replay => watchReplay(replay, () => void showBrief()) }));
     } catch (reason) {
       if (run !== test) return;
