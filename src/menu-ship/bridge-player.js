@@ -55,6 +55,8 @@ export function createBridgePlayer(start = spawnPose()) {
     get pose() { return { x: state.x, z: state.z, yaw: state.yaw, pitch: state.pitch }; },
     /** True while a scripted walk is playing; `route` is what remains of it. */
     get walking() { return !!script; },
+    /** True while a pinch's walk is still easing out. */
+    get easing() { return pending !== 0; },
     get route() {
       if (!script) return null;
       return [{ x: state.x, z: state.z }, ...script.path.slice(script.next ?? 1)];
@@ -67,7 +69,9 @@ export function createBridgePlayer(start = spawnPose()) {
     },
     /** Walk `metres` forward (negative: back), along the floor in the facing direction, eased over WALK.easeSeconds. */
     walk(metres) { if (!script && Number.isFinite(metres)) pending += metres; },
-    /** Stop any walking still easing out (and any scripted walk: it resolves false). */
+    /** Stop any walking still easing out (a scripted walk carries on). */
+    halt() { pending = 0; },
+    /** Stop any walking still easing out, and any scripted walk (it resolves false). */
     stop() { pending = 0; finish(false); },
     /** Place him (a review aid and the scene's resets); pushed to the nearest free point. */
     set(pose) {

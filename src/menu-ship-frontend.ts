@@ -54,9 +54,10 @@ const SHIP_GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 3h
 
 /**
  * The ship menu: the 3D mothership and C&C room (src/menu-ship/ship-scene.js) with a thin 2D layer on top.
- * Title → Start flies through the C&C window into the commander's forward view. The hologram table
- * is the menu: Pluto and every campaign world (system map, route `home`), or one planet's globe and its mission sites
- * (routes `planet` and `mission-details`).
+ * Title → Start flies through the C&C window into a Plutonian soldier standing on the command dais: the player, who
+ * walks the room in first person. The hologram table is the menu: Pluto and every campaign world (system map, route
+ * `home`), or one planet's globe and its mission sites (routes `planet` and `mission-details`); the workstations open the
+ * Armory, Hangar, Settings and Income. Any card, panel or jump locks the player in place (`unlocked`).
  */
 export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter): FrontendView {
   const element = document.createElement('main');
@@ -92,11 +93,11 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   let card: { kind: 'body' | 'site'; id: string; unregister: () => void } | undefined;
   /** Travel in progress (input locked), or the last travel that failed (shown with Retry). */
   let jumping = false, travelFailed: string | undefined;
-  // An Attack from a planet's close-up jumps in place: the camera stays on the planet and its card stays up (buttons
-  // disabled) until the view starts to stretch (`jumpCard`); the mission pane opens once the jump lands.
-  let jumpInPlace = false, jumpCard = false;
+  // A jump plays from where the player stands. From a planet's preview (Attack, Travel, Return Home) its card stays up
+  // (buttons disabled) until the view starts to stretch (`jumpCard`); the mission pane opens once the jump lands.
+  let jumpCard = false;
   /**
-   * The workstation the camera is on (flying to it, or its menu open: `stationOpen`). Armory and Settings open in the
+   * The workstation the player is at (walking to it, or its menu open: `stationOpen`). Armory and Settings open in the
    * pane beside it; the Hangar fades into the hangar screen.
    */
   let station: StationId | undefined, stationOpen = false;
@@ -151,23 +152,6 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
   void import('./menu-ship/ship-scene.js').then(async ({ createShipScene }) => {
     if (disposed) return;
     scene = createShipScene(view);
-    // A planet or globe close-up sits in the screen's free area: under the top bar, above (portrait) or beside
-    // (landscape) the pane. Measured live, so the framing follows the card's real size; held still during a jump.
-    let lensArea: { left: number; top: number; right: number; bottom: number } | null = null;
-    scene.setLensArea(() => {
-      if (jumping) return lensArea;
-      const box = view.getBoundingClientRect();
-      if (!box.width || !box.height) return null;
-      const area = { left: 0, top: 0, right: box.width, bottom: box.height };
-      const bar = ui.querySelector('.ship-bar')?.getBoundingClientRect();
-      const pane = ui.querySelector('.bridge-card, .ship-panel')?.getBoundingClientRect();
-      if (pane && pane.height) {
-        if (box.width > box.height && pane.left - box.left > box.width * 0.3) area.right = Math.min(area.right, pane.left - box.left);
-        else area.bottom = Math.min(area.bottom, pane.top - box.top);
-      }
-      if (bar && bar.height && bar.left - box.left < area.right - 1) area.top = Math.max(area.top, bar.bottom - box.top);
-      return (lensArea = area);
-    });
     scene.on('arrived', () => { phase = 'room'; fadeNext = true; menuShownAt = performance.now() + ROOM_MENU_DELAY_MS; render(); });
     scene.on('left', () => { phase = 'title'; fadeNext = true; closeCard(); render(); });
     scene.on('select', selection => {
@@ -238,12 +222,20 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     fadeNext = true;
     await controller.navigate('home');
   }
-  /** A tap on a workstation: fly the camera to it, then open its menu (the Hangar fades into its own screen). */
+  /**
+   * The clear table, the one state in which the player walks and looks and the room answers taps: no card, panel,
+   * workstation, globe, jump, error pane or dialog. render() hands it to the scene (setControl); taps check it too.
+   */
+  function unlocked(state: FrontendState) {
+    return phase === 'room' && (state.screen === 'home' || state.screen === 'campaign') && !settings && !station && !card && !travelFailed
+      && !jumping && !dialog.open && !('planetId' in state.navigation.current.route);
+  }
+  /** A tap on a workstation: walk the player to it (locked from the tap on), then open its menu (the Hangar fades into its own screen). */
   async function openStation(id: StationId, keyboard = false) {
     const state = controller.state;
-    if (disposed || !scene || jumping || phase !== 'room' || settings || station || state.busy || state.screen !== 'home' || card || travelFailed) return;
+    if (disposed || !scene || state.busy || state.screen !== 'home' || !unlocked(state)) return;
     station = id; stationOpen = false; render();
-    const arrived = await scene.focusStation(id);
+    const arrived = await scene.walkToStation(id);
     if (disposed || station !== id) return;
     if (!arrived) { station = undefined; render(); return; }
     if (id === 'hangar') {
@@ -326,6 +318,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     if (!['home', 'campaign'].includes(state.screen)) return;
     const route = state.navigation.current.route;
     if (kind === 'body' && id) {
+      if (!unlocked(state)) return; // a card or pane is up: planets wait until it is closed
       const body = bridgeBodies(controller, state, visited).find(item => item.id === id);
       // The planet the ship is already above: straight to its globe and mission pane, no jump.
       if (body?.here && body.kind !== 'home' && canTravel(controller, state, id)) { closeCard(); fadeNext = true; await controller.travel(id); return; }
@@ -347,7 +340,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         if (route.id === 'mission-details' && await controller.back() !== 'back') return;
         await controller.open({ id: 'mission-details', planetId: route.planetId, missionId: id });
       } finally { siteSwitch--; if (!disposed) render(); }
-    } else if (card && !('planetId' in route)) closeCard(); // a tap off the planet closes its preview
+    }
   }
   /** Open the pane for a globe: the first ready site (authored order), else the first site's completed card. */
   async function openFirstSite(planetId: string) {
@@ -380,19 +373,16 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       return;
     }
     if (target !== PLUTO) journey.checkpoint('destination_confirmed', { campaign_id: target });
-    // From a planet's preview (Attack / Travel) the jump plays where the camera is, on the planet; its card stays up until the view stretches, and the mission pane opens once it lands.
-    // Otherwise the scene leaves any close-up and faces the windows, and the jump plays outside the ship. Jumping is set
-    // first so closing the card doesn't move the camera itself, and the view is the whole screen (no pane) while it plays.
-    const stay = card?.kind === 'body' && target !== PLUTO;
-    jumpInPlace = stay; jumpCard = stay;
+    // The jump plays from where the player stands and looks. A planet's preview stays up until the view stretches; the
+    // mission pane opens once the jump lands.
+    jumpCard = card?.kind === 'body';
     jumping = true;
-    if (!stay) closeCard();
+    if (!jumpCard) closeCard();
     render();
     playJumpSound(3);
     // At the white-out's peak (the view fully covered) the ship arrives and the table becomes the new world's globe. Once
-    // the ship is out the other side and the new world is in the windows, render() below moves in on the globe and opens
-    // the first mission's pane.
-    const arrived = await scene.jump(worldFor(target), { stay: jumpInPlace, onPunch: () => {
+    // the ship is out the other side and the new world is in the windows, render() below opens the first mission's pane.
+    const arrived = await scene.jump(worldFor(target), { onPunch: () => {
       if (disposed || !jumpCard) return;
       jumpCard = false; closeCard();
     }, onPeak: async () => {
@@ -401,7 +391,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       await controller.travel(target);
     }, onBurst: playJumpBurst });
     if (disposed) return;
-    jumping = false; jumpInPlace = false; jumpCard = false;
+    jumping = false; jumpCard = false;
     if (card?.kind === 'body') closeCard();
     if (!arrived || controller.state.bridge.location !== target) {
       // Travel was refused (or interrupted): put the windows back where the ship really is and offer Retry.
@@ -468,23 +458,16 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       if (button.style.transform !== transform) button.style.transform = transform;
     }
   }
-  /** The camera's close-up follows the menu: a workstation, a planet's globe, a planet's preview, or the room. */
-  function lensFor(state: FrontendState): 'station' | 'globe' | 'body' | undefined {
+  /**
+   * The pane's layout beside the room: a workstation's menu, a planet's globe (mission select) or a planet's preview take
+   * part of the screen (`data-pane` on the menu layer), leaving the rest of the room in view. Layout only: the camera stays put.
+   */
+  function paneFor(state: FrontendState): 'station' | 'globe' | 'body' | undefined {
     if (phase !== 'room' || !isMenuScreen(state.screen)) return undefined;
     if (station) return 'station';
     if ('planetId' in state.navigation.current.route) return 'globe';
-    if (card?.kind === 'body' || (jumping && jumpInPlace)) return 'body'; // an in-place jump keeps the planet's framing
+    if (card?.kind === 'body') return 'body';
     return undefined;
-  }
-  function syncLens(state: FrontendState) {
-    if (!scene || jumping || phase !== 'room' || !isMenuScreen(state.screen)) return;
-    const kind = lensFor(state);
-    if (kind === 'station') {
-      if (stationOpen) void scene.focusStation(station!);
-    }
-    else if (kind === 'globe') void scene.focusGlobe();
-    else if (kind === 'body') void scene.focusBody(card!.id);
-    else void scene.focusBody(null);
   }
   /** The map's view data for the scene, from the controller's state (rebuilt only when it changes). */
   function updateMap(state: FrontendState, bodies: BridgeBody[], sites: BridgeSite[] | undefined, planetId: string | undefined) {
@@ -558,9 +541,10 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       const route = lastState.navigation.current.route;
       if ('planetId' in route) void nextSite(bridgeSites(controller, lastState, route.planetId));
     } else if (data.launch === 'live') void startMission('live');
-    else if (data.resetProfile !== undefined) confirmResetProfile(dialog, controller, () => {
-      hints.reset(); visited.clear(); globePoses.clear(); closeStation();
-    });
+    else if (data.resetProfile !== undefined) {
+      confirmResetProfile(dialog, controller, () => { hints.reset(); visited.clear(); globePoses.clear(); closeStation(); });
+      render(); // a dialog locks the player too
+    }
     else if (data.recruit) void recruit(Number(data.recruit));
     else if (data.buyCredits) { flash(button); void controller.buyCredits(data.buyCredits); }
     else if (data.buyVehicle) {
@@ -578,6 +562,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
         () => ui.querySelector(`[data-unlocked="${offer.id}"]`) ?? ui.querySelector(`[data-unlock="${offer.id}"]`));
     }
   }, { signal: events.signal });
+  dialog.addEventListener('close', () => render(), { signal: events.signal });
   // Escape on a menu screen is the on-screen Back button; battles and the hangar keep the controller's Back.
   document.addEventListener('keydown', event => {
     if (event.code !== 'Escape' || event.repeat || element.closest('[hidden]') || dialog.open) return;
@@ -618,7 +603,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     } else if (card?.kind === 'body' && !planetId) {
       const body = bodies.find(item => item.id === card!.id);
       if (body?.kind === 'uncharted') {
-        panel = `<section class="bridge-card holo" data-lens="body" aria-label="${safe(body.label)}">
+        panel = `<section class="bridge-card holo" data-pane-kind="body" aria-label="${safe(body.label)}">
           <header><h2></h2><button type="button" class="bridge-close" data-close-card aria-label="Close">×</button></header>
           <div class="bridge-card-body bridge-preview">${bodyPreview(controller, state, body)}</div></section>`;
       } else if (body) {
@@ -628,7 +613,7 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
           : !open ? `<p class="bridge-locked">${GLYPHS.locked}${lockedReason(controller)}</p>`
           : body.here ? `<button type="button" class="holo ship-start-mission" data-travel="${safe(body.id)}">Open globe</button>`
           : `<button type="button" class="holo ship-start-mission${body.status === 'captured' ? '' : ' danger'}" data-travel="${safe(body.id)}">${body.status === 'captured' ? 'Travel' : 'Attack'}</button>`;
-        panel = `<section class="bridge-card holo" data-lens="body" aria-label="${safe(body.label)}">
+        panel = `<section class="bridge-card holo" data-pane-kind="body" aria-label="${safe(body.label)}">
           <header><h2>${GLYPHS[body.status]}${safe(body.label)}</h2><span class="bridge-status" data-status="${body.status}">${safe(body.statusLabel)}${body.here ? ' · Ship here' : ''}</span>
             <button type="button" class="bridge-close" data-close-card aria-label="Close">×</button></header>
           <div class="bridge-card-body bridge-preview">${bodyPreview(controller, state, body)}</div>
@@ -657,8 +642,8 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
       else if (state.screen === 'mission' || state.screen === 'simulator') void revealWhenDrawn('dark');
       else if (inMenu && lastScreen && !fromMenu) { // back from the hangar (green) or a mission (dark)
         const kind = isHangarSession(lastScreen) ? 'green' : 'dark';
-        // Back from the hangar lands on the table: the camera leaves the Hangar workstation under the cover.
-        if (isHangarSession(lastScreen) && station === 'hangar') { station = undefined; stationOpen = false; void scene?.focusStation(null, { seconds: 0 }); }
+        // Back from the hangar lands on the table, the player still standing at the Hangar workstation.
+        if (isHangarSession(lastScreen) && station === 'hangar') { station = undefined; stationOpen = false; }
         covering++; cover.style.setProperty('--cover-ms', '0ms'); cover.dataset.kind = kind; cover.toggleAttribute('data-on', true);
         void nextFrames().then(() => wait(120)).then(() => { if (!disposed) void setCover(kind, false, 500); });
       }
@@ -711,18 +696,17 @@ export function mountMenuShip(host: HTMLElement, controller: FrontendPresenter):
     // The shop fills the space under its bar and scrolls inside its own panel; the bar's Back leaves it.
     else if (phase === 'room' && state.screen === 'armory') html = `${bar('Armory', state)}<section class="ship-panel ship-panel-fill holo ship-shop" aria-label="Armory shop">${armoryMenu(controller, state)}</section>`;
     else if (phase === 'room' && state.screen === 'income') html = `${bar('Income', state)}<section class="ship-panel holo ship-income" aria-label="Planet income">${incomeMenu(controller, state)}</section>`;
-    const lensKind = lensFor(state), split = !!lensKind && (!jumping || jumpInPlace); // a jump plays full screen, through the windows (unless in place)
-    renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping && lensKind !== 'station');
-    // The room's own menus: hinted planets and workstation buttons only on the clear table.
-    const table = !!map && !split && !card && !travelFailed && !jumping && !('planetId' in route);
-    stationButtons.hidden = !table;
-    reticle.setPaused(!table);
-    scene?.idleOrbit(table); // the camera circles the table on its own, showing the player the room turns
-    // The map keeps the room clear; full-screen panels soften it behind them (beside a close-up the pane needs no dim).
+    const paneKind = paneFor(state), split = !!paneKind;
+    renderLabels(map?.bodies ?? [], map?.sites, !!map && !jumping && paneKind !== 'station');
+    // The clear table: the player has control. Its own menus (hinted planets, workstation buttons) show once it's drawn.
+    const table = unlocked(state);
+    scene?.setControl(table);
+    stationButtons.hidden = !(table && map);
+    reticle.setPaused(!(table && map));
+    // The map keeps the room clear; full-screen panels soften it behind them (beside the room the pane needs no dim).
     dim.toggleAttribute('data-on', phase === 'room' && html !== '' && !map && !split);
     ui.toggleAttribute('data-map', !!map);
-    ui.toggleAttribute('data-split', split);
-    syncLens(state);
+    ui.toggleAttribute('data-pane', split);
     if (map) ensureSitePane(state);
     const scroll = ui.querySelector('.ship-panel')?.scrollTop ?? 0, key = `${state.busy}|${jumping}|${html}`;
     // While an in-place jump holds the preview up, keep its markup as it stands: rebuilding it would replay the card's entrance.

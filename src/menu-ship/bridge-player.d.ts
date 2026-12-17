@@ -11,9 +11,10 @@ export function stationPose(id: StationId, from: Point): PlayerPose;
 export interface BridgePlayer {
   readonly x: number; readonly z: number; readonly yaw: number; readonly pitch: number;
   readonly ground: number; readonly eye: number; readonly pose: PlayerPose;
-  readonly walking: boolean; readonly route: Point[] | null;
+  readonly walking: boolean; readonly easing: boolean; readonly route: Point[] | null;
   look(dYaw: number, dPitch: number): void;
   walk(metres: number): void;
+  halt(): void;
   stop(): void;
   set(pose: Partial<PlayerPose>): void;
   walkTo(goal: PlayerPose, circles?: Circle[]): Promise<boolean>;

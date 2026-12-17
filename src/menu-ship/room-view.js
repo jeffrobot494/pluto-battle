@@ -1,7 +1,5 @@
-// Room view for the main-menu prototype: what happens when the player taps a room and "goes inside" it.
-// main.js owns the camera and the state; this file holds the pieces that don't depend on its internals:
-// the timeline, the room-camera fit, the finished C&C interior materials and lighting
-// and the HTML overlay (Back and the room's menus).
+// Room view for the main menu: the pieces of the C&C room that don't depend on ship-scene.js's internals: the timeline
+// windows, the finished C&C interior's materials, lighting and crew, and the HTML overlay (Back and the room's menus).
 import * as THREE from 'three';
 import { createTicker, TICKER_RING } from './room-ticker.js';
 import { createButtonPanels } from './room-buttons.js';
@@ -9,47 +7,17 @@ import { createRoomCrew } from './room-crew.js';
 import { createMapLife } from './map-life.js';
 import { createHoloMap } from './holo-map.js';
 
-// One progress value p runs 0 (outside, ship overview) .. 1 (inside the room). Entering drives it up, Back drives it
-// down, so leaving is the same timeline in reverse, and a tap mid-way simply reverses from wherever it is.
-export const ROOM_SECONDS = 1.4; // 0 -> 1
-// The windows overlap on purpose: the camera move (turn, travel and zoom together) and the roof are one continuous motion, not steps.
+// The room overlay's fade, over a room progress p, 0 (outside) .. 1 (inside).
 export const WINDOWS = {
-  outline: [0.0, 0.15], // the section outlines fade out
-  roof: [0.2, 0.55], // the roof lifts off and dissolves (about 0.5 s), while the camera is already on its way
-  lights: [0.3, 0.75], // interior lights come up
-  camera: [0.0, 1.0], // one move: the camera turns, travels and zooms to the room camera together, the whole way
   overlay: [0.8, 1.0], // Back and the room's menus fade in as it arrives
 };
 export const smooth = (x) => x * x * (3 - 2 * x);
 export const windowOf = (p, [a, b]) => smooth(THREE.MathUtils.clamp((p - a) / (b - a), 0, 1));
 
-// One continuous curve from where the camera is to the room camera, with no pauses: all three axes move from the first frame,
-// each on its own overlapping smooth window. Across the ship it arrives over the room (0 to 0.75), staying above the hull
-// (it first rises to `clearanceY` if it is lower), and it drops through the open roof at the end (0.6 to 1), when it is
-// already almost over the room. progress is the already-eased 0..1 of the camera window.
-const ENTRY = { across: [0, 0.75], rise: [0, 0.3], drop: [0.6, 1] };
-export function roomEntryPosition(start, end, progress, clearanceY, out = new THREE.Vector3()) {
-  const across = windowOf(progress, ENTRY.across), drop = windowOf(progress, ENTRY.drop);
-  const high = THREE.MathUtils.lerp(start.y, Math.max(start.y, clearanceY), windowOf(progress, ENTRY.rise));
-  return out.set(
-    THREE.MathUtils.lerp(start.x, end.x, across),
-    THREE.MathUtils.lerp(high, end.y, drop),
-    THREE.MathUtils.lerp(start.z, end.z, across),
-  );
-}
-
-// Eye-height orbit around the map, in ship glTF coordinates. The map/projector centre is
-// Forma (0,-24.41), floor 22.7. Zoom stays outside the map and is limited by the room geometry at each orbit angle.
-export const MAP_CAMERA = { x: 0, z: 24.41, radius: 5.3, minRadius: 4.1, maxRadius: 10, eyeHeight: 4.5, lookHeight: 2.05, fov: 70 };
-export function mapRoomCamera(spec, azimuth, lookHeight = MAP_CAMERA.lookHeight, radius = MAP_CAMERA.radius) {
-  const target = new THREE.Vector3(MAP_CAMERA.x, spec.floorY + lookHeight, MAP_CAMERA.z);
-  const position = new THREE.Vector3(
-    MAP_CAMERA.x + Math.sin(azimuth) * radius,
-    spec.floorY + MAP_CAMERA.eyeHeight,
-    MAP_CAMERA.z + Math.cos(azimuth) * radius,
-  );
-  return { target, position };
-}
+// The room camera's lens: the player's eyes once inside (see bridge-player.js).
+export const ROOM_FOV = 70;
+// The middle of the map table (the projector), in ship glTF coordinates.
+export const TABLE_CENTRE = { x: 0, z: 24.41 };
 
 
 // Hologram look for the solar-system map's sun and planets: a scrolling lime scan bar, fine scanlines that crawl
@@ -107,37 +75,12 @@ export function createRoomLights() {
   return { group, fill, roomKey };
 }
 
-export function createModelInterior(group, exteriorScene, replacedMeshes = new Set(), lights = null) {
+export function createModelInterior(group, lights = null) {
   group.name = 'command-control-interior';
   const glows = [];
   let holoMeshes = 0;
-  // Static collision meshes in ship coordinates: exclude the map/projector, which are protected
-  // by minRadius. Five radial rays approximate a 0.25 m head volume, plus a 0.4 m stand-off.
-  group.updateMatrixWorld(true);
-  const obstacles = [];
-  group.traverse(o => {
-    if (!o.isMesh) return;
-    for (let parent = o; parent; parent = parent.parent) {
-      if (parent.name === 'map' || parent.name === 'projector') return;
-    }
-    if (o.material.transparent) return;
-    const collider = new THREE.Mesh(o.geometry, o.material);
-    collider.matrixWorld.copy(o.matrixWorld);
-    obstacles.push(collider);
-  });
-  if (exteriorScene) {
-    exteriorScene.updateWorldMatrix(true, true);
-    const rootInverse = exteriorScene.matrixWorld.clone().invert();
-    exteriorScene.traverse(o => {
-      if (!o.isMesh || replacedMeshes.has(o) || o.material.transparent || ['plume', 'plumecore'].includes(o.material.name)) return;
-      const collider = new THREE.Mesh(o.geometry, o.material);
-      collider.matrixWorld.multiplyMatrices(rootInverse, o.matrixWorld);
-      obstacles.push(collider);
-    });
-  }
-  // Patrolling soldiers are added after the colliders are collected, so they never push the camera about.
+  // The crew, the patrols and the player's own soldier (the player walks the room: bridge-player.js).
   const crew = createRoomCrew(group);
-  const collisionRay = new THREE.Raycaster(), rayOrigin = new THREE.Vector3(), rayDir = new THREE.Vector3();
   // Meshes exported without normals (the crew bodies and visors) are flat-shaded by GLTFLoader from screen derivatives,
   // which go non-finite at some angles; bloom then spreads the NaN pixel into a flashing black box. Bake flat normals.
   const withNormals = new Map(); // shared geometry (the patrols reuse the crew's) is converted once
@@ -183,7 +126,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
   // The ticker ring on the floor round the projector base.
   const projector = group.getObjectByName('projector');
   const box = new THREE.Box3();
-  if (projector) box.setFromObject(projector); else box.set(new THREE.Vector3(MAP_CAMERA.x, 22.71, MAP_CAMERA.z), new THREE.Vector3(MAP_CAMERA.x, 23.6, MAP_CAMERA.z));
+  if (projector) box.setFromObject(projector); else box.set(new THREE.Vector3(TABLE_CENTRE.x, 22.71, TABLE_CENTRE.z), new THREE.Vector3(TABLE_CENTRE.x, 23.6, TABLE_CENTRE.z));
   const ticker = createTicker([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], box.min.y + TICKER_RING.height);
   group.add(ticker.group);
   // Seven holographic button panes over the long orange plates on the projector's shoulder band.
@@ -199,20 +142,7 @@ export function createModelInterior(group, exteriorScene, replacedMeshes = new S
     get walkers() { return crew.walkers; },
     get ticker() { return { name: ticker.name, repeats: ticker.repeats }; },
     setTicker(name, immediate) { ticker.setText(name, immediate); },
-    maxCameraRadius(azimuth, floorY) {
-      rayDir.set(Math.sin(azimuth), 0, Math.cos(azimuth));
-      let limit = MAP_CAMERA.maxRadius;
-      const start = 3.3;
-      for (const [side, height] of [[0, 0], [-0.25, 0], [0.25, 0], [0, -0.25], [0, 0.25]]) {
-        rayOrigin.set(MAP_CAMERA.x + Math.cos(azimuth) * side,
-          floorY + MAP_CAMERA.eyeHeight + height, MAP_CAMERA.z - Math.sin(azimuth) * side).addScaledVector(rayDir, start);
-        collisionRay.set(rayOrigin, rayDir);
-        collisionRay.far = MAP_CAMERA.maxRadius - start + 0.4;
-        const hit = collisionRay.intersectObjects(obstacles, false)[0];
-        if (hit) limit = Math.min(limit, start + hit.distance - 0.4);
-      }
-      return Math.max(MAP_CAMERA.minRadius, limit);
-    },
+    get crew() { return crew; },
     get mapLife() { return mapLife; },
     get holoMap() { return holoMap; },
     // camera and dt drive the map's sun and planets; without a camera the sun keeps its authored gaze.

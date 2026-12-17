@@ -3,7 +3,12 @@
 // extra soldiers, copies of the standing map-watcher (the same soldier body, so CLAUDE.md's soldier rule holds), patrol
 // fixed routes with a light step bob and the occasional glance left or right. All timings are randomised per soldier so
 // nobody moves in sync.
+//
+// One more copy is the player's own soldier (the bridge is walked in first person: bridge-player.js). He stands where the
+// player stands; the scene shows him only while the camera is outside his head (the dive in and out). Patrols wait
+// rather than walk into him, or across a route he is walking (bridge-collision.js patrolMustWait).
 import * as THREE from 'three';
+import { BODY_RADIUS, patrolMustWait } from './bridge-collision.js';
 
 const SEATED = ['commander', 'operator1', 'operator3', 'operator4'];
 const STANDING = ['mapwatcher'];
@@ -53,16 +58,24 @@ export function createRoomCrew(group, floorY = 22.7) {
   }));
 
   const template = crew.getObjectByName('mapwatcher');
+  // A standing copy of the map-watcher wearing `rank`'s armour (the GLB holds one body mesh per crew rank).
+  const standing = (name, rank) => {
+    const node = template.clone(true);
+    node.name = name;
+    node.quaternion.identity();
+    node.getObjectByName('mapwatcher_lean')?.quaternion.identity(); // stand straight, not leaning back to look up at the map
+    const body = node.getObjectByName('mapwatcher_body'), source = crew.getObjectByName(`${rank}_body`);
+    if (body?.isMesh && source?.isMesh) body.geometry = source.geometry;
+    crew.add(node);
+    return node;
+  };
   const walkers = [];
+  const player = template ? standing('player', 'operator4') : null;
+  if (player) player.visible = false;
+  const me = { x: 0, z: 0, ground: 0, yaw: 0, route: null, here: false }; // where the player is (setPlayer)
   if (template) {
     for (const [index, patrol] of PATROLS.entries()) {
-      const node = template.clone(true);
-      node.name = `patrol${index + 1}`;
-      node.quaternion.identity();
-      node.getObjectByName('mapwatcher_lean')?.quaternion.identity(); // stand straight, not leaning back to look up at the map
-      const body = node.getObjectByName('mapwatcher_body'), source = crew.getObjectByName(`${patrol.body}_body`);
-      if (body?.isMesh && source?.isMesh) body.geometry = source.geometry;
-      crew.add(node);
+      const node = standing(`patrol${index + 1}`, patrol.body);
       // Out and back: the route forwards, then its inner points in reverse.
       const points = patrol.route.map(([x, z]) => new THREE.Vector2(x, z));
       const loop = [...points, ...points.slice(1, -1).reverse()];
@@ -77,10 +90,34 @@ export function createRoomCrew(group, floorY = 22.7) {
     }
   }
 
-  const q = new THREE.Quaternion(), point = new THREE.Vector2();
+  const q = new THREE.Quaternion(), point = new THREE.Vector2(), next = new THREE.Vector2(), from = { x: 0, z: 0 }, to = { x: 0, z: 0 };
+  const at = (w, along, out) => { const leg = w.legs[w.leg]; return out.copy(leg.from).lerp(leg.to, leg.length ? along / leg.length : 0); };
+  /** Would this frame's step take walker `w` into the player's way? */
+  function inTheWay(w, dt) {
+    if (!me.here) return false;
+    at(w, w.along, point); at(w, w.along + w.speed * dt, next);
+    from.x = point.x; from.z = point.y; to.x = next.x; to.z = next.y;
+    return patrolMustWait(from, to, me, me.route);
+  }
   let last = t0;
   return {
     walkers: walkers.length,
+    /** The patrols as bodies on the floor plan ({ x, z, r }), for the player's collision. */
+    get patrols() { return walkers.map((w) => ({ x: w.node.position.x, z: w.node.position.z, r: BODY_RADIUS })); },
+    /**
+     * Where the player stands ({ x, z } on the floor plan, `ground` above the floor, `yaw`; `route`: the rest of a walk
+     * he is making, or null), and whether his body is shown. Null: he is not in the room.
+     */
+    setPlayer(state, visible = false) {
+      me.here = !!state;
+      if (state) Object.assign(me, state);
+      if (!player) return;
+      player.visible = !!state && visible;
+      if (state) {
+        player.position.set(state.x, floorY + state.ground, state.z);
+        player.quaternion.setFromAxisAngle(yawAxis, state.yaw); // the soldier body faces +z, as yaw 0 does
+      }
+    },
     /** motion false (prefers-reduced-motion, review stills): everyone holds still in their rest pose. */
     update(motion = true) {
       const t = performance.now() / 1000, dt = Math.min(0.1, t - last);
@@ -93,7 +130,9 @@ export function createRoomCrew(group, floorY = 22.7) {
         let leg = w.legs[w.leg], bob = 0;
         if (motion) {
           if (w.wait > 0) w.wait -= dt;
-          else {
+          else if (inTheWay(w, dt)) {
+            // The player is in the way: hold still (no step bob) until he has moved.
+          } else {
             w.along += w.speed * dt; w.walked += w.speed * dt;
             while (w.along >= leg.length) {
               w.along -= leg.length;

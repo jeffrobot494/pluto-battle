@@ -855,7 +855,7 @@ export function createHoloMap(root, { holoPatch }) {
     },
     /**
      * Pickable things on screen right now (CSS px within `rect`): bodies on the system map, front-facing sites on a globe.
-     * `radius` is the touch radius (enlarged beyond the drawn size).
+     * `radius` is the touch radius (enlarged beyond the drawn size); `drawn` is the drawn radius.
      */
     targets(camera, rect) {
       const out = [];
@@ -866,16 +866,16 @@ export function createHoloMap(root, { holoPatch }) {
           const p = project(tmp2, camera, rect);
           // The body's apparent radius in px, from a point on its silhouette.
           const edge = tmp2.clone().add(camLocal.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(b.radius * b.holder.scale.x * system.scale.x));
-          const pe = project(edge, camera, rect);
+          const pe = project(edge, camera, rect), drawn = Math.hypot(pe.x - p.x, pe.y - p.y);
           const anchor = project(tmp2.clone().add(new THREE.Vector3(0, (b.radius * 1.9 + 0.05) * system.scale.x, 0)), camera, rect);
           out.push({ kind: 'body', id: b.id, x: p.x, y: p.y, labelX: anchor.x, labelY: anchor.y, depth: p.z,
-            radius: Math.max(30, Math.hypot(pe.x - p.x, pe.y - p.y) + 16), visible: p.z < 1 });
+            radius: Math.max(30, drawn + 16), drawn, visible: p.z < 1 });
         }
       } else {
         for (const s of sites) {
           s.tip.getWorldPosition(tmp2);
           const p = project(tmp2, camera, rect), facing = siteFacing(s, camera);
-          out.push({ kind: 'site', id: s.id, x: p.x, y: p.y, labelX: p.x, labelY: p.y - 14, depth: p.z, radius: 30, visible: facing > 0.12 && p.z < 1 });
+          out.push({ kind: 'site', id: s.id, x: p.x, y: p.y, labelX: p.x, labelY: p.y - 14, depth: p.z, radius: 30, drawn: 8, visible: facing > 0.12 && p.z < 1 });
         }
       }
       return out;
@@ -886,21 +886,6 @@ export function createHoloMap(root, { holoPatch }) {
       const c = project(tmp2, camera, rect);
       const edge = project(tmp2.clone().add(camLocal.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(GLOBE_RADIUS * globeHolder.getWorldScale(tmp3).x)), camera, rect);
       return { x: c.x, y: c.y, radius: Math.hypot(edge.x - c.x, edge.y - c.y) };
-    },
-    /**
-     * Where a system body is drawn (world position into `out`) and its drawn radius in world units, for the camera's
-     * planet focus; null if there is no such body.
-     */
-    bodyFocus(id, out) {
-      const b = bodies.find(item => item.id && item.id === id);
-      if (!b) return null;
-      b.mesh.getWorldPosition(out);
-      return b.radius * b.holder.getWorldScale(tmp).x;
-    },
-    /** The globe's centre (world, into `out`) and its radius at full size, for framing it. */
-    globeFocus(out) {
-      globeHolder.getWorldPosition(out);
-      return GLOBE_RADIUS * globeFit * group.getWorldScale(tmp).x;
     },
     /** Finish a system/globe change at once (under the jump vortex, where the grow animation would be hidden anyway). */
     settleMode() { modeBlend = modeGoal; },
