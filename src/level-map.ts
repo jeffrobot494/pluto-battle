@@ -15,6 +15,7 @@ export interface LevelMapOptions {
   scale?: number;
   /** The editor's placement grid: a line every 80 pixels across and 60 down. */
   grid?: boolean;
+  biomeColors?: boolean;
   /** Saved tuning defaults (content/tuning-defaults.json): the soldier radius shapes which ground is walkable. */
   defaults?: TuningDefaults;
 }
@@ -28,7 +29,9 @@ export function levelMapPixels(level: Level, width: number, height: number, opti
   const scale = Math.max(1, Math.round(options.scale ?? 1)), sw = width * scale, sh = height * scale;
   const { terrain, navigation } = levelTerrain(level, options.defaults);
   const samples = new Float32Array(sw * sh * 3);
-  const low = [34, 27, 59], high = terrain.archetype === 'ice' ? [169, 193, 213] : [197, 137, 155];
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const palette = options.biomeColors && terrain.palette;
+  const low = palette ? rgb(palette.low) : [34, 27, 59], high = palette ? rgb(palette.high) : terrain.archetype === 'ice' ? [169, 193, 213] : [197, 137, 155];
   const heightRange = Math.max(1, terrain.maxHeight - terrain.minHeight);
   for (let row = 0; row < sh; row++) for (let col = 0; col < sw; col++) {
     const px = col / scale, py = row / scale;
